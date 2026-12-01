@@ -108,7 +108,9 @@ val genScheduleVectors = tasks.register<Exec>("genScheduleVectors") {
     val out = layout.buildDirectory.file("vectors/schedule.json")
     inputs.file("scripts/gen-schedule-vectors.mjs")
     inputs.file(rootDir.parentFile.resolve("scripts/nostalgex-daily-manifest.js"))
-    inputs.file(rootDir.parentFile.resolve("roku/tests/gen-vectors.mjs"))
+    // The Roku generator imports its other gen-*.mjs modules, and reads the place files' index.
+    inputs.files(fileTree(rootDir.parentFile.resolve("roku/tests")) { include("gen-*.mjs") })
+    inputs.file(rootDir.parentFile.resolve("public/weather/places/meta.json"))
     outputs.file(out)
     commandLine("node", "scripts/gen-schedule-vectors.mjs", out.get().asFile.absolutePath)
 }

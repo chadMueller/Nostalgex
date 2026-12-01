@@ -135,6 +135,21 @@ class EpisodeOrderVectorTest {
         }
     }
 
+    /** One day is one order: the order a day is packed under is the one passed in, whatever the setting says by then (a press mid-pack). */
+    @Test
+    fun aDayIsPackedUnderTheOrderItWasHanded() {
+        val m = DailyManifest(utc, InMemoryManifestStore())
+        assertEquals(EpisodeOrder.CLASSIC_RERUNS, m.episodeOrder)
+        for (c in e["packDay"]!!.jsonArray.map { it.jsonObject }) {
+            val got = m.packDay(
+                poolC, c["dayStart"]!!.jsonPrimitive.long, c["day"]!!.jsonPrimitive.long, c["channel"]!!.jsonPrimitive.int,
+                c["aired"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(), false, (c["last"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                order = order(c["order"]!!.jsonPrimitive.content),
+            )
+            assertEquals("packDay ${c["name"]!!.jsonPrimitive.content} on an instance set to CLASSIC RERUNS", c["blocks"]!!.jsonPrimitive.content, blocks(got))
+        }
+    }
+
     /** The older fixtures (A, B), whose shows carry no tags and no ids: the default order is CLASSIC RERUNS, as the engine's. */
     @Test
     fun theOlderFixturesUnderTheDefaultOrder() {

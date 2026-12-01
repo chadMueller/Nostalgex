@@ -172,7 +172,11 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
      * after the lineup against it and seen by nothing. Returns channel id to its day's blocks.
      * Mirrors DailyManifestScheduler.packLineupDay.
      */
-    private fun packLineupDay(entries: List<Entry>, extra: Entry?, atMs: Long, serverKey: String): Map<Int, List<StoredBlock>> {
+    private fun packLineupDay(
+        entries: List<Entry>, extra: Entry?, atMs: Long, serverKey: String,
+        /** The order this pack is under, read once by the caller: every day packed here is packed and fingerprinted under it. */
+        order: EpisodeOrder,
+    ): Map<Int, List<StoredBlock>> {
         val dayStartSec = Math.floorDiv(startOfLocalDayMs(atMs), 1000L)
         val dayKey = localDayKey(atMs)
         val dayNumber = localDayNumber(atMs)
@@ -184,8 +188,8 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             val prev = storedBlocks(serverKey, extra.channel.id, yesterdayKey)
             val packed = packDay(extra.pool, dayStartSec, dayNumber, extra.channel.id, prev.mapTo(HashSet()) { it.ratingKey },
                 extra.channel.isPremiereChannel, prev.lastOrNull()?.ratingKey, memo.occupancy, extra.channel.gated,
-                prev.maxOfOrNull { it.endSec })
-            saveManifest(serverKey, Manifest(SCHEMA_VERSION, extra.channel.id, dayKey, poolFingerprint(extra.pool, episodeOrder), packed))
+                prev.maxOfOrNull { it.endSec }, order)
+            saveManifest(serverKey, Manifest(SCHEMA_VERSION, extra.channel.id, dayKey, poolFingerprint(extra.pool, order), packed))
             return mapOf(extra.channel.id to packed)
         }
         val occupancy = Occupancy()
@@ -202,7 +206,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         }
         val toPack = ArrayList<Pair<Entry, String>>()
         for (entry in all) {
-            val fp = poolFingerprint(entry.pool, episodeOrder)
+            val fp = poolFingerprint(entry.pool, order)
             val cached = loadManifest(serverKey, entry.channel.id, dayKey, fp)
             if (cached != null) {
                 if (entry !== extra) for (b in cached.blocks) occupancy.add(entry.channel.id, b.ratingKey, b.startSec, b.endSec, entry.channel.gated)
@@ -216,7 +220,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             val prev = yesterday.getValue(channel.id)
             val packed = packDay(entry.pool, dayStartSec, dayNumber, channel.id, prev.mapTo(HashSet()) { it.ratingKey },
                 channel.isPremiereChannel, prev.lastOrNull()?.ratingKey, occupancy, channel.gated,
-                prev.maxOfOrNull { it.endSec })
+                prev.maxOfOrNull { it.endSec }, order)
             saveManifest(serverKey, Manifest(SCHEMA_VERSION, channel.id, dayKey, fp, packed))
             packedBy[channel.id] = packed
             if (entry !== extra) {
@@ -284,14 +288,15 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         gated: Boolean = false,
         /** When the programme running over midnight from yesterday ends, if one is. */
         runsOverUntil: Long? = null,
+        /** EPISODE ORDER (I-103): the order this day is packed under. Read once by the caller, so one day is one order. */
+        order: EpisodeOrder = episodeOrder,
     ): List<StoredBlock> {
         val dayEndSec = dayStartSec + localDayLengthSec(dayStartSec)
         val totalPoolSec = pool.sumOf { it.duration.toLong() * 60 }
         if (totalPoolSec <= 0) return emptyList()
 
         val unplayed = pool.filter { it.ratingKey !in yesterdayAired }
-        // EPISODE ORDER (I-103), read once so one day is one order. Mirrors DailyManifestScheduler.packDay.
-        val order = episodeOrder
+        // EPISODE ORDER (I-103): one day is one order, the one passed in. Mirrors DailyManifestScheduler.packDay.
         val classic = order == EpisodeOrder.CLASSIC_RERUNS
         val follows = if (classic) seriesNext(pool) else emptyMap()
         val byKey = pool.associateBy { it.ratingKey }
@@ -403,7 +408,9 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
 
         val dayStartSec = Math.floorDiv(startOfLocalDayMs(atMs), 1000L)
         val dayKey = localDayKey(atMs)
-        val poolFP = poolFingerprint(validPool, episodeOrder)
+        // EPISODE ORDER (I-103), read once: the stored day is looked up, and any day packed below is packed and kept, under this one.
+        val order = episodeOrder
+        val poolFP = poolFingerprint(validPool, order)
         val channelId = channel.id
 
         loadManifest(serverKey, channelId, dayKey, poolFP)?.let { return resolveBlocks(it.blocks, validPool) }
@@ -415,7 +422,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         val at = lineup.indexOfFirst { it.channel.id == channelId }
         val self = Entry(channel, validPool)
         if (at >= 0) lineup[at] = self
-        val packed = packLineupDay(lineup, if (at >= 0) null else self, atMs, serverKey)[channelId]
+        val packed = packLineupDay(lineup, if (at >= 0) null else self, atMs, serverKey, order)[channelId]
         return resolveBlocks(packed ?: emptyList(), validPool)
     }
 
@@ -848,6 +855,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             return result
         }
 
+        /** FNV-1a over the ratingKey, murmur3 finalizer: a premiere slot per (channel, item). */
         fun premiereOffset(channelId: Int, ratingKey: String): Long {
             val slots = max(1L, PREMIERE_SPREAD_SECONDS / PREMIERE_SLOT_SECONDS).toULong()
             var x = channelId.toLong().toULong() + 0x9E3779B97F4A7C15uL
