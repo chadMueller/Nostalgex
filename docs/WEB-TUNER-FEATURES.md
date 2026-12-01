@@ -235,6 +235,29 @@ Settings > GENERAL > PLAYBACK, a real button (no key needed). On unless switched
 
 ---
 
+## Open on weather
+
+Settings > CHANNELS & BUNDLES > LOCAL WEATHER, a row after SHOW THE WEATHER CHANNEL, a real button (no key needed). Off unless the viewer turns it on (`WEATHER_DEFAULT` in `scripts/nostalgex-last-channel.js`). With it on, opening the tuner, or reopening it after a reload, tunes CH 299 instead of the last channel or the first one. Trello N-100; the Apple TV is the reference.
+
+- **It wins over OPEN ON LAST CHANNEL.** A channel link (`?channel=`) still opens its own channel.
+- **Unavailable until it can work.** With no place set or the weather channel switched off the button is disabled, with a line that says why, and the tuner opens as usual. The choice stays stored, so it is back in force when both are.
+- **A load with no library channel at all** still shows the empty guide, as before.
+- Kept in the browser's own storage (`nostalgex_open_on_weather`, `0` or `1`; a browser that never pressed it holds nothing). Opening on the weather does not replace the remembered last channel.
+- Tests: `npm run test:last-channel` (the rule), `npm run test:open-on-weather:browser`.
+
+---
+
+## Screen awake on CH 299
+
+CH 299 has no `<video>`: it draws on a canvas and plays its music through an `<audio>` element, and a browser holds the display for a playing video, not for audio. So while CH 299 is on screen the page holds a screen wake lock (`navigator.wakeLock.request('screen')`). Trello N-099; the Apple TV's counterpart is #343. Code: `scripts/nostalgex-screen-awake.js`.
+
+- Let go on a channel change, when the tab is hidden, when the sleep timer has ended playback, when the weather channel is switched off and on sign-out. Taken again when the tab is visible again and the channel is still up.
+- Where there is no Wake Lock API, or the browser refuses, nothing happens and nothing is said. **The API needs a secure context**, so a Docker tuner opened at a plain `http://192.168.x.x` address has no wake lock; `https` and `localhost` do.
+- GUIDE TIMEOUT already treats CH 299 like any playing channel: a guide left alone over the weather loop goes to the picture alone.
+- Tests: `npm run test:screen-awake`, `npm run test:open-on-weather:browser`.
+
+---
+
 ## Playback scrobbling
 
 Reports "Now Playing" to the server and marks an item watched when the user has:

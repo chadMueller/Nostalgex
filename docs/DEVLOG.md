@@ -3,6 +3,23 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (web 1.0.25-next: OPEN ON WEATHER and the screen awake on CH 299, branch only, not released)
+
+**Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms" (N-100), and the Apple TV's #343 fix keeps the screen awake over CH 299 (N-099). The web plays the weather music through an `<audio>` element and nothing held a wake lock.
+
+**Changed (branch `web/1.0.25-next`, off main `fadecfa4`, `tunerVersion` 1.0.25, nothing tagged).**
+- OPEN ON WEATHER: a row in Settings, CHANNELS & BUNDLES, LOCAL WEATHER, directly under LOCATION, with the Apple TV's words. Off unless pressed. On, with the weather channel on and a place set, opening the tuner (or reopening it after a reload) tunes CH 299, ahead of OPEN ON LAST CHANNEL. A `?channel=` link still opens its own channel. With the channel off the button says CHANNEL OFF, with no place NO LOCATION (the channel is named first), is disabled, and the choice stays stored. Opening on CH 299 is the page's own tune, so it does not replace the remembered last channel. Key `nostalgex_open_on_weather` (`0` or `1`). The rule is in `scripts/nostalgex-last-channel.js` (`opensOnWeather`), which Roku ports as `LastChannel.brs`.
+- Screen awake: `scripts/nostalgex-screen-awake.js` holds `navigator.wakeLock.request('screen')` while CH 299 is on screen. Let go on a channel change, a hidden tab, the end of the sleep timer, the weather channel switched off and sign-out. Taken again on `visibilitychange`. Quiet where the API is missing or refused.
+- GUIDE TIMEOUT on CH 299: no change needed. The web counts CH 299 as the current channel, so the guide goes to the picture alone after the timeout, as over a film. The browser smoke holds that.
+
+**Measured (Chromium 151 on macOS, headless, `pmset -g assertions`; no TV browser or TV was available).**
+- Audio alone does not hold the display: an `<audio>` loop playing for 3 s left no assertion. `navigator.wakeLock.request('screen')` on the same page shows `NoDisplaySleepAssertion "Blink Wake Lock"`.
+- The real page, real API: no assertion on a library channel, one while CH 299 is on screen, none after a channel change, one again on return, none after the sleep timer ended playback.
+- A page served over plain http from the Mac's LAN address has `isSecureContext` false and `navigator.wakeLock` undefined (localhost and https have it). So a Docker tuner opened at `http://192.168.x.x:8080`, the usual way, gets no lock from this change.
+- Not measured: whether a TV browser (TV Bro on Google TV) honours the lock or lets the screen sleep on CH 299 without it.
+
+**Tests.** `npm run test:last-channel`, `npm run test:screen-awake`, `npm run test:open-on-weather:browser` (new; the first two are in `npm test`). Also `test:tuner-version`, `test:guide-timeout`, `selfhost:render:check`, `test:tuner-isolation`, `test:leak-guard` and `npm run build:selfhost` (the Docker output carries `nostalgex-screen-awake.js`, the weather row and `tunerVersion` 1.0.25). No full suite.
+
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
 **Why.** Roku 1.0.14 was published on the Roku Channel Store on Mon Nov 30 (the stick reports store app 890564 at 1.0.14), signed from public main `01be419a`. The site only talks about what people can install.
