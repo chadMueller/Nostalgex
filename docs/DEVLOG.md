@@ -20,7 +20,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Tests.** Full Android suite once at the cut, `:engine:test :app:testDebugUnitTest :app:lintRelease`: engine 610, app 35, 0 failures, 0 skipped, lint clean (release 14: 580 and 28). The first run failed one: `CollectionsTest.aCollectionOfEpisodesSchedulesThroughInterleaveByShow` still asserted the old "shuffled, not S/E order"; it is now the web smoke's check for CLASSIC RERUNS. New: `EpisodeOrderGoldenTest` (3, the Apple TV's SHUFFLE day) and `ScheduleParityGoldenTest` (3, the five shared cases) byte for byte, `EpisodeOrderVectorTest` (10), `WeatherPlaceAndLoopTest` (8), keyed cache and grouped upsert cases in `EnrichmentServiceTest`, `EnrichmentFileCacheTest` (3), `EpisodeOrderPrefsTest` (4), a `GuideTimeoutTest` case.
 
-**Unverified.** Not run on a Google TV. SHUFFLE and the grouped upsert were not run against the live shared table; the upsert body is held by unit tests and the Apple TV's and Roku's rule. The sleep timer on CH 299 on the real TV is not checked: on Android the player view keeps the screen on after the timer too (it holds on every screen), which is older than this release and is not changed here.
+**Unverified.** Not run on a Google TV. The grouped upsert was not run against the live shared table.
 
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
