@@ -13,6 +13,7 @@ import com.muellhaus.nostalgex.engine.ManifestStore
 import com.muellhaus.nostalgex.engine.StreamQuality
 import com.muellhaus.nostalgex.mediabrowser.MediaBrowserServer
 import com.muellhaus.nostalgex.engine.LaunchChannelMemory
+import com.muellhaus.nostalgex.engine.OpenOnWeather
 import com.muellhaus.nostalgex.engine.PlaybackDiagnostics
 import com.muellhaus.nostalgex.engine.PlexLocal
 import com.muellhaus.nostalgex.plex.PlexServer
@@ -249,6 +250,13 @@ class Prefs(private val prefs: SharedPreferences) {
             if (prefs.contains(LaunchChannelMemory.ENABLED_KEY)) prefs.getBoolean(LaunchChannelMemory.ENABLED_KEY, false) else null,
         )
         set(value) = prefs.edit().putBoolean(LaunchChannelMemory.ENABLED_KEY, value).apply()
+
+    /** OPEN ON WEATHER's switch (N-100): off unless the viewer turned it on, on this TV only. */
+    var openOnWeather: Boolean
+        get() = OpenOnWeather.isOn(
+            if (prefs.contains(OpenOnWeather.ENABLED_KEY)) prefs.getBoolean(OpenOnWeather.ENABLED_KEY, false) else null,
+        )
+        set(value) = prefs.edit().putBoolean(OpenOnWeather.ENABLED_KEY, value).apply()
 
     var lastWatchedChannel: LaunchChannelMemory.Saved?
         get() = prefs.getString(LaunchChannelMemory.SAVED_KEY, null)?.let { runCatching { json.decodeFromString<LaunchChannelMemory.Saved>(it) }.getOrNull() }

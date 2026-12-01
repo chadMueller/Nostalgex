@@ -45,6 +45,7 @@ import com.muellhaus.nostalgex.engine.ServerScan
 import com.muellhaus.nostalgex.engine.PlexLocal
 import com.muellhaus.nostalgex.engine.SettingsLoadStatus
 import com.muellhaus.nostalgex.engine.ServerSharing
+import com.muellhaus.nostalgex.engine.LaunchChannelChoice
 import com.muellhaus.nostalgex.engine.LaunchChannelMemory
 import com.muellhaus.nostalgex.engine.LibraryDiagnostics
 import com.muellhaus.nostalgex.engine.PlaybackDiagnostics
@@ -70,6 +71,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.muellhaus.nostalgex.engine.ChannelConfig
 import com.muellhaus.nostalgex.engine.LiveChannels
+import com.muellhaus.nostalgex.engine.OpenOnWeather
 import com.muellhaus.nostalgex.engine.Weather
 import com.muellhaus.nostalgex.weather.WeatherController
 import com.muellhaus.nostalgex.engine.GuideChannel
@@ -2246,20 +2248,24 @@ class AppModel(private val context: Context) : Playback.Listener {
         screen = Screen.Watching
         startClock()
         startDailyRefresh()
-        // The first channel, or with OPEN ON LAST CHANNEL on the one last tuned when it is still
-        // in the lineup under the same name (channelToOpenFirst).
-        // A link that came before the guide opens its channel instead, full screen, if it names one.
+        // What a launch tunes first (LaunchChannelChoice): a link's channel, then CH 299 with OPEN ON WEATHER on
+        // and a place set, then the channel last tuned with OPEN ON LAST CHANNEL on (when it is still in the
+        // lineup under the same name), then the first library channel. LOCAL WEATHER is a guest in the guide.
         val link = pendingLink?.also { pendingLink = null }?.takeIf { !demoMode }
-        val linked = link?.let { DeepLink.channelIndex(built.channels, { it.id }, { it.number }, it) }?.takeIf { it >= 0 }
-        if (linked != null) {
-            tuneFromViewer(built.channels[linked])
+        val linked = link?.let { DeepLink.channelIndex(built.channels, { it.id }, { it.number }, it) }?.takeIf { it >= 0 }?.let { built.channels[it] }
+        if (link != null && linked == null) Log.i(TAG, "LINK channel $link names no channel in the guide; opening as usual")
+        val launch = LaunchChannelChoice.choose(
+            built.channels, { it.weather }, linked,
+            openOnWeather = prefs.openOnWeather, weatherHasPlace = weather.place != null,
+            remembered = LaunchChannelMemory.channelToOpen(built.channels, { it.id }, { it.name }, prefs.openOnLastChannel, prefs.lastWatchedChannel),
+            demo = demoMode,
+        )!!
+        if (launch.viaLink) {
+            tuneFromViewer(launch.channel)
             fullScreen = true
-            return true
+        } else {
+            tune(launch.channel)
         }
-        if (link != null) Log.i(TAG, "LINK channel $link names no channel in the guide; opening as usual")
-        // LOCAL WEATHER is a guest in the guide: a launch opens on it only when it was the last channel watched and OPEN ON LAST CHANNEL is on.
-        val first = LaunchChannelMemory.channelToOpenFirst(built.channels, { it.id }, { it.name }, prefs.openOnLastChannel, prefs.lastWatchedChannel, demoMode)!!
-        tune(if (first.weather && !(prefs.openOnLastChannel && prefs.lastWatchedChannel?.id == first.id)) built.channels.firstOrNull { !it.weather } ?: first else first)
         return true
     }
 
@@ -2456,6 +2462,20 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun toggleOpenOnLastChannel() {
         openOnLastChannel = !openOnLastChannel
         prefs.openOnLastChannel = openOnLastChannel
+    }
+
+    // ── OPEN ON WEATHER (N-100, OpenOnWeather) ───────────────────────────
+
+    var openOnWeather by mutableStateOf(prefs.openOnWeather)
+        private set
+
+    /** Why the OPEN ON WEATHER row can't be used right now (CHANNEL OFF, NO LOCATION), or null when it can. */
+    val openOnWeatherBlocker: String? get() = OpenOnWeather.blocker(weather.channelOn, weather.place != null)
+
+    fun toggleOpenOnWeather() {
+        if (openOnWeatherBlocker != null) return
+        openOnWeather = !openOnWeather
+        prefs.openOnWeather = openOnWeather
     }
 
     /** GUIDE TIMEOUT (#290): 5 MIN unless the viewer chose otherwise. */

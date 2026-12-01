@@ -3,6 +3,27 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (Android release 16: OPEN ON WEATHER)
+
+**State.** Branch `android/release-16`, one commit on top of `android/release-15` (`26bc8a36`, PR #346, in Google review, untouched). versionCode 16, versionName 1.0.0. Not merged, no AAB, nothing uploaded.
+
+**Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms". The Apple TV builds it on `appletv/1.0.35-next` (Trello N-100); this is the Android port from the Apple TV's working copy and the written spec, because the Apple TV commit was not pushed yet. Re-check its final row text and rules once it is.
+
+**Changed.**
+- `engine/.../LaunchChannelChoice.kt` (new): `OpenOnWeather` (key `nostalgex_open_on_weather`, off by default, `blocker(channelOn, hasPlace)` giving CHANNEL OFF or NO LOCATION) and `LaunchChannelChoice.choose`, the launch order in one place: a link's channel (full screen), CH 299 with the switch on and a place set, the remembered channel (OPEN ON LAST CHANNEL), the first library channel. CH 299 is never the plain default. Demo mode ignores all three.
+- `AppModel.show` uses it in place of the inline weather guard; the link still resolves through `DeepLink.channelIndex` first. `Prefs.openOnWeather`, `AppModel.openOnWeather` / `openOnWeatherBlocker` / `toggleOpenOnWeather`.
+- Settings, CHANNELS & BUNDLES, LOCAL WEATHER: an OPEN ON WEATHER row between LOCATION and UNITS, the Apple TV's words. Not shown in demo mode. With the channel off or no place it shows CHANNEL OFF or NO LOCATION where the switch would be and a press does nothing; the stored choice is kept.
+- Not in `SyncedPreferences`: per TV, like OPEN ON LAST CHANNEL.
+- versionCode 15 to 16.
+
+**Behaviour that is new.** A TV that was last left on CH 299 with OPEN ON LAST CHANNEL on still opens on CH 299, as before. Nothing else about a launch changes while the switch is off.
+
+**Tests.** Targeted only, `:engine:test` for `LaunchChannelChoiceTest` (new, 19), `LaunchChannelMemoryTest` (8), `DeepLinkTest` (6), `SyncedPreferencesTest` (5), `WeatherLineupTest` (5), plus `:app:compileDebugKotlin`: 43 tests, 0 failures. The full suite was not run (it runs once at the cut).
+
+**Measured.** Emulator `nx_tv_1080p`, headless, the release 15 Plex stand-in (`projects/nostalgex-internal/android/release-16-2026-12-01/`, internal). Last channel CH 5: switch off, force-stop and relaunch opens CH 5; switch on opens CH 299. With the switch on, `nostalgex://channel/6` opens CH 6 full screen. With SHOW LOCAL WEATHER off the row reads CHANNEL OFF and a relaunch opens the last channel (CH 6), the stored switch still on.
+
+**Unverified.** Not run on a Google TV. The NO LOCATION row was not driven on the emulator (covered by `theRowSaysWhyItIsUnavailable`).
+
 ## 2026-12-01 (Android release 15: EPISODE ORDER, the #332 weather fixes, enrichment keyed by type and number, GUIDE TIMEOUT on CH 299)
 
 **State.** Branch `android/release-15`, off `android/release-14` (`6ff16cd0`, release 14 with main merged) with `origin/main` (`9e759d95`) merged in. Main's `android/` is still release 5's code, because #342 is not merged and release 14 is not on main; the weather code the #332 port needs only exists on the release 14 branch, so it is the base. versionCode 15, versionName 1.0.0. Not merged, no AAB uploaded.

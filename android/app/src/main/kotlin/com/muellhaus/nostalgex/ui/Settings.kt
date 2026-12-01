@@ -465,6 +465,23 @@ private fun WeatherPage(model: AppModel) {
             showToggle = false,
             modifier = Modifier.paneRow(model, "weather_place"),
         ) { model.settingsPicker = "weather_place" }
+        // OPEN ON WEATHER (N-100): not in demo mode, like OPEN ON LAST CHANNEL. Unavailable, with the reason where the
+        // switch would be, while the channel is switched off or has no place: a launch then opens as usual.
+        if (!model.demoMode) {
+            val blocker = model.openOnWeatherBlocker
+            ToggleRow(
+                title = "OPEN ON WEATHER",
+                subtitle = when (blocker) {
+                    "CHANNEL OFF" -> "Turn on SHOW LOCAL WEATHER to start on channel ${Weather.CHANNEL_NUMBER}"
+                    "NO LOCATION" -> "Set a LOCATION to start on channel ${Weather.CHANNEL_NUMBER}"
+                    else -> "Start on LOCAL WEATHER, channel ${Weather.CHANNEL_NUMBER}, instead of the last channel"
+                },
+                detail = blocker,
+                on = blocker == null && model.openOnWeather,
+                showToggle = blocker == null,
+                modifier = Modifier.paneRow(model, "weather_open_on"),
+            ) { model.toggleOpenOnWeather() }
+        }
         ToggleRow(
             title = "UNITS",
             subtitle = if (place == null) "Fahrenheit in the United States, Celsius elsewhere, unless you choose" else
