@@ -3,6 +3,15 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (site: Grok's approved platform copy on the blog and server pages)
+
+**Why.** The marketing audit found posts and server pages that still described Nostalgex as an Apple TV app (or Apple TV and Roku) now that Roku and the Android open beta are live. Chad approved Grok's copy in Slack (thread 1796150323.151249, replies 2 and 3) and it went in as written.
+
+**Changed.**
+- `nostalgex-on-roku`: the Fire TV or Android TV FAQ is the open beta answer. `90s-slasher...` and `best-90s-buddy-cop...`: the "How It Works" sentence and the closing lines name Apple TV, Roku, Android TV (open beta), the web tuner and Docker. `thanksgiving-marathon...`: WATERSHED and the sleep timer include Roku, the lede names the Android beta, and there is an Android bullet under "Where can I watch it?". `tunarr-ersatztv...`: the lede, the table cell, the platform bullet, "which one should I use" and three FAQs name Android TV and Google TV, with NostalgiaTV kept for Fire TV and building your own channels on Android (Grok gave no exact lines for this one, so the wording is mine, in the same terms).
+- `/plex`, `/jellyfin`, `/emby`: the "What do I need?" FAQ and its JSON-LD answer cover Apple TV, Roku, Android TV or Google TV (open beta) and the web tuner, and "needs no paid service" is gone. "collection Channel Packages" is "collection bundles" on all three pages (Chad named only /plex; the same words were on the other two).
+- Posts touched carry `updated: 2026-12-01`; the sitemap lastmod follows.
+
 ## 2026-12-01 (site: /android fixes after Chad looked at it, BETA markers)
 
 **Why.** Chad looked at the live /android page: "the android page needs work. mark it as beta". Three problems: the closing band had its heading left of centre over a centred button, the "Real TV, from your own shelf." section had its image slot empty (the page never had the figure /apple-tv and /roku have), and nothing said Beta.
