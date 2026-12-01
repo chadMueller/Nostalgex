@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "1.0.35",
+      "date": "DEC 2026",
+      "released": false,
+      "title": "LOCAL WEATHER keeps the screensaver away",
+      "bullets": [
+        "LOCAL WEATHER keeps your Apple TV awake like a show or a film, so the screensaver no longer starts over it. The sleep timer still turns it off."
+      ],
+      "fixes": [
+        "On LOCAL WEATHER, the guide goes full screen after GUIDE TIMEOUT, the same as on other channels."
+      ]
+    },
+    {
       "version": "1.0.34",
       "date": "NOV 2026",
       "released": true,

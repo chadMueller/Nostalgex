@@ -17,6 +17,8 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Other products.** Roku already plays the weather music through a hidden `Video` node so the stick stays awake. The web tuner plays it through an `<audio>` element and holds no wake lock; whether a browser or TV lets its screen sleep there is not checked.
 
+**Store cut, 1.0.35 (60).** Version 1.0.35 and build 60 in all four configurations; a `content/changelog.json` entry with `released: false`, so the site still shows 1.0.34. Not uploaded. A device check on the low-end Apple TV HD did not happen: it was asleep, tvOS refuses a foreground launch then, and it needs pairing for anything that could wake it from the Mac.
+
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
 **Why.** Roku 1.0.14 was published on the Roku Channel Store on Mon Nov 30 (the stick reports store app 890564 at 1.0.14), signed from public main `01be419a`. The site only talks about what people can install.
