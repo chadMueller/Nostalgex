@@ -3,6 +3,20 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (Apple TV: the weather channel keeps the screensaver off, #343)
+
+**Why.** Tuned to CH 299 LOCAL WEATHER, the tvOS screensaver came up after the TV's idle time. The app has one rule for whether the Apple TV may sleep (`ScreenAwakePolicy.keepsAwake`), and `RootView` writes it to `UIApplication.isIdleTimerDisabled`. It held only for `playbackState == .playing` or a foreground load. `startWeatherChannel()` stops the player and sets `.idle`, because the channel is drawn by the app, and its music is an `AVAudioPlayer`, which does not hold the idle timer. So nothing held it.
+
+**Changed (`appletv/1.0.35-next`).**
+- `WeatherController.holdsScreenAwake`, an observed property set in `syncMusic()` from the same condition that plays the music: a weather view on screen, the app in front, the channel switched on, and the sleep timer has not stopped it. Going to the background and switching the channel off now go through `syncMusic()`, so it never goes stale; `stopMusic()` had no other caller and is gone. Under unit tests the music plays at volume 0.
+- `ScreenAwakePolicy.keepsAwake` takes `weatherOnScreen`; `AppState.keepsScreenAwake` passes the hold in.
+- GUIDE TIMEOUT counts CH 299 as playing. With the TV now held awake on the guide's weather picture, the guide would otherwise sit still forever (the burn-in GUIDE TIMEOUT exists to stop). It goes fullscreen after the timeout, as a film does.
+- Unchanged: the guide with nothing playing, the error screen, sign-out, the background, and the weather channel switched off all let the TV sleep. When the sleep timer runs out on CH 299, the hold lets go with the music.
+
+**Tests.** `ScreenAwakePolicyTests` (the rule with the weather flag) and `ScreenAwakeAppStateTests.testTheWeatherChannelHoldsLikeVideo` (through `WeatherController` and `AppState`: on screen, two views, sleep timer, retune, the Settings switch, tune away, and that an Observation watcher of `keepsScreenAwake` hears the change). Not checked on a real Apple TV.
+
+**Other products.** Roku already plays the weather music through a hidden `Video` node so the stick stays awake. The web tuner plays it through an `<audio>` element and holds no wake lock; whether a browser or TV lets its screen sleep there is not checked.
+
 ## 2026-11-28 (site: Apple TV 1.0.34 is live, the site flip and the v1.0.34 tag)
 
 **Why.** The App Store shows Apple TV 1.0.34 as READY_FOR_SALE (checked through the App Store Connect API and `npm run store:gate -- appletv 1.0.34`). The site only talks about what people can install, so the flip went out.
