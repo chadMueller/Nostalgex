@@ -55,7 +55,10 @@ if (cfg.playLive === true) {
   }
   const mainLive = body.slice(body.indexOf('<main'), body.indexOf('</main>'));
   if (!new RegExp('<a class="btn[^>]*href="' + cfg.playUrl.replace(/[.?]/g, '\\$&') + '"').test(mainLive)) failures.push('android.html has no Google Play button in the page body');
+  if (!/<h1>[\s\S]*?<span class="cta-sticker"[^>]*>Beta<\/span>[\s\S]*?<\/h1>/.test(body)) failures.push('android.html has no Beta sticker on the headline');
+  if (!/<img[^>]*src="\/screens\/android-[^"]*"[\s\S]*?<img[^>]*src="\/screens\/android-/.test(body)) failures.push('android.html has fewer than two Android screenshots (the hero and the feature list)');
   const home = read('index.html');
+  if (!/class="tile tile--orange" href="\/android">[\s\S]*?tile-mark[\s\S]*?<span class="cta-sticker">Beta<\/span>/.test(home)) failures.push('index.html Android tile has no icon or no Beta sticker');
   if (/tile--soon" href="\/android"|Coming soon/i.test(home)) failures.push('index.html still has Android TV as Coming soon');
   for (const f of [...pages, 'public/llms.txt', 'README.md']) {
     if (/play\.google\.com\/apps\/(?:testing|internaltest)/.test(read(f))) failures.push(`${f} has a Play testing (join) link`);

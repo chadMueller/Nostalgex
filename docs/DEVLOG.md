@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (site: /android fixes after Chad looked at it, BETA markers)
+
+**Why.** Chad looked at the live /android page: "the android page needs work. mark it as beta". Three problems: the closing band had its heading left of centre over a centred button, the "Real TV, from your own shelf." section had its image slot empty (the page never had the figure /apple-tv and /roku have), and nothing said Beta.
+
+**Changed (site only).**
+- `/android`: a Beta sticker on the headline, the same sticker as the Roku one (a little higher on desktop so it clears the text); a real Android guide capture in the feature section (`public/screens/android-fam-jams-*.webp`, from the Google TV walk of 2026-11-11, real library, new wordmark; the release 15 and 16 emulator shots use a stub library with "Stub Film" titles, so none of them went on the site); the closing band is the same gradient band as /apple-tv, centred, with the Google Play button first.
+- Home: the Android tile has a Beta sticker (beside the arrow on a phone, because of its icon) and an original remote icon in the same line weight as the Apple TV and web tuner icons. Roku's New sticker is untouched. The tile's name now sits like Apple TV's.
+- Feature list checked line by line against `android/release-14` (the live build): the Plex QR, Fahrenheit and Celsius, radar sources, hidden Jellyfin libraries in the picker, the stripe select jumping to the bundle's first channel and the progress line in Settings are all in the code, so no line changed.
+- `scripts/android-section-check.mjs` now also wants the Beta sticker on the headline, two Android screenshots, and the icon and Beta sticker on the home tile. The dead `.android-bottom` styles are gone.
+- Screenshots before and after (desktop, phone and the home tiles row) are in `nostalgex-internal/.shots/site-android-2026-12-01/`.
+
+**Left.** The feature capture is from release 5 or 6 on the TV (Nov 11), so its text sizes are a little older than release 14. A fresh capture from the current build would replace it.
+
 ## 2026-12-01 (site: the Android TV open beta, the audit fixes)
 
 **Why.** Chad asked whether all the marketing is up to date with the releases (Apple TV 1.0.34, web and Docker 1.0.24, Roku 1.0.14, the Android open beta on Google Play). The audit found the site still saying Android was "Coming soon" and "Not on Google Play yet" while the Play listing is public with an Install button. Chad said go on the site rows ("yeah 1 and 2"). Store listings and the blog are with Grok and were not touched.

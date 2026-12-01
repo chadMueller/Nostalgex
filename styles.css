@@ -866,9 +866,8 @@ a { color: inherit; }
    on the site), so the name sits at the bottom like the dashed tile it replaces. */
 .tile--navy   { --tile-bg: var(--navy); color: var(--navy-ink); }
 .tile--navy .tile-name { margin-top: auto; }
-/* Orange: the Android TV tile. No mark on it either, so the name sits at the bottom. */
+/* Orange: the Android TV tile. */
 .tile--orange { --tile-bg: var(--orange); }
-.tile--orange .tile-name { margin-top: auto; }
 .tile:hover,
 .tile:focus-visible { transform: translate(-3px, -3px); box-shadow: 9px 9px 0 var(--ink); }
 .tile:focus-visible { outline: 3px solid var(--ink); outline-offset: 5px; }
@@ -941,6 +940,8 @@ a { color: inherit; }
   .tile--soon .cta-sticker { right: 12px; }
   /* The Roku tile keeps its arrow, so on a phone the New sticker moves to the left corner. */
   .tile--navy .cta-sticker { right: auto; left: 14px; }
+  /* The Android tile has an icon at the left, so its sticker sits beside the arrow. */
+  .tile--orange .cta-sticker { right: 56px; }
 }
 
 /* ---------- Guide (navy color block) ---------- */
@@ -2989,10 +2990,9 @@ pre.has-copy .copy-btn.is-copied { color: var(--cyan); border-color: var(--cyan)
   max-width: 46ch;
 }
 .page-android .android-status a { color: var(--ink); font-weight: 700; }
-.page-android .android-bottom { padding-bottom: 110px; border-top: 1px solid var(--hairline); }
-.page-android .android-bottom .cta-row { justify-content: center; }
-@media (max-width: 600px) {
-  .page-android .android-bottom { padding-bottom: 80px; }
+/* The Beta sticker sits a little higher than the Roku one so it clears the top of "on". */
+@media (min-width: 1025px) {
+  .page-android .hero h1 .cta-sticker { top: -20px; right: -6px; }
 }
 
 @media (max-width: 1024px) {
