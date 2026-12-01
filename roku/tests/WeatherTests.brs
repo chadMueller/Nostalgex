@@ -127,6 +127,7 @@ function NxRunWeatherTests(goldenPath as String) as Integer
     NxWxSearchChecks(r)
     NxWxRelayChecks(r, g)
     NxWxGuideChecks(r, g)
+    NxWxForecastReadChecks(r)
 
     ' One retry on a code 0 answer (the first request after the stick has idled), and only on code 0.
     for each c in [
@@ -575,6 +576,13 @@ sub NxWxGuideChecks(r as Object, g as Object)
     NxCheck(r, "insert: in the middle, the others keep their order", here[0].number.ToStr() + " " + here[1].number.ToStr() + " " + here[2].number.ToStr() + " " + here[3].number.ToStr(), "3 61 299 300")
     NxCheck(r, "insert: at the end, at the front and into nothing", NxWxInsertAt([{ number: 3 }], 1, { number: 9 }).Count().ToStr() + NxWxInsertAt([{ number: 3 }], 0, { number: 9 })[0].number.ToStr() + NxWxInsertAt([], 0, { number: 9 }).Count().ToStr(), "291")
     NxCheck(r, "guide: the channel", NxToStr(NxWxChannel().number) + " " + NxToStr(NxWxChannel().id) + " " + NxWxChannel().name, "299 1030000 LOCAL WEATHER")
+end sub
+
+' The saved forecast is read on the render thread when CH 299 is tuned (WeatherView.onActive), where there is no
+' roFileSystem (CreateObject gives invalid; the off-TV interpreter has none either). No saved forecast is "nothing",
+' not a crash: 1.0.14 stopped the app here on the first tune of CH 299 after a launch.
+sub NxWxForecastReadChecks(r as Object)
+    NxCheck(r, "forecast: a read with no roFileSystem finds nothing and does not stop", NxToStr(NxWxReadForecast("43.56,-80.44")), "")
 end sub
 
 ' Every value written after `"key": ` in the raw JSON, as text ("null" for null), in order.

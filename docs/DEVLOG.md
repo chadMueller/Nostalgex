@@ -41,6 +41,14 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Left.** Store listings, blog posts, the three server guides' Apple TV wording and the hero video (old logo) are not done. Android release 15 is in Google's review; the page names no release number.
 
+## 2026-12-01 (Roku 1.0.15 hotfix: tuning LOCAL WEATHER closed the app on the first try)
+
+**Why.** Roku 1.0.14 (store app 890564) goes back to Home the first time CH 299 is tuned after a launch, whenever a weather place is set. Measured on the stick on five ways of reaching the channel, 15 of 15 tries. The cause is one call: `NxWxReadForecast` (added in 1.0.14 to keep a file error out of the console) asks `CreateObject("roFileSystem")` for `Exists` on the render thread, where that object is not available. The call came back invalid and the app stopped.
+
+**Changed.** `roku/source/weather/WeatherStore.brs`: the read checks the object is there before using it; with none it reads the file as before 1.0.14. `roku/tests/WeatherTests.brs`: a read with no roFileSystem finds nothing (it stopped the interpreter on the old code). `roku/manifest`: build 15, version 1.0.15. Nothing else is in this build; OPEN ON WEATHER waits for 1.0.16.
+
+**State.** Branch `roku/1.0.15-hotfix`, not merged, not signed, not uploaded.
+
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
 **Why.** Roku 1.0.14 was published on the Roku Channel Store on Mon Nov 30 (the stick reports store app 890564 at 1.0.14), signed from public main `01be419a`. The site only talks about what people can install.
