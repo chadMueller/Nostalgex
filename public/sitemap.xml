@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://www.nostalgex.app/</loc><lastmod>2026-11-28</lastmod></url>
+  <url><loc>https://www.nostalgex.app/</loc><lastmod>2026-12-01</lastmod></url>
   <url><loc>https://www.nostalgex.app/apple-tv</loc><lastmod>2026-11-28</lastmod></url>
   <url><loc>https://www.nostalgex.app/roku</loc><lastmod>2026-12-01</lastmod></url>
-  <url><loc>https://www.nostalgex.app/android</loc><lastmod>2026-11-16</lastmod></url>
+  <url><loc>https://www.nostalgex.app/android</loc><lastmod>2026-12-01</lastmod></url>
   <url><loc>https://www.nostalgex.app/plex</loc><lastmod>2026-11-09</lastmod></url>
   <url><loc>https://www.nostalgex.app/jellyfin</loc><lastmod>2026-11-09</lastmod></url>
   <url><loc>https://www.nostalgex.app/emby</loc><lastmod>2026-11-09</lastmod></url>
@@ -11,7 +11,7 @@
   <url><loc>https://www.nostalgex.app/support</loc><lastmod>2026-10-09</lastmod></url>
   <url><loc>https://www.nostalgex.app/how-channels-work</loc><lastmod>2026-11-04</lastmod></url>
   <url><loc>https://www.nostalgex.app/privacy</loc><lastmod>2026-11-15</lastmod></url>
-  <url><loc>https://www.nostalgex.app/terms</loc><lastmod>2026-10-21</lastmod></url>
+  <url><loc>https://www.nostalgex.app/terms</loc><lastmod>2026-12-01</lastmod></url>
 <!-- SELFHOST:START (auto-generated) -->
   <url><loc>https://www.nostalgex.app/self-host</loc><lastmod>2026-10-15</lastmod></url>
 <!-- SELFHOST:END (auto-generated) -->

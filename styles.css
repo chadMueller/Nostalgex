@@ -866,6 +866,9 @@ a { color: inherit; }
    on the site), so the name sits at the bottom like the dashed tile it replaces. */
 .tile--navy   { --tile-bg: var(--navy); color: var(--navy-ink); }
 .tile--navy .tile-name { margin-top: auto; }
+/* Orange: the Android TV tile. No mark on it either, so the name sits at the bottom. */
+.tile--orange { --tile-bg: var(--orange); }
+.tile--orange .tile-name { margin-top: auto; }
 .tile:hover,
 .tile:focus-visible { transform: translate(-3px, -3px); box-shadow: 9px 9px 0 var(--ink); }
 .tile:focus-visible { outline: 3px solid var(--ink); outline-offset: 5px; }
@@ -2986,14 +2989,9 @@ pre.has-copy .copy-btn.is-copied { color: var(--cyan); border-color: var(--cyan)
   max-width: 46ch;
 }
 .page-android .android-status a { color: var(--ink); font-weight: 700; }
-/* The Coming soon sign-up in place of a store button. The sticker hangs off its top-right corner. */
-.page-android .android-notify { position: relative; max-width: 520px; padding-top: 6px; }
-.page-android .android-notify .cta-sticker { top: -18px; right: 0; }
-.page-android .android-notify .subscribe-input { flex: 1 1 220px; }
 .page-android .android-bottom { padding-bottom: 110px; border-top: 1px solid var(--hairline); }
-.page-android .android-bottom .android-notify { margin: 8px auto 0; }
+.page-android .android-bottom .cta-row { justify-content: center; }
 @media (max-width: 600px) {
-  .page-android .android-notify .cta-sticker { right: 12px; }
   .page-android .android-bottom { padding-bottom: 80px; }
 }
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nostalgex for Apple TV: Live Channels for Plex, Jellyfin, Emby</title>
-<meta name="description" content="Turn your Plex, Jellyfin or Emby library into 130+ live channels with a retro TV guide. Free and open source on Apple TV and Roku, plus a free web tuner.">
+<meta name="description" content="Turn your Plex, Jellyfin or Emby library into 130+ live channels with a retro TV guide. Free and open source on Apple TV, Roku and Android TV (open beta), plus a free web tuner.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://www.nostalgex.app/">
 <link rel="icon" type="image/png" sizes="48x48" href="/logo/favicon-48.png">
@@ -12,7 +12,7 @@
 
 <!-- Open Graph -->
 <meta property="og:title" content="Nostalgex for Apple TV: Live Channels for Plex, Jellyfin, Emby">
-<meta property="og:description" content="Turn your Plex, Jellyfin or Emby library into 130+ live channels with a retro TV guide. Free and open source on Apple TV and Roku, plus a free web tuner.">
+<meta property="og:description" content="Turn your Plex, Jellyfin or Emby library into 130+ live channels with a retro TV guide. Free and open source on Apple TV, Roku and Android TV (open beta), plus a free web tuner.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.nostalgex.app/">
 <meta property="og:site_name" content="Nostalgex">
@@ -24,7 +24,7 @@
 <!-- Twitter -->
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Nostalgex for Apple TV: Live Channels for Plex, Jellyfin, Emby">
-<meta name="twitter:description" content="Turn your Plex, Jellyfin or Emby library into 130+ live channels with a retro TV guide. Free and open source on Apple TV and Roku, plus a free web tuner.">
+<meta name="twitter:description" content="Turn your Plex, Jellyfin or Emby library into 130+ live channels with a retro TV guide. Free and open source on Apple TV, Roku and Android TV (open beta), plus a free web tuner.">
 <meta name="twitter:image" content="https://www.nostalgex.app/og-site-1200.png">
 
 <script>
@@ -92,8 +92,8 @@
       "name": "Nostalgex",
       "url": "https://www.nostalgex.app/",
       "applicationCategory": "MultimediaApplication",
-      "operatingSystem": "tvOS 18.0 or later",
-      "description": "A free, open source Apple TV app that turns your Plex, Jellyfin or Emby library into 130+ live channels in 14 bundles, with a retro TV guide.",
+      "operatingSystem": "tvOS 18.0 or later, Roku OS, Android 9 or later",
+      "description": "A free, open source app for Apple TV, Roku and Android TV (open beta) that turns your Plex, Jellyfin or Emby library into 130+ live channels in 14 bundles, with a retro TV guide.",
       "image": "https://www.nostalgex.app/og-site-1200.png",
       "downloadUrl": "https://apps.apple.com/app/nostalgex/id6762563534",
       "installUrl": "https://apps.apple.com/app/nostalgex/id6762563534",
@@ -182,7 +182,8 @@
   <div class="announce" id="announce" role="region" aria-label="Announcement">
     <div class="announce-inner">
       <div class="announce-msgs">
-        <p class="announce-msg" data-id="roku-store-launch" data-ends="2026-12-07T00:00:00-05:00"><a class="announce-link" href="https://my.roku.com/account/add/NOSTALGEX" target="_blank" rel="noopener"><span class="announce-track"><span class="announce-text">Nostalgex is on the Roku Channel Store. Add it with the code NOSTALGEX.</span></span><span class="visually-hidden"> (opens in a new tab)</span></a></p>
+        <p class="announce-msg" data-id="android-open-beta"><a class="announce-link" href="/android"><span class="announce-track"><span class="announce-text">The Nostalgex open beta is live on Google Play for Android TV and Google TV. Anyone can jump in right now with no invite needed.</span></span></a></p>
+        <p class="announce-msg" data-id="roku-store-launch" data-ends="2026-12-07T00:00:00-05:00" hidden><a class="announce-link" href="https://my.roku.com/account/add/NOSTALGEX" target="_blank" rel="noopener"><span class="announce-track"><span class="announce-text">Nostalgex is on the Roku Channel Store. Add it with the code NOSTALGEX.</span></span><span class="visually-hidden"> (opens in a new tab)</span></a></p>
       </div>
       <button class="announce-pause" type="button" aria-pressed="false" aria-label="Pause scrolling">
         <svg class="announce-ico-pause" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
@@ -348,10 +349,9 @@
             </a>
           </li>
           <li>
-            <a class="tile tile--soon" href="/android">
-              <span class="cta-sticker">Coming soon</span>
+            <a class="tile tile--orange" href="/android">
               <span class="tile-name">Android TV</span>
-              <span class="tile-line">Plug and play on Android TV</span>
+              <span class="tile-line">Open beta on Google Play</span>
               <span class="tile-go" aria-hidden="true">&rarr;</span>
             </a>
           </li>

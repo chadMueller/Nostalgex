@@ -3,6 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (site: the Android TV open beta, the audit fixes)
+
+**Why.** Chad asked whether all the marketing is up to date with the releases (Apple TV 1.0.34, web and Docker 1.0.24, Roku 1.0.14, the Android open beta on Google Play). The audit found the site still saying Android was "Coming soon" and "Not on Google Play yet" while the Play listing is public with an Install button. Chad said go on the site rows ("yeah 1 and 2"). Store listings and the blog are with Grok and were not touched.
+
+**Changed.**
+- `/android`: the open beta is the status line, with a Google Play button in the hero and at the bottom, Android 9 or newer, the six countries, and an FAQ on Play, what you need, where the beta is and who to tell. "120+" is "130+". The notify form and both Coming soon stickers are gone. `content/android.json` has `playLive: true` and the Play URL, and `scripts/android-section-check.mjs` now checks that state: the page links to exactly that URL, says open beta, has no Coming soon, TODO or date, and no testing (join) link appears anywhere.
+- Home: the Android tile is orange, "Open beta on Google Play", no sticker (new `.tile--orange` in `styles.css`); the meta, og and twitter descriptions and the JSON-LD name Android TV. The og image `public/og-site-1200.png` is a hand-made composite with no generator, so it still says "Apple TV, Roku and the web"; it needs a new image.
+- The announcement bar has the open beta first, in the status line's words; the Roku store message stays until it ends on Dec 7.
+- `/self-host`: the 1.0.24 entry is in `content/tuner-releases.json` (it stopped at 1.0.23).
+- README: an Android TV (open beta) column and section, "All five are free", and the schedule paragraph rewritten to match PARITY.md (it said the web tuner had none of the premiere and sequel rules). `/terms` covers Android TV and Google, with the effective date December 1, 2026. `llms.txt` lists the Android page. Sitemap lastmod for `/`, `/android`, `/terms` and `/self-host`.
+- Repo description and topics (`gh repo edit`).
+
+**Checks.** changelog, readme versions, android:check, leak guard, tuner isolation, the render checks, announcements, channels doc and tuner version all pass. The build leaves the tuner assets with the same file names as before.
+
+**Left.** Store listings, blog posts, the three server guides' Apple TV wording and the hero video (old logo) are not done. Android release 15 is in Google's review; the page names no release number.
+
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
 **Why.** Roku 1.0.14 was published on the Roku Channel Store on Mon Nov 30 (the stick reports store app 890564 at 1.0.14), signed from public main `01be419a`. The site only talks about what people can install.
