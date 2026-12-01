@@ -17,28 +17,6 @@ enum PlaybackState: Equatable {
     case watershedHold
 }
 
-// MARK: - How retro mode frames the picture
-
-/// Retro mode crops the picture only in the guide's 4:3 box. Full screen keeps the whole
-/// picture, retro or not, as Roku always has (I-118, 2026-12-01).
-///
-/// Full screen used `.resizeAspectFill` in retro mode. A viewer's photos of 4K Dolby Vision
-/// files in full screen retro showed the picture's last row or column smeared across the
-/// bottom or right of the screen, a different depth on each show, and never with retro off.
-/// The CRT overlay can't do that (it is black lines and gradients sized to the screen, the same
-/// for every file), so the fill is the retro-only change to the picture. Not reproduced on the
-/// simulator, which has no Dolby Vision path; the device check is in the dev log.
-enum RetroPicture {
-    /// The guide's 4:3 box: retro fills it, so a wide picture is cropped to 4:3.
-    static func boxGravity(retroMode: Bool) -> AVLayerVideoGravity {
-        retroMode ? .resizeAspectFill : .resizeAspect
-    }
-
-    /// Full screen: always the whole picture. Scope films keep their bars and 4:3 shows their
-    /// sides, under the same screen-sized vignette and scanlines.
-    static let fullScreenGravity: AVLayerVideoGravity = .resizeAspect
-}
-
 // MARK: - AVPlayerLayer container (proper layout sizing)
 
 class PlayerContainerView: UIView {
@@ -121,7 +99,7 @@ struct VideoAreaView: View {
                         if let player {
                             RawVideoPlayer(
                                 player: player,
-                                videoGravity: RetroPicture.boxGravity(retroMode: retroMode)
+                                videoGravity: retroMode ? .resizeAspectFill : .resizeAspect
                             )
                         }
                     }

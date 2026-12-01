@@ -3,23 +3,6 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
-## 2026-12-01 (Apple TV: full screen retro keeps the whole picture, I-118; retro and subtitles, I-116)
-
-**Why (I-118).** A viewer's photos of 4K Dolby Vision files (Discord #support) show what they called a side fade that changes size from show to show, in Retro mode only. In the photos it is not a fade: the picture's last row is smeared down the bottom of the screen on one show, and the last column across the right on another. `CRTOverlayView` can't do that. It is black scanlines and gradients sized to the screen, with no input from the file, and its render tests still pass. The one retro-only change to the picture in full screen was `.resizeAspectFill`.
-
-**Changed (`appletv/1.0.36-next`, off the 1.0.35 branch).**
-- `RetroPicture` (Views/VideoAreaView.swift):
-  - Full screen is `.resizeAspect` with retro on or off, so the whole picture shows, as Roku's full screen always has.
-  - The guide's 4:3 box keeps the retro fill (`boxGravity`).
-  - Seen by everyone in full screen retro: a scope film keeps its bars and a 4:3 show its sides, under the same screen-sized vignette and scanlines. 16:9 files look the same as before.
-- The vignette stays relative to the screen, as Chad approved on 2026-11-27. It doesn't follow the video rectangle.
-
-**Not proven.** The simulator has no Dolby Vision path. A 3840x1920 HEVC Main 10 PQ clip filled the screen with no smear there, with fill or fit. The proof is a device check on a 4K Apple TV with a Dolby Vision profile 8.1 file in full screen retro, on 1.0.35 and then on this branch. If the smear stays on this branch, the cause is the overlay being composited over HDR video, not the fill.
-
-**I-116 (retro zoom zooms subtitles, reported on Google TV): Apple TV is not affected.** Measured on the simulator: the app's `PlayerContainerView` at 1920x1080, mov_text subtitles, 4:3, 2.39:1 and 16:9 clips, fill and fit. AVPlayerLayer lays subtitles out against the layer, not the video: the line was the same size and at the same place for every clip and gravity (61 to 67 px tall at 4K, with the same spread on the 16:9 clip, where fill and fit are identical). Apple TV also shows subtitles only in full screen, which is now never filled. Android's media3 `PlayerView` keeps its `SubtitleView` inside the zoomed `AspectRatioFrameLayout`, which is the reported bug; the port note is in the internal parity queue.
-
-**Tests.** `RetroPictureTests` (2) and `CRTOverlayRenderTests` (3): 5 of 5.
-
 ## 2026-12-01 (Apple TV: OPEN ON WEATHER, a launch opens on CH 299)
 
 **Why.** Chad, 2026-12-01: "lets also work on a setting in the weather channel area to open on weather by default". For 1.0.35, before anything is uploaded.
