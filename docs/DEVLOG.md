@@ -3,6 +3,20 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (Apple TV 1.0.36: HD HEVC in MKV is remuxed by Plex, not re-encoded, #344)
+
+**Why.** #344: on an Apple TV 4K, a 1080p HEVC MKV always played as a full video transcode, while H.264 MKVs remuxed. Measured against Chad's Plex with six 1080p HEVC MKVs, covering Main and Main 10, E-AC-3, AAC, TrueHD, Opus, and one Dolby Vision 8.1. The everyday request (`X-Plex-Platform=tvOS`, our client profile) came back `video=transcode h264` for all six: Plex's built-in tvOS profile picks MPEG-TS for HLS and has no remuxable HEVC there. The Generic hls/mp4 request that 4K Dolby Vision and HDR10 files already use (`dolbyVisionRemuxURL`) came back `video=copy hevc` for all six.
+
+**Changed (`appletv/1.0.36-next`, not 1.0.35: it changes the playback path).**
+- `shouldRemuxHEVCOverFMP4` decides which files take the remux: HEVC in MKV, up to 1920x1080, not Dolby Vision profile 7, up to 10-bit. It also needs an Apple TV that decodes HEVC, the local network, and a file inside the selected quality's size and bitrate.
+- Those files ask for the Generic fMP4 remux. 4K keeps its own rules (`shouldPreferOriginalVideo`). The Apple TV HD (no HEVC decoder) and remote servers keep the everyday request.
+- `resolveHEVCRemuxCandidate` takes the remux only when the decision says the video is copied. Otherwise it stops that session and plays the everyday request, so a file that played before still plays.
+- Audio the server can't copy (TrueHD, DTS, Opus, FLAC) is asked for as `ac3,eac3`. With the Generic list Plex made 6-channel AAC; with this it makes AC-3 5.1, as the everyday request did. AAC, AC-3, E-AC-3 and MP3 are copied.
+
+**Not proven on a TV.** The decision endpoint says copy, and the same fMP4 path plays 4K files every day. A soak of HD HEVC MKVs on an Apple TV 4K is still needed before this ships.
+
+**Tests.** `HEVCRemuxRouteTests` (5): the route, the files that keep the everyday request, remux taken only on a copy decision with the refused session stopped first, the Generic request, and the audio choice. Also `AutomaticOriginalVideoTests`, `PlaybackDecisionTests` and `PlexContainerSizeTests` still pass.
+
 ## 2026-12-01 (Apple TV 1.0.35: no light line round the screen in Retro, #341)
 
 **Why.** #341: a white or lighter 1 px line round the screen edges in full screen with Retro on, on an LG OLED, which can burn in. `CRTOverlayView` drew an "edge glow": a 2 pt white stroke at 4% over a rounded rectangle the size of the screen. Measured: rendered over black at 1920x1080 and 3840x2160, it lit the outermost pixels to 11/255.
