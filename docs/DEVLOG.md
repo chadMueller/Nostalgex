@@ -16,6 +16,16 @@ Commits carry the detail of *what*; this carries the *why*.
 **Not proven on a TV.** The decision endpoint says copy, and the same fMP4 path plays 4K files every day. A soak of HD HEVC MKVs on an Apple TV 4K is still needed before this ships.
 
 **Tests.** `HEVCRemuxRouteTests` (5): the route, the files that keep the everyday request, remux taken only on a copy decision with the refused session stopped first, the Generic request, and the audio choice. Also `AutomaticOriginalVideoTests`, `PlaybackDecisionTests` and `PlexContainerSizeTests` still pass.
+## 2026-12-01 (Apple TV 1.0.35: no analytics from Debug builds, the simulator, tests or harnesses)
+
+**Why.** Chad, 2026-12-01: "yes please shut off the debug and ui tests - that seems silly to be tracking that". TelemetryDeck warned the account is at 80% of its free monthly signals. `configureAnalytics()` skipped only unit tests, so simulator walks, UI tests, screenshot captures and Debug builds on the TVs all sent real signals.
+
+**Changed.**
+- `AnalyticsDestination.sendsSignals` is a pure function. Signals go out only from a Release build on a real Apple TV (App Store and TestFlight) with TelemetryDeck configured, outside unit tests (`XCTestConfigurationFilePath`), UI tests and harnesses (`NOSTALGEX_HARNESS_ROOT`, any `-uiTest...` argument) and the playback soak.
+- `realStoresApp` (the one UI test launch without a harness root) now adds `-uiTestNoAnalytics`.
+- Viewers see no change.
+
+**Tests.** `AnalyticsDestinationTests` (4), plus `AnalyticsGateTests` and `RateLinkTests` still pass. The UI test target builds, and `ui-test-isolation-check` is OK.
 
 ## 2026-12-01 (Apple TV 1.0.35: no light line round the screen in Retro, #341)
 
