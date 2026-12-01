@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (Apple TV 1.0.35: no light line round the screen in Retro, #341)
+
+**Why.** #341: a white or lighter 1 px line round the screen edges in full screen with Retro on, on an LG OLED, which can burn in. `CRTOverlayView` drew an "edge glow": a 2 pt white stroke at 4% over a rounded rectangle the size of the screen. Measured: rendered over black at 1920x1080 and 3840x2160, it lit the outermost pixels to 11/255.
+
+**Changed.** The stroke is gone. The vignette and scanlines are unchanged and black only, so nothing the overlay draws is lighter than black. With the stroke gone, the overlay rendered over black has at most 1/255 in a stray pixel, which is gradient dither, and every edge averages under 0.5/255. The 3% retro overscan (same build) keeps a file's own edge rows and columns off the screen too, which covers the "sometimes top and right, sometimes right and bottom" part of the report if those were the video's edges.
+
+**Tests.** `CRTOverlayRenderTests.testOverBlackNothingIsLitAtTheScreenEdge` (1080p and 4K): it failed with the stroke (11/255) and passes without it.
+
 ## 2026-12-01 (Apple TV 1.0.35: the holiday invite in the guide's type; retro overscan, I-118)
 
 **Why (holiday invite).** Chad, 2026-12-01, from the simulator guide: "tis the season call out is huge - that should be consistent with the sizing of the guide and should resize if necessary". `SeasonalInviteRow` was one row tall already, but its headline drew at 29 pt and its pill at 25 pt at every GUIDE TEXT SIZE. The rows' names are 17, 20 and 29 pt at SMALLER, DEFAULT and LARGER.
