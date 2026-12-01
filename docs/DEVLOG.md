@@ -3,6 +3,31 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (Apple TV 1.0.35: the holiday invite in the guide's type; retro overscan, I-118)
+
+**Why (holiday invite).** Chad, 2026-12-01, from the simulator guide: "tis the season call out is huge - that should be consistent with the sizing of the guide and should resize if necessary". `SeasonalInviteRow` was one row tall already, but its headline drew at 29 pt and its pill at 25 pt at every GUIDE TEXT SIZE. The rows' names are 17, 20 and 29 pt at SMALLER, DEFAULT and LARGER.
+
+**Changed (holiday invite).**
+- Both the headline and the pill are DM Mono Medium at the channel name's size for the step (`textSize` = `GuideTextMetrics.name`). The pill's padding scales with it: 6 pt above and below at DEFAULT.
+- One line always (`ViewThatFits`): if the headline and the pill don't both fit, the headline is dropped and the pill stays. The text never shrinks below row size.
+- Focus, Select and the question are unchanged.
+
+**Why (I-118).** A viewer's photos of 4K Dolby Vision files in full screen retro show the picture's last row smeared down the bottom of the screen on one show, and the last column across the right on another. It never happens with retro off. Chad wants the retro zoom kept ("the retro mode zooms in for good reason"), made smarter.
+
+**Changed (I-118).**
+- Retro fills its frame as before (`.resizeAspectFill`, which AVPlayerLayer works out from the presentation size) and then scales the picture 3% past it, as a CRT's overscan did. That's 1.5% off each edge: 16 pt of the height and 29 pt of the width in full screen. The guide's 4:3 box gets the same.
+- `PlayerContainerView` clips, keeps the layer the size of its frame and scales it with a transform.
+- A first try made the layer itself larger than the screen. That pushed a 4:3 show's subtitles off the bottom, because AVPlayerLayer lays subtitles out against its own bounds (measured on the simulator). With the transform, subtitles move 3% with the picture and stay on screen.
+- Retro off is unchanged.
+
+**Not proven.** The simulator has no Dolby Vision. The smear bands in the photos look deeper than 1.5% of the screen, so a 3% overscan hides a few edge rows but may not hide those. A 4K TV with a Dolby Vision 8.1 file in full screen retro is the check.
+
+**Tests.**
+- `SeasonalInviteSizeTests` (3): the text size at every step; the pill fits a row; the headline and pill fit one 1920 pt line for October, November and December at every step.
+- `RetroPictureTests` (9): the fill and overscan geometry for 16:9, 2.39, 4:3 and the guide box, and the container's layer and transform.
+- `CRTOverlayRenderTests` (3).
+- UI walk `SeasonalInviteSizeWalkTests` on 1080p and 4K simulators: the invite is one row at every step; up from channel 1 focuses it; Select opens the question.
+
 ## 2026-12-01 (Apple TV: OPEN ON WEATHER, a launch opens on CH 299)
 
 **Why.** Chad, 2026-12-01: "lets also work on a setting in the weather channel area to open on weather by default". For 1.0.35, before anything is uploaded.
