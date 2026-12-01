@@ -65,8 +65,8 @@ final class CRTOverlayRenderTests: XCTestCase {
         XCTAssertLessThan(topMid, middle - 0.2, "the top edge is darker than the middle")
     }
 
-    /// Over black, the first frame adds no light inside the edge: no band, no bright line, only the faint
-    /// edge stroke at the border. A guard on what the overlay draws at rest, not on a line that appears later.
+    /// Over black, the first frame adds no light inside the edge: no band, no bright line (the edge itself is
+    /// checked by `testOverBlackNothingIsLitAtTheScreenEdge`). A guard on what the overlay draws at rest, not on a line that appears later.
     func testTheFirstFrameAddsNoLightInsideTheEdge() throws {
         let view = CRTOverlayView()
             .frame(width: CGFloat(width), height: CGFloat(height))
@@ -80,11 +80,56 @@ final class CRTOverlayRenderTests: XCTestCase {
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-        // Away from the 2 pt edge stroke there is no light at all.
+        // No light at all inside the edge.
         var brightest: UInt8 = 0
         for y in 8..<(height - 8) {
             for x in 8..<(width - 8) { brightest = max(brightest, raw[(y * width + x) * 4]) }
         }
         XCTAssertEqual(brightest, 0, "over black the overlay adds no light inside the edge")
+    }
+
+    /// #341: over black, nothing the overlay draws is lighter than black anywhere, the screen's outermost pixels
+    /// included, at 1080p and at 4K. A white 2 pt "edge glow" stroke at 4% drew a faint light line round the screen
+    /// edge, which an OLED shows in a dark scene and can burn in.
+    func testOverBlackNothingIsLitAtTheScreenEdge() throws {
+        for scale in [1.0, 2.0] {
+            let w = 1920, h = 1080
+            let view = CRTOverlayView()
+                .frame(width: CGFloat(w), height: CGFloat(h))
+                .background(Color.black)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = scale
+            let cg = try XCTUnwrap(renderer.uiImage?.cgImage)
+            let pw = cg.width, ph = cg.height
+            var raw = [UInt8](repeating: 0, count: pw * ph * 4)
+            let context = try XCTUnwrap(CGContext(
+                data: &raw, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: pw, height: ph))
+            var brightest: UInt8 = 0
+            var at = (0, 0)
+            for y in 0..<ph {
+                for x in 0..<pw {
+                    let i = (y * pw + x) * 4
+                    let v = max(raw[i], raw[i + 1], raw[i + 2])
+                    if v > brightest { brightest = v; at = (x, y) }
+                }
+            }
+            // The gradients are dithered, so a stray pixel can read 1 or 2 out of 255; that is noise, not a line.
+            // The stroke lit every outer pixel to 11.
+            XCTAssertLessThanOrEqual(brightest, 2, "\(pw)x\(ph): the overlay lit pixel \(at) to \(brightest)/255 over black")
+            func mean(_ points: [(Int, Int)]) -> Double {
+                Double(points.reduce(0) { sum, p in
+                    let i = (p.1 * pw + p.0) * 4
+                    return sum + Int(max(raw[i], raw[i + 1], raw[i + 2]))
+                }) / Double(points.count)
+            }
+            let top = (0..<pw).map { ($0, 0) }, bottom = (0..<pw).map { ($0, ph - 1) }
+            let left = (0..<ph).map { (0, $0) }, right = (0..<ph).map { (pw - 1, $0) }
+            for (name, edge) in [("top", top), ("bottom", bottom), ("left", left), ("right", right)] {
+                XCTAssertLessThan(mean(edge), 0.5, "\(pw)x\(ph): the \(name) edge averages \(mean(edge))/255 over black")
+            }
+        }
     }
 }
