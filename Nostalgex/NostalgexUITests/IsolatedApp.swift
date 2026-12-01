@@ -36,7 +36,9 @@ extension XCTestCase {
         let destructive = arguments.filter { IsolatedAppRoots.destructiveFlags.contains($0) }
         XCTAssertTrue(destructive.isEmpty, "\(destructive) delete or rewrite stored data and only act under NOSTALGEX_HARNESS_ROOT")
         let app = XCUIApplication()
-        app.launchArguments = arguments
+        // No harness root here, so this flag marks the launch as a test: the app sends no analytics
+        // for any `-uiTest...` argument (AnalyticsDestination).
+        app.launchArguments = arguments + ["-uiTestNoAnalytics"]
         return app
         #endif
     }
