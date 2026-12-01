@@ -10,7 +10,9 @@
       ],
       "fixes": [
         "LOCAL WEATHER no longer lets the screensaver start. It keeps your Apple TV awake like a show or a film, and the sleep timer still turns it off.",
-        "On LOCAL WEATHER, the guide goes full screen after GUIDE TIMEOUT, the same as on other channels."
+        "On LOCAL WEATHER, the guide goes full screen after GUIDE TIMEOUT, the same as on other channels.",
+        "Retro mode no longer shows a stretched line along the edge of some 4K and Dolby Vision films.",
+        "The holiday bundle banner in the guide matches the guide's text size."
       ]
     },
     {
