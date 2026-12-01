@@ -3,6 +3,20 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (Apple TV: OPEN ON WEATHER, a launch opens on CH 299)
+
+**Why.** Chad, 2026-12-01: "lets also work on a setting in the weather channel area to open on weather by default". For 1.0.35, before anything is uploaded.
+
+**Changed (`appletv/1.0.35-next`).**
+- `OpenOnWeather` (Services/LaunchChannelMemory.swift): the switch, `nostalgex_open_on_weather`, off by default, per Apple TV and never synced, like OPEN ON LAST CHANNEL.
+- `LaunchChannelChoice.channel`: the launch order written once. A link's channel (when it is in the lineup), then CH 299 (switch on, CH 299 in the lineup, a place set), then OPEN ON LAST CHANNEL's channel, then the first library channel. `AppState.channelToOpenFirst` calls it, so the three launch sites (snapshot restore, a full load, demo) all follow it. Demo mode ignores the switch, as it ignores the launch memory.
+- Settings, CHANNELS & BUNDLES, LOCAL WEATHER: an OPEN ON WEATHER row under LOCATION, "Start on LOCAL WEATHER, channel 299, instead of the last channel". With the channel switched off or no place it shows CHANNEL OFF or NO LOCATION in place of the switch, says what to do, and a press does nothing; the stored switch is kept. Hidden in demo mode.
+- The Top Shelf builds `nostalgex://channel/<id>` links, but the app declares no URL scheme and has no `onOpenURL`, so no link reaches a launch today (PARITY.md says so too). `requestedChannelID` is where one goes; it wins over everything.
+
+**Tests.** `OpenOnWeatherTests` (16): the order with weather on and off, last channel on and off, a link, a link to a missing channel, the channel switched off, no place, no channels, the default and iCloud, a relaunch keeping the switch, demo mode, and AppState passing the switch and the real place. With `LaunchChannelMemoryTests`, `WeatherChannelLineupTests`, `ScreenAwakePolicyTests` and `ScreenAwakeAppStateTests`: 46 of 46. Walked on the simulator with `NostalgexUITests/OpenOnWeatherWalkTests` (demo guide with CH 299): off by default, ON, a relaunch opens on CH 299, with no place the row says NO LOCATION and a relaunch opens the first channel. Not on a TV: the bedroom Apple TV HD was asleep.
+
+**Other products.** Web, Roku and Android have no such setting; the port note is in the internal parity queue.
+
 ## 2026-12-01 (Apple TV: the weather channel keeps the screensaver off, #343)
 
 **Why.** Tuned to CH 299 LOCAL WEATHER, the tvOS screensaver came up after the TV's idle time. The app has one rule for whether the Apple TV may sleep (`ScreenAwakePolicy.keepsAwake`), and `RootView` writes it to `UIApplication.isIdleTimerDisabled`. It held only for `playbackState == .playing` or a foreground load. `startWeatherChannel()` stops the player and sets `.idle`, because the channel is drawn by the app, and its music is an `AVAudioPlayer`, which does not hold the idle timer. So nothing held it.

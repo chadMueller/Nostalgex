@@ -60,3 +60,38 @@ enum LaunchChannelMemory {
         return channels.first { $0.id == saved.id && $0.name == saved.name }
     }
 }
+
+/// OPEN ON WEATHER (N-100): a launch opens on CH 299 LOCAL WEATHER. The switch sits in Settings,
+/// LOCAL WEATHER, under LOCATION. Per Apple TV like OPEN ON LAST CHANNEL, never synced. Off unless the
+/// viewer turns it on. It only counts while the weather channel can play: its switch is on (so CH 299 is
+/// in the lineup) and a place is set. Otherwise the launch opens as if the switch were off.
+enum OpenOnWeather {
+    static let enabledKey = "nostalgex_open_on_weather"
+    static let enabledByDefault = false
+
+    static func isEnabled(defaults: UserDefaults = AppDefaults.standard) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool ?? enabledByDefault
+    }
+}
+
+/// Which channel a launch tunes first, in one place, so the order is written down once:
+///   1. a channel a link asked for (the Top Shelf's `nostalgex://channel/<id>`), when it is in the lineup;
+///   2. CH 299, when OPEN ON WEATHER is on, CH 299 is in the lineup and a weather place is set;
+///   3. the remembered channel (OPEN ON LAST CHANNEL, already resolved by `LaunchChannelMemory`);
+///   4. the first library channel. The weather channel is a guest in the guide, never the plain default.
+enum LaunchChannelChoice {
+    static func channel(in channels: [Channel],
+                        requestedChannelID: Int? = nil,
+                        openOnWeather: Bool,
+                        weatherHasPlace: Bool,
+                        remembered: Channel?) -> Channel? {
+        if let id = requestedChannelID, let asked = channels.first(where: { $0.id == id }) {
+            return asked
+        }
+        if openOnWeather, weatherHasPlace, let weather = channels.first(where: \.isWeather) {
+            return weather
+        }
+        if let remembered { return remembered }
+        return channels.first { !$0.isWeather } ?? channels.first
+    }
+}

@@ -4,11 +4,12 @@
       "version": "1.0.35",
       "date": "DEC 2026",
       "released": false,
-      "title": "LOCAL WEATHER keeps the screensaver away",
+      "title": "OPEN ON WEATHER, and LOCAL WEATHER keeps the screensaver away",
       "bullets": [
-        "LOCAL WEATHER keeps your Apple TV awake like a show or a film, so the screensaver no longer starts over it. The sleep timer still turns it off."
+        "OPEN ON WEATHER, in Settings, Channels & Bundles, Local Weather. Turn it on and Nostalgex opens on LOCAL WEATHER, channel 299, instead of your last channel. It needs a location set."
       ],
       "fixes": [
+        "LOCAL WEATHER no longer lets the screensaver start. It keeps your Apple TV awake like a show or a film, and the sleep timer still turns it off.",
         "On LOCAL WEATHER, the guide goes full screen after GUIDE TIMEOUT, the same as on other channels."
       ]
     },
