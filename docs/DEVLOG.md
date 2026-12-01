@@ -3,6 +3,32 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
+
+**Why.** Roku 1.0.14 was published on the Roku Channel Store on Mon Nov 30 (the stick reports store app 890564 at 1.0.14), signed from public main `01be419a`. The site only talks about what people can install.
+
+**Changed.**
+- `README.md`: the Roku heading is `1.0.14`.
+- `roku.html`: one EPISODE ORDER line at the top of the list, the same line as /apple-tv. The page has no version number and Roku has no changelog entry, so there is nothing else to flip. `public/sitemap.xml`: lastmod for `/roku`.
+- Tag `roku-v1.0.14` on `d7c2ba57`, the `releases.tsv` commit, lightweight, as `roku-v1.0.13` sits on its `releases.tsv` commit. CI runs on pushes to main and pull requests, and Docker only on `tuner-v*`, so the tag started nothing.
+- GitHub releases `v1.0.34` (the README's "Full release notes" link works now) and `roku-v1.0.14`, both not marked Latest so `tuner-v1.0.24` keeps that.
+
+**Checks.** changelog, readme versions, leak guard, `roku:render:check` and tuner isolation pass; the build leaves the tuner pages and the generated regions unchanged.
+
+**Half-done.** The release email and the Discord post are with Chad and Grok, not drafted here.
+
+## 2026-11-28 (site: Apple TV 1.0.34 is live, the site flip and the v1.0.34 tag)
+
+**Why.** The App Store shows Apple TV 1.0.34 as READY_FOR_SALE (checked through the App Store Connect API and `npm run store:gate -- appletv 1.0.34`). The site only talks about what people can install, so the flip went out.
+
+**Changed (91321e2b, live).**
+- `content/changelog.json`: the 1.0.34 entry is `released: true`; `index.html` re-rendered by the build and shows it.
+- `README.md`: the Apple TV heading, What's new in 1.0.34 (EPISODE ORDER first) and the Releases line.
+- `apple-tv.html`: one EPISODE ORDER line at the top of the list. `public/sitemap.xml`: lastmod for `/` and `/apple-tv`.
+- Tag `v1.0.34` on `6a588b8f`, the merge of `appletv/1.0.34-next` (archived from its `e654f2e1`) into main, as `v1.0.33` sits on its merge. Lightweight, like the earlier ones. Only `tuner-v*` tags start the Docker workflow.
+
+**Half-done.** The GitHub release page for `v1.0.34` does not exist, and the README's "Full release notes" link points at it. The release email and the Discord post are drafted, not sent (`nostalgex-internal/marketing/2026-11-28/`). `npm run changelog:discord` prints an em dash in its title, so the Discord text was written by hand instead.
+
 ## 2026-11-28 (Android release 14: closing the app on CHOOSE YOUR LIBRARIES no longer skips it, #338)
 
 **State.** Branch `android/release-14`, off `android/release-13` (`36a47bde`, the build in open testing). versionCode 14, versionName 1.0.0. Not on main, no AAB, not uploaded.
@@ -16,6 +42,7 @@ Commits carry the detail of *what*; this carries the *why*.
 **Tests.** `engine` `LibraryPickOwedTest` (5), `app` `LibraryPickOwedTest` (7: the saved flag over a relaunch, Jellyfin/Emby, CONTINUE, sign-out, the order of the launch steps), with `LibraryPickerGoldenTest` (11), `PlexLocalTest` (6) and `LocalPlexSignInTest` (12) unchanged and green. No vector moved.
 
 **Unverified.** Not run on a Google TV. The kill and relaunch was run on Plex (local server) only; Jellyfin and Emby share `chooseLibrariesOrScan`. The RETRY difference above is from reading the code, not run. A multi-server Plex relaunch where only one server answers lists one library and clears the flag (the Apple TV's known edge).
+
 
 ## 2026-11-28 (web 1.0.24, Roku 1.0.14 and Apple TV 1.0.34 land on main together)
 
