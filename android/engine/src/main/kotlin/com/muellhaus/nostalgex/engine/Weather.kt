@@ -51,17 +51,29 @@ object Weather {
     )
     val LOOP_SECONDS = SCREENS.sumOf { it.seconds }
 
+    /**
+     * The loop for a place: every screen, or without the radar when the place has no radar coverage ([hasRadar]), so the
+     * loop is only screens that carry data and is 45 seconds long instead of 65 (GitHub #332). Defaults to the full loop.
+     */
+    fun activeScreens(withRadar: Boolean = true): List<Screen> = if (withRadar) SCREENS else SCREENS.filter { it.id != "radar" }
+
+    fun loopSeconds(withRadar: Boolean = true): Int = if (withRadar) LOOP_SECONDS else activeScreens(false).sumOf { it.seconds }
+
     data class ScreenAt(val index: Int, val screen: Screen, val elapsed: Double, val remaining: Double)
 
-    /** Which screen is up at `nowMs` and how far into it: the loop runs on the wall clock, so every viewer sees the same one. */
-    fun screenAt(nowMs: Long): ScreenAt {
-        val loop = LOOP_SECONDS.toDouble()
+    /**
+     * Which screen is up at `nowMs` and how far into it: the loop runs on the wall clock, so every viewer sees the same one.
+     * `index` counts within the loop that is playing (`withRadar` false: no radar screen).
+     */
+    fun screenAt(nowMs: Long, withRadar: Boolean = true): ScreenAt {
+        val list = activeScreens(withRadar)
+        val loop = loopSeconds(withRadar).toDouble()
         var t = ((nowMs / 1000.0) % loop + loop) % loop
-        for ((i, s) in SCREENS.withIndex()) {
+        for ((i, s) in list.withIndex()) {
             if (t < s.seconds) return ScreenAt(i, s, t, s.seconds - t)
             t -= s.seconds
         }
-        return ScreenAt(0, SCREENS[0], 0.0, SCREENS[0].seconds.toDouble())
+        return ScreenAt(0, list[0], 0.0, list[0].seconds.toDouble())
     }
 
     // ── Units and numbers ──────────────────────────────────────────────────────
@@ -375,7 +387,10 @@ object Weather {
             (if (t != null) "&time=${java.net.URLEncoder.encode(t, "UTF-8")}" else "")
     }
 
-    /** The radar source for a place, or null: the card says RADAR NOT AVAILABLE IN YOUR AREA. */
+    /** Whether the radar screen is part of the loop for this place: only where [radarProvider] has a source. No place yet: the full loop. */
+    fun hasRadar(place: Place?): Boolean = place == null || radarProvider(place) != null
+
+    /** The radar source for a place, or null: the loop then has no radar screen ([activeScreens] without it). */
     fun radarProvider(place: Place?): RadarProvider? {
         val cc = place?.cc?.uppercase() ?: return null
         when (cc) {
@@ -504,7 +519,8 @@ object Weather {
     private val NOT_PLAIN = Regex("[^a-z0-9]")
     private fun plain(s: String): String = COMBINING.replace(Normalizer.normalize(s, Normalizer.Form.NFKD), "").lowercase().replace(NOT_PLAIN, "")
     private fun round2(n: Double) = Math.round(n * 100) / 100.0
-    const val MAX_RESULTS = 8
+    /** How many matches a search returns, whole postcodes first (GitHub #332). The picker scrolls. */
+    const val MAX_RESULTS = 36
 
     fun placeLabel(p: Place): String = listOf(p.name, p.region, p.cc).filter { it.isNotEmpty() }.joinToString(", ").uppercase()
 
@@ -546,11 +562,23 @@ object Weather {
 
     /**
      * A place finder over the static place files (scripts/build-weather-data.mjs, `places/` under the weather folder).
-     * `load(path)` gives the parsed JSON of a path under it (for example "places/meta.json") or null when there is no such file.
+     * `load(path)` gives the parsed JSON of a path under it (for example "places/meta.json"), returns null when there is no
+     * such file (a real 404: remembered), and throws when the file could not be read (a read error, bad JSON: never
+     * remembered, the next search asks again).
      */
     class PlaceIndex(private val load: (String) -> JsonElement?) {
+        /** path to what loaded, or to null for a file that is not there. A failed load has no entry. */
         private val shards = HashMap<String, JsonElement?>()
-        private fun shard(path: String): JsonElement? = shards.getOrPut(path) { runCatching { load(path) }.getOrNull() }
+        private fun shard(path: String): JsonElement? {
+            if (shards.containsKey(path)) return shards[path]
+            return try {
+                load(path).also { shards[path] = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
 
         private fun JsonArray.s(i: Int) = (this[i] as? JsonPrimitive)?.content ?: ""
         private fun JsonArray.d(i: Int) = (this[i] as? JsonPrimitive)?.doubleOrNull ?: 0.0
@@ -660,6 +688,12 @@ object Weather {
     }
 
     const val SUMMARY = "Current conditions, today’s forecast, the 5-day forecast and radar, in a loop."
+
+    /** The same line for a place with no radar coverage: its loop has no radar screen. */
+    const val SUMMARY_NO_RADAR = "Current conditions, today’s forecast and the 5-day forecast, in a loop."
+
+    /** The info panel's line before a forecast is in: the loop as it plays for the place. */
+    fun loopSummary(place: Place?): String = if (hasRadar(place)) SUMMARY else SUMMARY_NO_RADAR
     const val NO_PLACE_SUMMARY = "Set your location in Settings to see the forecast."
 
     /** The line the info panel shows under the place: "Cloudy, 6°C. Feels like 3°. High 7°, low 5°. Wind NNW 17 km/h." */

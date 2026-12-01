@@ -314,6 +314,14 @@ class Lineup(
     /** Watershed (Settings > SCHEDULE): read at every schedule, tune and next programme. */
     @Volatile var watershed = false
 
+    /**
+     * EPISODE ORDER (I-103, Settings > CHANNELS): the engine packs each day under it. A change takes effect when the
+     * schedules are built again ([rebuildSchedules]): the order is in the day's fingerprint, so today is packed again.
+     */
+    var episodeOrder: EpisodeOrder
+        get() = engine.episodeOrder
+        set(value) { engine.episodeOrder = value }
+
     private fun poolNow(ch: GuideChannel, now: ZonedDateTime) = config.timeFilteredPool(ch.def, ch.pool, now.hour, watershed)
 
     /** Off the air until 9 PM because Watershed emptied it, not because it has nothing. */

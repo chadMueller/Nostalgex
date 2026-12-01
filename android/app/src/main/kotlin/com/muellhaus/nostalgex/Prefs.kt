@@ -3,6 +3,7 @@ package com.muellhaus.nostalgex
 import android.content.Context
 import android.content.SharedPreferences
 import com.muellhaus.nostalgex.engine.ChannelConfig
+import com.muellhaus.nostalgex.engine.EpisodeOrder
 import com.muellhaus.nostalgex.engine.GuideTextSize
 import com.muellhaus.nostalgex.engine.GuideTimeout
 import com.muellhaus.nostalgex.engine.LanguageChoice
@@ -192,6 +193,18 @@ class Prefs(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean("nostalgex_rating_nudge_has_launched", true).apply()
         return !seenBefore
     }
+
+    /**
+     * EPISODE ORDER (Settings > CHANNELS), under the Apple TV's and the web tuner's key. The default, CLASSIC RERUNS, is saved
+     * as no key, as they do.
+     */
+    var episodeOrder: EpisodeOrder
+        get() = EpisodeOrder.fromWire(prefs.getString(EpisodeOrder.STORAGE_KEY, null))
+        set(value) {
+            val editor = prefs.edit()
+            if (value == EpisodeOrder.CLASSIC_RERUNS) editor.remove(EpisodeOrder.STORAGE_KEY) else editor.putString(EpisodeOrder.STORAGE_KEY, value.wire)
+            editor.apply()
+        }
 
     /** WATERSHED (Settings > SCHEDULE), off unless switched on, under the Apple TV's key. */
     var watershed: Boolean

@@ -256,6 +256,25 @@ class AppModel(private val context: Context) : Playback.Listener {
         }
     }
 
+    /**
+     * EPISODE ORDER (I-103), in Settings > CHANNELS: CLASSIC RERUNS airs two consecutive episodes of a show back to back,
+     * SHUFFLE one at a time. A change packs today again under the new order (the order is in the day's fingerprint); what
+     * is on keeps playing to its end, as on the Apple TV.
+     */
+    var episodeOrder by mutableStateOf(prefs.episodeOrder)
+        private set
+
+    fun cycleEpisodeOrder() {
+        episodeOrder = episodeOrder.next
+        prefs.episodeOrder = episodeOrder
+        val l = lineup ?: return
+        l.episodeOrder = episodeOrder
+        scope.launch {
+            withContext(Dispatchers.Default) { l.rebuildSchedules() }
+            scheduleTick++
+        }
+    }
+
     /** SYNC WITH MY OTHER ANDROID TVS: whether this TV's settings are mirrored for Android's backup (SettingsBackup). Off by default. */
     var settingsBackup by mutableStateOf(prefs.settingsBackup)
         private set
@@ -802,7 +821,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             temperature = { weather.model?.let { "${Weather.fmtTemp(it.current.tempC, weather.units)}\u00B0${weather.units}" }.orEmpty() },
             summary = {
                 weather.model?.let { Weather.infoSummary(it, weather.units) }
-                    ?: if (weather.place == null) Weather.NO_PLACE_SUMMARY else Weather.SUMMARY
+                    ?: if (weather.place == null) Weather.NO_PLACE_SUMMARY else Weather.loopSummary(weather.place)
             },
         )
 
@@ -824,7 +843,13 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** The place finder over the shards in the app's assets (weather/places): nothing is asked of the network. */
     val weatherPlaces: Weather.PlaceIndex by lazy {
         Weather.PlaceIndex { path ->
-            runCatching { Json.parseToJsonElement(context.assets.open("weather/$path").bufferedReader().use { it.readText() }) }.getOrNull()
+            // A file that is not in the assets is a real 404 (remembered); a read error or bad JSON throws, and is asked again.
+            val text = try {
+                context.assets.open("weather/$path").bufferedReader().use { it.readText() }
+            } catch (e: java.io.FileNotFoundException) {
+                return@PlaceIndex null
+            }
+            Json.parseToJsonElement(text)
         }
     }
 
@@ -1094,6 +1119,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             val l = withContext(Dispatchers.Default) {
                 Lineup(config, null, DailyManifest(ZoneId.systemDefault(), manifestStore), DemoData.SERVER_KEY).apply {
                     watershed = prefs.watershed
+                    episodeOrder = prefs.episodeOrder
                     airFixed(DemoData.channels())
                     rebuildSchedules()
                 }
@@ -2182,6 +2208,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             .replace(Regex("[^A-Za-z0-9]"), "_").take(60)
         val lineup = Lineup(config, memberships, DailyManifest(ZoneId.systemDefault(), manifestStore), serverKey, mbServer?.kind ?: "plex", franchiseDefinitions.await())
         lineup.watershed = prefs.watershed
+        lineup.episodeOrder = prefs.episodeOrder
         lineup.franchiseChoices = franchiseChoices()
         lineup.setWeather(weatherRow())
         var built = 0
@@ -2456,7 +2483,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         while (true) {
             delay(GuideTimeout.CHECK_MS)
             val frontmost = screen == Screen.Watching && !fullScreen && !settingsOpen
-            val playing = channel != null && playback.player.isPlaying
+            // CH 299 counts as playing like a film does (#343): its picture is the app's own, over an idle player.
+            val playing = GuideTimeout.channelIsPlaying(channel != null, playback.player.isPlaying, weather.onScreen)
             if (GuideTimeout.shouldGoFullScreen(guideTimeout, lastRemoteActivityMs, SystemClock.elapsedRealtime(), frontmost, playing)) {
                 Log.i(TAG, "GUIDE TIMEOUT: ${guideTimeout.label} with no press on the guide; full screen on CH ${channel?.number}")
                 fullScreen = true

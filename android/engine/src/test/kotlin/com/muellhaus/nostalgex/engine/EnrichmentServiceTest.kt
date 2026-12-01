@@ -48,8 +48,8 @@ class EnrichmentServiceTest {
 
     private class MemoryCache : EnrichmentService.Cache {
         val rows = HashMap<String, EnrichmentService.CacheRow>()
-        override fun getMany(ids: List<String>) = synchronized(rows) { ids.mapNotNull { rows[it] }.associateBy { it.tmdbID } }
-        override fun putMany(rows: List<EnrichmentService.CacheRow>) = synchronized(this.rows) { rows.forEach { this.rows[it.tmdbID] = it } }
+        override fun getMany(keys: List<String>) = synchronized(rows) { keys.mapNotNull { rows[it] }.associateBy { it.key } }
+        override fun putMany(rows: List<EnrichmentService.CacheRow>) = synchronized(this.rows) { rows.forEach { this.rows[it.key] = it } }
     }
 
     private class MemoryBackoff : EnrichmentService.OmdbBackoff {
@@ -96,7 +96,7 @@ class EnrichmentServiceTest {
         assertEquals(2, r.stats.supabase)
     }
 
-    @Test fun upsertsGoInChunksOf200WithTheTmdbColumnsPinned() {
+    @Test fun upsertsGoInChunksOf200WithTheColumnsTheRowsCarryPinned() {
         val net = StubNet { url, body, _ ->
             when {
                 url.contains("/rest/v1/") && body == null -> ok("[]")
@@ -108,7 +108,8 @@ class EnrichmentServiceTest {
         val ups = net.calls.filter { it.isPost }
         assertEquals(listOf(200, 50), ups.map { Json.parseToJsonElement(it.body!!).jsonArray.size })
         assertEquals("resolution=merge-duplicates,return=minimal", ups[0].headers["Prefer"])
-        assertEquals("https://example.supabase.co/rest/v1/media_enrichments?columns=tmdb_id,media_type,keywords,networks,production_companies,tmdb_genres,franchise_id,franchise_name,fetched_at", ups[0].url)
+        // The relay's answer names no franchise, so no row has one: the columns are the TMDB ones it has a value for, never a null.
+        assertEquals("https://example.supabase.co/rest/v1/media_enrichments?columns=tmdb_id,media_type,keywords,networks,production_companies,tmdb_genres,fetched_at", ups[0].url)
         assertEquals(250, r.stats.upserted)
     }
 
@@ -169,7 +170,7 @@ class EnrichmentServiceTest {
 
         val r = svc.enrich(library(), nowMs = now)
         with(r.stats) { assertEquals(listOf(5, 0, 1, 2, 1, 1, 2), listOf(ids, local, supabase, fetched, misses, failed, upserted)) }
-        assertEquals(listOf("1", "2", "3"), r.records.keys.sorted())
+        assertEquals(listOf("movie:1", "movie:2", "tv:3"), r.records.keys.sorted())
         val items = EnrichmentService.attach(library(), r.records)
         assertEquals(listOf("A", "B", "Show", "Show"), items.filter { it.enrichment != null }.map { it.title })
         assertEquals(listOf("sitcom"), items[2].enrichment!!.keywords)
@@ -178,8 +179,8 @@ class EnrichmentServiceTest {
         assertEquals(listOf("2", "3"), Json.parseToJsonElement(supa[1].body!!).jsonArray.map { it.jsonObject["tmdb_id"]!!.jsonPrimitive.content }.sorted())
         val sent = f.calls.joinToString(" ") { it.url + " " + (it.body ?: "") }
         assertFalse(Regex("title|Show|Gone|tt\\d").containsMatchIn(sent))
-        assertNull(cache.rows["4"]!!.record)
-        assertFalse(cache.rows.containsKey("5"))
+        assertNull(cache.rows["movie:4"]!!.record)
+        assertFalse(cache.rows.containsKey("movie:5"))
 
         // Reload inside the TTL: nothing leaves the TV except the id that failed.
         val f2 = backend()
@@ -190,7 +191,7 @@ class EnrichmentServiceTest {
         assertEquals(listOf("fresh"), EnrichmentService.attach(library(), second.records)[1].enrichment!!.keywords)
 
         // And the local-only pass now builds from what the first load kept.
-        assertEquals(listOf("1", "2", "3"), service(backend(), cache).enrich(library(), remote = false, nowMs = now + 3_600_000).records.keys.sorted())
+        assertEquals(listOf("movie:1", "movie:2", "tv:3"), service(backend(), cache).enrich(library(), remote = false, nowMs = now + 3_600_000).records.keys.sorted())
 
         // Past the TTL: Supabase is asked again.
         val f3 = backend()
@@ -202,6 +203,132 @@ class EnrichmentServiceTest {
         val f = backend()
         service(f, config = EnrichmentService.Config("", "")).enrich(library(), nowMs = now)
         assertEquals(0, f.calls.size)
+    }
+
+    // ── A film and a show with one number (N-094: rows kept and looked up by type and number) ──
+
+    private val shared = listOf(MediaItem("film", title = "Film", tmdbID = 603), MediaItem("ep", title = "Show", type = "episode", tmdbID = 603))
+
+    @Test fun theKeyIsTheTypeAndTheNumber() {
+        assertEquals("movie:603", EnrichmentService.recordKey("movie", "603"))
+        assertEquals("tv:603", EnrichmentService.recordKey("tv", "603"))
+        assertEquals("anything but tv is a film", "movie:603", EnrichmentService.recordKey("episode", "603"))
+        assertEquals(listOf("movie:603", "tv:603"), EnrichmentService.workItems(shared.map { it.tmdbID?.toString() to it.type }).map { it.key })
+    }
+
+    @Test fun aShowIsStillFetchedWhenOnlyTheFilmWithItsNumberIsStored() {
+        val net = StubNet { url, body, _ ->
+            when {
+                url.contains("/rest/v1/") && body == null -> ok("""[{"tmdb_id":"603","media_type":"movie","keywords":["film row"]}]""")
+                url.contains("/rest/v1/") -> status(201)
+                url.endsWith("path=tv/603") -> ok("""{"keywords":{"results":[{"name":"show row"}]}}""")
+                else -> status(404)
+            }
+        }
+        val r = service(net).enrich(shared, nowMs = now)
+        assertEquals(listOf("movie:603", "tv:603"), r.records.keys.sorted())
+        assertEquals("the number is asked of the table once", 1, net.calls.count { it.url.contains("/rest/v1/") && !it.isPost })
+        assertTrue(net.calls.any { it.url.contains("tmdb_id=in.(603)&select=*") })
+        assertEquals("only the show goes to the relay", listOf("https://nostalgex.app/api/tmdb?path=tv/603"), net.calls.filter { it.url.contains("path=") }.map { it.url })
+        val items = EnrichmentService.attach(shared, r.records)
+        assertEquals(listOf("film row"), items[0].enrichment!!.keywords)
+        assertEquals(listOf("show row"), items[1].enrichment!!.keywords)
+        assertEquals("only the show was new to the table", 1, r.stats.upserted)
+    }
+
+    @Test fun aRowOfTheOtherTypeIsNotKept() {
+        // The table answers a show's number with the film's row only; nothing is attached to the show from it.
+        val net = StubNet { url, body, _ ->
+            when {
+                url.contains("/rest/v1/") && body == null -> ok("""[{"tmdb_id":"603","media_type":"movie","keywords":["film row"]}]""")
+                url.contains("/rest/v1/") -> status(201)
+                else -> status(429)
+            }
+        }
+        val show = listOf(MediaItem("ep", title = "Show", type = "episode", tmdbID = 603))
+        val r = service(net).enrich(show, nowMs = now)
+        assertEquals(emptyList<String>(), r.records.keys.toList())
+        assertNull(EnrichmentService.attach(show, r.records)[0].enrichment)
+    }
+
+    @Test fun theLocalCacheKeepsOneRowForEachType() {
+        val cache = MemoryCache()
+        val net = StubNet { url, body, _ ->
+            when {
+                url.contains("/rest/v1/") && body == null -> ok("[]")
+                url.contains("/rest/v1/") -> status(201)
+                url.endsWith("path=movie/603") -> ok("""{"keywords":{"keywords":[{"name":"f"}]}}""")
+                url.endsWith("path=tv/603") -> ok("""{"keywords":{"results":[{"name":"s"}]}}""")
+                else -> status(404)
+            }
+        }
+        service(net, cache).enrich(shared, nowMs = now)
+        assertEquals(listOf("movie:603", "tv:603"), cache.rows.keys.sorted())
+        val again = StubNet { _, _, _ -> status(500) }
+        val r = service(again, cache).enrich(shared, nowMs = now + 1000)
+        assertEquals(0, again.calls.size)
+        assertEquals(2, r.stats.local)
+        assertEquals(listOf("f"), EnrichmentService.attach(shared, r.records)[0].enrichment!!.keywords)
+        assertEquals(listOf("s"), EnrichmentService.attach(shared, r.records)[1].enrichment!!.keywords)
+    }
+
+    @Test fun serverGenresAreNotMergedAcrossTypes() {
+        val items = listOf(
+            MediaItem("film", tmdbID = 603, genres = listOf("Action")),
+            MediaItem("ep", type = "episode", tmdbID = 603, genres = listOf("Drama")),
+        )
+        assertEquals(mapOf("movie:603" to setOf("Action"), "tv:603" to setOf("Drama")), EnrichmentService.genresByTMDB(items))
+    }
+
+    // ── The upsert sends each row with the columns it has, in groups (N-093 on Apple TV and Roku, N-094) ──
+
+    private fun record(id: String, mediaType: String = "movie", franchiseID: Double? = null, franchiseName: String? = null) =
+        Enrichment(tmdbID = id, mediaType = mediaType, keywords = listOf("k"), fetchedAt = "2026-10-11T12:00:00.000Z", franchiseID = franchiseID, franchiseName = franchiseName)
+
+    @Test fun rowsWithTheSameColumnsGoTogetherAndNoRowCarriesANull() {
+        val groups = EnrichmentService.upsertGroups(
+            listOf(record("1"), record("2", franchiseID = 10.0, franchiseName = "Saga"), record("3"), record("4", "tv", franchiseID = 11.0, franchiseName = "Other")),
+            omdb = false,
+        )
+        assertEquals(2, groups.size)
+        assertEquals(listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "fetched_at"), groups[0].columns)
+        assertEquals(listOf("1", "3"), groups[0].rows.map { it["tmdb_id"]!!.jsonPrimitive.content })
+        assertEquals(listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "franchise_id", "franchise_name", "fetched_at"), groups[1].columns)
+        assertEquals(listOf("2", "4"), groups[1].rows.map { it["tmdb_id"]!!.jsonPrimitive.content })
+        for (g in groups) for (row in g.rows) {
+            assertEquals("every row of a group has the group's keys", g.columns, row.keys.toList())
+            assertFalse(row.toString(), row.toString().contains("null"))
+        }
+    }
+
+    @Test fun aMixedBatchGoesOutAsOneRequestPerGroupEachNamingItsColumns() {
+        val net = StubNet { url, body, _ ->
+            when {
+                url.contains("/rest/v1/") && body == null -> ok("[]")
+                url.contains("/rest/v1/") -> status(201)
+                url.endsWith("path=movie/1") -> ok("""{"belongs_to_collection":{"id":10,"name":"Saga"}}""")
+                else -> ok("{}")
+            }
+        }
+        val r = service(net).enrich((1..3).map { MediaItem("k$it", tmdbID = it.toLong()) }, nowMs = now)
+        val ups = net.calls.filter { it.isPost }
+        assertEquals(2, ups.size)
+        for (u in ups) {
+            val rows = Json.parseToJsonElement(u.body!!).jsonArray.map { it.jsonObject }
+            val columns = u.url.substringAfter("columns=").split(",")
+            assertTrue(rows.all { it.keys.toList() == columns })
+            assertFalse(u.body!!, u.body!!.contains("null"))
+        }
+        // Title 1 has a franchise and is alone in its group; titles 2 and 3 have none and go together.
+        assertEquals(listOf(1, 2), ups.map { Json.parseToJsonElement(it.body!!).jsonArray.size }.sorted())
+        assertEquals(3, r.stats.upserted)
+    }
+
+    @Test fun anOmdbWriteLeavesOutWhatOmdbDidNotKnow() {
+        val full = record("5").copy(imdbID = "tt0000005", imdbRating = 7.4, imdbVotes = 45000.0, rtScore = 91.0, metacriticScore = 70.0, awards = "Won 1 Oscar")
+        val partial = record("6").copy(imdbID = "tt0000006", imdbRating = 6.0)
+        val groups = EnrichmentService.upsertGroups(listOf(full, partial), omdb = true)
+        assertEquals(listOf("tmdb_id,media_type,imdb_id,imdb_rating,imdb_votes,rt_score,metacritic_score,awards", "tmdb_id,media_type,imdb_id,imdb_rating"), groups.map { it.columns.joinToString(",") })
     }
 
     // ── OMDb ────────────────────────────────────────────────────────────────
@@ -240,7 +367,9 @@ class EnrichmentServiceTest {
         assertEquals(50, r.stats.omdbFetched)
         val ups = f.calls.filter { it.isPost }
         assertEquals(1, ups.size)
-        assertTrue(ups[0].url.endsWith("columns=${EnrichmentService.OMDB_COLUMNS.joinToString(",")}"))
+        // OMDb knew a rating and a vote count and nothing else: the columns are those with the key, not a null for the rest.
+        assertTrue(ups[0].url, ups[0].url.endsWith("columns=tmdb_id,media_type,imdb_id,imdb_rating,imdb_votes"))
+        assertFalse(ups[0].body!!.contains("null"))
         val rows = Json.parseToJsonElement(ups[0].body!!).jsonArray
         assertEquals(50, rows.size)
         assertEquals(45000.0, rows[0].jsonObject["imdb_votes"]!!.jsonPrimitive.content.toDouble(), 0.0)

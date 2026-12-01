@@ -81,6 +81,13 @@ class WeatherController(private val context: Context, private val scope: Corouti
     private var basemap: Basemap.Source? = null
     @Volatile private var active = false
 
+    /**
+     * CH 299 is on screen and running: the app is in front, the channel is tuned and the sleep timer has not stopped it
+     * (the music and the fetching run on this same answer, [activate] and [deactivate]). GUIDE TIMEOUT reads it, because
+     * the player is idle on this channel (#343).
+     */
+    val onScreen: Boolean get() = active
+
     private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
     private val relay = (BuildConfig.WEATHER_RELAY_URL.ifEmpty { RELAY }).trimEnd('/')
 
@@ -145,7 +152,7 @@ class WeatherController(private val context: Context, private val scope: Corouti
                     ensureForecast(force = false)
                 } else if (now - lastBuildMs > 60_000) rebuildModel()
                 // The radar frames load from the TODAY screen on, so they are there when the radar comes up.
-                if (Weather.screenAt(now).index >= 1) ensureRadar()
+                if (Weather.screenAt(now, Weather.hasRadar(place)).index >= 1) ensureRadar()
                 delay(1000)
             }
         }

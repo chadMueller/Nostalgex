@@ -13,11 +13,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import com.muellhaus.nostalgex.AppModel
 import com.muellhaus.nostalgex.engine.GuideTextSize
+import com.muellhaus.nostalgex.engine.Weather
 import com.muellhaus.nostalgex.weather.WeatherPainter
 import kotlinx.coroutines.delay
 
 /**
- * LOCAL WEATHER's picture (I-016): the four screens on the 65 second wall-clock loop, drawn by [WeatherPainter] into whatever box it is
+ * LOCAL WEATHER's picture (I-016): the four screens on the 65 second wall-clock loop (three screens, 45 seconds, where the place has no radar), drawn by [WeatherPainter] into whatever box it is
  * given (the tuner's 4:3 picture, or the whole screen), letterboxed. It redraws only as often as the picture moves.
  */
 @Composable
@@ -28,7 +29,7 @@ internal fun WeatherScreen(model: AppModel, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
-            delay(painter.nextDelay(now))
+            delay(painter.nextDelay(now, Weather.hasRadar(wx.place)))
         }
     }
     // GUIDE TEXT SIZE: LARGER grows the text and never the layout; SMALLER and DEFAULT are the one size the screens are laid out for.

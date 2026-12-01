@@ -626,7 +626,7 @@ private fun WeatherLocationPage(model: AppModel) {
  */
 private fun lineupPackages(model: AppModel) = model.bundles.filter { !it.id.startsWith("collections-") && it.id != Lineup.FRANCHISES_BUNDLE }
 
-/** The Channels list (ChannelsHomePage): CHANNEL PACKAGES, FRANCHISES and MY COLLECTIONS with how many are on, LOCAL WEATHER with its place, then WATERSHED. */
+/** The Channels list (ChannelsHomePage): CHANNEL PACKAGES, FRANCHISES and MY COLLECTIONS with how many are on, LOCAL WEATHER with its place, EPISODE ORDER, then WATERSHED. */
 @Composable
 private fun ChannelsList(model: AppModel) {
     Column(verticalArrangement = Arrangement.spacedBy(u(10))) {
@@ -642,6 +642,15 @@ private fun ChannelsList(model: AppModel) {
             model.openChannelsPage("collections")
         }
         LinkRow("LOCAL WEATHER", weatherStatus(model), Modifier.paneRow(model, "channels_weather")) { model.openChannelsPage("weather") }
+        // EPISODE ORDER (I-103): one row that goes round the orders, as the Apple TV's does; its words say which is on.
+        ToggleRow(
+            title = "EPISODE ORDER",
+            subtitle = model.episodeOrder.explanation,
+            on = true,
+            detail = model.episodeOrder.title,
+            showToggle = false,
+            modifier = Modifier.paneRow(model, "episode_order"),
+        ) { model.cycleEpisodeOrder() }
         ToggleRow(
             title = "WATERSHED",
             subtitle = "18 and R-rated titles wait until 9 PM",

@@ -179,7 +179,7 @@ class WeatherPainter(context: Context) {
      * and stays readable (about 5.5:1 on the background), because MET Norway, GeoNames and the radar sources ask for attribution. The loop
      * pips stay at the bottom right.
      */
-    private fun footer(c: Canvas, st: Frame, screenIndex: Int, extraCredit: String?) {
+    private fun footer(c: Canvas, st: Frame, screens: List<Weather.Screen>, screenIndex: Int, extraCredit: String?) {
         val x = SAFE_X
         val base = H - SAFE_Y - 6
         val small = mono(16)
@@ -195,12 +195,12 @@ class WeatherPainter(context: Context) {
         }
         var y = base - (lines.size - 1) * 22f
         for ((t, color) in lines) { text(c, t, x, y, small, color); y += 22f }
-        // Loop pips on the right.
-        val pips = Weather.SCREENS.size
+        // Loop pips on the right: one per screen of the loop that is playing, three where the place has no radar.
+        val pips = screens.size
         val pw = 44f; val gap = 10f
         var px = W - SAFE_X - (pips * pw + (pips - 1) * gap)
         for (i in 0 until pips) {
-            fill.color = if (i == screenIndex) ACCENT.getValue(Weather.SCREENS[i].id) else OUTLINE
+            fill.color = if (i == screenIndex) ACCENT.getValue(screens[i].id) else OUTLINE
             c.drawRect(px, base - 12, px + pw, base - 2, fill)
             px += pw + gap
         }
@@ -386,10 +386,8 @@ class WeatherPainter(context: Context) {
         c.drawRect(MAP_X, MAP_Y, MAP_X + MAP_W, MAP_Y + MAP_H, fill)
         val provider = r.provider
         val frames = r.frames
-        if (r.status == "none") {
-            message(c, "RADAR NOT AVAILABLE IN YOUR AREA", "RADAR COVERS THE UNITED STATES, CANADA AND GERMANY", AMBER)
-            return null
-        }
+        // The loop has no radar screen where there is no coverage (`Weather.hasRadar`), so there is no slide for it; this only holds the map's colour.
+        if (r.status == "none") return null
         if (r.status == "loading" && frames.isEmpty()) { message(c, "LOADING RADAR", "THE MAP DRAWS AS SOON AS THE FRAMES ARRIVE", AMBER); return provider?.credit }
         if (r.status == "error" && frames.isEmpty()) { message(c, "RADAR UNAVAILABLE RIGHT NOW", "TRYING AGAIN SOON", AMBER); return provider?.credit }
         val place = st.place ?: return null
@@ -431,11 +429,14 @@ class WeatherPainter(context: Context) {
     // ── The picture ──
     /** Draws the channel for `st.nowMs` into a box of `width` x `height` pixels, letterboxed. Returns the screen id drawn. */
     fun render(c: Canvas, width: Float, height: Float, st: Frame): String {
-        val at = Weather.screenAt(st.nowMs)
+        // The loop for this place: no radar screen where there is no radar coverage (GitHub #332).
+        val withRadar = Weather.hasRadar(st.place)
+        val loop = Weather.activeScreens(withRadar)
+        val at = Weather.screenAt(st.nowMs, withRadar)
         var index = at.index
         var elapsed = at.elapsed
-        if (st.screenId != null) { index = Weather.SCREENS.indexOfFirst { it.id == st.screenId }.coerceAtLeast(0); elapsed = st.elapsedOverride ?: 4.0 }
-        val screen = Weather.SCREENS[index]
+        if (st.screenId != null) { index = loop.indexOfFirst { it.id == st.screenId }.coerceAtLeast(0); elapsed = st.elapsedOverride ?: 4.0 }
+        val screen = loop[index]
         // The whole box is the channel's, letterbox bars included: opaque, so nothing of what was playing shows around the 16:9 picture.
         c.drawColor(BG0)
         c.save()
@@ -458,7 +459,7 @@ class WeatherPainter(context: Context) {
             screen.id == "week" -> screenWeek(c, st, m)
             screen.id == "radar" && st.place != null -> extra = screenRadar(c, st, elapsed * 1000)
         }
-        footer(c, st, index, if (screen.id == "radar" && st.status != "noplace") extra else null)
+        footer(c, st, loop, index, if (screen.id == "radar" && st.status != "noplace") extra else null)
         // The change between screens: a quick wipe from the left.
         if (elapsed < WIPE && st.screenId == null) {
             val x = Math.round(W * (elapsed / WIPE)).toFloat()
@@ -470,8 +471,8 @@ class WeatherPainter(context: Context) {
     }
 
     /** How long to wait before the next draw: the picture only moves on the radar screen and during the wipe; elsewhere twice a second keeps the clock and the pulse right. */
-    fun nextDelay(nowMs: Long): Long {
-        val at = Weather.screenAt(nowMs)
+    fun nextDelay(nowMs: Long, withRadar: Boolean = true): Long {
+        val at = Weather.screenAt(nowMs, withRadar)
         if (at.elapsed < 0.45) return 50
         if (at.screen.id == "radar") return 120
         return 500
