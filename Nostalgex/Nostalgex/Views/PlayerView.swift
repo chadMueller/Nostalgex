@@ -25,11 +25,12 @@ struct PlayerView: View {
                 }
 
             // Video player - uses shared player from AppState
-            // Always show the player -- black background covers gaps during loading
+            // Always show the player -- black background covers gaps during loading.
+            // The whole picture in full screen, retro or not (RetroPicture, I-118).
             if let player = appState.player {
                 RawVideoPlayer(
                     player: player,
-                    videoGravity: appState.retroMode ? .resizeAspectFill : .resizeAspect
+                    videoGravity: RetroPicture.fullScreenGravity
                 )
                 .ignoresSafeArea()
             }
