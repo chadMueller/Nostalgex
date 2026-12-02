@@ -3,6 +3,8 @@ package com.muellhaus.nostalgex.playback
 import android.content.Context
 import android.graphics.Color
 import android.view.accessibility.CaptioningManager
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 
@@ -18,6 +20,7 @@ import androidx.media3.ui.SubtitleView
  * Android allows one edge type, so the outline is used alone. A drop shadow would have to replace
  * it, and the outline is what keeps white text readable over a bright scene.
  */
+@OptIn(UnstableApi::class)
 object CaptionLook {
     /** White text, transparent background, transparent window, a black outline, the default typeface. */
     val STYLE = CaptionStyleCompat(
