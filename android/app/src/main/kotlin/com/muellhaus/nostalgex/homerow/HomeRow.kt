@@ -1,5 +1,6 @@
 package com.muellhaus.nostalgex.homerow
 
+import android.annotation.SuppressLint
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -47,6 +48,8 @@ object HomeRow {
     fun read(context: Context): HomeRowSnapshot? = runCatching { File(context.filesDir, FILE).readText() }.getOrNull().let(HomeRowSnapshot::parse)
 
     /** Brings the row in line with the snapshot and the time. Safe to call from any thread, and when the provider is missing or refuses. */
+    // Lint flags these tvprovider builder getters/setters as RestrictedApi; they are the documented public API (PreviewProgram.Builder, fromCursor).
+    @SuppressLint("RestrictedApi")
     fun publish(context: Context, nowMs: Long = System.currentTimeMillis()) {
         val tiles = read(context)?.tiles(nowMs).orEmpty().filter { it.channelId.toString() !in removed(context) }
         try {
@@ -90,6 +93,8 @@ object HomeRow {
     }
 
     /** The viewer chose "remove" on a tile: it goes and is not put back (the system's ACTION_PREVIEW_PROGRAM_BROWSABLE_DISABLED). */
+    // Lint flags these tvprovider builder getters/setters as RestrictedApi; they are the documented public API (PreviewProgram.Builder, fromCursor).
+    @SuppressLint("RestrictedApi")
     fun programRemoved(context: Context, programId: Long) {
         runCatching {
             context.contentResolver.query(TvContractCompat.buildPreviewProgramUri(programId), null, null, null, null)?.use { c ->
@@ -129,6 +134,8 @@ object HomeRow {
         context.contentResolver.query(TvContractCompat.buildChannelUri(id), arrayOf(TvContractCompat.Channels._ID), null, null, null)?.use { it.moveToFirst() } == true
 
     /** The app's own programs on its channel: provider id to row id. (The provider allows no WHERE clause, so every row of the app is read.) */
+    // Lint flags these tvprovider builder getters/setters as RestrictedApi; they are the documented public API (PreviewProgram.Builder, fromCursor).
+    @SuppressLint("RestrictedApi")
     private fun existingPrograms(context: Context, channelId: Long): Map<String, Long> {
         val out = HashMap<String, Long>()
         context.contentResolver.query(TvContractCompat.PreviewPrograms.CONTENT_URI, PreviewProgram.PROJECTION, null, null, null)?.use { c ->
