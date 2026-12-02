@@ -1,29 +1,40 @@
 package com.muellhaus.nostalgex.engine
 
+import java.net.URLEncoder
+
 /**
  * OPEN IN PLEX and OPEN IN JELLYFIN (#321, N-102): what the Now Playing panel sends to the server's own app, so the
  * app lands on the programme and not on its home screen.
  *
- * The Apple TV's link, `plex://preplay/?metadataKey=...&server=...`, is the iOS and tvOS form; Plex for Android TV
- * opens and ignores it. The form Plex for Android and Android TV answers to is
- * `plex://server://<machineIdentifier>/com.plexapp.plugins.library/library/metadata/<ratingKey>` with ACTION_VIEW,
- * reported on Plex's forum (Android Intents, Android TV Intents) as opening the item's page, and playing it with
- * the extra `android.intent.extra.START_PLAYBACK` true. That is read from reports, not yet from a device.
+ * What Plex for Android TV (2026.23.1, `com.plexapp.android`) answers to, proven on the basement Google TV on 2026-12-01:
+ * `plex://watch/video?uri=<url-encoded server://<machineIdentifier>/com.plexapp.plugins.library/library/metadata/<ratingKey>>`,
+ * ACTION_VIEW aimed at the package. It starts the item playing at once (Aladdin, key 604). The other forms (the Apple TV's
+ * `plex://preplay/...`, `plex://server://...` with or without `autoPlay`, and an app.plex.tv link) were delivered to Plex and
+ * ignored: it stayed on its home screen. The form is Plex's own: its deep link handling matches
+ * `^server://([^/]+)/com\.plexapp\.plugins\.library(/.+)$` and its own Continue Watching rows build
+ * `plex://watch/video?uri=<encoded server uri>&offset=<viewOffset / 1000>` (read from the APK's dex), so the offset is in
+ * seconds. A cold start with Plex profiles shows Plex's "Who's watching?" first; that is Plex's own behaviour.
  */
 object OpenInPlex {
     /** Plex for Android TV (and for Android). */
     const val PACKAGE = "com.plexapp.android"
 
-    /** `true` plays the item, `false` opens its page. */
-    const val START_PLAYBACK_EXTRA = "android.intent.extra.START_PLAYBACK"
-
     private val machineId = Regex("[A-Za-z0-9]{8,64}")
     private val key = Regex("[0-9]{1,12}")
 
-    /** The link Plex for Android TV opens at the item, or null when the server or the item can't be named (a demo or odd key). */
-    fun itemLink(machineIdentifier: String?, ratingKey: String?): String? {
+    /** The item as Plex names it, `server://<machine>/com.plexapp.plugins.library/library/metadata/<key>`, or null when the server or the item can't be named (a demo or odd key). */
+    fun serverUri(machineIdentifier: String?, ratingKey: String?): String? {
         if (machineIdentifier == null || ratingKey == null || !machineId.matches(machineIdentifier) || !key.matches(ratingKey)) return null
-        return "plex://server://$machineIdentifier/com.plexapp.plugins.library/library/metadata/$ratingKey"
+        return "server://$machineIdentifier/com.plexapp.plugins.library/library/metadata/$ratingKey"
+    }
+
+    /**
+     * The link that plays the item in Plex for Android TV, from `offsetSec` seconds in (Plex's own `&offset=`, seconds), or null
+     * when the item can't be named. A negative offset counts as the start.
+     */
+    fun watchLink(machineIdentifier: String?, ratingKey: String?, offsetSec: Long = 0): String? {
+        val uri = serverUri(machineIdentifier, ratingKey) ?: return null
+        return "plex://watch/video?uri=${URLEncoder.encode(uri, "UTF-8")}&offset=${maxOf(0L, offsetSec)}"
     }
 
     /** The Apple TV's link, kept as the fallback: it is what OPEN IN PLEX sent before, and Plex at least opens for it. */

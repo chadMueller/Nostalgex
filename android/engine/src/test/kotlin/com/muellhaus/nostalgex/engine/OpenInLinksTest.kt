@@ -8,19 +8,36 @@ import org.junit.Test
 class OpenInLinksTest {
     private val machine = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 
-    @Test fun plexLinksTheItemOnItsServerForAMovieOrAnEpisode() {
-        // An episode and a movie are both just a rating key; the link is the item's page either way.
-        assertEquals("plex://server://$machine/com.plexapp.plugins.library/library/metadata/48213", OpenInPlex.itemLink(machine, "48213"))
-        assertEquals("plex://server://$machine/com.plexapp.plugins.library/library/metadata/7", OpenInPlex.itemLink(machine, "7"))
+    @Test fun plexNamesTheItemOnItsServerForAMovieOrAnEpisode() {
+        // An episode and a movie are both just a rating key; the link is the item's own either way.
+        assertEquals("server://$machine/com.plexapp.plugins.library/library/metadata/48213", OpenInPlex.serverUri(machine, "48213"))
+        assertEquals("server://$machine/com.plexapp.plugins.library/library/metadata/7", OpenInPlex.serverUri(machine, "7"))
+    }
+
+    /** The link proven on the Google TV: Plex for Android TV 2026.23.1 started Aladdin (604) playing at once. */
+    @Test fun theWatchLinkIsTheOneThatPlayedOnTheTV() {
+        assertEquals(
+            "plex://watch/video?uri=server%3A%2F%2F$machine%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F604&offset=0",
+            OpenInPlex.watchLink(machine, "604"),
+        )
+    }
+
+    @Test fun theWatchLinkCarriesTheOffsetInSecondsLikePlexsOwnRows() {
+        assertEquals(
+            "plex://watch/video?uri=server%3A%2F%2F$machine%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F48213&offset=2490",
+            OpenInPlex.watchLink(machine, "48213", offsetSec = 2490),
+        )
+        assertEquals("a negative offset is the start", true, OpenInPlex.watchLink(machine, "48213", -5)!!.endsWith("&offset=0"))
     }
 
     @Test fun plexHasNoLinkWhenTheServerOrTheItemCantBeNamed() {
-        assertNull("no machine identifier", OpenInPlex.itemLink(null, "48213"))
-        assertNull("blank machine identifier", OpenInPlex.itemLink("", "48213"))
-        assertNull("a machine identifier with a slash", OpenInPlex.itemLink("abc/../def12345", "48213"))
-        assertNull("no key", OpenInPlex.itemLink(machine, null))
-        assertNull("a key that is not a number", OpenInPlex.itemLink(machine, "48213/children"))
-        assertNull("a Jellyfin id", OpenInPlex.itemLink(machine, "0a1b2c3d4e5f60718293a4b5c6d7e8f9"))
+        assertNull("no machine identifier", OpenInPlex.watchLink(null, "48213"))
+        assertNull("blank machine identifier", OpenInPlex.watchLink("", "48213"))
+        assertNull("a machine identifier with a slash", OpenInPlex.watchLink("abc/../def12345", "48213"))
+        assertNull("no key", OpenInPlex.watchLink(machine, null))
+        assertNull("a key that is not a number", OpenInPlex.watchLink(machine, "48213/children"))
+        assertNull("a Jellyfin id", OpenInPlex.watchLink(machine, "0a1b2c3d4e5f60718293a4b5c6d7e8f9"))
+        assertNull(OpenInPlex.serverUri(machine, "48213/children"))
     }
 
     @Test fun thePreplayFallbackIsWhatItSentBefore() {
@@ -30,7 +47,6 @@ class OpenInLinksTest {
 
     @Test fun plexConstants() {
         assertEquals("com.plexapp.android", OpenInPlex.PACKAGE)
-        assertEquals("android.intent.extra.START_PLAYBACK", OpenInPlex.START_PLAYBACK_EXTRA)
     }
 
     @Test fun jellyfinGetsAUuidWithDashes() {

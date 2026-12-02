@@ -624,17 +624,14 @@ class AppModel(private val context: Context) : Playback.Listener {
     private fun openInPlex(item: MediaItem): Boolean {
         val machineID = selectedServers.firstOrNull { it.url == item.serverUrl }?.machineIdentifier
             ?: selectedServers.firstOrNull()?.machineIdentifier
-        // Plex for Android TV's own link for an item (OpenInPlex), aimed at its package, opening the item's page.
-        OpenInPlex.itemLink(machineID, item.ratingKey)?.let { link ->
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
-                .setPackage(OpenInPlex.PACKAGE)
-                .putExtra(OpenInPlex.START_PLAYBACK_EXTRA, false)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Plex for Android TV's watch link (OpenInPlex): it plays this title in the Plex app, from where it is now (Plex's own `&offset=`).
+        OpenInPlex.watchLink(machineID, item.ratingKey, playback.positionSec())?.let { link ->
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(OpenInPlex.PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (runCatching { context.startActivity(intent) }.isSuccess) {
-                Log.i(TAG, "OPEN IN PLEX: ${OpenInPlex.PACKAGE} item ${item.ratingKey}")
+                Log.i(TAG, "OPEN IN PLEX: ${OpenInPlex.PACKAGE} watch link, item ${item.ratingKey}")
                 return true
             }
-            Log.i(TAG, "OPEN IN PLEX: the item link was not taken; opening Plex as before")
+            Log.i(TAG, "OPEN IN PLEX: the watch link was not taken; opening Plex as before")
         }
         // The fallback is what this sent before: the Apple TV's link, which opens Plex at least.
         val uri = Uri.parse(OpenInPlex.preplayLink(machineID, item.ratingKey))

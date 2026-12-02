@@ -318,7 +318,8 @@ class Playback(
     }
 
     /** Where the viewer is in the programme, on the file's own clock. */
-    private fun positionSec(): Long = maxOf(0L, (player.currentPosition / 1000.0 + hlsBase).toLong())
+    /** Where the programme is now in the file, in seconds (the player's position plus an HLS base for a transcode). */
+    fun positionSec(): Long = maxOf(0L, (player.currentPosition / 1000.0 + hlsBase).toLong())
 
     /**
      * Resume where the direct play got to, or the planned offset if it never started. The
