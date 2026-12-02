@@ -26,6 +26,8 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Measured.** Emulator `nx_tv_1080p`, headless, the release 15 Plex stand-in (`projects/nostalgex-internal/android/release-16-2026-12-01/`, internal). Last channel CH 5: switch off, force-stop and relaunch opens CH 5; switch on opens CH 299. With the switch on, `nostalgex://channel/6` opens CH 6 full screen. With SHOW LOCAL WEATHER off the row reads CHANNEL OFF and a relaunch opens the last channel (CH 6), the stored switch still on.
 
+**Store cut.** Full suite once, `:engine:test :app:testDebugUnitTest :app:lintRelease`: engine 637, app 38, 0 failures, 0 skipped, lint clean (release 15: 610 and 35). The first run was red on lint: `CaptionLook` used Media3's unstable API without the `androidx.annotation.OptIn` the rest of the player code has; fixed in `204d760f`. Release notes: WHAT'S NEW has OPEN ON WEATHER, FIXES the subtitle style; the OPEN IN PLEX line is not in them because the link is unproven on a TV (Chad skipped the Google TV check, 2026-12-01: "dont have time for google - so just get it published in play"). The OPEN IN PLEX code stays, since its preplay fallback keeps it no worse than before.
+
 **Unverified.** Not run on a Google TV. The NO LOCATION row was not driven on the emulator (covered by `theRowSaysWhyItIsUnavailable`).
 
 ## 2026-12-01 (Android release 15: EPISODE ORDER, the #332 weather fixes, enrichment keyed by type and number, GUIDE TIMEOUT on CH 299)
