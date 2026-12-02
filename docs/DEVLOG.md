@@ -11,6 +11,7 @@ Commits carry the detail of *what*; this carries the *why*.
 - Settings > CHANNELS & BUNDLES > LOCAL WEATHER: an OPEN ON WEATHER row after LOCATION. Off until the viewer turns it on, kept per TV in the registry's `weather` section (`openOnWeather`). On, a launch tunes CH 299 instead of the last channel or channel one. It needs SHOW LOCAL WEATHER on and a location set; otherwise the row reads CHANNEL OFF or NO LOCATION (the Apple TV's words), does nothing, and the app opens as usual. The choice is kept for when they come back.
 - A deep link, an item link and the rebuild's resume still win, so the certification deep link behaviour is as it was. The last channel is still saved, so turning the row off opens on it again.
 - GUIDE TIMEOUT already counted CH 299 as playing; that rule is now `NxGuideChannelIsPlaying`, with tests.
+- The holiday invite (TIS THE SEASON and the other seasonal bundles) drew its headline at 22 px and its pill at 14 px at every GUIDE TEXT SIZE. Both are now the channel name's size for the step (17, 20 or 29 px), the pill's padding grows with it, the band stays one guide row tall, and the lead sentence is dropped first if the line would not fit (Apple TV 1.0.35, `f8be01a6`). Measured on the stick at all three steps: the pill is 32, 38 and 56 px tall in rows of 64, 64 and 76. Build 16.
 
 ## 2026-12-01 (web + Docker 1.0.25: OPEN ON WEATHER, the screen awake on CH 299 and cleaner subtitles, released as tuner-v1.0.25)
 

@@ -135,6 +135,25 @@ function NxSeasonalHeadline(b as Object, now as Object) as String
     return NxToStr(b.name) + " IS IN SEASON."
 end function
 
+' The invite's type, as the Apple TV 1.0.35's SeasonalInviteRow (`f8be01a6`): the headline and the pill are both the size
+' of a channel name at the GUIDE TEXT SIZE step (17, 20 or 29 px, `name` from NxGuideTextSizes), in the grid's own face. They
+' were 22 and 14 px at every step. The pill's padding grows with the text: 0.3 of it above and below, 0.6 on each side,
+' rounded. The band is one guide row tall (rowH), so the text keeps the room a channel name has.
+'   size: both texts; padV, padH: the pill's padding; textH: a line of that text; pillH: the pill's height
+function NxSeasonalInviteSizes(name as Integer) as Object
+    padV = Int(name * 0.3 + 0.5)
+    padH = Int(name * 0.6 + 0.5)
+    textH = Int(name * 1.3 + 0.5)
+    return { size: name, padV: padV, padH: padH, textH: textH, pillH: textH + 2 * padV }
+end function
+
+' Whether the headline and the pill share one line: the headline's width, the gap (14 px) and the pill's width inside
+' the band less its 20 px margin on each side. When they do not, the headline (the lead sentence) goes and the pill
+' stays; the text never shrinks below the rows' size.
+function NxSeasonalInviteFits(headlineW as Integer, pillW as Integer, bandW = 1920 as Integer) as Boolean
+    return 20 + headlineW + 14 + pillW + 20 <= bandW
+end function
+
 ' Mirrors seasonalSpotlightLabel, the Settings row's note for a seasonal
 ' package outside its season: "SPOTLIGHTED OCT", or with `seasonStart`
 ' "SPOTLIGHTED NOV 19 TO DEC 31" (this year's dates). "" for any other.
