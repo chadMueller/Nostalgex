@@ -3,6 +3,20 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-02 (Android release 17 branch: subtitles under Retro zoom, I-116)
+
+**State.** Branch `android/release-17`, off `android/release-16` (`8c46f947`, in Google review, untouched). versionCode is still 16 here; the bump belongs to the cut. Not built as an AAB, not uploaded, no PR.
+
+**Why.** I-116 (mtferal, Google TV beta, Nov 29): "when Retro Mode zooms in, it zooms in on the subtitles as well". `PlayerView` keeps its `SubtitleView` inside the content frame, and RETRO MODE sets `resize_mode` zoom, which scales and crops that frame to fill the screen. The subtitles were zoomed and cropped with the picture; on a 4:3 film on a 16:9 screen the cue ran off the bottom edge.
+
+**Changed.** `ui/WatchScreen.kt`: the player's own subtitle view is hidden (`View.GONE`) and `SubtitleOverlay` draws the cues in a `SubtitleView` over the whole box (full screen, or the tuner's box), outside the zoomed frame, fed by `Player.Listener.onCues`, in the I-111 look (`CaptionLook`). It sits over the picture and under the CRT overlay, as before. No setting, no layout change.
+
+**Measured.** Emulator `nx_tv_1080p`, `-gpu host`, a 4:3 test film with an English subtitle track served by a Plex stand-in. Before (release 16): the cue is zoomed and only the tops of the letters show at the bottom. After: normal size, on screen, bright and dark scenes. Captures in `projects/nostalgex-internal/.shots/subtitle-style-2026-12-01/android/` (10 and 11).
+
+**Tests.** `:app:testDebugUnitTest` (`CaptionLookTest` among them) and `:app:lintRelease`: 0 failures, lint clean. No new unit test: the change is a view's wiring, shown by the capture.
+
+**Unverified.** A 2.39:1 film, a real Google TV, and what an ASS/SSA file with its own positions does in the overlay.
+
 ## 2026-12-01 (Android release 16: OPEN ON WEATHER)
 
 **State.** Branch `android/release-16`, off `android/release-15` (`26bc8a36`, PR #346, published 2026-12-01) with `origin/main` (`2a1b4131`) merged in: main moved only in web, Roku and site files, none under `android/`, no golden vector or `channels.json` change. versionCode 16, versionName 1.0.0. Built as an AAB and sent to Google for open testing review on Chad's go ("dont have time for google - so just get it published in play", 2026-12-01); no PR.

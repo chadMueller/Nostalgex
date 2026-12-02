@@ -3,6 +3,7 @@ package com.muellhaus.nostalgex.ui
 import androidx.compose.foundation.layout.PaddingValues
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.LayoutInflater
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -79,9 +80,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.media3.common.Player
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.muellhaus.nostalgex.playback.CaptionLook
 import androidx.tv.material3.Text
 import com.muellhaus.nostalgex.AppModel
@@ -292,8 +296,10 @@ fun WatchScreen(model: AppModel) {
                             factory = { ctx ->
                                 (LayoutInflater.from(ctx).inflate(layout, null) as PlayerView).apply {
                                     keepScreenOn = true
-                                    // Clean subtitles, white with an outline and no box (I-111); the viewer's own accessibility style wins.
-                                    CaptionLook.apply(subtitleView, ctx)
+                                    // The player's own subtitle view sits inside its content frame, which RETRO MODE's zoom scales and crops, so the
+                                    // subtitles were zoomed with the picture and could leave the screen (I-116). It stays hidden; SubtitleOverlay
+                                    // below draws the cues over the whole box instead.
+                                    subtitleView?.visibility = View.GONE
                                     player = model.playback.player
                                 }
                             },
@@ -310,6 +316,8 @@ fun WatchScreen(model: AppModel) {
                         Box(Modifier.fillMaxSize().background(Color(0xFF0A0A1A)))
                         WeatherScreen(model, Modifier.fillMaxSize())
                     }
+                    // Subtitles over the box, outside the zoomed frame, in the clean look (I-111, I-116).
+                    SubtitleOverlay(model.playback.player, Modifier.fillMaxSize())
                     // RETRO MODE's CRT look over the picture, then the tuning card on a slow start.
                     if (model.retroMode) CrtOverlay()
                     TuningOverlay(
@@ -344,6 +352,32 @@ fun WatchScreen(model: AppModel) {
             }
         }
     }
+}
+
+/**
+ * The subtitles, drawn over the whole box and not inside the PlayerView's content frame (I-116). With RETRO MODE on the frame is
+ * zoomed to fill the box, so a subtitle view inside it was zoomed and cropped with the picture; here it is the size of the screen
+ * (full screen) or of the tuner's box, and the text size follows that, as the system's captions do. The look is CaptionLook's:
+ * white with an outline and no box, or the viewer's own accessibility style.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun SubtitleOverlay(player: Player, modifier: Modifier) {
+    AndroidView(
+        factory = { ctx ->
+            SubtitleView(ctx).apply {
+                CaptionLook.apply(this, ctx)
+                val listener = object : Player.Listener {
+                    override fun onCues(cueGroup: CueGroup) = setCues(cueGroup.cues)
+                }
+                player.addListener(listener)
+                setCues(player.currentCues.cues)
+                tag = listener
+            }
+        },
+        onRelease = { (it.tag as? Player.Listener)?.let { l -> player.removeListener(l) } },
+        modifier = modifier,
+    )
 }
 
 // ── Full screen (PlayerView.swift) ───────────────────────────────────────
