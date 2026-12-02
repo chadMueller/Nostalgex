@@ -279,6 +279,28 @@
     background: #000;
   }
 
+  /* SUBTITLE LOOK (Trello I-111; the same on every platform). Subtitles the page draws (an external file attached as a <track>) are
+     clean white text with a dark outline and no box, instead of the browser's default black caption box. No setting. The outline is
+     eight 1px text-shadow offsets plus a soft shadow; the size is the browser's own, so it is not set here. A caption style the
+     viewer's browser or OS forces (Safari's and macOS's Captions settings, Chrome's caption preferences) wins over this on its own.
+     Chrome and Safari checked over a light and a dark scene (2026-12-01).
+     Subtitles a Plex server burns into the picture are not touched. scripts/subtitle-style-browser-smoke.mjs holds this. */
+  #plex-video::cue {
+    background: transparent;
+    background-color: transparent;
+    color: #fff;
+    text-shadow: -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000, -1px 0 0 #000, 1px 0 0 #000, -1px 1px 0 #000, 0 1px 0 #000, 1px 1px 0 #000, 0 2px 5px rgba(0,0,0,0.75);
+  }
+  /* Safari draws its own grey rounded box behind the cue (the display backdrop), which ::cue does not reach. */
+  #plex-video::-webkit-media-text-track-display-backdrop {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  #plex-video::-webkit-media-text-track-display-backdrop * {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+
   /* ══════════════════════════════════════
      INFO PANEL (side layout only)
   ══════════════════════════════════════ */

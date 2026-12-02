@@ -148,6 +148,7 @@
     "test:reporting-controls": "node scripts/playback-reporting-controls-smoke.mjs",
     "test:last-channel": "node scripts/nostalgex-last-channel-smoke.mjs",
     "test:screen-awake": "node scripts/nostalgex-screen-awake-smoke.mjs",
+    "test:subtitle-style:browser": "node scripts/subtitle-style-browser-smoke.mjs",
     "test:open-on-weather:browser": "node scripts/open-on-weather-browser-smoke.mjs",
     "test:open-last-channel:browser": "node scripts/open-last-channel-browser-smoke.mjs",
     "test:retro:browser": "node scripts/retro-mode-browser-smoke.mjs",

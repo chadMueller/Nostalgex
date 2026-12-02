@@ -258,6 +258,18 @@ CH 299 has no `<video>`: it draws on a canvas and plays its music through an `<a
 
 ---
 
+## Subtitle look
+
+Subtitles the page draws (an external file attached as a `<track>` to the player's `<video>`, in the 16:9 box and in the 4:3 retro box) show as clean white text with a dark outline and no box, instead of the browser's default black caption box. No setting (Trello I-111, Chad 2026-12-01: "i dont want a setting - can't we just make a better subtitle style?"). The same look on every platform.
+
+- `#plex-video::cue` in `plex-tuner.html`: transparent background, white text, eight 1px black `text-shadow` offsets plus a soft shadow, and no font size, so the browser's own size stays. Safari also draws a grey rounded box behind the cue (the display backdrop) that `::cue` does not reach; `::-webkit-media-text-track-display-backdrop` is set transparent for it.
+- A caption style the browser or OS forces (Safari and macOS Captions settings, Chrome's caption preferences) wins over this on its own.
+- Subtitles a Plex server burns into the picture are part of the picture and are not touched.
+- Checked in Chrome (Chromium 151) and Safari (WebKit 26.5) over a light and a dark scene. Captures are in `.shots/subtitle-style-2026-12-01/web/`.
+- Tests: `npm run test:subtitle-style:browser` (the rule, and the pixels in both boxes over both scenes, with the browser's own box as the control).
+
+---
+
 ## Playback scrobbling
 
 Reports "Now Playing" to the server and marks an item watched when the user has:
