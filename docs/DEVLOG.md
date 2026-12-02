@@ -33,6 +33,14 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Tests.** `npm run test:last-channel`, `npm run test:screen-awake`, `npm run test:open-on-weather:browser` (new; the first two are in `npm test`), `test:subtitle-style:browser` (new). Also `test:tuner-version`, `test:guide-timeout`, `selfhost:render:check`, `test:tuner-isolation`, `test:leak-guard` and `npm run build:selfhost` (the Docker output carries `nostalgex-screen-awake.js`, the weather row and `tunerVersion` 1.0.25). No full suite.
 
+## 2026-12-02 (site: the privacy pages say the Android TV app sends anonymous usage events from release 17)
+
+**Why.** Android release 17 adds anonymous analytics, the same TelemetryDeck app and event names as the Apple TV, tagged `platform=android`. Chad's go through the coordinator ("update the privacy pages before it reaches testers"); the privacy-text rule means push once reviewed and tested.
+
+**Changed.** `privacy.html` and `Nostalgex/PRIVACY_POLICY.md`: the summary says the Apple TV app and, from release 17, the Android TV app send the usage events and Roku sends none; the Android TV section starts "From release 17", lists the events by group (launch and session end, sign-in steps with fixed reason codes, library load steps, channel tuned, playback ready, stopped, fallback and error, a setting changed, the rating banner), says only the channel name from the app's own lineup is sent, never titles, servers, accounts, a weather place or any location, and describes the random install ID (hashed on the TV, kept out of Android Backup), the HTTPS batches that are dropped on failure, release builds on real TVs only, and that there is no in-app switch. The effective date is December 2, 2026 and "channel packages" in the Android storage paragraph is "bundles". README: the TelemetryDeck line names the Play build. `/android` already promised nothing about analytics. Source: `nostalgex-internal/docs/ANDROID-ANALYTICS.md`, read from the code at `android/release-17`.
+
+**Left.** The Play Data safety form still has to match (Chad's go, in ANDROID-ANALYTICS.md). The Apple TV event list in the policy was not changed.
+
 ## 2026-12-01 (site: Grok's approved platform copy on the blog and server pages)
 
 **Why.** The marketing audit found posts and server pages that still described Nostalgex as an Apple TV app (or Apple TV and Roku) now that Roku and the Android open beta are live. Chad approved Grok's copy in Slack (thread 1796150323.151249, replies 2 and 3) and it went in as written.

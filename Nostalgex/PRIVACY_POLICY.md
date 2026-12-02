@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective: November 28, 2026
+Effective: December 2, 2026
 
 Nostalgex turns your own Plex, Jellyfin, or Emby library into live TV channels. We do not host, supply, or stream any media. Everything you watch comes off your own server.
 
@@ -10,7 +10,7 @@ This policy covers four separate things: the Nostalgex app on Apple TV, the Nost
 
 - No accounts. Nothing is sold or rented to anyone.
 - Your server address and login token stay on your Apple TV, Roku or Android TV, or in your browser if you use the web tuner or the Docker tuner.
-- The Apple TV app sends a small, fixed list of anonymous usage events so we can tell whether things are working. No names, no library contents, no titles. The Roku and Android TV apps send none.
+- The Apple TV app, and the Android TV app from release 17, send a small, fixed list of anonymous usage events so we can tell whether things are working. No names, no library contents, no titles. The Roku app sends none.
 - The website, and the sign-in screen of the hosted web tuner, use one lightweight analytics script to count page visits. The Docker tuner has none, and neither does the tuner once you are watching.
 - Nothing we collect follows you into other companies' apps or across the web.
 
@@ -176,7 +176,22 @@ If the TV warns that the app is running low on memory, the app writes a note to 
 
 ## The Android TV app
 
-The Nostalgex app for Android TV works with Plex, Jellyfin and Emby. It does not send usage analytics or crash reports, does not show ads, and does not use Android's advertising ID. It asks only for internet access, to reach your servers and the services below, and not for your location, camera, microphone, contacts or files.
+The Nostalgex app for Android TV works with Plex, Jellyfin and Emby. From release 17 it sends anonymous usage events to [TelemetryDeck](https://telemetrydeck.com), the same service and the same kind of events as the Apple TV app, described under "The app: what it sends" above. It does not send crash reports, does not show ads, and does not use Android's advertising ID. It asks only for internet access, to reach your servers and the services below, and not for your location, camera, microphone, contacts or files.
+
+What the Android TV app sends, from release 17. Every value is a number or a word from a fixed list built into the app. Nothing you typed and nothing from your library is ever one of them. Each event is marked as coming from Android (`platform` is `android`), with the app version and build number, and whether it came from demo mode.
+
+- App launched, marked as the first launch on this install or a return launch; the app went to the background, with how long it was open and rough counts (like 2-5 or 6-20) of the channel changes, playback starts and playback errors in that visit
+- Connect started, completed, failed, cancelled or code expired, with the backend (Plex, Jellyfin or Emby), the method (`pin`, `password` or `quick_connect`) and, for a failure, a short reason code from a fixed list (`server_discovery`, `no_server`, `unreachable`, `plex_tv_unreachable`, `incorrect_login` or `quick_connect_failed`). The server address never leaves the TV
+- Server picker confirmed and library picker confirmed, with counts only (servers, libraries chosen, libraries left out)
+- A library load started, completed, failed or came back empty, with counts (channels, items, milliseconds), whether it was a background refresh, a short error code, and when STOP WAITING was pressed
+- A channel was tuned, with the channel number, how you got there (`guide`, `mini_strip`, `next`, `previous`) and the channel's name and bundle from the app's own built-in lineup (for example `VHS VAULT`). Channels built from your own collections or franchises send only a category (`collections-custom` or `collections-franchises`), never an id or a name
+- Playback ready, stopped, fell back to a transcode, or failed, with the channel details above, whether it played directly or was converted, how many seconds were watched, and a short error code (`no_playable_source`, `transcoding_unavailable`, `player_failed`, `watchdog_skip` or `stalled`)
+- A setting was changed, with the setting and its new value (retro mode, stream quality, subtitle and audio language, automatic subtitles, sleep timer minutes, the two playback reporting switches, a bundle or library switched on or off, rescan, disconnect)
+- The rating banner was shown, tapped or opened, and RATE in Settings was pressed
+
+It never sends programme, film, episode or show titles, the names of your library, collections or franchises, server names, addresses or ports, account names, emails, passwords or tokens, the place you set for the weather channel or any other location, the media server's file paths, or any advertising identifier. The channel name from the app's own lineup is the only name that goes.
+
+Every event carries a random ID made on the TV the first time the app runs, so one TV's events count as one device. It is not your Android ID, your advertising ID or your Google account. It is hashed on the TV before it leaves, TelemetryDeck hashes it again on arrival, it cannot be turned back into you, and it is kept out of Android Backup. Events go over HTTPS in small batches, and a batch that fails to send is dropped, not stored or retried. Like any web service, TelemetryDeck's servers see the connection's IP address, and it says it does not store it. Only a release build on a real TV sends anything: a debug build, an emulator and a test send nothing. There is no setting in the app to turn this off, the same as on the Apple TV. If you want your Android analytics removed, email us.
 
 It connects to:
 
@@ -189,7 +204,7 @@ It connects to:
 
 The Android TV app can report what you are watching back to your own Plex, Jellyfin or Emby server. There are two separate switches, SHOW NOW PLAYING ON and MARK WATCHED ON, each followed by your server's name, in Settings under PLAYBACK & PICTURE, and both are off by default. They work as they do on the Apple TV, described under Playback reporting above: with both off, nothing is reported and nothing in your library changes, and when a switch is on the reports go only to your server. They do not come to us.
 
-On the TV it keeps your sign-in (your Plex account token and each Plex server's address and token, or your Jellyfin or Emby server's address, your user ID there and its access token), a random ID for this install, your channel packages and other settings, a saved copy of your library and guide so it opens quickly, and a cache of the public metadata it fetched. These sit in the app's private storage on the TV, and the app does not add its own encryption to them. Android Backup can save one small file of settings and nothing else: your channel packages, collections and franchises, retro mode, guide text size, subtitle, audio and stream quality settings, and the two playback reporting switches, the same ones the Apple TV keeps in iCloud. If you turn on SYNC WITH MY OTHER ANDROID TVS in Settings under SERVERS & ACCOUNTS, and Android Backup is on for your TV, that file goes to your Google account, and comes back when you set up a new TV from that backup, move across from your old one, or reinstall the app on the same TV. The switch is off by default and set on each TV separately. That goes to Google, not to us. Your sign-in, server addresses, tokens, saved library and guide, and the metadata cache are not in it and stay on the TV. DISCONNECT in Settings removes your sign-in and the saved library; the install ID, your settings, the saved daily schedule and the metadata cache stay until you remove the app, which removes everything on the TV. A copy of those settings in your Google account stays there until you delete it in your Google backup settings.
+On the TV it keeps your sign-in (your Plex account token and each Plex server's address and token, or your Jellyfin or Emby server's address, your user ID there and its access token), a random ID for this install, the random ID the usage events use, your channel bundles and other settings, a saved copy of your library and guide so it opens quickly, and a cache of the public metadata it fetched. These sit in the app's private storage on the TV, and the app does not add its own encryption to them. Android Backup can save one small file of settings and nothing else: your channel bundles, collections and franchises, retro mode, guide text size, subtitle, audio and stream quality settings, and the two playback reporting switches, the same ones the Apple TV keeps in iCloud. If you turn on SYNC WITH MY OTHER ANDROID TVS in Settings under SERVERS & ACCOUNTS, and Android Backup is on for your TV, that file goes to your Google account, and comes back when you set up a new TV from that backup, move across from your old one, or reinstall the app on the same TV. The switch is off by default and set on each TV separately. That goes to Google, not to us. Your sign-in, server addresses, tokens, saved library and guide, and the metadata cache are not in it and stay on the TV. DISCONNECT in Settings removes your sign-in and the saved library; the install ID, your settings, the saved daily schedule and the metadata cache stay until you remove the app, which removes everything on the TV. A copy of those settings in your Google account stays there until you delete it in your Google backup settings.
 
 ## Tracking
 

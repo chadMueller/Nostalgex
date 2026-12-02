@@ -115,7 +115,7 @@ Helping costs nothing too: star the repo, rate the app on the App Store, or tell
 - **MusicBrainz.** Public metadata for the music video channels. No key, no account.
 - **TMDB, via nostalgex.app.** When Supabase values are present, the TMDB ids of titles in your library go to the site's proxy (`api/tmdb.js`, in this repo), which forwards them to TMDB with the site's key, keeps no log, and caches the answer at the edge. OMDb only if you build with a key. Off in your own build unless you add the Supabase values.
 - **Supabase.** The shared enrichment cache, keyed on TMDB id. Same condition as above.
-- **TelemetryDeck.** Anonymous usage signals in the App Store build. No identifiers, no library contents, no server addresses. Off in your own build unless you keep the key.
+- **TelemetryDeck.** Anonymous usage signals in the App Store build and, from Android release 17, the Google Play build. No identifiers, no library contents, no server addresses. Off in your own build unless you keep the key.
 
 The website and web tuner at nostalgex.app load one page analytics script (statsngraphs). The Docker container has its own list in the Docker container extras below. The privacy policy at `/privacy` covers all of this in plain language.
 
