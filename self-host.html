@@ -453,6 +453,18 @@ docker run -d --name nostalgex -p 8080:8080 nostalgex</code></pre>
     <p>The web tuner and the Docker container are one product, so they share release notes.</p>
         <!-- TUNER-RELEASES:START (auto-generated) -->
           <div class="sh-release">
+            <p class="sh-release-meta"><strong>1.0.25</strong> DEC 2026</p>
+            <h3>Open the web tuner on the weather, a weather channel that keeps the screen on, and cleaner subtitles.</h3>
+            <ul>
+              <li>OPEN ON WEATHER. A new row in Settings, CHANNELS &amp; BUNDLES, LOCAL WEATHER, under LOCATION. Turn it on and the tuner opens on LOCAL WEATHER, channel 299, instead of the last channel you watched. It is off until you turn it on. It needs a location set and the weather channel switched on; without them the row says NO LOCATION or CHANNEL OFF and the tuner opens as usual. A link to a channel (?channel=) still opens that channel.</li>
+            </ul>
+            <h4>Fixes</h4>
+            <ul>
+              <li>LOCAL WEATHER keeps the screen awake while it is on screen on the hosted tuner, so a display or a TV browser doesn't go to sleep over the forecast. It lets go when you change channel, switch tabs, or the sleep timer ends. Browsers only allow this on https or localhost, so a Docker container opened at a plain http:// address on your network doesn't get it.</li>
+              <li>Subtitles now show as clean white text with an outline, no black box.</li>
+            </ul>
+          </div>
+          <div class="sh-release">
             <p class="sh-release-meta"><strong>1.0.24</strong> NOV 2026</p>
             <h3>Two ways to air episodes, a weather place search that finds more places, and a sign-in that no longer loses your library choice.</h3>
             <ul>
