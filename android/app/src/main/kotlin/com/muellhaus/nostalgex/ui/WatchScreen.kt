@@ -82,6 +82,7 @@ import androidx.compose.ui.zIndex
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.muellhaus.nostalgex.playback.CaptionLook
 import androidx.tv.material3.Text
 import com.muellhaus.nostalgex.AppModel
 import com.muellhaus.nostalgex.R
@@ -291,6 +292,8 @@ fun WatchScreen(model: AppModel) {
                             factory = { ctx ->
                                 (LayoutInflater.from(ctx).inflate(layout, null) as PlayerView).apply {
                                     keepScreenOn = true
+                                    // Clean subtitles, white with an outline and no box (I-111); the viewer's own accessibility style wins.
+                                    CaptionLook.apply(subtitleView, ctx)
                                     player = model.playback.player
                                 }
                             },

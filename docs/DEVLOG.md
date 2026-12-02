@@ -16,6 +16,8 @@ Commits carry the detail of *what*; this carries the *why*.
 - Not in `SyncedPreferences`: per TV, like OPEN ON LAST CHANNEL.
 - versionCode 15 to 16.
 
+- **Subtitle style (I-111, Chad: "i dont want a setting - can't we just make a better subtitle style?").** `playback/CaptionLook.kt`: white text, a transparent background and window, a black outline (`EDGE_TYPE_OUTLINE`), the default typeface, the system's text size, set on both players' subtitle views in `WatchScreen` (full screen and the guide box). Android allows one edge type, so no shadow beside the outline. If the viewer turned captions on in Android's accessibility settings (`CaptioningManager.isEnabled`), their own style wins (`setUserDefaultStyle`). No new setting. A beta tester on the Google TV disliked Media3's default white on a black box; the Apple TV and web get the same look. `CaptionLookTest` (3). The I-116 Retro zoom is untouched: the subtitle view stays inside the player's content frame, as before.
+
 **Behaviour that is new.** A TV that was last left on CH 299 with OPEN ON LAST CHANNEL on still opens on CH 299, as before. Nothing else about a launch changes while the switch is off.
 
 **Tests.** Targeted only, `:engine:test` for `LaunchChannelChoiceTest` (new, 19), `LaunchChannelMemoryTest` (8), `DeepLinkTest` (6), `SyncedPreferencesTest` (5), `WeatherLineupTest` (5), plus `:app:compileDebugKotlin`: 43 tests, 0 failures. The full suite was not run (it runs once at the cut).
