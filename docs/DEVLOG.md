@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-02 (blog: Jellyfin Apple TV post title and snippet)
+
+**Why.** The live post at `/blog/jellyfin-apple-tv-apps` still used a generic "Best Jellyfin Apps for Apple TV" title. Chad approved Option A so the snippet names Swiftfin vs Infuse and the first H2 matches the client vs player vs live guide split.
+
+**Changed.**
+- `content/blog/jellyfin-apple-tv-apps.md`: `seo_title` is "Best Jellyfin App for Apple TV (2026): Swiftfin vs Infuse". Description names Swiftfin, Infuse, Streamyfin and Nostalgex. First H2 is "Which Jellyfin client or player should I use on Apple TV?". The closing "Not on Apple TV?" line now names the Android TV and Google TV open beta. `date` stays 2026-11-19; `updated: 2026-12-02` so JSON-LD `dateModified` and sitemap lastmod follow.
+- `public/sitemap.xml`: `/blog/jellyfin-apple-tv-apps` and `/blog` lastmod are 2026-12-02. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL.
+
+**Next.** Parent reviews the diff.
+
 ## 2026-12-01 (web + Docker 1.0.25: OPEN ON WEATHER, the screen awake on CH 299 and cleaner subtitles, released as tuner-v1.0.25)
 
 **Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms" (N-100), and the Apple TV's #343 fix keeps the screen awake over CH 299 (N-099). The web plays the weather music through an `<audio>` element and nothing held a wake lock.
