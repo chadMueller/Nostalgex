@@ -71,6 +71,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.muellhaus.nostalgex.engine.ChannelConfig
 import com.muellhaus.nostalgex.engine.LiveChannels
+import com.muellhaus.nostalgex.engine.OpenInJellyfin
+import com.muellhaus.nostalgex.engine.OpenInPlex
 import com.muellhaus.nostalgex.engine.OpenOnWeather
 import com.muellhaus.nostalgex.engine.Weather
 import com.muellhaus.nostalgex.weather.WeatherController
@@ -621,19 +623,29 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     private fun openInPlex(item: MediaItem): Boolean {
         val machineID = selectedServers.firstOrNull { it.url == item.serverUrl }?.machineIdentifier
-            ?: selectedServers.firstOrNull()?.machineIdentifier ?: ""
-        val uri = Uri.Builder().scheme("plex").authority("preplay").path("/")
-            .appendQueryParameter("metadataKey", "/library/metadata/${item.ratingKey}")
-            .appendQueryParameter("server", machineID).build()
+            ?: selectedServers.firstOrNull()?.machineIdentifier
+        // Plex for Android TV's own link for an item (OpenInPlex), aimed at its package, opening the item's page.
+        OpenInPlex.itemLink(machineID, item.ratingKey)?.let { link ->
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                .setPackage(OpenInPlex.PACKAGE)
+                .putExtra(OpenInPlex.START_PLAYBACK_EXTRA, false)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) {
+                Log.i(TAG, "OPEN IN PLEX: ${OpenInPlex.PACKAGE} item ${item.ratingKey}")
+                return true
+            }
+            Log.i(TAG, "OPEN IN PLEX: the item link was not taken; opening Plex as before")
+        }
+        // The fallback is what this sent before: the Apple TV's link, which opens Plex at least.
+        val uri = Uri.parse(OpenInPlex.preplayLink(machineID, item.ratingKey))
         return runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
     }
 
     private fun openInJellyfin(item: MediaItem): Boolean {
-        val intent = context.packageManager.getLaunchIntentForPackage(JELLYFIN_PACKAGE) ?: return false
-        // Jellyfin ids are 32 hex digits; the app reads them as UUIDs.
-        val id = item.ratingKey.takeIf { it.length == 32 && it.all { c -> c.isDigit() || c in 'a'..'f' || c in 'A'..'F' } }
-            ?.let { "${it.substring(0, 8)}-${it.substring(8, 12)}-${it.substring(12, 16)}-${it.substring(16, 20)}-${it.substring(20)}" } ?: item.ratingKey
-        return runCatching { context.startActivity(intent.putExtra("ItemId", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+        val intent = context.packageManager.getLaunchIntentForPackage(OpenInJellyfin.PACKAGE) ?: return false
+        return runCatching {
+            context.startActivity(intent.putExtra(OpenInJellyfin.ITEM_ID_EXTRA, OpenInJellyfin.itemId(item.ratingKey)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        }.getOrDefault(false)
     }
 
     // ── Posters (PlexAPIService.thumbnailURL, 300 wide) ──────────────────
