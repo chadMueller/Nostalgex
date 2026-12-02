@@ -6,6 +6,7 @@ cover: "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/best-90s-b
 cover_alt: "Nostalgex guide on Apple TV tuned to channel 14 Buddies, airing EuroTrip with Ladder 49 up next"
 slug: best-90s-buddy-cop-movies-channel
 date: 2026-10-09
+updated: 2026-12-01
 ---
 
 # Partners Night: A Friday on the 90s Buddy Cop Channel
@@ -56,7 +57,7 @@ If it's in your library, it'll turn up on BUDDIES eventually. Axel Foley at a th
 
 ## How It Works on Nostalgex
 
-Nostalgex is a free, open source Apple TV app, plus a free [web tuner](/web-tuner), that turns your own Plex, Jellyfin, or Emby library into live channels with a retro TV guide. It's plug and play. Connect your server and it builds the channels and schedules from your library, so BUDDIES is already airing the moment you open the guide. Quick honesty check: it doesn't come with movies. It plays what you've already got on your server, so these need to be in your library. (First time? Here's how to set up your Plex library as live channels.)
+Nostalgex is a free, open source app for Apple TV, Roku, and Android TV (open beta on Google Play), plus a free [web tuner](/web-tuner) and a Docker container, that turns your own Plex, Jellyfin, or Emby library into live channels with a retro TV guide. It's plug and play. Connect your server and it builds the channels and schedules from your library, so BUDDIES is already airing the moment you open the guide. Quick honesty check: it doesn't come with movies. It plays what you've already got on your server, so these need to be in your library. (First time? Here's how to set up your Plex library as live channels.)
 
 ### BUDDIES is on channel 14
 
@@ -70,6 +71,6 @@ During playback you can swipe through channels without leaving the picture and s
 
 ## Tune In Tonight
 
-The quickest way to see it is the free [web tuner](/web-tuner) at [nostalgex.app](https://www.nostalgex.app/). Connect your server and your channels are already playing. The web tuner does need your media server reachable over HTTPS (Plex usually takes care of that). For the couch version, get Nostalgex free on Apple TV.
+The quickest way to see it is the free [web tuner](/web-tuner) at [nostalgex.app](https://www.nostalgex.app/). Connect your server and your channels are already playing. The web tuner does need your media server reachable over HTTPS (Plex usually takes care of that). For the couch version, Nostalgex is free on Apple TV and Roku, and in open beta on Android TV.
 
 Somebody's eight days from retirement. Don't make them wait.

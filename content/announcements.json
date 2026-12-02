@@ -25,6 +25,12 @@
   ],
   "messages": [
     {
+      "id": "android-open-beta",
+      "enabled": true,
+      "text": "The Nostalgex open beta is live on Google Play for Android TV and Google TV. Anyone can jump in right now with no invite needed.",
+      "link": "/android"
+    },
+    {
       "id": "roku-store-launch",
       "enabled": true,
       "text": "Nostalgex is on the Roku Channel Store. Add it with the code NOSTALGEX.",

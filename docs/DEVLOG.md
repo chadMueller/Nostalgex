@@ -21,6 +21,44 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Tests.** `npm run test:last-channel`, `npm run test:screen-awake`, `npm run test:open-on-weather:browser` (new; the first two are in `npm test`), `test:subtitle-style:browser` (new). Also `test:tuner-version`, `test:guide-timeout`, `selfhost:render:check`, `test:tuner-isolation`, `test:leak-guard` and `npm run build:selfhost` (the Docker output carries `nostalgex-screen-awake.js`, the weather row and `tunerVersion` 1.0.25). No full suite.
 
+## 2026-12-01 (site: Grok's approved platform copy on the blog and server pages)
+
+**Why.** The marketing audit found posts and server pages that still described Nostalgex as an Apple TV app (or Apple TV and Roku) now that Roku and the Android open beta are live. Chad approved Grok's copy in Slack (thread 1796150323.151249, replies 2 and 3) and it went in as written.
+
+**Changed.**
+- `nostalgex-on-roku`: the Fire TV or Android TV FAQ is the open beta answer. `90s-slasher...` and `best-90s-buddy-cop...`: the "How It Works" sentence and the closing lines name Apple TV, Roku, Android TV (open beta), the web tuner and Docker. `thanksgiving-marathon...`: WATERSHED and the sleep timer include Roku, the lede names the Android beta, and there is an Android bullet under "Where can I watch it?". `tunarr-ersatztv...`: the lede, the table cell, the platform bullet, "which one should I use" and three FAQs name Android TV and Google TV, with NostalgiaTV kept for Fire TV and building your own channels on Android (Grok gave no exact lines for this one, so the wording is mine, in the same terms).
+- `/plex`, `/jellyfin`, `/emby`: the "What do I need?" FAQ and its JSON-LD answer cover Apple TV, Roku, Android TV or Google TV (open beta) and the web tuner, and "needs no paid service" is gone. "collection Channel Packages" is "collection bundles" on all three pages (Chad named only /plex; the same words were on the other two).
+- Posts touched carry `updated: 2026-12-01`; the sitemap lastmod follows.
+
+## 2026-12-01 (site: /android fixes after Chad looked at it, BETA markers)
+
+**Why.** Chad looked at the live /android page: "the android page needs work. mark it as beta". Three problems: the closing band had its heading left of centre over a centred button, the "Real TV, from your own shelf." section had its image slot empty (the page never had the figure /apple-tv and /roku have), and nothing said Beta.
+
+**Changed (site only).**
+- `/android`: a Beta sticker on the headline, the same sticker as the Roku one (a little higher on desktop so it clears the text); a real Android guide capture in the feature section (`public/screens/android-fam-jams-*.webp`, from the Google TV walk of 2026-11-11, real library, new wordmark; the release 15 and 16 emulator shots use a stub library with "Stub Film" titles, so none of them went on the site); the closing band is the same gradient band as /apple-tv, centred, with the Google Play button first.
+- Home: the Android tile has a Beta sticker (beside the arrow on a phone, because of its icon) and an original remote icon in the same line weight as the Apple TV and web tuner icons. Roku's New sticker is untouched. The tile's name now sits like Apple TV's.
+- Feature list checked line by line against `android/release-14` (the live build): the Plex QR, Fahrenheit and Celsius, radar sources, hidden Jellyfin libraries in the picker, the stripe select jumping to the bundle's first channel and the progress line in Settings are all in the code, so no line changed.
+- `scripts/android-section-check.mjs` now also wants the Beta sticker on the headline, two Android screenshots, and the icon and Beta sticker on the home tile. The dead `.android-bottom` styles are gone.
+- Screenshots before and after (desktop, phone and the home tiles row) are in `nostalgex-internal/.shots/site-android-2026-12-01/`.
+
+**Left.** The feature capture is from release 5 or 6 on the TV (Nov 11), so its text sizes are a little older than release 14. A fresh capture from the current build would replace it.
+
+## 2026-12-01 (site: the Android TV open beta, the audit fixes)
+
+**Why.** Chad asked whether all the marketing is up to date with the releases (Apple TV 1.0.34, web and Docker 1.0.24, Roku 1.0.14, the Android open beta on Google Play). The audit found the site still saying Android was "Coming soon" and "Not on Google Play yet" while the Play listing is public with an Install button. Chad said go on the site rows ("yeah 1 and 2"). Store listings and the blog are with Grok and were not touched.
+
+**Changed.**
+- `/android`: the open beta is the status line, with a Google Play button in the hero and at the bottom, Android 9 or newer, the six countries, and an FAQ on Play, what you need, where the beta is and who to tell. "120+" is "130+". The notify form and both Coming soon stickers are gone. `content/android.json` has `playLive: true` and the Play URL, and `scripts/android-section-check.mjs` now checks that state: the page links to exactly that URL, says open beta, has no Coming soon, TODO or date, and no testing (join) link appears anywhere.
+- Home: the Android tile is orange, "Open beta on Google Play", no sticker (new `.tile--orange` in `styles.css`); the meta, og and twitter descriptions and the JSON-LD name Android TV. The og image `public/og-site-1200.png` is a hand-made composite with no generator, so it still says "Apple TV, Roku and the web"; it needs a new image.
+- The announcement bar has the open beta first, in the status line's words; the Roku store message stays until it ends on Dec 7.
+- `/self-host`: the 1.0.24 entry is in `content/tuner-releases.json` (it stopped at 1.0.23).
+- README: an Android TV (open beta) column and section, "All five are free", and the schedule paragraph rewritten to match PARITY.md (it said the web tuner had none of the premiere and sequel rules). `/terms` covers Android TV and Google, with the effective date December 1, 2026. `llms.txt` lists the Android page. Sitemap lastmod for `/`, `/android`, `/terms` and `/self-host`.
+- Repo description and topics (`gh repo edit`).
+
+**Checks.** changelog, readme versions, android:check, leak guard, tuner isolation, the render checks, announcements, channels doc and tuner version all pass. The build leaves the tuner assets with the same file names as before.
+
+**Left.** Store listings, blog posts, the three server guides' Apple TV wording and the hero video (old logo) are not done. Android release 15 is in Google's review; the page names no release number.
+
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
 **Why.** Roku 1.0.14 was published on the Roku Channel Store on Mon Nov 30 (the stick reports store app 890564 at 1.0.14), signed from public main `01be419a`. The site only talks about what people can install.
