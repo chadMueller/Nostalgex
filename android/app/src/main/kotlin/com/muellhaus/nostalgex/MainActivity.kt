@@ -21,6 +21,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // First, before anything writes the main preferences: on a TV just restored from a backup, bring the settings back.
         SettingsBackup.restoreIfFresh(applicationContext)
+        // Usage analytics: a release build on a real TV only (analytics/Analytics.kt); every call is a no-op anywhere else.
+        com.muellhaus.nostalgex.analytics.Analytics.configure(applicationContext)
         model = AppModel(applicationContext)
         setContent {
             // ScreenAwakePolicy: a load the viewer is sitting in front of keeps the TV awake, so a
@@ -63,8 +65,14 @@ class MainActivity : ComponentActivity() {
         model.openLink(intent.dataString)
     }
 
+    override fun onStart() {
+        super.onStart()
+        model.analyticsForeground(true)
+    }
+
     override fun onStop() {
         super.onStop()
+        model.analyticsForeground(false)
         // Leaving the app stops playback (and any transcode), ends the server's session and puts
         // its watch state back (PlaybackTracker.onBackground); coming back tunes in again.
         model.watchReporter.stop()

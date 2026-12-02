@@ -453,7 +453,7 @@ private fun FullScreen(
         }
         when (overlay) {
             Overlay.STRIP -> MiniChannelStrip(model, onSelect = { picked ->
-                model.tuneFromViewer(picked)
+                model.tuneFromViewer(picked, com.muellhaus.nostalgex.engine.AnalyticsTuneMethod.MINI_STRIP)
                 onOverlay(Overlay.NONE)
                 onFlash()
             }, onDismiss = { onOverlay(Overlay.NONE) })

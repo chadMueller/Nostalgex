@@ -53,6 +53,11 @@ android {
         buildConfigField("String", "SUPABASE_URL", quoted(if (enrichmentOn) localProp("nostalgex.supabaseUrl").trimEnd('/') else ""))
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(if (enrichmentOn) localProp("nostalgex.supabaseAnonKey") else ""))
         buildConfigField("String", "RELAY_URL", quoted(if (enrichmentOn) localProp("nostalgex.relayUrl") else ""))
+        // TelemetryDeck (N-103): the Apple TV's app ID, read from its Info.plist in this repo (the ID ships in every build; it is not a secret),
+        // or nostalgex.telemetryDeckAppId in local.properties. Empty sends nothing. A debug build and an emulator send nothing whatever it says.
+        val plistId = rootProject.projectDir.parentFile.resolve("Nostalgex/Info.plist").takeIf { it.exists() }?.readText()
+            ?.let { Regex("<key>TelemetryDeckAppID</key>\\s*<string>([^<]*)</string>").find(it)?.groupValues?.get(1)?.trim() }.orEmpty()
+        buildConfigField("String", "TELEMETRYDECK_APP_ID", quoted(localProp("nostalgex.telemetryDeckAppId").ifEmpty { plistId }.takeIf { !it.startsWith("$(") } ?: ""))
         // The weather channel's relay, for testing against a local stand-in only (default: nostalgex.app's own).
         buildConfigField("String", "WEATHER_RELAY_URL", quoted(localProp("nostalgex.weatherRelayUrl")))
     }

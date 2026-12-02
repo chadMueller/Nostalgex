@@ -14,6 +14,9 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.muellhaus.nostalgex.analytics.Analytics
+import com.muellhaus.nostalgex.engine.AnalyticsBackend
+import com.muellhaus.nostalgex.engine.AnalyticsEvent
 import com.muellhaus.nostalgex.engine.AudioPick
 import com.muellhaus.nostalgex.engine.NowPlaying
 import com.muellhaus.nostalgex.engine.ScreenAwakePolicy
@@ -178,6 +181,26 @@ class Playback(
     var wantsToPlay by mutableStateOf(false)
         private set
 
+    // The time the player actually wants to play, for `playback.stopped` (active watch seconds): paused time does not count.
+    private var activeMs = 0L
+    private var playingSince = 0L
+
+    private fun noteWanting(now: Boolean) {
+        val t = SystemClock.elapsedRealtime()
+        if (now && playingSince == 0L) playingSince = t
+        else if (!now && playingSince != 0L) { activeMs += t - playingSince; playingSince = 0L }
+        wantsToPlay = now
+    }
+
+    /** The seconds played since the last call (or since a new stay began), and the count starts again. */
+    fun takeActiveSeconds(): Double {
+        val t = SystemClock.elapsedRealtime()
+        if (playingSince != 0L) { activeMs += t - playingSince; playingSince = t }
+        val s = activeMs / 1000.0
+        activeMs = 0L
+        return s
+    }
+
     private val http = DefaultHttpDataSource.Factory()
         .setDefaultRequestProperties(plex.headers)
         .setAllowCrossProtocolRedirects(true)
@@ -189,9 +212,9 @@ class Playback(
         .apply {
             playWhenReady = true
             addListener(object : Player.Listener {
-                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsToPlay = ScreenAwakePolicy.isPlaying(playWhenReady, playbackState) }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { noteWanting(ScreenAwakePolicy.isPlaying(playWhenReady, playbackState)) }
                 override fun onPlaybackStateChanged(state: Int) {
-                    wantsToPlay = ScreenAwakePolicy.isPlaying(playWhenReady, state)
+                    noteWanting(ScreenAwakePolicy.isPlaying(playWhenReady, state))
                     val c = current ?: return
                     // Every rebuffer once a programme is on, so a stall can be counted from the log.
                     if (started && state == Player.STATE_BUFFERING) {
@@ -347,6 +370,7 @@ class Playback(
     private fun fallBack(c: Current, reason: String, infoReason: PlaybackInfo.Reason, atOffset: Boolean = false) {
         val at = if (started && !atOffset) positionSec() else c.offsetSec
         Log.i(TAG, "DIRECT PLAY FAILED ${describe(c.item)}: $reason; transcoding from ${at}s")
+        Analytics.track(AnalyticsEvent.PlaybackTranscodeFallback(channelNumber, if (mediaBrowserServer?.kind == "emby") AnalyticsBackend.EMBY else if (mediaBrowserServer != null) AnalyticsBackend.JELLYFIN else AnalyticsBackend.PLEX))
         start(c.item, at, Delivery.TRANSCODE, infoReason, serverStreamOnly = true)
     }
 

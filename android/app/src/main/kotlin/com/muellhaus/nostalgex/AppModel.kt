@@ -30,6 +30,14 @@ import com.muellhaus.nostalgex.engine.readyAfter
 import com.muellhaus.nostalgex.engine.RefreshEffects
 import com.muellhaus.nostalgex.engine.RefreshRead
 import com.muellhaus.nostalgex.engine.DailyRefresh
+import com.muellhaus.nostalgex.analytics.Analytics
+import com.muellhaus.nostalgex.engine.AnalyticsBackend
+import com.muellhaus.nostalgex.engine.AnalyticsChannel
+import com.muellhaus.nostalgex.engine.AnalyticsConnectMethod
+import com.muellhaus.nostalgex.engine.AnalyticsDelivery
+import com.muellhaus.nostalgex.engine.AnalyticsEvent
+import com.muellhaus.nostalgex.engine.AnalyticsPlaybackError
+import com.muellhaus.nostalgex.engine.AnalyticsTuneMethod
 import com.muellhaus.nostalgex.engine.DeepLink
 import com.muellhaus.nostalgex.engine.ServerTokens
 import com.muellhaus.nostalgex.engine.EveryLibraryFailed
@@ -193,6 +201,37 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** The media session: the remote's play/pause, the Assistant and the system's now playing (N-103). */
     private val nowPlayingSession = NowPlayingSession(context, playback.player)
 
+    // ── Analytics (N-103): the Apple TV's signals through the gate; see analytics/Analytics.kt and docs/ANDROID-ANALYTICS.md ──
+    /** Which server kind a signal is about; demo mode is its own cohort. */
+    private val analyticsBackend: AnalyticsBackend
+        get() = when {
+            demoMode -> AnalyticsBackend.DEMO
+            mbServer?.kind == "jellyfin" -> AnalyticsBackend.JELLYFIN
+            mbServer?.kind == "emby" -> AnalyticsBackend.EMBY
+            else -> AnalyticsBackend.PLEX
+        }
+
+    /** A channel as an event names it: a static channel by its id, name and bundle, a viewer's own collection by its bundle only. */
+    private fun analyticsChannel(ch: GuideChannel) = AnalyticsChannel.describe(ch.id, ch.name, ch.def.category, ch.def.rules != null)
+
+    private fun track(event: AnalyticsEvent) = Analytics.track(event)
+
+    /** The app came to the front or left it (MainActivity): `app.session.ended` closes a visit, and the stay on the channel with it. */
+    fun analyticsForeground(on: Boolean) {
+        if (on) Analytics.foreground() else { flushWatch(); Analytics.background() }
+    }
+
+    /** The programme on now, for the `playback.stopped` that closes its stay (the active seconds are the player's own count). */
+    private var watched: Triple<GuideChannel, Delivery, AnalyticsBackend>? = null
+
+    private fun flushWatch() {
+        val w = watched ?: return
+        watched = null
+        val seconds = playback.takeActiveSeconds()
+        if (seconds <= 0) return
+        track(AnalyticsEvent.PlaybackStopped(w.first.number, w.third, if (w.second == Delivery.DIRECT_PLAY) AnalyticsDelivery.DIRECT_PLAY else AnalyticsDelivery.TRANSCODE, analyticsChannel(w.first), seconds))
+    }
+
     /** SHOW NOW PLAYING and MARK WATCHED: what the server is told about what plays (PlaybackTracker). */
     val watchReporter = WatchReporter(plex.headers) { token -> mediaBrowser.authHeader(token) }
 
@@ -238,6 +277,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun toggleRetroMode() {
         retroMode = !retroMode
         prefs.retroMode = retroMode
+        track(AnalyticsEvent.SettingChanged("retro_mode", retroMode.toString()))
     }
 
     /**
@@ -311,6 +351,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         streamQuality = q
         prefs.streamQuality = q.id
         playback.quality = q
+        track(AnalyticsEvent.SettingChanged("stream_quality", q.id))
     }
 
     /** CC: subtitles, shown in full screen only (AppState.subtitlesInFullscreenEnabled). */
@@ -332,6 +373,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         autoSubtitles = !autoSubtitles
         prefs.autoSubtitles = autoSubtitles
         applySubtitles()
+        track(AnalyticsEvent.SettingChanged("auto_subtitles_foreign_audio", autoSubtitles.toString()))
     }
 
     /** SUBTITLE LANGUAGE and AUDIO LANGUAGE, as stored (LanguageChoice.SYSTEM follows the TV). */
@@ -345,6 +387,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun chooseSubtitleLanguage(code: String) {
         subtitleLanguage = code
         prefs.subtitleLanguage = code
+        track(AnalyticsEvent.SettingChanged("subtitle_language", code))
         playback.subtitleLanguage = LanguageChoice.resolved(code)
         applySubtitles()
     }
@@ -360,12 +403,14 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun toggleShowNowPlaying() {
         showNowPlaying = !showNowPlaying
         prefs.showNowPlaying = showNowPlaying
+        track(AnalyticsEvent.SettingChanged("show_now_playing", showNowPlaying.toString()))
         watchReporter.setChoices(showNowPlaying, markWatched)
     }
 
     fun toggleMarkWatched() {
         markWatched = !markWatched
         prefs.markWatched = markWatched
+        track(AnalyticsEvent.SettingChanged("mark_watched", markWatched.toString()))
         watchReporter.setChoices(showNowPlaying, markWatched)
     }
 
@@ -379,6 +424,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun chooseAudioLanguage(code: String) {
         audioLanguage = code
         prefs.audioLanguage = code
+        track(AnalyticsEvent.SettingChanged("audio_language", code))
         // A transcode asks for its track when it starts; the next one carries the new language.
         playback.audioLanguages = listOf(LanguageChoice.resolved(code))
         audioChosenFor = null
@@ -511,6 +557,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         }
         sleepEndMs = System.currentTimeMillis() + minutes * 60_000L
         sleepMinutes = minutes
+        track(AnalyticsEvent.SettingChanged("sleep_timer_minutes", minutes.toString()))
         sleepJob = scope.launch {
             delay(minutes * 60_000L)
             sleepGrace = true
@@ -569,6 +616,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         prefs.nudgeShownVersion = nudgeLaunch.appVersion   // recorded on appearance, so it never repeats this version
         Log.i(TAG, "RATING banner shown (sessions ${persisted.qualifyingSessions}, version ${nudgeLaunch.appVersion})")
         ratingNudgeVisible = true
+        track(AnalyticsEvent.RatingNudgeShown)
     }
 
     /** NOT NOW, Up, Back, the timeout: every way out ends here. */
@@ -576,6 +624,8 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** RATE, on the banner or in Settings: opens the Play listing, never asks again. */
     fun rate() {
+        val fromBanner = ratingNudgeVisible
+        track(if (fromBanner) AnalyticsEvent.RatingNudgeTapped else AnalyticsEvent.RateTapped)
         prefs.nudgeRated = true
         hasTappedRate = true
         dismissRatingNudge()
@@ -587,6 +637,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         Log.i(TAG, "RATING RATE pressed, opened=$opened")
+        track(if (fromBanner) AnalyticsEvent.RatingNudgeOpened(opened, "play") else AnalyticsEvent.RateOpened(opened, "play"))
     }
 
     // ── OPEN IN PLEX (the Apple TV's AppState.canOpenCurrentItemInPlex and openCurrentItemInPlex) ──────────
@@ -992,6 +1043,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** CONNECT TO PLEX: the plex.tv/link code. */
     fun signIn() {
         signInJob?.cancel()
+        track(AnalyticsEvent.ConnectStarted(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN))
         screen = Screen.SignIn(null)
         signInJob = scope.launch {
             try {
@@ -1015,11 +1067,13 @@ class AppModel(private val context: Context) : Playback.Listener {
                         } catch (e: Exception) {
                             Log.w(TAG, "Server discovery failed", e)
                             nudgeLaunch = nudgeLaunch.copy(hadConnectError = true)
+                            track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, "server_discovery"))
                             screen = Screen.Failed("Signed in, but couldn't reach plex.tv to find your servers. Check your connection and Retry.")
                             return@launch
                         }
                         // AppState.recoverPlexServersIfNeeded's words.
                         if (servers.isEmpty()) {
+                            track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, if (plex.lastServerCount == 0) "no_server" else "unreachable"))
                             screen = Screen.Failed(
                                 if (plex.lastServerCount == 0) "Signed in, but no Plex Media Server was found on your account."
                                 else "Signed in, but couldn't reach your Plex server from this network (${plex.lastServerCount} found, none reachable). Make sure it's running, then Retry.",
@@ -1027,6 +1081,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                             return@launch
                         }
                         Log.i(TAG, "SERVERS ${servers.size} reachable (${servers.count { it.owned }} owned)")
+                        track(AnalyticsEvent.ConnectCompleted(AnalyticsBackend.PLEX, servers.size))
                         if (servers.size > 1) {
                             // Held until the picker confirms, as the Apple TV does: the token is
                             // saved together with the chosen servers.
@@ -1043,9 +1098,11 @@ class AppModel(private val context: Context) : Playback.Listener {
                     if (SystemClock.elapsedRealtime() - shownAt >= waitMs) break
                 }
                 Log.i(TAG, "PLEX CODE expired after ${(SystemClock.elapsedRealtime() - shownAt) / 1000} s; asking for a new one")
+                track(AnalyticsEvent.ConnectCodeExpired(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN))
                 signIn()
             } catch (e: Exception) {
                 Log.w(TAG, "Sign-in failed", e)
+                track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, "plex_tv_unreachable"))
                 screen = Screen.SignIn(null, "COULD NOT REACH PLEX.TV. CHECK YOUR CONNECTION")
             }
         }
@@ -1126,6 +1183,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         connectJob?.cancel()
         Log.i(TAG, "DEMO MODE")
         demoMode = true
+        Analytics.setDemoMode(true)
         playback.demo = true
         screen = Screen.Loading("")
         scope.launch {
@@ -1160,10 +1218,13 @@ class AppModel(private val context: Context) : Playback.Listener {
         if (!demoMode) return
         demoJob?.cancel()
         demoMode = false
+        Analytics.setDemoMode(false)
         playback.demo = false
     }
 
     fun signOut() {
+        track(AnalyticsEvent.SettingChanged("disconnect", "tapped"))
+        flushWatch()
         endBackgroundWork()
         closeSettings()
         stopDailyRefresh()
@@ -1194,7 +1255,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     fun connectBack() {
         when (val step = connect?.step) {
-            null -> if (screen is Screen.SignIn) showPicker()
+            null -> if (screen is Screen.SignIn) { track(AnalyticsEvent.ConnectCancelled(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN)); showPicker() }
             ConnectStep.Picker -> {}
             is ConnectStep.Find -> showPicker()
             is ConnectStep.TypeAddress -> backToFind(step.kind)
@@ -1272,6 +1333,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** USE QUICK CONNECT: a code to approve in Jellyfin, polled every 2 s for 5 minutes. */
     fun startQuickConnect(server: CheckedServer) {
         connectJob?.cancel()
+        track(AnalyticsEvent.ConnectStarted((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), AnalyticsConnectMethod.QUICK_CONNECT))
         val message = connect?.message
         go(ConnectStep.QuickConnect(server, null), message)
         connectJob = scope.launch {
@@ -1279,6 +1341,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 mediaBrowser.quickConnectInitiate(server)
             } catch (e: Exception) {
                 Log.w(TAG, "Quick Connect failed to start", e)
+                track(AnalyticsEvent.ConnectFailed((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), "quick_connect_failed"))
                 go(ConnectStep.SignIn(server), message, error = quickConnectFailure(e))
                 return@launch
             }
@@ -1292,6 +1355,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     return@launch
                 }
             }
+            track(AnalyticsEvent.ConnectCodeExpired((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), AnalyticsConnectMethod.QUICK_CONNECT))
             go(ConnectStep.SignIn(server), message, error = "The code expired. Press USE QUICK CONNECT for a new one, or sign in with your password.")
         }
     }
@@ -1310,14 +1374,16 @@ class AppModel(private val context: Context) : Playback.Listener {
         }
         connectJob?.cancel()
         val message = connect?.message
+        track(AnalyticsEvent.ConnectStarted((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), AnalyticsConnectMethod.PASSWORD))
         go(ConnectStep.SigningIn(server), message)
         connectJob = scope.launch {
             try {
                 val signedIn = mediaBrowser.signIn(server, username.trim(), password)
-                if (signedIn == null) go(ConnectStep.SignIn(server), message, error = "Incorrect username or password.")
+                if (signedIn == null) { track(AnalyticsEvent.ConnectFailed((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), "incorrect_login")); go(ConnectStep.SignIn(server), message, error = "Incorrect username or password.") }
                 else finishSignIn(signedIn)
             } catch (e: Exception) {
                 Log.w(TAG, "Sign-in failed", e)
+                track(AnalyticsEvent.ConnectFailed((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), "unreachable"))
                 go(ConnectStep.SignIn(server), message, error = unreachableMessage(e, MediaBrowserClient.displayName(server.kind)))
             }
         }
@@ -1325,6 +1391,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     private fun finishSignIn(server: MediaBrowserServer) {
         endBackgroundWork()
+        track(AnalyticsEvent.ConnectCompleted((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), 1))
         forgetFailuresUnlessShared(listOf(ServerSharing.Ref(server.serverId, server.url)))
         prefs.signOut()
         libraryStore.clear()
@@ -1401,6 +1468,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val picked = servers.filter { it.machineIdentifier in chosen }
         if (picked.isEmpty()) return
         Log.i(TAG, "SERVERS ${picked.size} of ${servers.size} chosen")
+        track(AnalyticsEvent.ConnectServerPickerConfirmed(AnalyticsBackend.PLEX, picked.size))
         pendingPlexToken = null
         forgetFailuresUnlessShared(picked.map { ServerSharing.Ref(it.machineIdentifier, it.url) })
         prefs.saveAccountSignIn(token, picked)
@@ -1414,6 +1482,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         saveChoices(LibraryPicker.withOn(sections, included))
         prefs.libraryPickOwed = false
         Log.i(TAG, "LIBRARIES ${included.size} of ${sections.size} included")
+        track(AnalyticsEvent.ConnectLibrarySelectionConfirmed(analyticsBackend, sections.size, sections.size - included.size))
         loadLibrary()
     }
 
@@ -1425,6 +1494,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val on = isSectionOn(section)
         if (on && enabledSectionCount <= 1) return
         saveChoices(LibraryPicker.toggled(section, pickerState))
+        track(AnalyticsEvent.SettingChanged("library_section", (!on).toString()))
         libraryStore.clear()
         playback.stop()
         loadLibrary(afterSwitch = true)
@@ -1567,6 +1637,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val next = if (on) enabledBundles - id else enabledBundles + id
         enabledBundles = next
         prefs.enabledBundles = next
+        track(AnalyticsEvent.SettingChanged("bundle:$id", (!on).toString()))
         if (!on) buildingBundles = buildingBundles + id
         scope.launch {
             withContext(Dispatchers.Default) {
@@ -1697,6 +1768,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun rescanLibrary() {
         // Demo mode is fully bundled: never the network (loadLibrary's isDemoMode return).
         if (demoMode || loadingLibrary || refreshing) return
+        track(AnalyticsEvent.SettingChanged("rescan", "tapped"))
         refreshInBackground(selectedServers, scannedItems)
     }
 
@@ -1756,6 +1828,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         prefs.subtitlesInFullScreen = subtitlesInFullScreen
         prefs.autoSubtitles = autoSubtitles
         applySubtitles()
+        track(AnalyticsEvent.SettingChanged("subtitles_fullscreen", subtitlesInFullScreen.toString()))
     }
 
     val versionLabel: String = context.packageManager.getPackageInfo(context.packageName, 0).let {
@@ -1777,6 +1850,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         // A guide is up behind this load (a switch from Settings): the read shows in the guide's empty area, not on a full screen.
         val inGuide = screen == Screen.Watching
         loadingLibrary = true
+        val loadStartedAt = SystemClock.elapsedRealtime()
+        track(AnalyticsEvent.LibraryLoadStarted(background = inGuide, firstLoad = !prefs.initialLoadComplete))
         loadPass.start { current ->
             // Set until the load ends any way the process lives to see (LaunchGuard).
             loadMark.loadStarted()
@@ -1919,6 +1994,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     if (LibraryLoadCommit(current, effects).run(items, collections) == LoadResult.SHOWN) {
                         // The read is done and the guide is up: say so (the loading pattern's GUIDE READY), and start the music lookups,
                         // which a first full load has no refresh to start (the Apple TV's startDeferredMusicEnrichmentIfNeeded).
+                        track(AnalyticsEvent.LibraryLoadCompleted(lineup?.channels?.size ?: 0, scannedItems.size, inGuide, (SystemClock.elapsedRealtime() - loadStartedAt).toInt(), partial = false))
                         guideReady()
                         startMusicEnrichment()
                     }
@@ -1927,6 +2003,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Library load failed", e)
+                track(AnalyticsEvent.LibraryLoadFailed(if (e is EveryLibraryFailed) "every_library_failed" else "error", inGuide))
                 // A load the viewer left (signed out, another server) has no say over the screen.
                 if (current()) {
                     nudgeLaunch = nudgeLaunch.copy(hadConnectError = true)
@@ -1983,6 +2060,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** STOP WAITING: the same way out as the watchdog's, at once (stopWaitingForLibraryScan). */
     fun stopWaitingForLibraryScan() {
+        track(AnalyticsEvent.LibraryStopWaitingTapped)
         if (loadingLibrary) stopWaitingRequested = true
     }
 
@@ -2255,6 +2333,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private fun show(built: Lineup): Boolean {
         lineup = built
         if (built.channels.isEmpty()) {
+            track(AnalyticsEvent.LibraryLoadEmpty)
             screen = Screen.NoChannels
             return false
         }
@@ -2375,6 +2454,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         failureRun.reset()
         skipsInRow = 0
         tuneCount++
+        flushWatch()
         if (ch.weather) return tuneWeather()
         weather.deactivate()
         playback.channelNumber = ch.number
@@ -2434,7 +2514,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val list = lineup?.channels ?: return
         if (list.isEmpty()) return
         val i = list.indexOfFirst { it.id == channel?.id }
-        tuneFromViewer(list[Math.floorMod(i + by, list.size)])
+        tuneFromViewer(list[Math.floorMod(i + by, list.size)], if (by > 0) AnalyticsTuneMethod.NEXT else AnalyticsTuneMethod.PREVIOUS)
     }
 
     // ── Links that tune a channel (#194, DeepLink) ──────────────────────
@@ -2549,7 +2629,8 @@ class AppModel(private val context: Context) : Playback.Listener {
      * last watched. A tune the app makes on its own isn't remembered, so a launch that falls
      * back to the first channel doesn't forget the missing one. Demo mode remembers nothing.
      */
-    fun tuneFromViewer(ch: GuideChannel) {
+    fun tuneFromViewer(ch: GuideChannel, method: AnalyticsTuneMethod = AnalyticsTuneMethod.GUIDE) {
+        track(AnalyticsEvent.ChannelTuned(ch.number, analyticsBackend, method, analyticsChannel(ch)))
         if (!demoMode) {
             val saved = LaunchChannelMemory.Saved(ch.id, ch.name)
             if (prefs.lastWatchedChannel != saved) prefs.lastWatchedChannel = saved
@@ -2559,6 +2640,11 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     override fun onStarted(item: MediaItem, delivery: Delivery) {
         this.delivery = delivery
+        channel?.let { ch ->
+            track(AnalyticsEvent.PlaybackReady(ch.number, analyticsBackend, if (delivery == Delivery.DIRECT_PLAY) AnalyticsDelivery.DIRECT_PLAY else AnalyticsDelivery.TRANSCODE, analyticsChannel(ch)))
+            // A programme boundary on the same channel adds to the stay; a new channel closed the last one when it was tuned.
+            if (watched?.first?.id != ch.id) { flushWatch(); watched = Triple(ch, delivery, analyticsBackend); playback.takeActiveSeconds() }
+        }
         skipsInRow = 0
         watchReporter.onReady()
         // The guide follows what is on, as TunerView rebuilds on a change of current item.
@@ -2610,6 +2696,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         skipJob?.cancel()
         skipsInRow++
         Log.i(TAG, "SKIP ${item.title} on CH ${ch.number} ($skipsInRow in a row): $reason")
+        track(AnalyticsEvent.PlaybackError(ch.number, analyticsBackend, AnalyticsPlaybackError.WATCHDOG_SKIP))
         if (skipsInRow >= PlexDecision.SKIPS_BEFORE_STOP) {
             playback.stop()
             val stopped = PlaybackFailure.ChannelStopped(PlaybackFailure.DeviceCannotRender("Dolby Vision profile 5"))
@@ -2623,6 +2710,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     override fun onFailed(item: MediaItem, failure: PlaybackFailure) {
         nudgeLaunch = nudgeLaunch.copy(hadPlaybackFailure = true)
         val ch = channel ?: return
+        track(AnalyticsEvent.PlaybackError(ch.number, analyticsBackend, AnalyticsPlaybackError.of(failure)))
         skipJob?.cancel()
         recordVerdict(failure.diagnosticSummary, item.title, failure.headline)
         if (failureRun.recordFailure(ch.id)) {
