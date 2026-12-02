@@ -69,6 +69,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -79,6 +81,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.muellhaus.nostalgex.engine.RetroPicture
+import com.muellhaus.nostalgex.engine.ScreenAwakePolicy
+import com.muellhaus.nostalgex.engine.SeasonalInviteSize
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
 import androidx.media3.common.text.CueGroup
@@ -291,11 +297,17 @@ fun WatchScreen(model: AppModel) {
                     // has its own surface (see the layouts); the player moves between them
                     // without restarting.
                     val layout = if (model.fullScreen) R.layout.player_surface else R.layout.player_texture
+                    val awake = ScreenAwakePolicy.keepsAwake(playing = model.playback.wantsToPlay, weatherOnScreen = model.weather.onScreenState)
+                    // The same answer on the window's own view, so CH 299 (no video: the player is idle) holds the screen too.
+                    val rootView = LocalView.current
+                    DisposableEffect(awake) {
+                        rootView.keepScreenOn = awake
+                        onDispose { rootView.keepScreenOn = false }
+                    }
                     key(layout) {
                         AndroidView(
                             factory = { ctx ->
                                 (LayoutInflater.from(ctx).inflate(layout, null) as PlayerView).apply {
-                                    keepScreenOn = true
                                     // The player's own subtitle view sits inside its content frame, which RETRO MODE's zoom scales and crops, so the
                                     // subtitles were zoomed with the picture and could leave the screen (I-116). It stays hidden; SubtitleOverlay
                                     // below draws the cues over the whole box instead.
@@ -304,7 +316,15 @@ fun WatchScreen(model: AppModel) {
                                 }
                             },
                             update = {
+                                // ScreenAwakePolicy: the screen stays on only while a programme plays or CH 299 is on screen. It used to stay on
+                                // through every screen of the app, so an idle guide, a failure card or a stopped player held it awake.
+                                it.keepScreenOn = awake
                                 it.resizeMode = if (model.retroMode) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                // CRT overscan (Apple TV 1.0.35, I-118): Retro scales the picture 3% past its frame, so a file's edge rows and
+                                // columns never show. The view is scaled, not the subtitles (SubtitleOverlay is outside it), and the box clips.
+                                val scale = if (model.retroMode) RetroPicture.OVERSCAN_SCALE else 1f
+                                it.scaleX = scale
+                                it.scaleY = scale
                             },
                             onRelease = { it.player = null },
                             modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -1491,28 +1511,40 @@ private fun SeasonalInviteRow(
     ) {
         Box(Modifier.matchParentSize().padding(u(2)).border(u(if (focused) 4 else 2), accent, shape))
         Box(Modifier.width(u(if (focused) 8 else 4)).fillMaxHeight().background(accent))
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = u(20)),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(u(14)),
-        ) {
+        // Both lines are the channel name's size and face at this GUIDE TEXT SIZE (SeasonalInviteSize), so the invite is part of the
+        // grid at every step. One line always: when the headline and the pill do not both fit, the headline goes and the pill stays.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val text = LocalGuideText.current
+            val size = SeasonalInviteSize.textSize(text)
+            val padH = SeasonalInviteSize.padH(size)
+            val padV = SeasonalInviteSize.padV(size)
             val headline = Season.headline(bundle, java.time.LocalDateTime.now())
-            val style = font(DMMonoMedium, 22, if (focused) Color.Black else accent)
-            BasicText(
-                headline, style = style, maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.7f, maxFontSize = style.fontSize),
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            // One call to action, not two.
-            Text(
-                "PRESS TO ADD THE ${bundle.name} BUNDLE",
-                style = font(DMMonoMedium, 14, if (focused) Color.Black.copy(alpha = 0.65f) else Color.Black),
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (focused) Color.Black.copy(alpha = 0.18f) else accent)
-                    .padding(horizontal = u(11), vertical = u(5)),
-            )
+            val cta = "PRESS TO ADD THE ${bundle.name} BUNDLE"
+            val headStyle = font(DMMonoMedium, size, if (focused) Color.Black else accent)
+            val pillStyle = font(DMMonoMedium, size, if (focused) Color.Black.copy(alpha = 0.65f) else Color.Black)
+            val measurer = rememberTextMeasurer()
+            val unitPx = with(LocalDensity.current) { u(1).toPx() }
+            val headlineW = measurer.measure(headline, headStyle, maxLines = 1).size.width / unitPx.toDouble()
+            val pillW = measurer.measure(cta, pillStyle, maxLines = 1).size.width / unitPx.toDouble() + 2 * padH
+            val showHeadline = SeasonalInviteSize.fits(headlineW, pillW, constraints.maxWidth / unitPx.toDouble())
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = u(SeasonalInviteSize.MARGIN)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(u(SeasonalInviteSize.GAP)),
+            ) {
+                if (showHeadline) BasicText(headline, style = headStyle, maxLines = 1, softWrap = false)
+                // One call to action, not two.
+                Text(
+                    cta,
+                    style = pillStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) Color.Black.copy(alpha = 0.18f) else accent)
+                        .padding(horizontal = u(padH), vertical = u(padV)),
+                )
+            }
         }
     }
 }

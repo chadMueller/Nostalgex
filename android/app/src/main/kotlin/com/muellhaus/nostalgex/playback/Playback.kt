@@ -11,7 +11,12 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem as ExoItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.muellhaus.nostalgex.engine.AudioPick
+import com.muellhaus.nostalgex.engine.NowPlaying
+import com.muellhaus.nostalgex.engine.ScreenAwakePolicy
 import com.muellhaus.nostalgex.engine.PlexClientProfile
 import com.muellhaus.nostalgex.engine.PlexLocal
 import com.muellhaus.nostalgex.engine.PlexDecision
@@ -165,6 +170,14 @@ class Playback(
 
     private var attempt = 0
 
+    /** The channel the programme is on, for the system's now playing (set by the tuner before it plays). */
+    var channelNumber: Int = 0
+    var channelName: String = ""
+
+    /** The player wants to play and is buffering or ready: what holds the screen awake (ScreenAwakePolicy). Observable. */
+    var wantsToPlay by mutableStateOf(false)
+        private set
+
     private val http = DefaultHttpDataSource.Factory()
         .setDefaultRequestProperties(plex.headers)
         .setAllowCrossProtocolRedirects(true)
@@ -176,7 +189,9 @@ class Playback(
         .apply {
             playWhenReady = true
             addListener(object : Player.Listener {
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { wantsToPlay = ScreenAwakePolicy.isPlaying(playWhenReady, playbackState) }
                 override fun onPlaybackStateChanged(state: Int) {
+                    wantsToPlay = ScreenAwakePolicy.isPlaying(playWhenReady, state)
                     val c = current ?: return
                     // Every rebuffer once a programme is on, so a stall can be counted from the log.
                     if (started && state == Player.STATE_BUFFERING) {
@@ -486,7 +501,9 @@ class Playback(
     private fun load(exo: ExoItem, item: MediaItem, offsetSec: Long, delivery: Delivery, capped: Boolean) {
         Log.i(TAG, "TRY ${delivery.label}${if (capped) " (capped at 1080p)" else ""} ${describe(item)} from ${offsetSec}s")
         player.playWhenReady = true
-        player.setMediaItem(exo, offsetSec * 1000)
+        // What the system's now playing shows (NowPlayingSession); the system UI only, never logged.
+        val shown = exo.buildUpon().setMediaMetadata(NowPlayingSession.metadata(NowPlaying.text(channelNumber, channelName, item.title, item.episodeTitle))).build()
+        player.setMediaItem(shown, offsetSec * 1000)
         player.prepare()
         current?.let { watch(attempt, it) }
     }

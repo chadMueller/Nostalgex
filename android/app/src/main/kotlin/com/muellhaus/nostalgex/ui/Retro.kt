@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -114,8 +113,8 @@ internal fun CrtOverlay() {
             drawRect(Brush.horizontalGradient(listOf(side, Color.Transparent), endX = w * 0.06f), size = Size(w * 0.06f, h))
             drawRect(Brush.horizontalGradient(listOf(Color.Transparent, side), startX = w * 0.94f, endX = w), topLeft = Offset(w * 0.94f, 0f), size = Size(w * 0.06f, h))
         }
-        // The screen's edge glow.
-        Box(Modifier.fillMaxSize().border(u(2), Color.White.copy(alpha = 0.04f), RoundedCornerShape(u(12))))
+        // No light at the screen's edge (Apple TV 1.0.35, #341): a 4% white stroke round the screen lit the outermost pixels to
+        // about 11/255 over black, a faint line an OLED shows in a dark scene and can burn in. Everything this overlay draws is black.
     }
 }
 

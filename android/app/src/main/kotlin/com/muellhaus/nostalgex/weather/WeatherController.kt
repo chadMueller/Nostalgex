@@ -80,6 +80,9 @@ class WeatherController(private val context: Context, private val scope: Corouti
     private var radarJob: Job? = null
     private var basemap: Basemap.Source? = null
     @Volatile private var active = false
+    /** The same answer as [onScreen], observable by the UI (the screen-awake policy reads it). */
+    var onScreenState: Boolean by mutableStateOf(false)
+        private set
 
     /**
      * CH 299 is on screen and running: the app is in front, the channel is tuned and the sleep timer has not stopped it
@@ -142,6 +145,7 @@ class WeatherController(private val context: Context, private val scope: Corouti
     fun activate() {
         if (active) return
         active = true
+        onScreenState = true
         lastBuildMs = 0; lastCheckMs = 0
         startMusic()
         loop = scope.launch(Dispatchers.Default) {
@@ -161,6 +165,7 @@ class WeatherController(private val context: Context, private val scope: Corouti
     fun deactivate() {
         if (!active) return
         active = false
+        onScreenState = false
         loop?.cancel(); loop = null
         radarJob?.cancel(); radarJob = null
         radar.loading = false

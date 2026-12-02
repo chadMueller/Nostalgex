@@ -94,6 +94,7 @@ import com.muellhaus.nostalgex.mediabrowser.MediaBrowserClient
 import com.muellhaus.nostalgex.mediabrowser.MediaBrowserHttpException
 import com.muellhaus.nostalgex.mediabrowser.MediaBrowserServer
 import com.muellhaus.nostalgex.playback.Delivery
+import com.muellhaus.nostalgex.playback.NowPlayingSession
 import com.muellhaus.nostalgex.playback.Playback
 import com.muellhaus.nostalgex.playback.WatchReporter
 import com.muellhaus.nostalgex.plex.PlexClient
@@ -188,6 +189,9 @@ class AppModel(private val context: Context) : Playback.Listener {
     private val plex = PlexClient(prefs.clientId, versionName)
     private val mediaBrowser = MediaBrowserClient(prefs.clientId, versionName)
     val playback = Playback(context, plex, mediaBrowser, this)
+
+    /** The media session: the remote's play/pause, the Assistant and the system's now playing (N-103). */
+    private val nowPlayingSession = NowPlayingSession(context, playback.player)
 
     /** SHOW NOW PLAYING and MARK WATCHED: what the server is told about what plays (PlaybackTracker). */
     val watchReporter = WatchReporter(plex.headers) { token -> mediaBrowser.authHeader(token) }
@@ -2373,6 +2377,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         tuneCount++
         if (ch.weather) return tuneWeather()
         weather.deactivate()
+        playback.channelNumber = ch.number
+        playback.channelName = ch.name
         play(l.tune(ch))
     }
 
@@ -2706,6 +2712,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         // is not counted as an unfinished load at the next cold start.
         loadMark.released()
         scope.cancel()
+        nowPlayingSession.release()
         weather.release()
         watchReporter.stop()
         playback.release()
