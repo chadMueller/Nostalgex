@@ -55,6 +55,15 @@ function NxGuideShouldGoFullscreen(seconds as Integer, lastActivitySec as LongIn
     return nowSec - lastActivitySec >= seconds
 end function
 
+' Whether a channel is playing for GUIDE TIMEOUT (GuideTimeout.channelIsPlaying on the Apple TV and Android): an airing
+' is on and the viewer has not stopped it, and either the video is playing or the channel is LOCAL WEATHER (CH 299),
+' which draws its own picture and has no stream, so its video node never plays. Without the second part the weather
+' channel would sit in the guide for good, like a film that had stopped.
+function NxGuideChannelIsPlaying(hasAiring as Boolean, stopped as Boolean, videoState as Dynamic, weatherOn as Boolean) as Boolean
+    if not hasAiring or stopped then return false
+    return videoState = "playing" or weatherOn
+end function
+
 ' The saved choice, per TV, in the player section; nothing saved is the default.
 function NxGuideTimeoutRead() as String
     return NxGuideTimeoutParse(NxRegSection("player").Read("guideTimeout"))

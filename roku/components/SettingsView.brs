@@ -306,6 +306,7 @@ sub buildRows()
     m.addPage = "weather"
     add({ kind: "header", title: "LOCAL WEATHER", subtitle: "Conditions, forecast and radar for your town, channel 299" }, "channels")
     add({ kind: "weatherPlace" })
+    add({ kind: "openOnWeather" })
     add({ kind: "weatherUnits" })
     add({ kind: "weatherChannel" })
     add({ kind: "info", text: "Weather data from MET Norway (api.met.no), CC BY 4.0, rearranged for display." }, "channels")
@@ -1086,6 +1087,22 @@ sub drawRow(page as Object, i as Integer, row as Object, y as Float)
             detail = "Type a city or a postcode"
         end if
         stateColor = m.accent + "FF"
+    else if row.kind = "openOnWeather" then
+        ' N-100: a launch opens on CH 299 instead of the last channel. Only while the channel is switched on and a
+        ' place is set; otherwise the row says so and does nothing, and the app opens as usual.
+        label = "OPEN ON WEATHER"
+        stateColor = m.t2
+        block = NxWxOpenOnWeatherBlock(NxWxChannelOn(), NxWxReadPlace())
+        detail = NxWxOpenOnWeatherBlockLine(block)
+        if block = "" then
+            state = "OFF"
+            if NxWxOpenOnWeatherOn(NxRegSection("weather")) then
+                state = "ON"
+                stateColor = m.accent + "FF"
+            end if
+        else
+            state = block
+        end if
     else if row.kind = "weatherUnits" then
         label = "WEATHER UNITS"
         detail = "AUTO uses Fahrenheit in the United States and Celsius everywhere else"
@@ -1510,6 +1527,14 @@ sub pressRow()
         render()
     else if row.kind = "weatherPlace" then
         openPlaceKeyboard()
+    else if row.kind = "openOnWeather" then
+        ' Nothing to switch while the channel is off or no place is set: the row says so.
+        if NxWxOpenOnWeatherReady() then
+            reg = NxRegSection("weather")
+            NxWxSaveOpenOnWeather(reg, not NxWxOpenOnWeatherOn(reg))
+            print "settings: open on weather "; NxWxOpenOnWeatherOn(reg)
+            render()
+        end if
     else if row.kind = "weatherUnits" then
         NxWxSaveUnits(NxWxNextUnits(NxWxReadUnits()))
         print "settings: weather units "; NxWxReadUnits()

@@ -128,6 +128,7 @@ function NxRunWeatherTests(goldenPath as String) as Integer
     NxWxRelayChecks(r, g)
     NxWxGuideChecks(r, g)
     NxWxForecastReadChecks(r)
+    NxWxOpenOnWeatherChecks(r)
 
     ' One retry on a code 0 answer (the first request after the stick has idled), and only on code 0.
     for each c in [
@@ -583,6 +584,66 @@ end sub
 ' not a crash: 1.0.14 stopped the app here on the first tune of CH 299 after a launch.
 sub NxWxForecastReadChecks(r as Object)
     NxCheck(r, "forecast: a read with no roFileSystem finds nothing and does not stop", NxToStr(NxWxReadForecast("43.56,-80.44")), "")
+end sub
+
+' OPEN ON WEATHER (N-100): the switch, when it can work, and the channel a launch opens on. The Apple TV's rule: off by
+' default, CH 299 when on, wins over OPEN ON LAST CHANNEL, unavailable with the channel off or no place set (the app
+' opens as usual). A stand-in registry section (NxFakeRegistry, tests/LaunchGuardTests.brs) keeps the TV's own out of it.
+sub NxWxOpenOnWeatherChecks(r as Object)
+    ' The switch: never chosen is off, and only a stored "1" is on.
+    reg = NxFakeRegistry()
+    NxCheck(r, "open on weather: never chosen is off", NxWxOpenOnWeatherOn(reg).ToStr(), "false")
+    NxWxSaveOpenOnWeather(reg, true)
+    NxCheck(r, "open on weather: saved on is on", NxWxOpenOnWeatherOn(reg).ToStr() + " " + reg.Read("openOnWeather"), "true 1")
+    NxWxSaveOpenOnWeather(reg, false)
+    NxCheck(r, "open on weather: saved off is off", NxWxOpenOnWeatherOn(reg).ToStr() + " " + reg.Read("openOnWeather"), "false 0")
+    reg.Write("openOnWeather", "yes")
+    NxCheck(r, "open on weather: anything else stored is off", NxWxOpenOnWeatherOn(reg).ToStr(), "false")
+    NxCheck(r, "open on weather: no registry is off", NxWxOpenOnWeatherOn(invalid).ToStr(), "false")
+    NxWxSaveOpenOnWeather(invalid, true)
+
+    ' When it can work: the channel is on and a place is set.
+    place = { name: "Toronto", region: "ON", cc: "CA", lat: 43.7, lon: -79.4 }
+    NxCheck(r, "open on weather: channel on and a place", NxWxOpenOnWeatherAvailable(true, place).ToStr(), "true")
+    NxCheck(r, "open on weather: no place is unavailable", NxWxOpenOnWeatherAvailable(true, invalid).ToStr(), "false")
+    NxCheck(r, "open on weather: the channel off is unavailable", NxWxOpenOnWeatherAvailable(false, place).ToStr(), "false")
+    NxCheck(r, "open on weather: both missing is unavailable", NxWxOpenOnWeatherAvailable(false, invalid).ToStr(), "false")
+
+    ' The words on the unavailable row, as the Apple TV has them: CHANNEL OFF is checked first.
+    NxCheck(r, "block: nothing in the way", "[" + NxWxOpenOnWeatherBlock(true, place) + "]", "[]")
+    NxCheck(r, "block: the channel off", NxWxOpenOnWeatherBlock(false, place), "CHANNEL OFF")
+    NxCheck(r, "block: no place", NxWxOpenOnWeatherBlock(true, invalid), "NO LOCATION")
+    NxCheck(r, "block: both missing says CHANNEL OFF first", NxWxOpenOnWeatherBlock(false, invalid), "CHANNEL OFF")
+    NxCheck(r, "block: the lines", NxWxOpenOnWeatherBlockLine("CHANNEL OFF") + "|" + NxWxOpenOnWeatherBlockLine("NO LOCATION") + "|" + NxWxOpenOnWeatherBlockLine(""), "Turn on SHOW LOCAL WEATHER to start on channel 299|Set a LOCATION to start on channel 299|Start on LOCAL WEATHER, channel 299, instead of the last channel")
+    NxCheck(r, "block: agrees with available", NxWxOpenOnWeatherAvailable(true, place).ToStr() + NxWxOpenOnWeatherAvailable(false, place).ToStr() + NxWxOpenOnWeatherAvailable(true, invalid).ToStr(), "truefalsefalse")
+
+    ' The channel a launch opens on.
+    one = { id: 1, number: 1, name: "NOSTALGEX" }
+    toons = { id: 12, number: 12, name: "SAT MORNING CARTOONS" }
+    wx = { id: 1030000, number: 299, name: "LOCAL WEATHER", weather: true }
+    vault = { id: 30, number: 30, name: "VHS VAULT" }
+    guide = [one, toons, wx, vault]
+    on = NxFakeRegistry()
+    NxWxSaveOpenOnWeather(on, true)
+    NxCheck(r, "open index: on and available opens CH 299", NxWxOpenIndex(on, guide, true).ToStr(), "2")
+    NxCheck(r, "open index: wherever the channel sits", NxWxOpenIndex(on, [wx, one], true).ToStr() + NxWxOpenIndex(on, [one, wx], true).ToStr(), "01")
+    NxCheck(r, "open index: off opens as usual", NxWxOpenIndex(NxFakeRegistry(), guide, true).ToStr(), "-1")
+    NxCheck(r, "open index: unavailable opens as usual", NxWxOpenIndex(on, guide, false).ToStr(), "-1")
+    NxCheck(r, "open index: no weather channel in the guide opens as usual", NxWxOpenIndex(on, [one, toons, vault], true).ToStr(), "-1")
+    NxCheck(r, "open index: no guide, no registry", NxWxOpenIndex(on, invalid, true).ToStr() + NxWxOpenIndex(on, [], true).ToStr() + NxWxOpenIndex(invalid, guide, true).ToStr(), "-1-1-1")
+
+    ' It wins over OPEN ON LAST CHANNEL: with both on and another channel saved, the two answers differ and
+    ' GuideView takes this one first. Turning it off gives the last channel back: it was kept all along.
+    last = NxFakeRegistry()
+    NxRememberChannel(last, vault)
+    NxCheck(r, "wins: the last channel alone", NxChannelToOpen(last, guide).ToStr(), "3")
+    NxWxSaveOpenOnWeather(last, true)
+    NxCheck(r, "wins: weather first, the last channel is not asked", NxWxOpenIndex(last, guide, true).ToStr() + " " + NxChannelToOpen(last, guide).ToStr(), "2 3")
+    NxWxSaveOpenOnWeather(last, false)
+    NxCheck(r, "wins: switched off, the last channel opens again", NxWxOpenIndex(last, guide, true).ToStr() + " " + NxChannelToOpen(last, guide).ToStr(), "-1 3")
+    ' The weather channel as the last channel one tuned finds itself too, as any channel does.
+    NxRememberChannel(last, wx)
+    NxCheck(r, "wins: CH 299 as the last channel is found by id and name", NxChannelToOpen(last, guide).ToStr(), "2")
 end sub
 
 ' Every value written after `"key": ` in the raw JSON, as text ("null" for null), in order.

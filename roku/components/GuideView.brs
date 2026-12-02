@@ -303,12 +303,19 @@ sub onGuide()
         ' no link or rebuild names another. -1 with the switch off, nothing
         ' saved, or the channel gone or renamed: channel one, as before.
         remembered = -1
-        if linked < 0 and resumed < 0 and itemId = "" then remembered = NxChannelToOpen(NxLastChannelRegistry(), m.channels)
+        ' OPEN ON WEATHER (N-100): CH 299 when the switch is on, a place is set and the channel is in the
+        ' guide. It wins over the last channel, not over a link or a rebuild's resume. -1 otherwise.
+        weatherAt = -1
+        if linked < 0 and resumed < 0 and itemId = "" then weatherAt = NxWxOpenIndex(NxRegSection("weather"), m.channels, NxWxOpenOnWeatherReady())
+        if linked < 0 and resumed < 0 and itemId = "" and weatherAt < 0 then remembered = NxChannelToOpen(NxLastChannelRegistry(), m.channels)
         if linked >= 0 then
             m.focus = linked
             keepFocusVisible()
         else if resumed >= 0 then
             m.focus = resumed
+            keepFocusVisible()
+        else if weatherAt >= 0 then
+            m.focus = weatherAt
             keepFocusVisible()
         else if remembered >= 0 then
             m.focus = remembered
@@ -322,6 +329,9 @@ sub onGuide()
             setFullscreen(true)
         else if resumed >= 0 then
             pressTune(resumed)
+        else if weatherAt >= 0 then
+            print "guide: opening on LOCAL WEATHER (OPEN ON WEATHER)"
+            pressTune(weatherAt)
         else if remembered >= 0 then
             print "guide: opening on the last channel, "; m.channels[remembered].id
             pressTune(remembered)
@@ -1252,7 +1262,7 @@ end function
 function guideTimeoutDue(t as LongInteger) as Boolean
     if m.channels = invalid or m.channels.Count() = 0 then return false
     front = not m.fullscreen and m.settings = invalid and m.promptOpen <> true and m.graceEnd = invalid and m.leaving <> true
-    playing = m.playing <> invalid and m.stopped <> true and (m.video.state = "playing" or m.weatherOn = true)
+    playing = NxGuideChannelIsPlaying(m.playing <> invalid, m.stopped = true, m.video.state, m.weatherOn = true)
     return NxGuideShouldGoFullscreen(guideTimeoutSeconds(), m.lastActivity, t, front, playing)
 end function
 

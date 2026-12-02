@@ -3,6 +3,15 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-02 (Roku 1.0.16 branch: OPEN ON WEATHER)
+
+**Why.** "open on weather should also be built on the other platforms" (Chad, Trello N-100). Roku 1.0.15 went out as the CH 299 crash fix only; this is the feature, for 1.0.16, with the Apple TV, web and Android.
+
+**Changed.**
+- Settings > CHANNELS & BUNDLES > LOCAL WEATHER: an OPEN ON WEATHER row after LOCATION. Off until the viewer turns it on, kept per TV in the registry's `weather` section (`openOnWeather`). On, a launch tunes CH 299 instead of the last channel or channel one. It needs SHOW LOCAL WEATHER on and a location set; otherwise the row reads CHANNEL OFF or NO LOCATION (the Apple TV's words), does nothing, and the app opens as usual. The choice is kept for when they come back.
+- A deep link, an item link and the rebuild's resume still win, so the certification deep link behaviour is as it was. The last channel is still saved, so turning the row off opens on it again.
+- GUIDE TIMEOUT already counted CH 299 as playing; that rule is now `NxGuideChannelIsPlaying`, with tests.
+
 ## 2026-12-01 (web + Docker 1.0.25: OPEN ON WEATHER, the screen awake on CH 299 and cleaner subtitles, released as tuner-v1.0.25)
 
 **Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms" (N-100), and the Apple TV's #343 fix keeps the screen awake over CH 299 (N-099). The web plays the weather music through an `<audio>` element and nothing held a wake lock.
