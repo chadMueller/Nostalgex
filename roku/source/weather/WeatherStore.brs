@@ -91,8 +91,14 @@ end function
 
 ' The last forecast kept: { key, savedSec, expiresSec, body }, or invalid when none, or for another place.
 function NxWxReadForecast(key as String) as Dynamic
-    ' No file is the first read: not an error to print.
-    if not CreateObject("roFileSystem").Exists(NxWxForecastPath()) then return invalid
+    ' No file is the first read: not an error to print. This also runs on the render thread (WeatherView.onActive),
+    ' where roFileSystem is MAIN and TASK only: CreateObject gives invalid there and a call on it stopped the app on
+    ' the stick the first time CH 299 was tuned after a launch (1.0.14). With no roFileSystem the read goes on and the
+    ' missing file prints its one line, as before 1.0.14.
+    fs = CreateObject("roFileSystem")
+    if fs <> invalid then
+        if not fs.Exists(NxWxForecastPath()) then return invalid
+    end if
     raw = ReadAsciiFile(NxWxForecastPath())
     if raw = "" then return invalid
     v = ParseJson(raw)
