@@ -125,4 +125,6 @@ dependencies {
     implementation(libs.tv.material)
     implementation(libs.activity.compose)
     implementation(libs.zxing.core)
+    implementation(libs.tvprovider)
+    implementation(libs.work.runtime)
 }

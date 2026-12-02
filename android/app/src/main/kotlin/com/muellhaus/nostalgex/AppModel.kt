@@ -32,6 +32,9 @@ import com.muellhaus.nostalgex.engine.RefreshRead
 import com.muellhaus.nostalgex.engine.DailyRefresh
 import com.muellhaus.nostalgex.analytics.Analytics
 import com.muellhaus.nostalgex.engine.AnalyticsBackend
+import com.muellhaus.nostalgex.engine.HomeRowSnapshot
+import com.muellhaus.nostalgex.homerow.HomeRow
+import com.muellhaus.nostalgex.homerow.HomeRowWorker
 import com.muellhaus.nostalgex.engine.AnalyticsChannel
 import com.muellhaus.nostalgex.engine.AnalyticsConnectMethod
 import com.muellhaus.nostalgex.engine.AnalyticsDelivery
@@ -215,6 +218,24 @@ class AppModel(private val context: Context) : Playback.Listener {
     private fun analyticsChannel(ch: GuideChannel) = AnalyticsChannel.describe(ch.id, ch.name, ch.def.category, ch.def.rules != null)
 
     private fun track(event: AnalyticsEvent) = Analytics.track(event)
+
+    // ── The home screen row (N-103): what is on now on a few channels, from a small file (homerow/HomeRow.kt) ──
+    /** Writes the snapshot from the lineup's schedules and brings the row in line. Off the main thread; nothing is logged but a count. */
+    private fun refreshHomeRow() {
+        val l = lineup ?: return
+        if (demoMode) return
+        val now = System.currentTimeMillis()
+        val channels = l.channels.filter { !it.weather }.take(12).map { ch ->
+            HomeRowSnapshot.Channel(ch.id, ch.number, ch.name, l.schedules[ch.id]?.entries.orEmpty().map { e ->
+                HomeRowSnapshot.Slot(e.startSec * 1000, e.endSec * 1000, e.item.title)
+            })
+        }
+        scope.launch(Dispatchers.IO) {
+            HomeRow.write(context, HomeRowSnapshot.of(now, channels))
+            HomeRow.publish(context, now)
+            HomeRowWorker.schedule(context)
+        }
+    }
 
     /** The app came to the front or left it (MainActivity): `app.session.ended` closes a visit, and the stay on the channel with it. */
     fun analyticsForeground(on: Boolean) {
@@ -1223,6 +1244,8 @@ class AppModel(private val context: Context) : Playback.Listener {
     }
 
     fun signOut() {
+        HomeRowWorker.cancel(context)
+        HomeRow.clear(context)
         track(AnalyticsEvent.SettingChanged("disconnect", "tapped"))
         flushWatch()
         endBackgroundWork()
@@ -2332,6 +2355,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** Puts the lineup on screen and tunes in. False when it has no channels. */
     private fun show(built: Lineup): Boolean {
         lineup = built
+        refreshHomeRow()
         if (built.channels.isEmpty()) {
             track(AnalyticsEvent.LibraryLoadEmpty)
             screen = Screen.NoChannels
@@ -2371,6 +2395,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 delay(60_000 - System.currentTimeMillis() % 60_000)
                 lineup?.let { l -> withContext(Dispatchers.Default) { l.rebuildSchedules() } }
                 scheduleTick++
+                if (scheduleTick % 10L == 0L) refreshHomeRow()
                 // 9 PM lifts a Watershed hold: the channel comes on the air.
                 if (watershedHold) channel?.let { ch -> if (lineup?.isWatershedHold(ch) == false) tune(ch) }
             }
