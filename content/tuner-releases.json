@@ -13,6 +13,37 @@
   ],
   "entries": [
     {
+      "version": "1.0.25",
+      "date": "DEC 2026",
+      "title": "Open the web tuner on the weather, a weather channel that keeps the screen on, and cleaner subtitles.",
+      "bullets": [
+        "OPEN ON WEATHER. A new row in Settings, CHANNELS & BUNDLES, LOCAL WEATHER, under LOCATION. Turn it on and the tuner opens on LOCAL WEATHER, channel 299, instead of the last channel you watched. It is off until you turn it on. It needs a location set and the weather channel switched on; without them the row says NO LOCATION or CHANNEL OFF and the tuner opens as usual. A link to a channel (?channel=) still opens that channel."
+      ],
+      "newChannels": [],
+      "fixes": [
+        "LOCAL WEATHER keeps the screen awake while it is on screen on the hosted tuner, so a display or a TV browser doesn't go to sleep over the forecast. It lets go when you change channel, switch tabs, or the sleep timer ends. Browsers only allow this on https or localhost, so a Docker container opened at a plain http:// address on your network doesn't get it.",
+        "Subtitles now show as clean white text with an outline, no black box."
+      ]
+    },
+    {
+      "version": "1.0.24",
+      "date": "NOV 2026",
+      "title": "Two ways to air episodes, a weather place search that finds more places, and a sign-in that no longer loses your library choice.",
+      "bullets": [
+        "EPISODE ORDER. A show's channel now airs two episodes back to back, in order, starting from a random spot in the series (CLASSIC RERUNS). If you'd rather have one episode at a time in random order, press the EPISODE ORDER row on the CHANNELS & BUNDLES page and it switches to SHUFFLE. Movie channels are not affected. CLASSIC RERUNS is the default, so your schedule will look different after the update.",
+        "The place search on the LOCAL WEATHER channel shows up to 36 matches instead of 8, with the whole postcode first.",
+        "A place with no radar coverage plays CURRENT, TODAY and 5-DAY in a 45 second loop, with no empty radar slide. Radar is still shown in the US, Canada and Germany.",
+        "If you close the page on CHOOSE YOUR LIBRARIES, the picker is there again the next time you open it."
+      ],
+      "newChannels": [],
+      "fixes": [
+        "A weather place list that failed to load is tried again next time, instead of staying empty.",
+        "Down from the weather search box no longer skips the first match.",
+        "A film and a show that share one TMDB number each get their own details, so a cached film no longer stands in for a show.",
+        "Clicking or tapping a channel in the guide moves the highlight and the info panel to that channel. After picking a bundle on the stripe, the info used to stay on the bundle's first channel."
+      ]
+    },
+    {
       "version": "1.0.23",
       "date": "NOV 2026",
       "title": "The weather channel is one full-width bar, Settings keeps you in place during a server switch, and one set of rules now picks your servers and libraries.",

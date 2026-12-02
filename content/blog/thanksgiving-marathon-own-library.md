@@ -4,6 +4,7 @@ seo_title: "A Thanksgiving TV Marathon From Your Plex Library"
 description: "Want a Thanksgiving episode marathon from your own Plex, Jellyfin or Emby library? Nostalgex finds the Thanksgiving episodes you own and runs them on TURKEY DAY."
 slug: thanksgiving-marathon-own-library
 date: 2026-11-18
+updated: 2026-12-01
 draft: false
 keyword: "thanksgiving episode marathon"
 cover: "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/thanksgiving-marathon-own-library/header.webp"
@@ -16,7 +17,7 @@ excerpt: "The best part of Thanksgiving TV was never the parade. It was landing 
 
 # A Thanksgiving TV marathon from your own library
 
-> Nostalgex has a TURKEY DAY channel that finds the Thanksgiving episodes in your own Plex, Jellyfin or Emby library and runs them back to back, like a holiday marathon on cable. It's part of the TIS THE SEASON bundle, which Nostalgex offers from a week before US Thanksgiving. You can also turn the bundle on yourself in Settings, and it fills itself from the shows you already own. It's free on Apple TV, Roku and in the web tuner.
+> Nostalgex has a TURKEY DAY channel that finds the Thanksgiving episodes in your own Plex, Jellyfin or Emby library and runs them back to back, like a holiday marathon on cable. It's part of the TIS THE SEASON bundle, which Nostalgex offers from a week before US Thanksgiving. You can also turn the bundle on yourself in Settings, and it fills itself from the shows you already own. It's free on Apple TV, Roku and in the web tuner, and in open beta on Android TV and Google TV.
 
 Every family has a Thanksgiving TV tradition. In my house it was the parade for about eleven minutes, then football for the uncles, then whoever got the remote first flipping until they landed on a sitcom's Thanksgiving episode. Somebody's turkey was always on fire. Somebody was always stuck in a car on the way to dinner. It was comfort food for your eyes.
 
@@ -59,14 +60,15 @@ TIS THE SEASON also has the Christmas channels, like MISTLETOE for holiday roman
 
 ## A few tips for the big day
 
-* **Kids at the table?** On Apple TV and in the web tuner, the WATERSHED switch in Settings holds R, 18 and TV-MA titles until 9 PM on every channel. It's off unless you turn it on.
-* **Falling asleep after dinner is tradition.** The sleep timer in the Now Playing panel on Apple TV and in the web tuner turns things off after 15, 30 or 60 minutes.
+* **Kids at the table?** On Apple TV, Roku and in the web tuner, the WATERSHED switch in Settings holds R, 18 and TV-MA titles until 9 PM on every channel. It's off unless you turn it on.
+* **Falling asleep after dinner is tradition.** The sleep timer on Apple TV, Roku and in the web tuner turns things off after 15, 30 or 60 minutes.
 * **Canadian?** You had your Thanksgiving in October, I know. TURKEY DAY runs on the US calendar, but nobody's stopping you from a second helping.
 
 ## Where can I watch it?
 
 * **Apple TV:** [free on the App Store](https://apps.apple.com/app/apple-store/id6762563534?pt=128802261&ct=blog_thanksgiving&mt=8), tvOS 18 or later.
 * **Roku:** free on the Roku Channel Store, code NOSTALGEX. See the [Roku page](https://www.nostalgex.app/roku?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=roku).
+* **Android TV and Google TV:** open beta on Google Play, Android 9 and up, in the US, Canada, the UK, Ireland, Australia and New Zealand. See the [Android page](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=android).
 * **Any browser:** the [web tuner at nostalgex.app](https://www.nostalgex.app/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=web_tuner_2), no account needed, or as a [Docker container](https://www.nostalgex.app/blog/docker-web-tuner-1-0-1-how-to?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=docker) at home.
 
 More marathon ideas: [the 90s slasher marathon](https://www.nostalgex.app/blog/90s-slasher-movies-halloween-marathon?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=related) and [franchise marathons from your own collections](https://www.nostalgex.app/blog/franchise-channels-your-collections?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=related).

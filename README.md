@@ -16,14 +16,14 @@ Nostalgex turns your library into 130+ channels in 14 bundles, plus a channel fo
 <a id="works-with"></a>
 ## Pick your way to watch
 
-| | Apple TV app | Roku channel | Web tuner | Docker container |
-|---|---|---|---|---|
-| **Get it** | <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="44"></a> | <a href="https://www.nostalgex.app/roku"><img src="https://cdn.simpleicons.org/roku/662D91" alt="Roku logo" height="44"></a><br>[Add it on Roku](https://www.nostalgex.app/roku) | <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Open the web tuner" height="44"></a><br>[Open the web tuner](https://www.nostalgex.app/web-tuner) | <a href="https://www.nostalgex.app/self-host"><img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="44"></a><br>[Docker container guide](https://www.nostalgex.app/self-host) |
-| **What it is** | An app for your TV and Siri Remote | An app for your Roku TV or streaming stick | Nostalgex in your browser | The web tuner, running on a computer at home |
-| **Best for** | Watching on a TV | Watching on a TV that is not an Apple TV | Trying it right now, on a laptop or phone | Jellyfin or Emby setups the web tuner can't reach |
-| **Works with** | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby |
+| | Apple TV app | Roku channel | Android TV app (open beta) | Web tuner | Docker container |
+|---|---|---|---|---|---|
+| **Get it** | <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="44"></a> | <a href="https://www.nostalgex.app/roku"><img src="https://cdn.simpleicons.org/roku/662D91" alt="Roku logo" height="44"></a><br>[Add it on Roku](https://www.nostalgex.app/roku) | <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play logo" height="44"></a><br>[Get it on Google Play](https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex) | <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Open the web tuner" height="44"></a><br>[Open the web tuner](https://www.nostalgex.app/web-tuner) | <a href="https://www.nostalgex.app/self-host"><img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="44"></a><br>[Docker container guide](https://www.nostalgex.app/self-host) |
+| **What it is** | An app for your TV and Siri Remote | An app for your Roku TV or streaming stick | An app for Android TV and Google TV, open beta on Google Play, no invite needed | Nostalgex in your browser | The web tuner, running on a computer at home |
+| **Best for** | Watching on a TV | Watching on a TV that is not an Apple TV | Watching on a TV that is not an Apple TV or a Roku | Trying it right now, on a laptop or phone | Jellyfin or Emby setups the web tuner can't reach |
+| **Works with** | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby |
 
-All four are free. Not sure? Use the app on your TV and the web tuner everywhere else.
+All five are free. Not sure? Use the app on your TV and the web tuner everywhere else.
 
 <a id="tvos-nostalgex"></a>
 <a id="apple-tv-app"></a>
@@ -40,9 +40,16 @@ An app for Roku TVs and players. Connect one or more servers, then flip channels
 
 **Quick start:** add [Nostalgex from the Roku Channel Store](https://channelstore.roku.com/details/78a8bf8bdef46a9723940dcc2c2b7b28:8f1b9fc7f18549fa95ef9198511d2e13/nostalgex), or from your Roku account at [my.roku.com/account/add/NOSTALGEX](https://my.roku.com/account/add/NOSTALGEX) with the access code `NOSTALGEX`, then connect your server and pick a channel. The source is in [`roku/`](roku/).
 
+<a id="android-app"></a>
+## <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play" height="28" align="center"></a> Android TV app (open beta)
+
+An app for Android TV and Google TV. Connect one or more servers, then flip channels with the remote. Works with Plex, Jellyfin and Emby. The open beta is on Google Play in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand, with no invite needed. Needs Android 9 or newer.
+
+**Quick start:** open [Nostalgex on Google Play](https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex) on your TV, install it, connect your server and pick a channel. The source is in [`android/`](android/), built by [owenvoke](https://github.com/owenvoke).
+
 <a id="web-tuner-web-tunerhtml--plex-tunerhtml"></a>
 <a id="web-tuner"></a>
-## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.24`
+## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.25`
 
 Nothing to install. Works on computers and phones.
 
@@ -50,7 +57,7 @@ Nothing to install. Works on computers and phones.
 
 <a id="run-it-on-your-server"></a>
 <a id="docker-container"></a>
-## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.24`
+## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.25`
 
 The same web tuner, packaged as a Docker container that runs on a computer at home, so it can reach servers the website can't. Most Plex users don't need it.
 
@@ -62,7 +69,7 @@ docker run -d --name nostalgex -p 8080:8080 --restart unless-stopped ghcr.io/cha
 
 Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker container guide](https://www.nostalgex.app/self-host).
 
-**Latest: `tuner-v1.0.24`.** EPISODE ORDER: a show's channel airs two episodes back to back in order (CLASSIC RERUNS, the default) or one at a time at random (SHUFFLE), set on the CHANNELS & BUNDLES page. The LOCAL WEATHER place search shows up to 36 matches, a place with no radar coverage gets a loop without the radar, closing the page on CHOOSE YOUR LIBRARIES brings the picker back at the next visit, and a click or a tap on a guide row moves the highlight and the info panel to it. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.24). Already running it? `docker compose pull && docker compose up -d`.
+**Latest: `tuner-v1.0.25`.** OPEN ON WEATHER: a row in Settings, LOCAL WEATHER, under LOCATION, that opens the tuner on CH 299 instead of the last channel (off until you turn it on). On the hosted tuner CH 299 now keeps the screen awake, and subtitles show as clean white text with an outline and no black box. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.25). Already running it? `docker compose pull && docker compose up -d`.
 
 <a id="whats-new-in-1034"></a>
 ## What's new in 1.0.34
@@ -192,12 +199,12 @@ The hosted tuner is served over HTTPS, so browsers block mixed content and it ca
 <a id="apps"></a>
 <a id="shared-config"></a>
 <a id="channelsjson"></a>
-Both apps read the same channel configuration, `channels.json` (130+ channels in 14 bundles). The Apple TV app ships its own copy, so a channel change reaches it with an app update. The web tuner reads the site's copy on every load, and the Docker image carries the copy it was built with. Franchise and collection channels are built on top of that from your own library. See `CHANNELS.md` for a readable breakdown of each channel.
+Every app reads the same channel configuration, `channels.json` (130+ channels in 14 bundles). The Apple TV app ships its own copy, so a channel change reaches it with an app update. The web tuner reads the site's copy on every load, and the Docker image carries the copy it was built with. Franchise and collection channels are built on top of that from your own library. See `CHANNELS.md` for a readable breakdown of each channel.
 
 <a id="schedule-logic"></a>
-Both apps use a daily seeded shuffle. Each channel's pool is shuffled once per day (seeded by date + channel ID), then looped end to end. Your spot in the loop comes from the clock, so tuning in at 2:15 PM always lands at the same place that day. On tvOS, when a video ends the next one starts from the beginning; on first tune in you join mid stream like real TV.
+Every app uses a daily seeded shuffle. Each channel's pool is shuffled once per day (seeded by date + channel ID), then looped end to end. Your spot in the loop comes from the clock, so tuning in at 2:15 PM always lands at the same place that day. On tvOS, when a video ends the next one starts from the beginning; on first tune in you join mid stream like real TV.
 
-**The two schedules have diverged.** tvOS adds premiere priority, sequel adjacency, prime time premieres for new additions, and a 6 hour refresh. The web tuner has none of those, so the same server on the same day will not show the same lineup in both places.
+**The apps share one schedule engine.** Apple TV, the web tuner, Docker and Roku run the same schedule rules, checked against the same golden files in `scripts/`, so the same server on the same day shows the same lineup: premiere priority, sequel adjacency, one title on one channel at a time, and EPISODE ORDER. Android TV follows the same rules but does not have EPISODE ORDER. What still differs is the refresh: the Apple TV and Roku check for changes while running (the Apple TV rereads about every 6 hours), the web tuner rereads when the page loads once its saved copy is 24 hours old, and Android TV rereads at launch and on RESCAN LIBRARY.
 
 </details>
 
@@ -234,7 +241,7 @@ Each film series in your library (Star Wars, Rocky, whatever you own) gets its o
 - **Email:** support@nostalgex.app
 - **Help pages:** [support](https://www.nostalgex.app/support), [how channels get sorted](https://www.nostalgex.app/how-channels-work), [Docker container guide](https://www.nostalgex.app/self-host) and [docs/FAQ.md](docs/FAQ.md).
 
-**Other devices:** the Roku app, built by [tydude001](https://github.com/tydude001), is described above. A Fire TV fork by [WSINTRA](https://github.com/WSINTRA) exists; it's unofficial and I don't support it. For a supported option on a TV, use the Apple TV app or the Roku app, or the Docker container in a TV browser.
+**Other devices:** the Roku app, built by [tydude001](https://github.com/tydude001), is described above, and so is the Android TV app, built by [owenvoke](https://github.com/owenvoke). A Fire TV fork by [WSINTRA](https://github.com/WSINTRA) exists; it's unofficial and I don't support it. For a supported option on a TV, use the Apple TV app, the Roku app or the Android TV app, or the Docker container in a TV browser.
 
 </details>
 

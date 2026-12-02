@@ -93,6 +93,42 @@ check("nothing kept, or a bad list, opens nothing and never throws", () => {
   strictEqual(LC.channelToOpen({ id: 1, name: "VHS VAULT" }, [null, undefined, lineup[0]]), lineup[0]);
 });
 
+// OPEN ON WEATHER (Trello N-100): a second switch, off unless chosen, that needs the weather channel on and a place set.
+check("the weather key is its own, and the default is off", () => {
+  strictEqual(LC.WEATHER_KEY, "nostalgex_open_on_weather");
+  strictEqual(LC.WEATHER_DEFAULT, false);
+  strictEqual(LC.weatherIsOn(null), false);
+  strictEqual(LC.weatherIsOn(undefined), false);
+});
+
+check("OPEN ON WEATHER: exactly 1 is on, a stored 0 and anything else is off", () => {
+  strictEqual(LC.weatherIsOn("1"), true);
+  strictEqual(LC.weatherIsOn("0"), false);
+  for (const v of ["", "true", "on", " 1", "11", 1, true, 0, false]) strictEqual(LC.weatherIsOn(v), false, String(v));
+});
+
+check("the row is available only with the weather channel on AND a place set", () => {
+  strictEqual(LC.weatherAvailable(true, true), true);
+  strictEqual(LC.weatherAvailable(true, false), false);
+  strictEqual(LC.weatherAvailable(false, true), false);
+  strictEqual(LC.weatherAvailable(false, false), false);
+  for (const v of [null, undefined, 1, "1", "true"]) { strictEqual(LC.weatherAvailable(v, true), false, String(v)); strictEqual(LC.weatherAvailable(true, v), false, String(v)); }
+});
+
+check("a browser opens on weather only when the switch is on and the row is available", () => {
+  strictEqual(LC.opensOnWeather("1", true, true), true);
+  strictEqual(LC.opensOnWeather("1", false, true), false, "weather channel off: opens as usual");
+  strictEqual(LC.opensOnWeather("1", true, false), false, "no place: opens as usual");
+  strictEqual(LC.opensOnWeather("0", true, true), false);
+  strictEqual(LC.opensOnWeather(null, true, true), false, "never chosen: off");
+});
+
+check("OPEN ON WEATHER does not touch OPEN ON LAST CHANNEL's key or default", () => {
+  strictEqual(LC.OPEN_KEY, "nostalgex_open_last_channel");
+  strictEqual(LC.OPEN_DEFAULT, true);
+  strictEqual(LC.isOn(null), true);
+});
+
 // The real lineup: every channel in channels.json finds itself and no other.
 const stock = JSON.parse(readFileSync(new URL("../channels.json", import.meta.url), "utf8")).channels;
 check("every stock channel is found by its own id and name, and by nothing else", () => {

@@ -141,7 +141,8 @@
   <div class="announce" id="announce" role="region" aria-label="Announcement">
     <div class="announce-inner">
       <div class="announce-msgs">
-        <p class="announce-msg" data-id="roku-store-launch" data-ends="2026-12-07T00:00:00-05:00"><a class="announce-link" href="https://my.roku.com/account/add/NOSTALGEX" target="_blank" rel="noopener"><span class="announce-track"><span class="announce-text">Nostalgex is on the Roku Channel Store. Add it with the code NOSTALGEX.</span></span><span class="visually-hidden"> (opens in a new tab)</span></a></p>
+        <p class="announce-msg" data-id="android-open-beta"><a class="announce-link" href="/android"><span class="announce-track"><span class="announce-text">The Nostalgex open beta is live on Google Play for Android TV and Google TV. Anyone can jump in right now with no invite needed.</span></span></a></p>
+        <p class="announce-msg" data-id="roku-store-launch" data-ends="2026-12-07T00:00:00-05:00" hidden><a class="announce-link" href="https://my.roku.com/account/add/NOSTALGEX" target="_blank" rel="noopener"><span class="announce-track"><span class="announce-text">Nostalgex is on the Roku Channel Store. Add it with the code NOSTALGEX.</span></span><span class="visually-hidden"> (opens in a new tab)</span></a></p>
       </div>
       <button class="announce-pause" type="button" aria-pressed="false" aria-label="Pause scrolling">
         <svg class="announce-ico-pause" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
@@ -451,6 +452,35 @@ docker run -d --name nostalgex -p 8080:8080 nostalgex</code></pre>
 <h2>Release notes</h2>
     <p>The web tuner and the Docker container are one product, so they share release notes.</p>
         <!-- TUNER-RELEASES:START (auto-generated) -->
+          <div class="sh-release">
+            <p class="sh-release-meta"><strong>1.0.25</strong> DEC 2026</p>
+            <h3>Open the web tuner on the weather, a weather channel that keeps the screen on, and cleaner subtitles.</h3>
+            <ul>
+              <li>OPEN ON WEATHER. A new row in Settings, CHANNELS &amp; BUNDLES, LOCAL WEATHER, under LOCATION. Turn it on and the tuner opens on LOCAL WEATHER, channel 299, instead of the last channel you watched. It is off until you turn it on. It needs a location set and the weather channel switched on; without them the row says NO LOCATION or CHANNEL OFF and the tuner opens as usual. A link to a channel (?channel=) still opens that channel.</li>
+            </ul>
+            <h4>Fixes</h4>
+            <ul>
+              <li>LOCAL WEATHER keeps the screen awake while it is on screen on the hosted tuner, so a display or a TV browser doesn't go to sleep over the forecast. It lets go when you change channel, switch tabs, or the sleep timer ends. Browsers only allow this on https or localhost, so a Docker container opened at a plain http:// address on your network doesn't get it.</li>
+              <li>Subtitles now show as clean white text with an outline, no black box.</li>
+            </ul>
+          </div>
+          <div class="sh-release">
+            <p class="sh-release-meta"><strong>1.0.24</strong> NOV 2026</p>
+            <h3>Two ways to air episodes, a weather place search that finds more places, and a sign-in that no longer loses your library choice.</h3>
+            <ul>
+              <li>EPISODE ORDER. A show's channel now airs two episodes back to back, in order, starting from a random spot in the series (CLASSIC RERUNS). If you'd rather have one episode at a time in random order, press the EPISODE ORDER row on the CHANNELS &amp; BUNDLES page and it switches to SHUFFLE. Movie channels are not affected. CLASSIC RERUNS is the default, so your schedule will look different after the update.</li>
+              <li>The place search on the LOCAL WEATHER channel shows up to 36 matches instead of 8, with the whole postcode first.</li>
+              <li>A place with no radar coverage plays CURRENT, TODAY and 5-DAY in a 45 second loop, with no empty radar slide. Radar is still shown in the US, Canada and Germany.</li>
+              <li>If you close the page on CHOOSE YOUR LIBRARIES, the picker is there again the next time you open it.</li>
+            </ul>
+            <h4>Fixes</h4>
+            <ul>
+              <li>A weather place list that failed to load is tried again next time, instead of staying empty.</li>
+              <li>Down from the weather search box no longer skips the first match.</li>
+              <li>A film and a show that share one TMDB number each get their own details, so a cached film no longer stands in for a show.</li>
+              <li>Clicking or tapping a channel in the guide moves the highlight and the info panel to that channel. After picking a bundle on the stripe, the info used to stay on the bundle's first channel.</li>
+            </ul>
+          </div>
           <div class="sh-release">
             <p class="sh-release-meta"><strong>1.0.23</strong> NOV 2026</p>
             <h3>The weather channel is one full-width bar, Settings keeps you in place during a server switch, and one set of rules now picks your servers and libraries.</h3>

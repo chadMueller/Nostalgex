@@ -5,7 +5,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-01 (Android release 16: OPEN ON WEATHER)
 
-**State.** Branch `android/release-16`, one commit on top of `android/release-15` (`26bc8a36`, PR #346, in Google review, untouched). versionCode 16, versionName 1.0.0. Not merged, no AAB, nothing uploaded.
+**State.** Branch `android/release-16`, off `android/release-15` (`26bc8a36`, PR #346, published 2026-12-01) with `origin/main` (`2a1b4131`) merged in: main moved only in web, Roku and site files, none under `android/`, no golden vector or `channels.json` change. versionCode 16, versionName 1.0.0. Built as an AAB and sent to Google for open testing review on Chad's go ("dont have time for google - so just get it published in play", 2026-12-01); no PR.
 
 **Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms". The Apple TV builds it on `appletv/1.0.35-next` (Trello N-100); this is the Android port from the Apple TV's working copy and the written spec, because the Apple TV commit was not pushed yet. Re-check its final row text and rules once it is.
 
@@ -46,6 +46,69 @@ Commits carry the detail of *what*; this carries the *why*.
 **Tests.** Full Android suite once at the cut, `:engine:test :app:testDebugUnitTest :app:lintRelease`: engine 610, app 35, 0 failures, 0 skipped, lint clean (release 14: 580 and 28). The first run failed one: `CollectionsTest.aCollectionOfEpisodesSchedulesThroughInterleaveByShow` still asserted the old "shuffled, not S/E order"; it is now the web smoke's check for CLASSIC RERUNS. New: `EpisodeOrderGoldenTest` (3, the Apple TV's SHUFFLE day) and `ScheduleParityGoldenTest` (3, the five shared cases) byte for byte, `EpisodeOrderVectorTest` (10), `WeatherPlaceAndLoopTest` (8), keyed cache and grouped upsert cases in `EnrichmentServiceTest`, `EnrichmentFileCacheTest` (3), `EpisodeOrderPrefsTest` (4), a `GuideTimeoutTest` case.
 
 **Unverified.** Not run on a Google TV. The grouped upsert was not run against the live shared table.
+## 2026-12-01 (web + Docker 1.0.25: OPEN ON WEATHER, the screen awake on CH 299 and cleaner subtitles, released as tuner-v1.0.25)
+
+**Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms" (N-100), and the Apple TV's #343 fix keeps the screen awake over CH 299 (N-099). The web plays the weather music through an `<audio>` element and nothing held a wake lock.
+
+**Changed (branch `web/1.0.25-next`, off main `fadecfa4`, `tunerVersion` 1.0.25, nothing tagged).**
+- OPEN ON WEATHER: a row in Settings, CHANNELS & BUNDLES, LOCAL WEATHER, directly under LOCATION, with the Apple TV's words. Off unless pressed. On, with the weather channel on and a place set, opening the tuner (or reopening it after a reload) tunes CH 299, ahead of OPEN ON LAST CHANNEL. A `?channel=` link still opens its own channel. With the channel off the button says CHANNEL OFF, with no place NO LOCATION (the channel is named first), is disabled, and the choice stays stored. Opening on CH 299 is the page's own tune, so it does not replace the remembered last channel. Key `nostalgex_open_on_weather` (`0` or `1`). The rule is in `scripts/nostalgex-last-channel.js` (`opensOnWeather`), which Roku ports as `LastChannel.brs`.
+- Screen awake: `scripts/nostalgex-screen-awake.js` holds `navigator.wakeLock.request('screen')` while CH 299 is on screen. Let go on a channel change, a hidden tab, the end of the sleep timer, the weather channel switched off and sign-out. Taken again on `visibilitychange`. Quiet where the API is missing or refused.
+- Subtitle look (I-111): `#plex-video::cue` is a transparent background, white text, eight 1px outline shadows and a soft shadow, no font size, no setting. Safari's own grey backdrop is cleared too (`::-webkit-media-text-track-display-backdrop`). Burned-in Plex subtitles are untouched. Forced OS or browser caption styles still win. Checked in Chrome and Safari over a light and a dark scene.
+- GUIDE TIMEOUT on CH 299: no change needed. The web counts CH 299 as the current channel, so the guide goes to the picture alone after the timeout, as over a film. The browser smoke holds that.
+
+**Measured (Chromium 151 on macOS, headless, `pmset -g assertions`; no TV browser or TV was available).**
+- Audio alone does not hold the display: an `<audio>` loop playing for 3 s left no assertion. `navigator.wakeLock.request('screen')` on the same page shows `NoDisplaySleepAssertion "Blink Wake Lock"`.
+- The real page, real API: no assertion on a library channel, one while CH 299 is on screen, none after a channel change, one again on return, none after the sleep timer ended playback.
+- A page served over plain http from the Mac's LAN address has `isSecureContext` false and `navigator.wakeLock` undefined (localhost and https have it). So a Docker tuner opened at `http://192.168.x.x:8080`, the usual way, gets no lock from this change.
+- Not measured: whether a TV browser (TV Bro on Google TV) honours the lock or lets the screen sleep on CH 299 without it.
+
+**Tests.** `npm run test:last-channel`, `npm run test:screen-awake`, `npm run test:open-on-weather:browser` (new; the first two are in `npm test`), `test:subtitle-style:browser` (new). Also `test:tuner-version`, `test:guide-timeout`, `selfhost:render:check`, `test:tuner-isolation`, `test:leak-guard` and `npm run build:selfhost` (the Docker output carries `nostalgex-screen-awake.js`, the weather row and `tunerVersion` 1.0.25). No full suite.
+
+## 2026-12-01 (site: Grok's approved platform copy on the blog and server pages)
+
+**Why.** The marketing audit found posts and server pages that still described Nostalgex as an Apple TV app (or Apple TV and Roku) now that Roku and the Android open beta are live. Chad approved Grok's copy in Slack (thread 1796150323.151249, replies 2 and 3) and it went in as written.
+
+**Changed.**
+- `nostalgex-on-roku`: the Fire TV or Android TV FAQ is the open beta answer. `90s-slasher...` and `best-90s-buddy-cop...`: the "How It Works" sentence and the closing lines name Apple TV, Roku, Android TV (open beta), the web tuner and Docker. `thanksgiving-marathon...`: WATERSHED and the sleep timer include Roku, the lede names the Android beta, and there is an Android bullet under "Where can I watch it?". `tunarr-ersatztv...`: the lede, the table cell, the platform bullet, "which one should I use" and three FAQs name Android TV and Google TV, with NostalgiaTV kept for Fire TV and building your own channels on Android (Grok gave no exact lines for this one, so the wording is mine, in the same terms).
+- `/plex`, `/jellyfin`, `/emby`: the "What do I need?" FAQ and its JSON-LD answer cover Apple TV, Roku, Android TV or Google TV (open beta) and the web tuner, and "needs no paid service" is gone. "collection Channel Packages" is "collection bundles" on all three pages (Chad named only /plex; the same words were on the other two).
+- Posts touched carry `updated: 2026-12-01`; the sitemap lastmod follows.
+
+## 2026-12-01 (site: /android fixes after Chad looked at it, BETA markers)
+
+**Why.** Chad looked at the live /android page: "the android page needs work. mark it as beta". Three problems: the closing band had its heading left of centre over a centred button, the "Real TV, from your own shelf." section had its image slot empty (the page never had the figure /apple-tv and /roku have), and nothing said Beta.
+
+**Changed (site only).**
+- `/android`: a Beta sticker on the headline, the same sticker as the Roku one (a little higher on desktop so it clears the text); a real Android guide capture in the feature section (`public/screens/android-fam-jams-*.webp`, from the Google TV walk of 2026-11-11, real library, new wordmark; the release 15 and 16 emulator shots use a stub library with "Stub Film" titles, so none of them went on the site); the closing band is the same gradient band as /apple-tv, centred, with the Google Play button first.
+- Home: the Android tile has a Beta sticker (beside the arrow on a phone, because of its icon) and an original remote icon in the same line weight as the Apple TV and web tuner icons. Roku's New sticker is untouched. The tile's name now sits like Apple TV's.
+- Feature list checked line by line against `android/release-14` (the live build): the Plex QR, Fahrenheit and Celsius, radar sources, hidden Jellyfin libraries in the picker, the stripe select jumping to the bundle's first channel and the progress line in Settings are all in the code, so no line changed.
+- `scripts/android-section-check.mjs` now also wants the Beta sticker on the headline, two Android screenshots, and the icon and Beta sticker on the home tile. The dead `.android-bottom` styles are gone.
+- Screenshots before and after (desktop, phone and the home tiles row) are in `nostalgex-internal/.shots/site-android-2026-12-01/`.
+
+**Left.** The feature capture is from release 5 or 6 on the TV (Nov 11), so its text sizes are a little older than release 14. A fresh capture from the current build would replace it.
+
+## 2026-12-01 (site: the Android TV open beta, the audit fixes)
+
+**Why.** Chad asked whether all the marketing is up to date with the releases (Apple TV 1.0.34, web and Docker 1.0.24, Roku 1.0.14, the Android open beta on Google Play). The audit found the site still saying Android was "Coming soon" and "Not on Google Play yet" while the Play listing is public with an Install button. Chad said go on the site rows ("yeah 1 and 2"). Store listings and the blog are with Grok and were not touched.
+
+**Changed.**
+- `/android`: the open beta is the status line, with a Google Play button in the hero and at the bottom, Android 9 or newer, the six countries, and an FAQ on Play, what you need, where the beta is and who to tell. "120+" is "130+". The notify form and both Coming soon stickers are gone. `content/android.json` has `playLive: true` and the Play URL, and `scripts/android-section-check.mjs` now checks that state: the page links to exactly that URL, says open beta, has no Coming soon, TODO or date, and no testing (join) link appears anywhere.
+- Home: the Android tile is orange, "Open beta on Google Play", no sticker (new `.tile--orange` in `styles.css`); the meta, og and twitter descriptions and the JSON-LD name Android TV. The og image `public/og-site-1200.png` is a hand-made composite with no generator, so it still says "Apple TV, Roku and the web"; it needs a new image.
+- The announcement bar has the open beta first, in the status line's words; the Roku store message stays until it ends on Dec 7.
+- `/self-host`: the 1.0.24 entry is in `content/tuner-releases.json` (it stopped at 1.0.23).
+- README: an Android TV (open beta) column and section, "All five are free", and the schedule paragraph rewritten to match PARITY.md (it said the web tuner had none of the premiere and sequel rules). `/terms` covers Android TV and Google, with the effective date December 1, 2026. `llms.txt` lists the Android page. Sitemap lastmod for `/`, `/android`, `/terms` and `/self-host`.
+- Repo description and topics (`gh repo edit`).
+
+**Checks.** changelog, readme versions, android:check, leak guard, tuner isolation, the render checks, announcements, channels doc and tuner version all pass. The build leaves the tuner assets with the same file names as before.
+
+**Left.** Store listings, blog posts, the three server guides' Apple TV wording and the hero video (old logo) are not done. Android release 15 is in Google's review; the page names no release number.
+
+## 2026-12-01 (Roku 1.0.15 hotfix: tuning LOCAL WEATHER closed the app on the first try)
+
+**Why.** Roku 1.0.14 (store app 890564) goes back to Home the first time CH 299 is tuned after a launch, whenever a weather place is set. Measured on the stick on five ways of reaching the channel, 15 of 15 tries. The cause is one call: `NxWxReadForecast` (added in 1.0.14 to keep a file error out of the console) asks `CreateObject("roFileSystem")` for `Exists` on the render thread, where that object is not available. The call came back invalid and the app stopped.
+
+**Changed.** `roku/source/weather/WeatherStore.brs`: the read checks the object is there before using it; with none it reads the file as before 1.0.14. `roku/tests/WeatherTests.brs`: a read with no roFileSystem finds nothing (it stopped the interpreter on the old code). `roku/manifest`: build 15, version 1.0.15. Nothing else is in this build; OPEN ON WEATHER waits for 1.0.16.
+
+**State.** Branch `roku/1.0.15-hotfix`, not merged, not signed, not uploaded.
 
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
