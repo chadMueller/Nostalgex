@@ -3,7 +3,7 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
-## 2026-12-01 (web 1.0.25-next: OPEN ON WEATHER and the screen awake on CH 299, branch only, not released)
+## 2026-12-01 (web + Docker 1.0.25: OPEN ON WEATHER, the screen awake on CH 299 and cleaner subtitles, released as tuner-v1.0.25)
 
 **Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms" (N-100), and the Apple TV's #343 fix keeps the screen awake over CH 299 (N-099). The web plays the weather music through an `<audio>` element and nothing held a wake lock.
 
