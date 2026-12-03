@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-03 (site: the ON NOW home row claim is pulled from /android and the changelog)
+
+**Why.** The Android agent tested release 17 on Chad's real Google TV: the "Nostalgex: ON NOW" row does not show on the Google TV launcher. The site must not claim it.
+
+**Changed.** `android.html` (feature list), `content/changelog.json` (the Android beta entry, bullet and title) and the home page changelog render. The README Android section never made the claim. Everything else in release 17 stays: Assistant play and pause, OPEN ON WEATHER, OPEN IN PLEX, the fixes. Nothing says the row is coming. The earlier dev log lines that mention the row describe the site change of that day, now reversed.
+
+**State.** On main.
+
 ## 2026-12-03 (site: the changelog covers every platform)
 
 **Why.** Chad asked for the site changelog to cover the whole wave, not only Apple TV. The file had no platform field, so Roku and Android had no place in it.
