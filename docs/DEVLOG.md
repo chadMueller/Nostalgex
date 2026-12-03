@@ -3,6 +3,56 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-03 (site: the changelog covers every platform)
+
+**Why.** Chad asked for the site changelog to cover the whole wave, not only Apple TV. The file had no platform field, so Roku and Android had no place in it.
+
+**Changed.**
+- `content/changelog.json`: each entry can carry `platform` (`appletv`, the default when missing, `roku`, `web`, `android`). New entries: Android (the release 16 and 17 content, version `beta`, no number shown), Roku 1.0.15 and Web and Docker 1.0.25.
+- `scripts/render-changelog.mjs`: a platform label next to the version, and no empty list for an entry with no WHAT'S NEW. `styles.css`: `.changelog__platform`. The "What's new" box on the home page only; the tuner pages and the Docker output are unchanged.
+- `changelog-check.mjs`, `readme-versions-check.mjs` and `post-changelog-discord.mjs` read only Apple TV entries (platform missing or `appletv`), so a Roku or web version can never be read as the app's.
+
+**State.** On main.
+
+## 2026-12-03 (site: the release wave, /android feature list and the schedule line)
+
+**Why.** Chad added to the go-live routine: update the site and changelog for the whole wave (Apple TV 1.0.35, Android release 16 and 17 in open testing, Roku 1.0.15, web and Docker 1.0.25).
+
+**Changed.**
+- `android.html`: the feature list now has OPEN ON WEATHER, the ON NOW home row, Assistant play and pause, OPEN IN PLEX and EPISODE ORDER (release 15). Still the open beta, no version number or date.
+- `README.md`: "Android TV follows the same rules but does not have EPISODE ORDER" is gone. Release 15 has it.
+- `public/sitemap.xml`: /android lastmod.
+- Checked and left alone: `/roku` makes no OPEN ON WEATHER claim (its LOCAL WEATHER line is accurate); /self-host already has the 1.0.25 notes. The home "What's new" box renders `content/changelog.json`, which is Apple TV versions only, so Roku and Android have no entry there (no platform field in the file).
+
+**State.** On main.
+
+## 2026-12-03 (site: Apple TV 1.0.35 is live, the site flip and the v1.0.35 tag)
+
+**Why.** Chad, 2026-12-03: "apple is live with 1.0.35". The store build came from `appletv/1.0.35-next` at `5d4da88d` (build 60). The public record follows the same steps as 1.0.34.
+
+**Changed.**
+- Merged `appletv/1.0.35-next` into main. The only conflict was this file (both sides added entries at the top); both kept.
+- `content/changelog.json`: the 1.0.35 entry is `released: true`, and the changelog on the home page is re-rendered.
+- `README.md`: Apple TV app `1.0.35`, a "What's new in 1.0.35" block (OPEN ON WEATHER, then the fixes) and the Releases line.
+- `apple-tv.html`: one line for OPEN ON WEATHER in the "Stop scrolling" list. `public/sitemap.xml` lastmod for the home page and /apple-tv.
+- Tag `v1.0.35` on `5d4da88d` (lightweight, like `v1.0.34`) and the GitHub release "Nostalgex 1.0.35 for Apple TV", not marked Latest, so `tuner-v1.0.25` keeps it.
+- `README.md`: the channels.json line said the Apple TV app ships its own copy and needs an app update for a channel change. Since 1.0.34 the app checks the site's copy at launch and about hourly (Roku since 1.0.14, Android daily); the line says so.
+- Not merged: `appletv/1.0.36-next` (#344, HEVC and Pro).
+
+**State.** Live on the App Store since 2026-12-03 (build 60, tag `v1.0.35`). #341 and #343 are Apple TV only and fixed in 1.0.35, so they were closed with a comment. #344 stays open for 1.0.36. No release email sent, nothing posted to Discord.
+
+## 2026-12-02 (blog: Jellyfin Apple TV post title and snippet)
+
+**Why.** The live post at `/blog/jellyfin-apple-tv-apps` still used a generic "Best Jellyfin Apps for Apple TV" title. Chad approved Option A so the snippet names Swiftfin vs Infuse and the first H2 matches the client vs player vs live guide split.
+
+**Changed.**
+- `content/blog/jellyfin-apple-tv-apps.md`: `seo_title` is "Best Jellyfin App for Apple TV (2026): Swiftfin vs Infuse". Description names Swiftfin, Infuse, Streamyfin and Nostalgex. First H2 is "Which Jellyfin client or player should I use on Apple TV?". The closing "Not on Apple TV?" line now names the Android TV and Google TV open beta. `date` stays 2026-11-19; `updated: 2026-12-02` so JSON-LD `dateModified` and sitemap lastmod follow.
+- `public/sitemap.xml`: `/blog/jellyfin-apple-tv-apps` and `/blog` lastmod are 2026-12-02. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL.
+
+**Next.** Parent reviews the diff.
+
 ## 2026-12-02 (Android release 17: N-103, six items for the beta before production)
 
 **State.** `android/release-17`, off `android/release-16` (`8c46f947`, published). versionCode is still 16 in the file; the bump is the cut's. Not built as an AAB, not uploaded. Chad: "i would prefer to work on these items if we can to beef up release 17" and "i would add 4, 5 and analytics". Release 17 goes to open testing when ready; production waits for Chad's call.
@@ -80,6 +130,7 @@ Commits carry the detail of *what*; this carries the *why*.
 **Tests.** Full Android suite once at the cut, `:engine:test :app:testDebugUnitTest :app:lintRelease`: engine 610, app 35, 0 failures, 0 skipped, lint clean (release 14: 580 and 28). The first run failed one: `CollectionsTest.aCollectionOfEpisodesSchedulesThroughInterleaveByShow` still asserted the old "shuffled, not S/E order"; it is now the web smoke's check for CLASSIC RERUNS. New: `EpisodeOrderGoldenTest` (3, the Apple TV's SHUFFLE day) and `ScheduleParityGoldenTest` (3, the five shared cases) byte for byte, `EpisodeOrderVectorTest` (10), `WeatherPlaceAndLoopTest` (8), keyed cache and grouped upsert cases in `EnrichmentServiceTest`, `EnrichmentFileCacheTest` (3), `EpisodeOrderPrefsTest` (4), a `GuideTimeoutTest` case.
 
 **Unverified.** Not run on a Google TV. The grouped upsert was not run against the live shared table.
+
 ## 2026-12-01 (web + Docker 1.0.25: OPEN ON WEATHER, the screen awake on CH 299 and cleaner subtitles, released as tuner-v1.0.25)
 
 **Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms" (N-100), and the Apple TV's #343 fix keeps the screen awake over CH 299 (N-099). The web plays the weather music through an `<audio>` element and nothing held a wake lock.
@@ -97,6 +148,14 @@ Commits carry the detail of *what*; this carries the *why*.
 - Not measured: whether a TV browser (TV Bro on Google TV) honours the lock or lets the screen sleep on CH 299 without it.
 
 **Tests.** `npm run test:last-channel`, `npm run test:screen-awake`, `npm run test:open-on-weather:browser` (new; the first two are in `npm test`), `test:subtitle-style:browser` (new). Also `test:tuner-version`, `test:guide-timeout`, `selfhost:render:check`, `test:tuner-isolation`, `test:leak-guard` and `npm run build:selfhost` (the Docker output carries `nostalgex-screen-awake.js`, the weather row and `tunerVersion` 1.0.25). No full suite.
+
+## 2026-12-02 (site: the privacy pages say the Android TV app sends anonymous usage events from release 17)
+
+**Why.** Android release 17 adds anonymous analytics, the same TelemetryDeck app and event names as the Apple TV, tagged `platform=android`. Chad's go through the coordinator ("update the privacy pages before it reaches testers"); the privacy-text rule means push once reviewed and tested.
+
+**Changed.** `privacy.html` and `Nostalgex/PRIVACY_POLICY.md`: the summary says the Apple TV app and, from release 17, the Android TV app send the usage events and Roku sends none; the Android TV section starts "From release 17", lists the events by group (launch and session end, sign-in steps with fixed reason codes, library load steps, channel tuned, playback ready, stopped, fallback and error, a setting changed, the rating banner), says only the channel name from the app's own lineup is sent, never titles, servers, accounts, a weather place or any location, and describes the random install ID (hashed on the TV, kept out of Android Backup), the HTTPS batches that are dropped on failure, release builds on real TVs only, and that there is no in-app switch. The effective date is December 2, 2026 and "channel packages" in the Android storage paragraph is "bundles". README: the TelemetryDeck line names the Play build. `/android` already promised nothing about analytics. Source: `nostalgex-internal/docs/ANDROID-ANALYTICS.md`, read from the code at `android/release-17`.
+
+**Left.** The Play Data safety form still has to match (Chad's go, in ANDROID-ANALYTICS.md). The Apple TV event list in the policy was not changed.
 
 ## 2026-12-01 (site: Grok's approved platform copy on the blog and server pages)
 
@@ -142,7 +201,80 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `roku/source/weather/WeatherStore.brs`: the read checks the object is there before using it; with none it reads the file as before 1.0.14. `roku/tests/WeatherTests.brs`: a read with no roFileSystem finds nothing (it stopped the interpreter on the old code). `roku/manifest`: build 15, version 1.0.15. Nothing else is in this build; OPEN ON WEATHER waits for 1.0.16.
 
-**State.** Branch `roku/1.0.15-hotfix`, not merged, not signed, not uploaded.
+**State.** Live on the Roku Channel Store since 2026-12-03 (signed from c4b39f3f, tag `roku-v1.0.15`).
+## 2026-12-01 (Apple TV 1.0.35: no analytics from Debug builds, the simulator, tests or harnesses)
+
+**Why.** Chad, 2026-12-01: "yes please shut off the debug and ui tests - that seems silly to be tracking that". TelemetryDeck warned the account is at 80% of its free monthly signals. `configureAnalytics()` skipped only unit tests, so simulator walks, UI tests, screenshot captures and Debug builds on the TVs all sent real signals.
+
+**Changed.**
+- `AnalyticsDestination.sendsSignals` is a pure function. Signals go out only from a Release build on a real Apple TV (App Store and TestFlight) with TelemetryDeck configured, outside unit tests (`XCTestConfigurationFilePath`), UI tests and harnesses (`NOSTALGEX_HARNESS_ROOT`, any `-uiTest...` argument) and the playback soak.
+- `realStoresApp` (the one UI test launch without a harness root) now adds `-uiTestNoAnalytics`.
+- Viewers see no change.
+
+**Tests.** `AnalyticsDestinationTests` (4), plus `AnalyticsGateTests` and `RateLinkTests` still pass. The UI test target builds, and `ui-test-isolation-check` is OK.
+
+## 2026-12-01 (Apple TV 1.0.35: no light line round the screen in Retro, #341)
+
+**Why.** #341: a white or lighter 1 px line round the screen edges in full screen with Retro on, on an LG OLED, which can burn in. `CRTOverlayView` drew an "edge glow": a 2 pt white stroke at 4% over a rounded rectangle the size of the screen. Measured: rendered over black at 1920x1080 and 3840x2160, it lit the outermost pixels to 11/255.
+
+**Changed.** The stroke is gone. The vignette and scanlines are unchanged and black only, so nothing the overlay draws is lighter than black. With the stroke gone, the overlay rendered over black has at most 1/255 in a stray pixel, which is gradient dither, and every edge averages under 0.5/255. The 3% retro overscan (same build) keeps a file's own edge rows and columns off the screen too, which covers the "sometimes top and right, sometimes right and bottom" part of the report if those were the video's edges.
+
+**Tests.** `CRTOverlayRenderTests.testOverBlackNothingIsLitAtTheScreenEdge` (1080p and 4K): it failed with the stroke (11/255) and passes without it.
+
+## 2026-12-01 (Apple TV 1.0.35: the holiday invite in the guide's type; retro overscan, I-118)
+
+**Why (holiday invite).** Chad, 2026-12-01, from the simulator guide: "tis the season call out is huge - that should be consistent with the sizing of the guide and should resize if necessary". `SeasonalInviteRow` was one row tall already, but its headline drew at 29 pt and its pill at 25 pt at every GUIDE TEXT SIZE. The rows' names are 17, 20 and 29 pt at SMALLER, DEFAULT and LARGER.
+
+**Changed (holiday invite).**
+- Both the headline and the pill are DM Mono Medium at the channel name's size for the step (`textSize` = `GuideTextMetrics.name`). The pill's padding scales with it: 6 pt above and below at DEFAULT.
+- One line always (`ViewThatFits`): if the headline and the pill don't both fit, the headline is dropped and the pill stays. The text never shrinks below row size.
+- Focus, Select and the question are unchanged.
+
+**Why (I-118).** A viewer's photos of 4K Dolby Vision files in full screen retro show the picture's last row smeared down the bottom of the screen on one show, and the last column across the right on another. It never happens with retro off. Chad wants the retro zoom kept ("the retro mode zooms in for good reason"), made smarter.
+
+**Changed (I-118).**
+- Retro fills its frame as before (`.resizeAspectFill`, which AVPlayerLayer works out from the presentation size) and then scales the picture 3% past it, as a CRT's overscan did. That's 1.5% off each edge: 16 pt of the height and 29 pt of the width in full screen. The guide's 4:3 box gets the same.
+- `PlayerContainerView` clips, keeps the layer the size of its frame and scales it with a transform.
+- A first try made the layer itself larger than the screen. That pushed a 4:3 show's subtitles off the bottom, because AVPlayerLayer lays subtitles out against its own bounds (measured on the simulator). With the transform, subtitles move 3% with the picture and stay on screen.
+- Retro off is unchanged.
+
+**Not proven.** The simulator has no Dolby Vision. The smear bands in the photos look deeper than 1.5% of the screen, so a 3% overscan hides a few edge rows but may not hide those. A 4K TV with a Dolby Vision 8.1 file in full screen retro is the check.
+
+**Tests.**
+- `SeasonalInviteSizeTests` (3): the text size at every step; the pill fits a row; the headline and pill fit one 1920 pt line for October, November and December at every step.
+- `RetroPictureTests` (9): the fill and overscan geometry for 16:9, 2.39, 4:3 and the guide box, and the container's layer and transform.
+- `CRTOverlayRenderTests` (3).
+- UI walk `SeasonalInviteSizeWalkTests` on 1080p and 4K simulators: the invite is one row at every step; up from channel 1 focuses it; Select opens the question.
+
+## 2026-12-01 (Apple TV: OPEN ON WEATHER, a launch opens on CH 299)
+
+**Why.** Chad, 2026-12-01: "lets also work on a setting in the weather channel area to open on weather by default". For 1.0.35, before anything is uploaded.
+
+**Changed (`appletv/1.0.35-next`).**
+- `OpenOnWeather` (Services/LaunchChannelMemory.swift): the switch, `nostalgex_open_on_weather`, off by default, per Apple TV and never synced, like OPEN ON LAST CHANNEL.
+- `LaunchChannelChoice.channel`: the launch order written once. A link's channel (when it is in the lineup), then CH 299 (switch on, CH 299 in the lineup, a place set), then OPEN ON LAST CHANNEL's channel, then the first library channel. `AppState.channelToOpenFirst` calls it, so the three launch sites (snapshot restore, a full load, demo) all follow it. Demo mode ignores the switch, as it ignores the launch memory.
+- Settings, CHANNELS & BUNDLES, LOCAL WEATHER: an OPEN ON WEATHER row under LOCATION, "Start on LOCAL WEATHER, channel 299, instead of the last channel". With the channel switched off or no place it shows CHANNEL OFF or NO LOCATION in place of the switch, says what to do, and a press does nothing; the stored switch is kept. Hidden in demo mode.
+- The Top Shelf builds `nostalgex://channel/<id>` links, but the app declares no URL scheme and has no `onOpenURL`, so no link reaches a launch today (PARITY.md says so too). `requestedChannelID` is where one goes; it wins over everything.
+
+**Tests.** `OpenOnWeatherTests` (16): the order with weather on and off, last channel on and off, a link, a link to a missing channel, the channel switched off, no place, no channels, the default and iCloud, a relaunch keeping the switch, demo mode, and AppState passing the switch and the real place. With `LaunchChannelMemoryTests`, `WeatherChannelLineupTests`, `ScreenAwakePolicyTests` and `ScreenAwakeAppStateTests`: 46 of 46. Walked on the simulator with `NostalgexUITests/OpenOnWeatherWalkTests` (demo guide with CH 299): off by default, ON, a relaunch opens on CH 299, with no place the row says NO LOCATION and a relaunch opens the first channel. Not on a TV: the bedroom Apple TV HD was asleep.
+
+**Other products.** Web, Roku and Android have no such setting; the port note is in the internal parity queue.
+
+## 2026-12-01 (Apple TV: the weather channel keeps the screensaver off, #343)
+
+**Why.** Tuned to CH 299 LOCAL WEATHER, the tvOS screensaver came up after the TV's idle time. The app has one rule for whether the Apple TV may sleep (`ScreenAwakePolicy.keepsAwake`), and `RootView` writes it to `UIApplication.isIdleTimerDisabled`. It held only for `playbackState == .playing` or a foreground load. `startWeatherChannel()` stops the player and sets `.idle`, because the channel is drawn by the app, and its music is an `AVAudioPlayer`, which does not hold the idle timer. So nothing held it.
+
+**Changed (`appletv/1.0.35-next`).**
+- `WeatherController.holdsScreenAwake`, an observed property set in `syncMusic()` from the same condition that plays the music: a weather view on screen, the app in front, the channel switched on, and the sleep timer has not stopped it. Going to the background and switching the channel off now go through `syncMusic()`, so it never goes stale; `stopMusic()` had no other caller and is gone. Under unit tests the music plays at volume 0.
+- `ScreenAwakePolicy.keepsAwake` takes `weatherOnScreen`; `AppState.keepsScreenAwake` passes the hold in.
+- GUIDE TIMEOUT counts CH 299 as playing. With the TV now held awake on the guide's weather picture, the guide would otherwise sit still forever (the burn-in GUIDE TIMEOUT exists to stop). It goes fullscreen after the timeout, as a film does.
+- Unchanged: the guide with nothing playing, the error screen, sign-out, the background, and the weather channel switched off all let the TV sleep. When the sleep timer runs out on CH 299, the hold lets go with the music.
+
+**Tests.** `ScreenAwakePolicyTests` (the rule with the weather flag) and `ScreenAwakeAppStateTests.testTheWeatherChannelHoldsLikeVideo` (through `WeatherController` and `AppState`: on screen, two views, sleep timer, retune, the Settings switch, tune away, and that an Observation watcher of `keepsScreenAwake` hears the change). Not checked on a real Apple TV.
+
+**Other products.** Roku already plays the weather music through a hidden `Video` node so the stick stays awake. The web tuner plays it through an `<audio>` element and holds no wake lock; whether a browser or TV lets its screen sleep there is not checked.
+
+**Store cut, 1.0.35 (60).** Version 1.0.35 and build 60 in all four configurations; a `content/changelog.json` entry with `released: false`, so the site still shows 1.0.34. Not uploaded. A device check on the low-end Apple TV HD did not happen: it was asleep, tvOS refuses a foreground launch then, and it needs pairing for anything that could wake it from the Mac.
 
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 

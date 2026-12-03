@@ -50,8 +50,8 @@ struct NostalgexApp: App {
     }
 
     private static func configureAnalytics() {
-        let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        guard !isRunningTests, TelemetryDeckConfig.isConfigured else {
+        // Debug builds, the simulator, unit and UI tests and harnesses send nothing (AnalyticsDestination).
+        guard AnalyticsDestination.current else {
             Analytics.configure(with: NoOpAnalytics())
             return
         }

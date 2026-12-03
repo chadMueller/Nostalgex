@@ -1,9 +1,10 @@
 ---
 title: "The Best Jellyfin Apps for Apple TV, and the One to Add When You Just Want to Flip Channels"
-seo_title: "Best Jellyfin Apps for Apple TV"
-description: "Swiftfin, Infuse, Streamyfin and more: the Jellyfin apps for Apple TV compared fairly, plus a free live channel guide to pair with them."
+seo_title: "Best Jellyfin App for Apple TV (2026): Swiftfin vs Infuse"
+description: "Swiftfin, Infuse, Streamyfin and Nostalgex compared for Apple TV. Pick the right Jellyfin client or player for browsing, plus a free live TV guide."
 slug: jellyfin-apple-tv-apps
 date: 2026-11-19
+updated: 2026-12-02
 draft: false
 keyword: "jellyfin apple tv"
 cover: "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/jellyfin-apple-tv-apps/header.webp"
@@ -22,7 +23,7 @@ I should say up front that I built Nostalgex, so I'm not neutral here. I also us
 
 So this post is two answers. First, the apps for watching a specific thing. Then the app for when you just want something on.
 
-## Which Jellyfin app should I use on Apple TV?
+## Which Jellyfin client or player should I use on Apple TV?
 
 Checked November 16, 2026. Prices and features change, so check each App Store page before you buy anything.
 
@@ -66,7 +67,7 @@ What it doesn't do, so you know: no library browsing, no search, no downloads, n
 
 If your server has more than one library, you choose which ones load, and you can change it later in Settings. The [Nostalgex for Jellyfin page](https://www.nostalgex.app/jellyfin?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=jellyfin_page) has more, and the [Jellyfin TV guide post](https://www.nostalgex.app/blog/jellyfin-tv-guide-own-library?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=related) explains why Jellyfin's own Live TV guide stays empty without a tuner.
 
-Not on Apple TV? Nostalgex is also on [Roku](https://www.nostalgex.app/blog/jellyfin-emby-live-tv-roku?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=roku_post) and in the free [web tuner](https://www.nostalgex.app/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=web_tuner).
+Not on Apple TV? Nostalgex is also on [Roku](https://www.nostalgex.app/blog/jellyfin-emby-live-tv-roku?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=roku_post), in [open beta on Android TV and Google TV](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=android), and in the free [web tuner](https://www.nostalgex.app/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=web_tuner).
 
 ## FAQ
 

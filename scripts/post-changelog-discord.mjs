@@ -23,7 +23,7 @@ const POST = args.includes('--post');
 const wanted = args.includes('--version') ? args[args.indexOf('--version') + 1] : null;
 
 const { entries } = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/changelog.json'), 'utf8'));
-const entry = wanted ? entries.find(e => e.version === wanted) : entries[0];
+const entry = wanted ? entries.find(e => e.version === wanted) : entries.find(e => (e.platform ?? 'appletv') === 'appletv');
 if (!entry) { console.error(`No changelog entry${wanted ? ` for ${wanted}` : ''}.`); process.exit(1); }
 
 /** Discord embed. Keeps the bullets as a list and the version as the title. */

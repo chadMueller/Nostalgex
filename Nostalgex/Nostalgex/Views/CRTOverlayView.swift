@@ -15,7 +15,7 @@ enum RetroLook {
     static let flickerRange = 0.76...0.88
 }
 
-/// CRT effect overlay: scanlines, vignette, flicker. (A white VHS tracking line used to run
+/// CRT effect overlay: scanlines, vignette, flicker. Nothing in it is lighter than black. (A white VHS tracking line used to run
 /// down the screen now and then; it drew the eye and was taken out.)
 struct CRTOverlayView: View {
     @State private var flickerOpacity: Double = 1.0
@@ -30,9 +30,9 @@ struct CRTOverlayView: View {
             // Vignette (dark edges, simulates tube curvature)
             VignetteLayer()
 
-            // Screen edge glow
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.white.opacity(0.04), lineWidth: 2)
+            // No light at the screen edge (#341). A white "edge glow" stroke at 4% lit the outermost
+            // pixels to 11/255 over black, a faint line round the screen an OLED shows in a dark
+            // scene and can burn in. Everything the overlay draws is black.
         }
         .allowsHitTesting(false)
         .onReceive(flickerTimer) { _ in

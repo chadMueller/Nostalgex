@@ -27,7 +27,7 @@ const { entries } = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/changelo
 
 // The App Store version: the newest Apple TV entry that has shipped. (The web tuner's own entry
 // is versioned "WEB TUNER", not a number, so it never matches.)
-const appleTv = (entries.find((e) => e.released === true && /^\d+\.\d+\.\d+$/.test(String(e.version))) || {}).version;
+const appleTv = (entries.find((e) => (e.platform ?? 'appletv') === 'appletv' && e.released === true && /^\d+\.\d+\.\d+$/.test(String(e.version))) || {}).version;
 const tuner = pkg.tunerVersion;
 
 const failures = [];

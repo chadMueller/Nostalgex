@@ -81,6 +81,15 @@ final class WeatherController {
     /// Set by the sleep timer: the music stays off until the channel is tuned again.
     @ObservationIgnored private var musicStoppedBySleep = false
 
+    /// CH 299 is on screen and running, so the Apple TV stays awake the way it does for video (#343).
+    /// Set in `syncMusic()` from the same answer that plays the music, so the two never disagree: off in
+    /// the background, with the channel switched off, and once the sleep timer has stopped it. Read by
+    /// `AppState.keepsScreenAwake` and GUIDE TIMEOUT.
+    private(set) var holdsScreenAwake = false
+
+    /// Unit tests run the music path silently.
+    private static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     private init() {
         loadSettings()
         let center = NotificationCenter.default
@@ -129,8 +138,7 @@ final class WeatherController {
         unitsSetting = (u == "F" || u == "C") ? u! : "auto"
         // On by default. Unit tests start with it off: they assert exact package lineups, and CH 299 is no
         // package's (WeatherChannelLineupTests covers the lineup rule itself).
-        let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        channelOn = d.object(forKey: Self.channelKey) == nil ? !underUnitTests : d.bool(forKey: Self.channelKey)
+        channelOn = d.object(forKey: Self.channelKey) == nil ? !Self.underUnitTests : d.bool(forKey: Self.channelKey)
         #if DEBUG
         // `-uiTestWeatherPlace "Toronto|CA|ON|43.65|-79.38|America/Toronto"`: a place for the simulator walk, in memory
         // only (nothing is saved).
@@ -165,7 +173,7 @@ final class WeatherController {
     func setChannelOn(_ on: Bool) {
         channelOn = on
         AppDefaults.standard.set(on, forKey: Self.channelKey)
-        if !on { stopMusic() }
+        syncMusic()
     }
 
     func pick(_ p: WeatherEngine.Place) {
@@ -274,7 +282,7 @@ final class WeatherController {
 
     private func appWentToBackground() {
         inForeground = false
-        music?.pause()
+        syncMusic()
     }
 
     private func appCameToForeground() {
@@ -287,13 +295,14 @@ final class WeatherController {
     /// The bundled original loop (local-forecast.m4a), quietly under the screens while the channel is up.
     func syncMusic() {
         let shouldPlay = activeViews > 0 && inForeground && !musicStoppedBySleep && channelOn
+        if holdsScreenAwake != shouldPlay { holdsScreenAwake = shouldPlay }
         if shouldPlay {
             if music == nil, let url = Bundle.main.url(forResource: "local-forecast", withExtension: "m4a") {
                 music = try? AVAudioPlayer(contentsOf: url)
                 music?.numberOfLoops = -1
                 music?.prepareToPlay()
             }
-            if TestLaunchFlags.audioMuted { music?.volume = 0 }
+            if TestLaunchFlags.audioMuted || Self.underUnitTests { music?.volume = 0 }
             if music?.isPlaying == false { music?.play() }
         } else {
             music?.pause()
@@ -305,8 +314,6 @@ final class WeatherController {
         musicStoppedBySleep = true
         syncMusic()
     }
-
-    func stopMusic() { music?.pause() }
 
     // MARK: Forecast
 
