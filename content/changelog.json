@@ -3,7 +3,7 @@
     {
       "version": "1.0.35",
       "date": "DEC 2026",
-      "released": false,
+      "released": true,
       "title": "OPEN ON WEATHER, and LOCAL WEATHER keeps the screensaver away",
       "bullets": [
         "OPEN ON WEATHER, in Settings, Channels & Bundles, Local Weather. Turn it on and Nostalgex opens on LOCAL WEATHER, channel 299, instead of your last channel. It needs a location set."

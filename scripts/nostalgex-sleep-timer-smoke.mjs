@@ -213,7 +213,7 @@ let doc;
 function tunerFixture({ channel = 7, fullscreen = false, transform = (src) => src } = {}) {
   const elements = new Map();
   const body = new FakeElement("body");
-  const calls = { stopVideo: 0, showGuide: 0, switched: [], exitFullscreen: 0 };
+  const calls = { stopVideo: 0, showGuide: 0, switched: [], exitFullscreen: 0, wakeSync: [] };
   const windowKeydown = [];
   const intervals = new Map();
   let intervalSeq = 0;
@@ -250,6 +250,8 @@ function tunerFixture({ channel = 7, fullscreen = false, transform = (src) => sr
     addEventListener: (name, fn, capture) => { if (name === "keydown" && capture) windowKeydown.push(fn); },
     matchMedia: () => ({ matches: false }),
     currentChannel: channel, guideVisible: false, sleepStoppedPlayback: false, playbackInfo: null,
+    // The weather channel's screen wake lock (wxSyncWake) reads sleepStoppedPlayback when it is asked; record what it would have read.
+    wxSyncWake: () => { calls.wakeSync.push(context.sleepStoppedPlayback); },
     stopVideo: () => { calls.stopVideo++; }, showGuide: () => { calls.showGuide++; context.guideVisible = true; },
     switchChannel: (id) => { calls.switched.push({ id, from: context.currentChannel, stopped: context.sleepStoppedPlayback }); },
     resetGuideCursor: () => {},
@@ -326,6 +328,7 @@ await check("tuner: at zero the prompt shows, counts down, and after 20 s playba
   assert.equal(f.el("sleep-ended").hidden, false);
   assert.equal(f.calls.showGuide, 1);
   assert.equal(f.context.sleepStoppedPlayback, true);
+  assert.deepEqual(f.calls.wakeSync, [true], "expiry asks the weather channel's wake lock to re-read the state, after sleepStoppedPlayback is set (CH 299 lets go)");
   assert.equal(f.el("tb-sleep-val").textContent, "OFF");
   assert.equal(f.intervals.size, 0);
 });
@@ -381,6 +384,18 @@ await check("negative control: expiry without stopVideo is caught", () => {
   f.el("cfg-sleep-chips").children[1].click();
   f.c.advance(15 * 60000 + 20000);
   assert.equal(f.calls.stopVideo, 0);
+});
+await check("negative control: expiry without the wake lock sync is caught", () => {
+  const f = tunerFixture({ transform: (src) => replaceOnce(src, "    wxSyncWake();   // the sleep timer has ended playback: CH 299 no longer holds the screen\n", "") });
+  f.el("cfg-sleep-chips").children[1].click();
+  f.c.advance(15 * 60000 + 20000);
+  assert.deepEqual(f.calls.wakeSync, []);
+});
+await check("negative control: a wake lock sync before sleepStoppedPlayback is set would read the old state", () => {
+  const f = tunerFixture({ transform: (src) => replaceOnce(src, "    stopVideo();\n    sleepStoppedPlayback = true;\n    wxSyncWake();", "    wxSyncWake();\n    stopVideo();\n    sleepStoppedPlayback = true;") });
+  f.el("cfg-sleep-chips").children[1].click();
+  f.c.advance(15 * 60000 + 20000);
+  assert.deepEqual(f.calls.wakeSync, [false]);
 });
 await check("negative control: without the window key capture a key in the grace is not taken", () => {
   const f = tunerFixture({ transform: (src) => replaceOnce(src,

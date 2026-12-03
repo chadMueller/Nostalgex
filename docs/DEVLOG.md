@@ -3,6 +3,105 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-03 (site: Apple TV 1.0.35 is live, the site flip and the v1.0.35 tag)
+
+**Why.** Chad, 2026-12-03: "apple is live with 1.0.35". The store build came from `appletv/1.0.35-next` at `5d4da88d` (build 60). The public record follows the same steps as 1.0.34.
+
+**Changed.**
+- Merged `appletv/1.0.35-next` into main. The only conflict was this file (both sides added entries at the top); both kept.
+- `content/changelog.json`: the 1.0.35 entry is `released: true`, and the changelog on the home page is re-rendered.
+- `README.md`: Apple TV app `1.0.35`, a "What's new in 1.0.35" block (OPEN ON WEATHER, then the fixes) and the Releases line.
+- `apple-tv.html`: one line for OPEN ON WEATHER in the "Stop scrolling" list. `public/sitemap.xml` lastmod for the home page and /apple-tv.
+- Tag `v1.0.35` on `5d4da88d` (lightweight, like `v1.0.34`) and the GitHub release "Nostalgex 1.0.35 for Apple TV", not marked Latest, so `tuner-v1.0.25` keeps it.
+- `README.md`: the channels.json line said the Apple TV app ships its own copy and needs an app update for a channel change. Since 1.0.34 the app checks the site's copy at launch and about hourly (Roku since 1.0.14, Android daily); the line says so.
+- Not merged: `appletv/1.0.36-next` (#344, HEVC and Pro).
+
+**State.** Live on the App Store since 2026-12-03 (build 60, tag `v1.0.35`). #341 and #343 are Apple TV only and fixed in 1.0.35, so they were closed with a comment. #344 stays open for 1.0.36. No release email sent, nothing posted to Discord.
+
+## 2026-12-02 (blog: Jellyfin Apple TV post title and snippet)
+
+**Why.** The live post at `/blog/jellyfin-apple-tv-apps` still used a generic "Best Jellyfin Apps for Apple TV" title. Chad approved Option A so the snippet names Swiftfin vs Infuse and the first H2 matches the client vs player vs live guide split.
+
+**Changed.**
+- `content/blog/jellyfin-apple-tv-apps.md`: `seo_title` is "Best Jellyfin App for Apple TV (2026): Swiftfin vs Infuse". Description names Swiftfin, Infuse, Streamyfin and Nostalgex. First H2 is "Which Jellyfin client or player should I use on Apple TV?". The closing "Not on Apple TV?" line now names the Android TV and Google TV open beta. `date` stays 2026-11-19; `updated: 2026-12-02` so JSON-LD `dateModified` and sitemap lastmod follow.
+- `public/sitemap.xml`: `/blog/jellyfin-apple-tv-apps` and `/blog` lastmod are 2026-12-02. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL.
+
+**Next.** Parent reviews the diff.
+
+## 2026-12-01 (web + Docker 1.0.25: OPEN ON WEATHER, the screen awake on CH 299 and cleaner subtitles, released as tuner-v1.0.25)
+
+**Why.** Chad, 2026-12-01: "open on weather should also be built on the other platforms" (N-100), and the Apple TV's #343 fix keeps the screen awake over CH 299 (N-099). The web plays the weather music through an `<audio>` element and nothing held a wake lock.
+
+**Changed (branch `web/1.0.25-next`, off main `fadecfa4`, `tunerVersion` 1.0.25, nothing tagged).**
+- OPEN ON WEATHER: a row in Settings, CHANNELS & BUNDLES, LOCAL WEATHER, directly under LOCATION, with the Apple TV's words. Off unless pressed. On, with the weather channel on and a place set, opening the tuner (or reopening it after a reload) tunes CH 299, ahead of OPEN ON LAST CHANNEL. A `?channel=` link still opens its own channel. With the channel off the button says CHANNEL OFF, with no place NO LOCATION (the channel is named first), is disabled, and the choice stays stored. Opening on CH 299 is the page's own tune, so it does not replace the remembered last channel. Key `nostalgex_open_on_weather` (`0` or `1`). The rule is in `scripts/nostalgex-last-channel.js` (`opensOnWeather`), which Roku ports as `LastChannel.brs`.
+- Screen awake: `scripts/nostalgex-screen-awake.js` holds `navigator.wakeLock.request('screen')` while CH 299 is on screen. Let go on a channel change, a hidden tab, the end of the sleep timer, the weather channel switched off and sign-out. Taken again on `visibilitychange`. Quiet where the API is missing or refused.
+- Subtitle look (I-111): `#plex-video::cue` is a transparent background, white text, eight 1px outline shadows and a soft shadow, no font size, no setting. Safari's own grey backdrop is cleared too (`::-webkit-media-text-track-display-backdrop`). Burned-in Plex subtitles are untouched. Forced OS or browser caption styles still win. Checked in Chrome and Safari over a light and a dark scene.
+- GUIDE TIMEOUT on CH 299: no change needed. The web counts CH 299 as the current channel, so the guide goes to the picture alone after the timeout, as over a film. The browser smoke holds that.
+
+**Measured (Chromium 151 on macOS, headless, `pmset -g assertions`; no TV browser or TV was available).**
+- Audio alone does not hold the display: an `<audio>` loop playing for 3 s left no assertion. `navigator.wakeLock.request('screen')` on the same page shows `NoDisplaySleepAssertion "Blink Wake Lock"`.
+- The real page, real API: no assertion on a library channel, one while CH 299 is on screen, none after a channel change, one again on return, none after the sleep timer ended playback.
+- A page served over plain http from the Mac's LAN address has `isSecureContext` false and `navigator.wakeLock` undefined (localhost and https have it). So a Docker tuner opened at `http://192.168.x.x:8080`, the usual way, gets no lock from this change.
+- Not measured: whether a TV browser (TV Bro on Google TV) honours the lock or lets the screen sleep on CH 299 without it.
+
+**Tests.** `npm run test:last-channel`, `npm run test:screen-awake`, `npm run test:open-on-weather:browser` (new; the first two are in `npm test`), `test:subtitle-style:browser` (new). Also `test:tuner-version`, `test:guide-timeout`, `selfhost:render:check`, `test:tuner-isolation`, `test:leak-guard` and `npm run build:selfhost` (the Docker output carries `nostalgex-screen-awake.js`, the weather row and `tunerVersion` 1.0.25). No full suite.
+
+## 2026-12-02 (site: the privacy pages say the Android TV app sends anonymous usage events from release 17)
+
+**Why.** Android release 17 adds anonymous analytics, the same TelemetryDeck app and event names as the Apple TV, tagged `platform=android`. Chad's go through the coordinator ("update the privacy pages before it reaches testers"); the privacy-text rule means push once reviewed and tested.
+
+**Changed.** `privacy.html` and `Nostalgex/PRIVACY_POLICY.md`: the summary says the Apple TV app and, from release 17, the Android TV app send the usage events and Roku sends none; the Android TV section starts "From release 17", lists the events by group (launch and session end, sign-in steps with fixed reason codes, library load steps, channel tuned, playback ready, stopped, fallback and error, a setting changed, the rating banner), says only the channel name from the app's own lineup is sent, never titles, servers, accounts, a weather place or any location, and describes the random install ID (hashed on the TV, kept out of Android Backup), the HTTPS batches that are dropped on failure, release builds on real TVs only, and that there is no in-app switch. The effective date is December 2, 2026 and "channel packages" in the Android storage paragraph is "bundles". README: the TelemetryDeck line names the Play build. `/android` already promised nothing about analytics. Source: `nostalgex-internal/docs/ANDROID-ANALYTICS.md`, read from the code at `android/release-17`.
+
+**Left.** The Play Data safety form still has to match (Chad's go, in ANDROID-ANALYTICS.md). The Apple TV event list in the policy was not changed.
+
+## 2026-12-01 (site: Grok's approved platform copy on the blog and server pages)
+
+**Why.** The marketing audit found posts and server pages that still described Nostalgex as an Apple TV app (or Apple TV and Roku) now that Roku and the Android open beta are live. Chad approved Grok's copy in Slack (thread 1796150323.151249, replies 2 and 3) and it went in as written.
+
+**Changed.**
+- `nostalgex-on-roku`: the Fire TV or Android TV FAQ is the open beta answer. `90s-slasher...` and `best-90s-buddy-cop...`: the "How It Works" sentence and the closing lines name Apple TV, Roku, Android TV (open beta), the web tuner and Docker. `thanksgiving-marathon...`: WATERSHED and the sleep timer include Roku, the lede names the Android beta, and there is an Android bullet under "Where can I watch it?". `tunarr-ersatztv...`: the lede, the table cell, the platform bullet, "which one should I use" and three FAQs name Android TV and Google TV, with NostalgiaTV kept for Fire TV and building your own channels on Android (Grok gave no exact lines for this one, so the wording is mine, in the same terms).
+- `/plex`, `/jellyfin`, `/emby`: the "What do I need?" FAQ and its JSON-LD answer cover Apple TV, Roku, Android TV or Google TV (open beta) and the web tuner, and "needs no paid service" is gone. "collection Channel Packages" is "collection bundles" on all three pages (Chad named only /plex; the same words were on the other two).
+- Posts touched carry `updated: 2026-12-01`; the sitemap lastmod follows.
+
+## 2026-12-01 (site: /android fixes after Chad looked at it, BETA markers)
+
+**Why.** Chad looked at the live /android page: "the android page needs work. mark it as beta". Three problems: the closing band had its heading left of centre over a centred button, the "Real TV, from your own shelf." section had its image slot empty (the page never had the figure /apple-tv and /roku have), and nothing said Beta.
+
+**Changed (site only).**
+- `/android`: a Beta sticker on the headline, the same sticker as the Roku one (a little higher on desktop so it clears the text); a real Android guide capture in the feature section (`public/screens/android-fam-jams-*.webp`, from the Google TV walk of 2026-11-11, real library, new wordmark; the release 15 and 16 emulator shots use a stub library with "Stub Film" titles, so none of them went on the site); the closing band is the same gradient band as /apple-tv, centred, with the Google Play button first.
+- Home: the Android tile has a Beta sticker (beside the arrow on a phone, because of its icon) and an original remote icon in the same line weight as the Apple TV and web tuner icons. Roku's New sticker is untouched. The tile's name now sits like Apple TV's.
+- Feature list checked line by line against `android/release-14` (the live build): the Plex QR, Fahrenheit and Celsius, radar sources, hidden Jellyfin libraries in the picker, the stripe select jumping to the bundle's first channel and the progress line in Settings are all in the code, so no line changed.
+- `scripts/android-section-check.mjs` now also wants the Beta sticker on the headline, two Android screenshots, and the icon and Beta sticker on the home tile. The dead `.android-bottom` styles are gone.
+- Screenshots before and after (desktop, phone and the home tiles row) are in `nostalgex-internal/.shots/site-android-2026-12-01/`.
+
+**Left.** The feature capture is from release 5 or 6 on the TV (Nov 11), so its text sizes are a little older than release 14. A fresh capture from the current build would replace it.
+
+## 2026-12-01 (site: the Android TV open beta, the audit fixes)
+
+**Why.** Chad asked whether all the marketing is up to date with the releases (Apple TV 1.0.34, web and Docker 1.0.24, Roku 1.0.14, the Android open beta on Google Play). The audit found the site still saying Android was "Coming soon" and "Not on Google Play yet" while the Play listing is public with an Install button. Chad said go on the site rows ("yeah 1 and 2"). Store listings and the blog are with Grok and were not touched.
+
+**Changed.**
+- `/android`: the open beta is the status line, with a Google Play button in the hero and at the bottom, Android 9 or newer, the six countries, and an FAQ on Play, what you need, where the beta is and who to tell. "120+" is "130+". The notify form and both Coming soon stickers are gone. `content/android.json` has `playLive: true` and the Play URL, and `scripts/android-section-check.mjs` now checks that state: the page links to exactly that URL, says open beta, has no Coming soon, TODO or date, and no testing (join) link appears anywhere.
+- Home: the Android tile is orange, "Open beta on Google Play", no sticker (new `.tile--orange` in `styles.css`); the meta, og and twitter descriptions and the JSON-LD name Android TV. The og image `public/og-site-1200.png` is a hand-made composite with no generator, so it still says "Apple TV, Roku and the web"; it needs a new image.
+- The announcement bar has the open beta first, in the status line's words; the Roku store message stays until it ends on Dec 7.
+- `/self-host`: the 1.0.24 entry is in `content/tuner-releases.json` (it stopped at 1.0.23).
+- README: an Android TV (open beta) column and section, "All five are free", and the schedule paragraph rewritten to match PARITY.md (it said the web tuner had none of the premiere and sequel rules). `/terms` covers Android TV and Google, with the effective date December 1, 2026. `llms.txt` lists the Android page. Sitemap lastmod for `/`, `/android`, `/terms` and `/self-host`.
+- Repo description and topics (`gh repo edit`).
+
+**Checks.** changelog, readme versions, android:check, leak guard, tuner isolation, the render checks, announcements, channels doc and tuner version all pass. The build leaves the tuner assets with the same file names as before.
+
+**Left.** Store listings, blog posts, the three server guides' Apple TV wording and the hero video (old logo) are not done. Android release 15 is in Google's review; the page names no release number.
+
+## 2026-12-01 (Roku 1.0.15 hotfix: tuning LOCAL WEATHER closed the app on the first try)
+
+**Why.** Roku 1.0.14 (store app 890564) goes back to Home the first time CH 299 is tuned after a launch, whenever a weather place is set. Measured on the stick on five ways of reaching the channel, 15 of 15 tries. The cause is one call: `NxWxReadForecast` (added in 1.0.14 to keep a file error out of the console) asks `CreateObject("roFileSystem")` for `Exists` on the render thread, where that object is not available. The call came back invalid and the app stopped.
+
+**Changed.** `roku/source/weather/WeatherStore.brs`: the read checks the object is there before using it; with none it reads the file as before 1.0.14. `roku/tests/WeatherTests.brs`: a read with no roFileSystem finds nothing (it stopped the interpreter on the old code). `roku/manifest`: build 15, version 1.0.15. Nothing else is in this build; OPEN ON WEATHER waits for 1.0.16.
+
+**State.** Live on the Roku Channel Store since 2026-12-03 (signed from c4b39f3f, tag `roku-v1.0.15`).
+
 ## 2026-12-01 (Apple TV 1.0.36: HD HEVC in MKV is remuxed by Plex, not re-encoded, #344)
 
 **Why.** #344: on an Apple TV 4K, a 1080p HEVC MKV always played as a full video transcode, while H.264 MKVs remuxed. Measured against Chad's Plex with six 1080p HEVC MKVs, covering Main and Main 10, E-AC-3, AAC, TrueHD, Opus, and one Dolby Vision 8.1. The everyday request (`X-Plex-Platform=tvOS`, our client profile) came back `video=transcode h264` for all six: Plex's built-in tvOS profile picks MPEG-TS for HLS and has no remuxable HEVC there. The Generic hls/mp4 request that 4K Dolby Vision and HDR10 files already use (`dolbyVisionRemuxURL`) came back `video=copy hevc` for all six.
@@ -16,6 +115,7 @@ Commits carry the detail of *what*; this carries the *why*.
 **Not proven on a TV.** The decision endpoint says copy, and the same fMP4 path plays 4K files every day. A soak of HD HEVC MKVs on an Apple TV 4K is still needed before this ships.
 
 **Tests.** `HEVCRemuxRouteTests` (5): the route, the files that keep the everyday request, remux taken only on a copy decision with the refused session stopped first, the Generic request, and the audio choice. Also `AutomaticOriginalVideoTests`, `PlaybackDecisionTests` and `PlexContainerSizeTests` still pass.
+
 ## 2026-12-01 (Apple TV 1.0.35: no analytics from Debug builds, the simulator, tests or harnesses)
 
 **Why.** Chad, 2026-12-01: "yes please shut off the debug and ui tests - that seems silly to be tracking that". TelemetryDeck warned the account is at 80% of its free monthly signals. `configureAnalytics()` skipped only unit tests, so simulator walks, UI tests, screenshot captures and Debug builds on the TVs all sent real signals.

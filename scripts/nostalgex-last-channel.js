@@ -23,12 +23,23 @@
 //   LC.serialize(channel);                        // the string to store for a channel, or null
 //   LC.parse(storedValue);                        // { id, name } or null
 //   LC.channelToOpen(saved, enabledChannels);     // the channel to open on, or null (open the first)
+//
+// OPEN ON WEATHER (Trello N-100, Chad 2026-12-01: "open on weather should also be built on the other platforms"). A second
+// setting, off unless the viewer turns it on: opening the tuner (or reopening it after a reload) tunes CH 299, LOCAL WEATHER,
+// instead of the last channel or the first one. It wins over OPEN ON LAST CHANNEL; a channel link (?channel=) still opens its
+// own channel. It needs the weather channel on AND a place set: without either the row is unavailable and the tuner opens as usual.
+//   LC.WEATHER_KEY;                               // 'nostalgex_open_on_weather'
+//   LC.WEATHER_DEFAULT;                           // false
+//   LC.weatherIsOn(storedValue);                  // no value: WEATHER_DEFAULT. A stored '1' is on, anything else stored is off
+//   LC.weatherAvailable(channelOn, hasPlace);     // whether the row can be used
+//   LC.opensOnWeather(storedValue, channelOn, hasPlace);   // the switch is on AND it is available
 
 (function (global) {
   'use strict';
 
   const OPEN_KEY = 'nostalgex_open_last_channel';
   const CHANNEL_KEY = 'nostalgex_last_channel';
+  const WEATHER_KEY = 'nostalgex_open_on_weather';
 
   // What a browser that has never stored a choice gets. ON since 1.0.16. The page writes '1' or '0' when the
   // viewer presses the switch and never removes the key, so a stored '0' is a choice and stays off: only a
@@ -37,6 +48,14 @@
   const OPEN_DEFAULT = true;
 
   const isOn = (stored) => (stored == null ? OPEN_DEFAULT : stored === '1');
+
+  // OPEN ON WEATHER is off for a browser that never chose. The page writes '1' or '0' and never removes the key.
+  const WEATHER_DEFAULT = false;
+  const weatherIsOn = (stored) => (stored == null ? WEATHER_DEFAULT : stored === '1');
+  // The row is unavailable while the weather channel is switched off or no place is set. What was chosen stays stored, so it
+  // is in force again when both are back.
+  const weatherAvailable = (channelOn, hasPlace) => channelOn === true && hasPlace === true;
+  const opensOnWeather = (stored, channelOn, hasPlace) => weatherIsOn(stored) && weatherAvailable(channelOn, hasPlace);
 
   // What is stored for a channel. null when it has no id or no name: nothing to match later.
   function serialize(channel) {
@@ -62,7 +81,7 @@
     return enabledChannels.find((c) => c && String(c.id) === String(saved.id) && c.name === saved.name) || null;
   }
 
-  const api = { OPEN_KEY, CHANNEL_KEY, OPEN_DEFAULT, isOn, serialize, parse, channelToOpen };
+  const api = { OPEN_KEY, CHANNEL_KEY, OPEN_DEFAULT, isOn, serialize, parse, channelToOpen, WEATHER_KEY, WEATHER_DEFAULT, weatherIsOn, weatherAvailable, opensOnWeather };
   global.NostalgexLastChannel = api;
   if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     module.exports = api;

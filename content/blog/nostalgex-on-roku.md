@@ -4,6 +4,7 @@ seo_title: "Nostalgex on Roku: Live Channels From Your Library"
 description: "Nostalgex is on the Roku Channel Store. Add it with code NOSTALGEX, sign in to Plex, Jellyfin or Emby, and your library becomes 130+ live channels."
 slug: nostalgex-on-roku
 date: 2026-11-12
+updated: 2026-12-01
 draft: false
 keyword: "nostalgex roku"
 cover: "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/nostalgex-on-roku/header.webp"
@@ -103,4 +104,4 @@ No. It only plays the library on your own Plex, Jellyfin or Emby server.
 
 ### Is there a Fire TV or Android TV version?
 
-Not yet. Android TV is the most requested thing after Roku, and it's on the list. On other devices, the web tuner runs in a browser today.
+Android TV and Google TV are in [open beta on Google Play](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=roku_launch_post&utm_content=android_faq), for Android 9 and up, in the US, Canada, the UK, Ireland, Australia and New Zealand. There's no Fire TV version. On other devices, the web tuner runs in a browser today.

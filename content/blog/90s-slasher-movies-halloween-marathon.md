@@ -6,6 +6,7 @@ cover: "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/90s-slashe
 cover_alt: "Nostalgex retro mode on Apple TV with the channel flip bar showing Scream Kids, Fright Night, Scream Adults and Nostalgex Horror"
 slug: 90s-slasher-movies-halloween-marathon
 date: 2026-10-08
+updated: 2026-12-01
 ---
 
 # The 90s Slasher Movie Marathon: A Halloween Night on the SCREAM Channels
@@ -58,7 +59,7 @@ The Faculty (1998) is Robert Rodriguez doing Invasion of the Body Snatchers in a
 
 ## How It Works on Nostalgex
 
-Nostalgex is a free, open source app for Apple TV, plus a free [web tuner](/web-tuner), that turns your own Plex, Jellyfin, or Emby library into live channels with a retro TV guide. It's plug and play. Connect your server and it builds the channels and the schedules from what you own, so the SCREAM channels are already airing when you open the guide. It doesn't come with movies, though. It plays what's on your server, so these films need to be in your library. (New to the idea? Here's how to make your Plex library feel like cable.)
+Nostalgex is a free, open source app for Apple TV, Roku, and Android TV (open beta on Google Play), plus a free [web tuner](/web-tuner) and a Docker container, that turns your own Plex, Jellyfin, or Emby library into live channels with a retro TV guide. It's plug and play. Connect your server and it builds the channels and the schedules from what you own, so the SCREAM channels are already airing when you open the guide. It doesn't come with movies, though. It plays what's on your server, so these films need to be in your library. (New to the idea? Here's how to make your Plex library feel like cable.)
 
 ### SCREAM is on channels 180 to 187
 
@@ -78,6 +79,6 @@ Retro mode gives you the CRT look. In the web tuner it adds scanlines, a vignett
 
 ## Start Tonight's Marathon
 
-The fastest way to try it is the free [web tuner](/web-tuner) at [nostalgex.app](https://www.nostalgex.app/). Connect your server, and the SCREAM channels are already on. One heads up: the web tuner needs your media server reachable over HTTPS. Plex usually handles that for you. If you'd rather have it on the big screen (you would), Nostalgex is free on Apple TV, too.
+The fastest way to try it is the free [web tuner](/web-tuner) at [nostalgex.app](https://www.nostalgex.app/). Connect your server, and the SCREAM channels are already on. One heads up: the web tuner needs your media server reachable over HTTPS. Plex usually handles that for you. If you'd rather have it on the big screen (you would), Nostalgex is free on Apple TV and Roku, and in open beta on Android TV.
 
 Lights off. Phone face down. And whatever you do, don't answer if it rings. If you survive, the buddy cop block is waiting next Friday.

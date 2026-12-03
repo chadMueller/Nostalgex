@@ -53,6 +53,7 @@
 <script src="scripts/nostalgex-server-resolve.js"></script>
 <script src="scripts/nostalgex-weather.js"></script>
 <script src="scripts/nostalgex-weather-screens.js"></script>
+<script src="scripts/nostalgex-screen-awake.js"></script>
 <style>
   :root {
     /* Text floors, in screen pixels (Chad, 2026-11-10: 1 Apple TV pt is 0.5 CSS px on a desktop
@@ -276,6 +277,28 @@
     height: 100%;
     object-fit: contain;
     background: #000;
+  }
+
+  /* SUBTITLE LOOK (Trello I-111; the same on every platform). Subtitles the page draws (an external file attached as a <track>) are
+     clean white text with a dark outline and no box, instead of the browser's default black caption box. No setting. The outline is
+     eight 1px text-shadow offsets plus a soft shadow; the size is the browser's own, so it is not set here. A caption style the
+     viewer's browser or OS forces (Safari's and macOS's Captions settings, Chrome's caption preferences) wins over this on its own.
+     Chrome and Safari checked over a light and a dark scene (2026-12-01).
+     Subtitles a Plex server burns into the picture are not touched. scripts/subtitle-style-browser-smoke.mjs holds this. */
+  #plex-video::cue {
+    background: transparent;
+    background-color: transparent;
+    color: #fff;
+    text-shadow: -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000, -1px 0 0 #000, 1px 0 0 #000, -1px 1px 0 #000, 0 1px 0 #000, 1px 1px 0 #000, 0 2px 5px rgba(0,0,0,0.75);
+  }
+  /* Safari draws its own grey rounded box behind the cue (the display backdrop), which ::cue does not reach. */
+  #plex-video::-webkit-media-text-track-display-backdrop {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  #plex-video::-webkit-media-text-track-display-backdrop * {
+    background: transparent !important;
+    background-color: transparent !important;
   }
 
   /* ══════════════════════════════════════
@@ -4369,6 +4392,14 @@
           <div class="wx-hint" id="wx-hint" role="status"></div>
           <div class="wx-results" id="wx-results" role="listbox" aria-label="Matching places"></div>
         </div>
+        <!-- OPEN ON WEATHER (Trello N-100): off unless chosen. A real button, so a TV browser with no keys can press it. Directly under the place setting, as on the Apple TV. Unavailable (disabled, the button says why) until the channel is on and a location is set. -->
+        <div class="cfg-row">
+          <div>
+            <div class="cfg-row-title">Open on weather</div>
+            <div class="cfg-row-desc" id="wx-open-desc">Start on LOCAL WEATHER, channel 299, instead of the last channel</div>
+          </div>
+          <button class="plex-btn plex-btn--toggle" id="wx-open-toggle" type="button" style="font-size: var(--fs-cap); padding: 12px 22px;" onclick="wxToggleOpenOnWeather()" aria-label="Open on weather" aria-pressed="false">OFF</button>
+        </div>
         <div class="cfg-row cfg-row--wrap">
           <div>
             <div class="cfg-row-title">Units</div>
@@ -5278,6 +5309,7 @@
     wxEnsureForecast(false).then(() => { if (wxActive()) { renderActiveGuide(); updateInfoPanel(); } });
     stopVideo();   // what the last channel was playing ends; the loop starts
     wxSyncMusic();
+    wxSyncWake();
   }
   /** Left the channel (or hid it). */
   function hideWeatherScreen() {
@@ -5287,7 +5319,20 @@
     if (el) el.classList.remove('on');
     if (WX.timer) { clearTimeout(WX.timer); WX.timer = null; }
     wxStopMusic();
+    if (wxWake) wxWake.set(false);   // wxActive() can still read true here (switchChannel hides before it sets currentChannel), so let go outright
   }
+
+  // KEEP THE SCREEN AWAKE (Trello N-099; the Apple TV's #343 fix). The loop has no <video>, only a canvas and the <audio> music,
+  // and a browser holds the display for a playing video, not for audio. So while CH 299 is on screen the page holds a screen wake
+  // lock (scripts/nostalgex-screen-awake.js has the rule and the holder). It is let go on a channel change, when the tab is hidden
+  // and when the sleep timer has ended playback, and taken again when the tab is visible again. A browser with no Wake Lock API
+  // (an older TV browser, or a page on plain http, which is not a secure context) simply has none; nothing is said.
+  const wxWake = globalThis.NostalgexScreenAwake ? globalThis.NostalgexScreenAwake.createHolder(globalThis.navigator) : null;
+  function wxSyncWake() {
+    if (!wxWake) return;
+    wxWake.set(globalThis.NostalgexScreenAwake.wanted({ onWeather: wxActive(), visible: document.visibilityState !== 'hidden', sleepEnded: sleepStoppedPlayback }));
+  }
+  document.addEventListener('visibilitychange', wxSyncWake);
 
   // The music: one bundled loop (weather/music/, original, see THIRD-PARTY-LICENSES.md) under the screens. It follows the page's SOUND
   // control (muted until the viewer turns sound on, as a video is), plays only while the channel is up, and stops with the sleep timer.
@@ -5344,6 +5389,7 @@
     t.textContent = WX.channelOn ? 'ON' : 'OFF';
     t.classList.toggle('on', WX.channelOn);
     t.setAttribute('aria-pressed', WX.channelOn ? 'true' : 'false');
+    wxRenderOpenOnWeather();
     const u = document.getElementById('wx-units-note');
     if (u) u.textContent = WX.place ? `Showing ${wxUnits() === 'F' ? 'degrees Fahrenheit, miles per hour and inches' : 'degrees Celsius, kilometres per hour and millimetres'}.` : '';
   }
@@ -5447,6 +5493,38 @@
       if (next) switchChannel(next.id); else stopVideo();
     }
     if (guideVisible) renderActiveGuide();
+  }
+  // OPEN ON WEATHER (Trello N-100): when on, opening the tuner (or reopening it after a reload) tunes CH 299 instead of the last channel
+  // or the first one. It wins over OPEN ON LAST CHANNEL; a channel link (?channel=) still opens its own channel. It needs the weather
+  // channel on AND a place set: without either, the row is unavailable (disabled) and the tuner opens as usual. What was chosen stays
+  // stored, so it is back in force when both are. The rules are scripts/nostalgex-last-channel.js (opensOnWeather).
+  function wxOpenStored() { try { return localStorage.getItem(NostalgexLastChannel.WEATHER_KEY); } catch (e) { return null; } }
+  const wxOpenAvailable = () => !wxOpenBlocker();
+  const wxOpensOnWeather = () => NostalgexLastChannel.opensOnWeather(wxOpenStored(), !!WXE && WX.channelOn, !!WX.place);
+  // The Apple TV's words (SettingsWeatherSection.swift), with this page's own names for the two rows it points at. Checked in its order:
+  // the channel first, then the place. Where it cannot be used the button says why instead of ON or OFF.
+  function wxOpenBlocker() {
+    if (!WXE || !WX.channelOn) return { word: 'CHANNEL OFF', desc: 'Turn on Show the weather channel to start on channel 299' };
+    if (!WX.place) return { word: 'NO LOCATION', desc: 'Set a location to start on channel 299' };
+    return null;
+  }
+  function wxRenderOpenOnWeather() {
+    const b = document.getElementById('wx-open-toggle');
+    if (!b) return;
+    const blocked = wxOpenBlocker();
+    const chosen = NostalgexLastChannel.weatherIsOn(wxOpenStored());
+    b.disabled = !!blocked;
+    b.classList.toggle('on', !blocked && chosen);
+    if (blocked) { b.textContent = blocked.word; b.removeAttribute('aria-pressed'); }
+    else { b.textContent = chosen ? 'ON' : 'OFF'; b.setAttribute('aria-pressed', String(chosen)); }
+    const d = document.getElementById('wx-open-desc');
+    if (d) d.textContent = blocked ? blocked.desc : 'Start on LOCAL WEATHER, channel 299, instead of the last channel';
+  }
+  function wxToggleOpenOnWeather() {
+    if (!wxOpenAvailable()) return;
+    // lsSet says whether it saved; the button shows what the next start will read.
+    lsSet(NostalgexLastChannel.WEATHER_KEY, NostalgexLastChannel.weatherIsOn(wxOpenStored()) ? '0' : '1');
+    wxRenderOpenOnWeather();
   }
   /** What the LOCAL WEATHER row in CHANNELS & BUNDLES says: the place and whether the channel is on ("BUFFALO, NY \u00B7 ON"), or NOT SET. */
   function wxStatusText() {
@@ -5786,6 +5864,8 @@
     const enabled = CHANNELS.filter(ch => ch.enabled);
     const linked = channelFromLink(enabled);
     if (linked) return linked;
+    // OPEN ON WEATHER wins over the last channel. A load with no library channel at all still shows the empty guide, as before.
+    if (WXE && wxOpensOnWeather() && enabled.includes(WX_CHANNEL) && enabled.some(ch => !ch.weather)) return WX_CHANNEL;
     if (openLastChannelOn()) {
       let saved = null;
       try { saved = NostalgexLastChannel.parse(localStorage.getItem(NostalgexLastChannel.CHANNEL_KEY)); } catch (e) {}
@@ -9246,6 +9326,7 @@
     document.getElementById('sleep-grace').hidden = true;
     stopVideo();
     sleepStoppedPlayback = true;
+    wxSyncWake();   // the sleep timer has ended playback: CH 299 no longer holds the screen
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     } else {
@@ -11673,6 +11754,7 @@
     });
 
     currentChannel = null;
+    wxSyncWake();   // signed out: no channel is up, so no lock
     hideWatershedCard();
     // A failure card or a connection error belongs to the session that is ending: in the split
     // view it is on screen, and it would be there again, over the next sign-in.
