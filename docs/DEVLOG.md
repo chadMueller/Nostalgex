@@ -85,7 +85,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `roku/source/weather/WeatherStore.brs`: the read checks the object is there before using it; with none it reads the file as before 1.0.14. `roku/tests/WeatherTests.brs`: a read with no roFileSystem finds nothing (it stopped the interpreter on the old code). `roku/manifest`: build 15, version 1.0.15. Nothing else is in this build; OPEN ON WEATHER waits for 1.0.16.
 
-**State.** Branch `roku/1.0.15-hotfix`, not merged, not signed, not uploaded.
+**State.** Live on the Roku Channel Store since 2026-12-03 (signed from c4b39f3f, tag `roku-v1.0.15`).
 
 ## 2026-12-01 (site: Roku 1.0.14 is live, the site flip, the GitHub releases and the roku-v1.0.14 tag)
 
