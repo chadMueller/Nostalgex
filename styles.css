@@ -1625,6 +1625,14 @@ a { color: inherit; }
   box-shadow: 2px 2px 0 var(--ink);
 }
 .changelog__entry--latest .changelog__version { background: var(--pink); color: #fff; }
+.changelog__platform {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
 .changelog__date {
   font-family: var(--font-mono);
   font-size: 12px;

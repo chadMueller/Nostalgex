@@ -13,6 +13,17 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
+// Each entry has a `platform`: appletv (the default when the field is missing), roku,
+// web (the web tuner and the Docker container) or android. The label is shown next to
+// the version. Android has no version number on the site: its entry carries the version
+// "beta" and shows that as the chip.
+const PLATFORM_LABELS = {
+  appletv: "Apple TV",
+  roku: "Roku",
+  web: "Web and Docker",
+  android: "Android TV",
+};
+
 function renderEntries(entries) {
   return entries
     .map((entry, idx) => {
@@ -24,6 +35,9 @@ function renderEntries(entries) {
       const list = (items) =>
         (items ?? []).map((b) => `        <li>${b}</li>`).join("\n");
       const bullets = list(entry.bullets);
+      const platform = entry.platform ?? "appletv";
+      const label = PLATFORM_LABELS[platform];
+      if (!label) throw new Error(`Unknown platform "${platform}" on entry ${entry.version}`);
 
       // An entry can carry the store notes' other two sections: `newChannels` and
       // `fixes`, each a list like `bullets`. `bullets` is WHAT'S NEW, the big things first.
@@ -43,13 +57,11 @@ function renderEntries(entries) {
 
       return [
         `    <div class="${classes}">`,
-        `      <div class="changelog__meta"><span class="changelog__version">${escapeHtml(
+        `      <div class="changelog__meta"><span class="changelog__platform">${label}</span><span class="changelog__version">${escapeHtml(
           entry.version,
         )}</span><span class="changelog__date">${escapeHtml(entry.date)}</span></div>`,
         `      <h3>${escapeHtml(entry.title)}</h3>`,
-        "      <ul>",
-        bullets,
-        "      </ul>",
+        ...(bullets ? ["      <ul>", bullets, "      </ul>"] : []),
         ...extra,
         "    </div>",
       ].join("\n");

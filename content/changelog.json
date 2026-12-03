@@ -1,6 +1,7 @@
 {
   "entries": [
     {
+      "platform": "appletv",
       "version": "1.0.35",
       "date": "DEC 2026",
       "released": true,
@@ -14,6 +15,59 @@
         "Retro mode no longer shows a stretched line along the edge of some 4K and Dolby Vision films.",
         "Retro mode no longer draws a faint light line around the edge of the screen.",
         "The holiday bundle banner in the guide matches the guide's text size."
+      ]
+    },
+    {
+      "platform": "android",
+      "version": "beta",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "ON NOW on the home screen, Assistant play and pause, and OPEN ON WEATHER",
+      "bullets": [
+        "A Nostalgex: ON NOW row on the Android TV home screen. Open a tile to tune that channel.",
+        "The Assistant and your TV's now playing controls can play and pause.",
+        "OPEN ON WEATHER, in Settings, Channels & Bundles, Local Weather. Turn it on and Nostalgex opens on LOCAL WEATHER, channel 299, instead of your last channel."
+      ],
+      "newChannels": [
+        "None in this one."
+      ],
+      "fixes": [
+        "OPEN IN PLEX opens the episode or movie you're watching, from where you are.",
+        "Subtitles show as clean white text with an outline, no black box, and no longer zoom in Retro mode.",
+        "The holiday bundle banner matches the guide's text size.",
+        "No faint line at the screen edge in Retro mode.",
+        "The screen sleeps when nothing is playing."
+      ]
+    },
+    {
+      "platform": "roku",
+      "version": "1.0.15",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "Tuning LOCAL WEATHER no longer closes the app",
+      "bullets": [],
+      "newChannels": [
+        "None in this one."
+      ],
+      "fixes": [
+        "Tuning LOCAL WEATHER, channel 299, no longer closes the app on the first try."
+      ]
+    },
+    {
+      "platform": "web",
+      "version": "1.0.25",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "OPEN ON WEATHER, and the screen stays on for LOCAL WEATHER",
+      "bullets": [
+        "OPEN ON WEATHER, in Settings, Channels & Bundles, Local Weather. Turn it on and the tuner opens on LOCAL WEATHER, channel 299, instead of the last channel you watched. It needs a location set."
+      ],
+      "newChannels": [
+        "None in this one."
+      ],
+      "fixes": [
+        "LOCAL WEATHER keeps the screen awake while it's on screen on the hosted tuner. Browsers only allow this on https or localhost, so a Docker container opened at a plain http:// address doesn't get it.",
+        "Subtitles show as clean white text with an outline, no black box."
       ]
     },
     {

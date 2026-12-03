@@ -3,6 +3,17 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-03 (site: the changelog covers every platform)
+
+**Why.** Chad asked for the site changelog to cover the whole wave, not only Apple TV. The file had no platform field, so Roku and Android had no place in it.
+
+**Changed.**
+- `content/changelog.json`: each entry can carry `platform` (`appletv`, the default when missing, `roku`, `web`, `android`). New entries: Android (the release 16 and 17 content, version `beta`, no number shown), Roku 1.0.15 and Web and Docker 1.0.25.
+- `scripts/render-changelog.mjs`: a platform label next to the version, and no empty list for an entry with no WHAT'S NEW. `styles.css`: `.changelog__platform`. The "What's new" box on the home page only; the tuner pages and the Docker output are unchanged.
+- `changelog-check.mjs`, `readme-versions-check.mjs` and `post-changelog-discord.mjs` read only Apple TV entries (platform missing or `appletv`), so a Roku or web version can never be read as the app's.
+
+**State.** On main.
+
 ## 2026-12-03 (site: the release wave, /android feature list and the schedule line)
 
 **Why.** Chad added to the go-live routine: update the site and changelog for the whole wave (Apple TV 1.0.35, Android release 16 and 17 in open testing, Roku 1.0.15, web and Docker 1.0.25).
