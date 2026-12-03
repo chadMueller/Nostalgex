@@ -324,6 +324,7 @@ class WeatherController(private val context: Context, private val scope: Corouti
                 val frames = coroutineScope {
                     stamps.map { t -> async { frame(provider, t, bbox, w, h) } }.awaitAll()
                 }.filterNotNull()
+                Log.i(TAG, "WEATHER radar ${provider.id}: ${frames.size} of ${stamps.size} frame(s) loaded")
                 if (key == placeKey(place ?: p)) {
                     radar.frames = frames
                     radar.status = if (frames.isEmpty()) "error" else "ready"
@@ -347,8 +348,11 @@ class WeatherController(private val context: Context, private val scope: Corouti
         val canvas = Canvas(out)
         var any = false
         for (layer in provider.layers) {
-            val bytes = runCatching { get(provider.mapUrl(layer, bbox, w, h, t)) }.getOrNull() ?: continue
-            val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+            val got = runCatching { get(provider.mapUrl(layer, bbox, w, h, t)) }
+            val bytes = got.getOrNull()
+            if (bytes == null) { Log.i(TAG, "WEATHER radar frame $t $layer not fetched: ${got.exceptionOrNull()?.let { it.javaClass.simpleName + " " + it.message } ?: "not a 200"}"); continue }
+            val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (src == null) { Log.i(TAG, "WEATHER radar frame $t $layer is not a picture (${bytes.size} bytes)"); continue }
             canvas.drawBitmap(RadarColour.recolour(src, provider.ignoreBands), 0f, 0f, null)
             any = true
         }
