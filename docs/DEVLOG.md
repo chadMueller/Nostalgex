@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-03 (site: the release wave, /android feature list and the schedule line)
+
+**Why.** Chad added to the go-live routine: update the site and changelog for the whole wave (Apple TV 1.0.35, Android release 16 and 17 in open testing, Roku 1.0.15, web and Docker 1.0.25).
+
+**Changed.**
+- `android.html`: the feature list now has OPEN ON WEATHER, the ON NOW home row, Assistant play and pause, OPEN IN PLEX and EPISODE ORDER (release 15). Still the open beta, no version number or date.
+- `README.md`: "Android TV follows the same rules but does not have EPISODE ORDER" is gone. Release 15 has it.
+- `public/sitemap.xml`: /android lastmod.
+- Checked and left alone: `/roku` makes no OPEN ON WEATHER claim (its LOCAL WEATHER line is accurate); /self-host already has the 1.0.25 notes. The home "What's new" box renders `content/changelog.json`, which is Apple TV versions only, so Roku and Android have no entry there (no platform field in the file).
+
+**State.** On main.
+
 ## 2026-12-03 (site: Apple TV 1.0.35 is live, the site flip and the v1.0.35 tag)
 
 **Why.** Chad, 2026-12-03: "apple is live with 1.0.35". The store build came from `appletv/1.0.35-next` at `5d4da88d` (build 60). The public record follows the same steps as 1.0.34.
