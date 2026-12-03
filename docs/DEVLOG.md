@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-03 (Roku 1.0.16 branch: I-104, the 0% ring)
+
+**Why.** Two reports (Plex on a Streaming Stick 4K, Jellyfin on a Roku TV) of the platform's buffering ring staying at 0% over a picture that plays, for a whole film. Chad: "can we fix the 1-04 bug now that this has been reported twice".
+
+**Not reproduced.** On a Streaming Stick Plus (OS 16.0.4) with the store build's code (c4b39f3f, 1.0.15): a lab Jellyfin 12.2.0 (direct play MKV and MP4, a server-converted video and audio, a two-track file with the English track second, a file with an English commentary, 12 cartoon episodes), and Chad's Emby (1,548 titles, franchise channels, joins 7,000 s into a film). About 60 starts: cold launches, relaunches, guide channel changes, weather to a film channel, a 1.0.14 build crashing on CH 299 and relaunching. ECP `media-player` polled every second: `buffer` showed for one sample at each start, then `play` with the position advancing, every time. No Plex run (no lab Plex; the stick's own sign-in is Emby and is not changed for a test).
+
+**Changed (a guess, not a confirmed fix).** Every Video node sets `enableUI="false"` (GuideView's player and keep-awake node, LoadingView's hold node). The app draws its own TUNING and FAILED states; the node's built-in ring is not used. A guard in `tests/tools/check-guards.sh` fails for any Video node without it (it failed on the old code). Whether this hides the ring is not proven on a TV, because the ring never showed.
+
+**Unverified.** That the ring is the Video node's own UI, that `enableUI` hides it on OS 16, and that a reporter's ring is not a real stalled state.
+
 ## 2026-12-02 (Roku 1.0.16 branch: OPEN ON WEATHER)
 
 **Why.** "open on weather should also be built on the other platforms" (Chad, Trello N-100). Roku 1.0.15 went out as the CH 299 crash fix only; this is the feature, for 1.0.16, with the Apple TV, web and Android.
