@@ -14,12 +14,17 @@ extension AppState {
     /// on (it is, unless the viewer turned it off) and that channel is still in the lineup under
     /// the same name, otherwise the first channel, as before. Demo mode always opens on the first
     /// channel (or its own start channel, see `enterDemoMode`).
+    ///
+    /// OPEN ON WEATHER (N-100) wins over OPEN ON LAST CHANNEL while CH 299 is in the lineup and has a
+    /// place; see `LaunchChannelChoice` for the whole order. The app has no URL handler yet, so no link
+    /// reaches this today; `requestedChannelID` is where one goes.
     var channelToOpenFirst: Channel? {
-        if launchMemoryApplies, let remembered = LaunchChannelMemory.channelToOpen(in: channels) {
-            return remembered
-        }
-        // The weather channel is a guest in the guide, never what a launch opens on by default.
-        return channels.first { !$0.isWeather } ?? channels.first
+        LaunchChannelChoice.channel(
+            in: channels,
+            openOnWeather: launchMemoryApplies && OpenOnWeather.isEnabled(),
+            weatherHasPlace: WeatherController.shared.place != nil,
+            remembered: launchMemoryApplies ? LaunchChannelMemory.channelToOpen(in: channels) : nil
+        )
     }
 
     /// Called when the viewer tunes a channel. Saved whether or not the switch is on, so turning

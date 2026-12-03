@@ -27,7 +27,7 @@ All five are free. Not sure? Use the app on your TV and the web tuner everywhere
 
 <a id="tvos-nostalgex"></a>
 <a id="apple-tv-app"></a>
-## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.34`
+## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.35`
 
 The best way to watch on a TV. Connect one or more servers, then flip channels with the Siri Remote. Needs tvOS 18 or later.
 
@@ -71,16 +71,13 @@ Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker cont
 
 **Latest: `tuner-v1.0.25`.** OPEN ON WEATHER: a row in Settings, LOCAL WEATHER, under LOCATION, that opens the tuner on CH 299 instead of the last channel (off until you turn it on). On the hosted tuner CH 299 now keeps the screen awake, and subtitles show as clean white text with an outline and no black box. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.25). Already running it? `docker compose pull && docker compose up -d`.
 
-<a id="whats-new-in-1034"></a>
-## What's new in 1.0.34
+<a id="whats-new-in-1035"></a>
+## What's new in 1.0.35
 
-[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.34)
+[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.35)
 
-- **EPISODE ORDER.** In Settings, Channels & Bundles. CLASSIC RERUNS, the default, plays two episodes of a show back to back and in order, like 7 then 8, starting from a random spot in the series. SHUFFLE plays one episode at a time, picked at random. Movie channels stay as they are.
-- **Faster channel updates.** Nostalgex checks for new channel rules when it opens and about once an hour, and uses them the next time you are on the guide, never in the middle of a programme.
-- **Settings shows what the app is doing while it loads.** Switch servers or libraries and a line at the bottom of SERVERS & ACCOUNTS and CHANNELS & BUNDLES shows where it is, then says GUIDE READY.
-- **LOCAL WEATHER place search** shows up to 36 matches, so a postcode that covers lots of towns is no longer cut short.
-- **Fixes:** closing the app on CHOOSE YOUR LIBRARIES no longer skips the picker, LOCAL WEATHER skips the radar screen outside the United States, Canada and Germany, a place search that failed once no longer leaves LOCAL WEATHER stuck on PLACE LIST NOT AVAILABLE, title details are saved properly so the same titles are not looked up again on every library load, and a show and a film that share a TMDB number each keep their own details.
+- **OPEN ON WEATHER.** In Settings, Channels & Bundles, Local Weather. Turn it on and Nostalgex opens on LOCAL WEATHER, channel 299, instead of your last channel. It needs a location set.
+- **Fixes:** LOCAL WEATHER no longer lets the screensaver start, so it keeps your Apple TV awake like a show or a film and the sleep timer still turns it off, the guide goes full screen after GUIDE TIMEOUT on LOCAL WEATHER like on other channels, Retro mode no longer shows a stretched line along the edge of some 4K and Dolby Vision films or draws a faint light line around the edge of the screen, and the holiday bundle banner in the guide matches the guide's text size.
 
 ## Join in
 
@@ -251,7 +248,7 @@ Each film series in your library (Star Wars, Rocky, whatever you own) gets its o
 <a id="maintained"></a>
 Nostalgex has been on the App Store since April 19, 2026, and gets updates every month. I'm one person, and I read every issue.
 
-- **Releases:** 1.0.34 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
+- **Releases:** 1.0.35 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
 - **Dev log:** [docs/DEVLOG.md](docs/DEVLOG.md) explains why things changed and what's still half done.
 - **Outside contributors:** thank you to [@w6trp](https://github.com/w6trp) for #18, #19, #20 and #21 in 1.0.26, and to [@Gorbataras](https://github.com/Gorbataras) for [#5](https://github.com/chadMueller/Nostalgex/pull/5) and [#7](https://github.com/chadMueller/Nostalgex/pull/7) (Emby seek fix, and no more sound over a black picture on Jellyfin and Emby).
 - **Tests** run in CI on every push to `main` and on every pull request.

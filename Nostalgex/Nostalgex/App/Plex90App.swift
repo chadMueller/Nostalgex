@@ -71,8 +71,9 @@ struct RootView: View {
             Task { await appState.checkLiveChannelRules() }
         }
         .onChange(of: appState.keepsScreenAwake, initial: true) { _, keep in
-            // tvOS's screensaver and sleep timer, held while video plays and while the viewer
-            // waits on the loading screen (a first load or a RESCAN). One write from one
+            // tvOS's screensaver and sleep timer, held while video plays, while CH 299 is on
+            // screen, and while the viewer waits on the loading screen (a first load or a
+            // RESCAN). One write from one
             // answer, so playback ending can't wake the timer under a load, or the reverse.
             UIApplication.shared.isIdleTimerDisabled = keep
         }
