@@ -30,6 +30,17 @@ import com.muellhaus.nostalgex.engine.readyAfter
 import com.muellhaus.nostalgex.engine.RefreshEffects
 import com.muellhaus.nostalgex.engine.RefreshRead
 import com.muellhaus.nostalgex.engine.DailyRefresh
+import com.muellhaus.nostalgex.analytics.Analytics
+import com.muellhaus.nostalgex.engine.AnalyticsBackend
+import com.muellhaus.nostalgex.engine.HomeRowSnapshot
+import com.muellhaus.nostalgex.homerow.HomeRow
+import com.muellhaus.nostalgex.homerow.HomeRowWorker
+import com.muellhaus.nostalgex.engine.AnalyticsChannel
+import com.muellhaus.nostalgex.engine.AnalyticsConnectMethod
+import com.muellhaus.nostalgex.engine.AnalyticsDelivery
+import com.muellhaus.nostalgex.engine.AnalyticsEvent
+import com.muellhaus.nostalgex.engine.AnalyticsPlaybackError
+import com.muellhaus.nostalgex.engine.AnalyticsTuneMethod
 import com.muellhaus.nostalgex.engine.DeepLink
 import com.muellhaus.nostalgex.engine.ServerTokens
 import com.muellhaus.nostalgex.engine.EveryLibraryFailed
@@ -42,7 +53,10 @@ import com.muellhaus.nostalgex.engine.PlexDecision
 import com.muellhaus.nostalgex.engine.PlexPinWait
 import com.muellhaus.nostalgex.engine.ScanResume
 import com.muellhaus.nostalgex.engine.ServerScan
+import com.muellhaus.nostalgex.engine.PlexLocal
+import com.muellhaus.nostalgex.engine.SettingsLoadStatus
 import com.muellhaus.nostalgex.engine.ServerSharing
+import com.muellhaus.nostalgex.engine.LaunchChannelChoice
 import com.muellhaus.nostalgex.engine.LaunchChannelMemory
 import com.muellhaus.nostalgex.engine.LibraryDiagnostics
 import com.muellhaus.nostalgex.engine.PlaybackDiagnostics
@@ -67,6 +81,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.muellhaus.nostalgex.engine.ChannelConfig
+import com.muellhaus.nostalgex.engine.LiveChannels
+import com.muellhaus.nostalgex.engine.OpenInJellyfin
+import com.muellhaus.nostalgex.engine.OpenInPlex
+import com.muellhaus.nostalgex.engine.OpenOnWeather
+import com.muellhaus.nostalgex.engine.Weather
+import com.muellhaus.nostalgex.weather.WeatherController
 import com.muellhaus.nostalgex.engine.GuideChannel
 import com.muellhaus.nostalgex.engine.Lineup
 import com.muellhaus.nostalgex.engine.DailyManifest
@@ -85,6 +105,7 @@ import com.muellhaus.nostalgex.mediabrowser.MediaBrowserClient
 import com.muellhaus.nostalgex.mediabrowser.MediaBrowserHttpException
 import com.muellhaus.nostalgex.mediabrowser.MediaBrowserServer
 import com.muellhaus.nostalgex.playback.Delivery
+import com.muellhaus.nostalgex.playback.NowPlayingSession
 import com.muellhaus.nostalgex.playback.Playback
 import com.muellhaus.nostalgex.playback.WatchReporter
 import com.muellhaus.nostalgex.plex.PlexClient
@@ -92,6 +113,7 @@ import com.muellhaus.nostalgex.plex.PlexHttpException
 import com.muellhaus.nostalgex.plex.PlexLibrary
 import com.muellhaus.nostalgex.plex.PlexPin
 import com.muellhaus.nostalgex.plex.PlexServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -156,6 +178,8 @@ sealed interface ConnectStep {
     data class SignIn(val server: CheckedServer) : ConnectStep
     data class QuickConnect(val server: CheckedServer, val code: String?) : ConnectStep
     data class SigningIn(val server: CheckedServer) : ConnectStep
+    /** I-057: the address of a Plex server that needs no plex.tv sign-in; `checking` while its /identity and libraries are asked. */
+    data class LocalPlex(val checking: Boolean = false) : ConnectStep
 }
 
 /** LAN discovery on the find screen. */
@@ -168,12 +192,66 @@ sealed interface Discovery {
 
 /** Everything the screens show, and every action the remote takes. One per activity. */
 class AppModel(private val context: Context) : Playback.Listener {
+    /** The application context, for the pieces that draw or play from the app's own resources (the weather channel). */
+    val appContext: Context get() = context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = Prefs(context)
     private val versionName = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     private val plex = PlexClient(prefs.clientId, versionName)
     private val mediaBrowser = MediaBrowserClient(prefs.clientId, versionName)
     val playback = Playback(context, plex, mediaBrowser, this)
+
+    /** The media session: the remote's play/pause, the Assistant and the system's now playing (N-103). */
+    private val nowPlayingSession = NowPlayingSession(context, playback.player)
+
+    // ── Analytics (N-103): the Apple TV's signals through the gate; see analytics/Analytics.kt and docs/ANDROID-ANALYTICS.md ──
+    /** Which server kind a signal is about; demo mode is its own cohort. */
+    private val analyticsBackend: AnalyticsBackend
+        get() = when {
+            demoMode -> AnalyticsBackend.DEMO
+            mbServer?.kind == "jellyfin" -> AnalyticsBackend.JELLYFIN
+            mbServer?.kind == "emby" -> AnalyticsBackend.EMBY
+            else -> AnalyticsBackend.PLEX
+        }
+
+    /** A channel as an event names it: a static channel by its id, name and bundle, a viewer's own collection by its bundle only. */
+    private fun analyticsChannel(ch: GuideChannel) = AnalyticsChannel.describe(ch.id, ch.name, ch.def.category, ch.def.rules != null)
+
+    private fun track(event: AnalyticsEvent) = Analytics.track(event)
+
+    // ── The home screen row (N-103): what is on now on a few channels, from a small file (homerow/HomeRow.kt) ──
+    /** Writes the snapshot from the lineup's schedules and brings the row in line. Off the main thread; nothing is logged but a count. */
+    private fun refreshHomeRow() {
+        val l = lineup ?: return
+        if (demoMode) return
+        val now = System.currentTimeMillis()
+        val channels = l.channels.filter { !it.weather }.take(12).map { ch ->
+            HomeRowSnapshot.Channel(ch.id, ch.number, ch.name, l.schedules[ch.id]?.entries.orEmpty().map { e ->
+                HomeRowSnapshot.Slot(e.startSec * 1000, e.endSec * 1000, e.item.title)
+            })
+        }
+        scope.launch(Dispatchers.IO) {
+            HomeRow.write(context, HomeRowSnapshot.of(now, channels))
+            HomeRow.publish(context, now)
+            HomeRowWorker.schedule(context)
+        }
+    }
+
+    /** The app came to the front or left it (MainActivity): `app.session.ended` closes a visit, and the stay on the channel with it. */
+    fun analyticsForeground(on: Boolean) {
+        if (on) Analytics.foreground() else { flushWatch(); Analytics.background() }
+    }
+
+    /** The programme on now, for the `playback.stopped` that closes its stay (the active seconds are the player's own count). */
+    private var watched: Triple<GuideChannel, Delivery, AnalyticsBackend>? = null
+
+    private fun flushWatch() {
+        val w = watched ?: return
+        watched = null
+        val seconds = playback.takeActiveSeconds()
+        if (seconds <= 0) return
+        track(AnalyticsEvent.PlaybackStopped(w.first.number, w.third, if (w.second == Delivery.DIRECT_PLAY) AnalyticsDelivery.DIRECT_PLAY else AnalyticsDelivery.TRANSCODE, analyticsChannel(w.first), seconds))
+    }
 
     /** SHOW NOW PLAYING and MARK WATCHED: what the server is told about what plays (PlaybackTracker). */
     val watchReporter = WatchReporter(plex.headers) { token -> mediaBrowser.authHeader(token) }
@@ -220,6 +298,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun toggleRetroMode() {
         retroMode = !retroMode
         prefs.retroMode = retroMode
+        track(AnalyticsEvent.SettingChanged("retro_mode", retroMode.toString()))
     }
 
     /**
@@ -243,6 +322,25 @@ class AppModel(private val context: Context) : Playback.Listener {
             withContext(Dispatchers.Default) { l.rebuildSchedules() }
             scheduleTick++
             if (watershedHold) channel?.let(::tune)
+        }
+    }
+
+    /**
+     * EPISODE ORDER (I-103), in Settings > CHANNELS: CLASSIC RERUNS airs two consecutive episodes of a show back to back,
+     * SHUFFLE one at a time. A change packs today again under the new order (the order is in the day's fingerprint); what
+     * is on keeps playing to its end, as on the Apple TV.
+     */
+    var episodeOrder by mutableStateOf(prefs.episodeOrder)
+        private set
+
+    fun cycleEpisodeOrder() {
+        episodeOrder = episodeOrder.next
+        prefs.episodeOrder = episodeOrder
+        val l = lineup ?: return
+        l.episodeOrder = episodeOrder
+        scope.launch {
+            withContext(Dispatchers.Default) { l.rebuildSchedules() }
+            scheduleTick++
         }
     }
 
@@ -274,6 +372,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         streamQuality = q
         prefs.streamQuality = q.id
         playback.quality = q
+        track(AnalyticsEvent.SettingChanged("stream_quality", q.id))
     }
 
     /** CC: subtitles, shown in full screen only (AppState.subtitlesInFullscreenEnabled). */
@@ -295,6 +394,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         autoSubtitles = !autoSubtitles
         prefs.autoSubtitles = autoSubtitles
         applySubtitles()
+        track(AnalyticsEvent.SettingChanged("auto_subtitles_foreign_audio", autoSubtitles.toString()))
     }
 
     /** SUBTITLE LANGUAGE and AUDIO LANGUAGE, as stored (LanguageChoice.SYSTEM follows the TV). */
@@ -308,6 +408,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun chooseSubtitleLanguage(code: String) {
         subtitleLanguage = code
         prefs.subtitleLanguage = code
+        track(AnalyticsEvent.SettingChanged("subtitle_language", code))
         playback.subtitleLanguage = LanguageChoice.resolved(code)
         applySubtitles()
     }
@@ -323,12 +424,14 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun toggleShowNowPlaying() {
         showNowPlaying = !showNowPlaying
         prefs.showNowPlaying = showNowPlaying
+        track(AnalyticsEvent.SettingChanged("show_now_playing", showNowPlaying.toString()))
         watchReporter.setChoices(showNowPlaying, markWatched)
     }
 
     fun toggleMarkWatched() {
         markWatched = !markWatched
         prefs.markWatched = markWatched
+        track(AnalyticsEvent.SettingChanged("mark_watched", markWatched.toString()))
         watchReporter.setChoices(showNowPlaying, markWatched)
     }
 
@@ -342,6 +445,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun chooseAudioLanguage(code: String) {
         audioLanguage = code
         prefs.audioLanguage = code
+        track(AnalyticsEvent.SettingChanged("audio_language", code))
         // A transcode asks for its track when it starts; the next one carries the new language.
         playback.audioLanguages = listOf(LanguageChoice.resolved(code))
         audioChosenFor = null
@@ -474,6 +578,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         }
         sleepEndMs = System.currentTimeMillis() + minutes * 60_000L
         sleepMinutes = minutes
+        track(AnalyticsEvent.SettingChanged("sleep_timer_minutes", minutes.toString()))
         sleepJob = scope.launch {
             delay(minutes * 60_000L)
             sleepGrace = true
@@ -481,6 +586,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             // AppState.expireSleepTimer: pause, drop the transcode, back to the guide; the sign-in stays.
             playback.pause()
             watchReporter.onPause()
+            weather.deactivate()
             cancelSleepTimer()
             fullScreen = false
         }
@@ -531,6 +637,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         prefs.nudgeShownVersion = nudgeLaunch.appVersion   // recorded on appearance, so it never repeats this version
         Log.i(TAG, "RATING banner shown (sessions ${persisted.qualifyingSessions}, version ${nudgeLaunch.appVersion})")
         ratingNudgeVisible = true
+        track(AnalyticsEvent.RatingNudgeShown)
     }
 
     /** NOT NOW, Up, Back, the timeout: every way out ends here. */
@@ -538,6 +645,8 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** RATE, on the banner or in Settings: opens the Play listing, never asks again. */
     fun rate() {
+        val fromBanner = ratingNudgeVisible
+        track(if (fromBanner) AnalyticsEvent.RatingNudgeTapped else AnalyticsEvent.RateTapped)
         prefs.nudgeRated = true
         hasTappedRate = true
         dismissRatingNudge()
@@ -549,6 +658,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         Log.i(TAG, "RATING RATE pressed, opened=$opened")
+        track(if (fromBanner) AnalyticsEvent.RatingNudgeOpened(opened, "play") else AnalyticsEvent.RateOpened(opened, "play"))
     }
 
     // ── OPEN IN PLEX (the Apple TV's AppState.canOpenCurrentItemInPlex and openCurrentItemInPlex) ──────────
@@ -589,19 +699,26 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     private fun openInPlex(item: MediaItem): Boolean {
         val machineID = selectedServers.firstOrNull { it.url == item.serverUrl }?.machineIdentifier
-            ?: selectedServers.firstOrNull()?.machineIdentifier ?: ""
-        val uri = Uri.Builder().scheme("plex").authority("preplay").path("/")
-            .appendQueryParameter("metadataKey", "/library/metadata/${item.ratingKey}")
-            .appendQueryParameter("server", machineID).build()
+            ?: selectedServers.firstOrNull()?.machineIdentifier
+        // Plex for Android TV's watch link (OpenInPlex): it plays this title in the Plex app, from where it is now (Plex's own `&offset=`).
+        OpenInPlex.watchLink(machineID, item.ratingKey, playback.positionSec())?.let { link ->
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(OpenInPlex.PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) {
+                Log.i(TAG, "OPEN IN PLEX: ${OpenInPlex.PACKAGE} watch link, item ${item.ratingKey}")
+                return true
+            }
+            Log.i(TAG, "OPEN IN PLEX: the watch link was not taken; opening Plex as before")
+        }
+        // The fallback is what this sent before: the Apple TV's link, which opens Plex at least.
+        val uri = Uri.parse(OpenInPlex.preplayLink(machineID, item.ratingKey))
         return runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
     }
 
     private fun openInJellyfin(item: MediaItem): Boolean {
-        val intent = context.packageManager.getLaunchIntentForPackage(JELLYFIN_PACKAGE) ?: return false
-        // Jellyfin ids are 32 hex digits; the app reads them as UUIDs.
-        val id = item.ratingKey.takeIf { it.length == 32 && it.all { c -> c.isDigit() || c in 'a'..'f' || c in 'A'..'F' } }
-            ?.let { "${it.substring(0, 8)}-${it.substring(8, 12)}-${it.substring(12, 16)}-${it.substring(16, 20)}-${it.substring(20)}" } ?: item.ratingKey
-        return runCatching { context.startActivity(intent.putExtra("ItemId", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+        val intent = context.packageManager.getLaunchIntentForPackage(OpenInJellyfin.PACKAGE) ?: return false
+        return runCatching {
+            context.startActivity(intent.putExtra(OpenInJellyfin.ITEM_ID_EXTRA, OpenInJellyfin.itemId(item.ratingKey)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        }.getOrDefault(false)
     }
 
     // ── Posters (PlexAPIService.thumbnailURL, 300 wide) ──────────────────
@@ -625,7 +742,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     .appendQueryParameter("url", thumb)
                     .appendQueryParameter("width", "300")
                     .appendQueryParameter("height", "450")
-                    .appendQueryParameter("X-Plex-Token", item.serverToken ?: "")
+                    .apply { if (PlexLocal.hasToken(item.serverToken)) appendQueryParameter("X-Plex-Token", item.serverToken) }
                     .build().toString()
                 Request.Builder().url(url)
             }
@@ -750,12 +867,120 @@ class AppModel(private val context: Context) : Playback.Listener {
      * channels.json and channels-memberships.json (1.3 MB), parsed once per launch and started
      * at once, so the parse overlaps the library read instead of following it.
      */
-    private val channelData: Deferred<Pair<ChannelConfig, JsonObject?>> = scope.async(Dispatchers.Default) {
+    private val liveChannels = LiveChannelsSetup.create(context)
+    @Volatile private var channelData: Deferred<Pair<ChannelConfig, JsonObject?>> = scope.async(Dispatchers.Default) {
         val t0 = SystemClock.elapsedRealtime()
-        val config = ChannelConfig(Json.parseToJsonElement(asset("channels.json")).jsonObject)
+        // N-074: the last good copy fetched from nostalgex.app, else the bundled one. Files only, no network on this path.
+        val loaded = liveChannels.load()
+        val config = loaded.config
         val memberships = runCatching { Json.parseToJsonElement(asset("channels-memberships.json")).jsonObject }.getOrNull()
-        Log.i(TAG, "CONFIG channels.json v${config.version} and memberships parsed in ${SystemClock.elapsedRealtime() - t0} ms")
+        Log.i(TAG, "CONFIG channels.json v${config.version} (${loaded.source}) and memberships parsed in ${SystemClock.elapsedRealtime() - t0} ms")
         config to memberships
+    }
+    /** A copy fetched from nostalgex.app that passed the checks, waiting for the next guide rebuild (N-074). Never applied under a playing guide on its own. */
+    @Volatile private var pendingChannels: ChannelConfig? = null
+
+    // ── LOCAL WEATHER, CH 299 (I-016) ──
+
+    val weather = WeatherController(context, scope)
+    private val weatherGuideChannel = GuideChannel(
+        ChannelConfig.StockChannel(Weather.CHANNEL_ID, Weather.CHANNEL_NUMBER, Weather.CHANNEL_NAME, Weather.CHANNEL_COLOR, "weather", 0, null, null, false),
+        emptyList(), weather = true,
+    )
+
+    init {
+        // A forecast arrived or the numbers moved: the info panel's line is rebuilt with the guide's schedules, not a minute later.
+        weather.onUpdated = {
+            val l = lineup
+            if (l != null) scope.launch {
+                withContext(Dispatchers.Default) { l.rebuildSchedules() }
+                scheduleTick++
+            }
+        }
+    }
+
+    /** The channel's row in the guide while its switch in Settings is on; never in demo mode. */
+    private fun weatherRow(): Lineup.WeatherRow? =
+        if (!weather.channelOn || demoMode) null
+        else Lineup.WeatherRow(
+            weatherGuideChannel,
+            place = { weather.place?.let(Weather::placeLabel).orEmpty() },
+            temperature = { weather.model?.let { "${Weather.fmtTemp(it.current.tempC, weather.units)}\u00B0${weather.units}" }.orEmpty() },
+            summary = {
+                weather.model?.let { Weather.infoSummary(it, weather.units) }
+                    ?: if (weather.place == null) Weather.NO_PLACE_SUMMARY else Weather.loopSummary(weather.place)
+            },
+        )
+
+    /** The switch, the place or the units changed: the guide's row and the info panel say so, and the channel leaves the air if it was switched off. */
+    fun weatherChanged() {
+        val l = lineup ?: return
+        scope.launch {
+            withContext(Dispatchers.Default) {
+                l.setWeather(weatherRow())
+                l.rebuildSchedules()
+            }
+            // Switched off while it is on: the guide has nothing at this number, so the first channel is tuned.
+            val on = channel
+            if (on != null && on.weather && l.channels.none { it.id == on.id }) l.channels.firstOrNull()?.let { tuneFromViewer(it) }
+            scheduleTick++
+        }
+    }
+
+    /** The place finder over the shards in the app's assets (weather/places): nothing is asked of the network. */
+    val weatherPlaces: Weather.PlaceIndex by lazy {
+        Weather.PlaceIndex { path ->
+            // A file that is not in the assets is a real 404 (remembered); a read error or bad JSON throws, and is asked again.
+            val text = try {
+                context.assets.open("weather/$path").bufferedReader().use { it.readText() }
+            } catch (e: java.io.FileNotFoundException) {
+                return@PlaceIndex null
+            }
+            Json.parseToJsonElement(text)
+        }
+    }
+
+    /** SET LOCATION on the weather channel's card: Settings, CHANNELS & BUNDLES, LOCAL WEATHER, with focus on LOCATION. Back returns to the guide. */
+    fun openWeatherSettings() {
+        fullScreen = false
+        openSettings()
+        settingsCategory = SettingsCategory.CHANNELS
+        paneSwapping = true
+        channelsPage = "weather"
+        settingsOnRail = false
+        focusPane("weather_place")
+    }
+
+    fun chooseWeatherPlace(p: Weather.Place) { weather.choosePlace(p); weatherChanged() }
+    fun clearWeatherPlace() { weather.clearPlace(); weatherChanged() }
+    fun chooseWeatherUnits(setting: String) { weather.chooseUnits(setting); weatherChanged() }
+    fun toggleWeatherChannel() { weather.switchChannel(!weather.channelOn); weatherChanged() }
+
+    /** The guide is about to be rebuilt anyway (a library load, a refresh, the music pass): take the waiting copy. */
+    private suspend fun adoptPendingChannels() {
+        val fresh = pendingChannels ?: return
+        pendingChannels = null
+        val memberships = channelData.await().second
+        Log.i(TAG, "CONFIG channels.json v${fresh.version} applied at this guide rebuild")
+        channelData = CompletableDeferred(fresh to memberships)
+    }
+
+    /**
+     * At launch and about every 24 hours while the app runs, ask the site for channels.json, behind everything else (its own thread, an 8 second
+     * limit). A copy that fails the checks is thrown away and the one in use stays (LiveChannels).
+     */
+    private val liveChannelsJob = scope.launch(Dispatchers.IO) {
+        while (isActive) {
+            val t0 = SystemClock.elapsedRealtime()
+            val r = liveChannels.refresh()
+            Log.i(TAG, "CONFIG live channels.json checked in ${SystemClock.elapsedRealtime() - t0} ms")
+            when (r) {
+                is LiveChannels.Refresh.Updated -> { pendingChannels = r.config; Log.i(TAG, "CONFIG live channels.json v${r.config.version} kept, applies at the next guide rebuild") }
+                is LiveChannels.Refresh.Unchanged -> Log.i(TAG, "CONFIG live channels.json unchanged")
+                is LiveChannels.Refresh.Kept -> Log.i(TAG, "CONFIG live channels.json not used (${r.reason}); keeping the copy in use")
+            }
+            delay(LiveChannels.REFRESH_MS)
+        }
     }
     /** franchises.json: the dictionary the franchise builder and the fold read. */
     private val franchiseDefinitions: Deferred<List<FranchiseDefinition>> = scope.async(Dispatchers.Default) {
@@ -791,13 +1016,17 @@ class AppModel(private val context: Context) : Playback.Listener {
             launchRecorded = true
             launchGuard.recordLaunch()
         }
-        val signedIn = mbServer != null || (prefs.plexToken != null && prefs.servers.isNotEmpty())
-        when {
-            !signedIn -> showPicker()
-            launchGuard.shouldAskBeforeLoading() -> screen = Screen.UnfinishedLoads
-            else -> loadLibrary()
+        // #338: closed on CHOOSE YOUR LIBRARIES last time, so the choice is still owed and nothing is scanned before it (AppState.resumeLibraryPickIfOwed).
+        when (LibraryPicker.launchStep(signedIn, prefs.libraryPickOwed, askBeforeLoading = signedIn && launchGuard.shouldAskBeforeLoading())) {
+            LibraryPicker.LaunchStep.SIGN_IN -> showPicker()
+            LibraryPicker.LaunchStep.RESUME_PICK -> chooseLibrariesOrScan(resuming = true)
+            LibraryPicker.LaunchStep.ASK_BEFORE_LOADING -> screen = Screen.UnfinishedLoads
+            LibraryPicker.LaunchStep.LOAD -> loadLibrary()
         }
     }
+
+    /** Signed in to a server: Jellyfin or Emby, or Plex by plex.tv or locally. */
+    private val signedIn: Boolean get() = mbServer != null || prefs.plexSignedIn
 
     /** TRY AGAIN after two unfinished loads: the next load gets the full allowance again. */
     fun tryLoadingAgain() {
@@ -835,6 +1064,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** CONNECT TO PLEX: the plex.tv/link code. */
     fun signIn() {
         signInJob?.cancel()
+        track(AnalyticsEvent.ConnectStarted(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN))
         screen = Screen.SignIn(null)
         signInJob = scope.launch {
             try {
@@ -858,11 +1088,13 @@ class AppModel(private val context: Context) : Playback.Listener {
                         } catch (e: Exception) {
                             Log.w(TAG, "Server discovery failed", e)
                             nudgeLaunch = nudgeLaunch.copy(hadConnectError = true)
+                            track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, "server_discovery"))
                             screen = Screen.Failed("Signed in, but couldn't reach plex.tv to find your servers. Check your connection and Retry.")
                             return@launch
                         }
                         // AppState.recoverPlexServersIfNeeded's words.
                         if (servers.isEmpty()) {
+                            track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, if (plex.lastServerCount == 0) "no_server" else "unreachable"))
                             screen = Screen.Failed(
                                 if (plex.lastServerCount == 0) "Signed in, but no Plex Media Server was found on your account."
                                 else "Signed in, but couldn't reach your Plex server from this network (${plex.lastServerCount} found, none reachable). Make sure it's running, then Retry.",
@@ -870,6 +1102,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                             return@launch
                         }
                         Log.i(TAG, "SERVERS ${servers.size} reachable (${servers.count { it.owned }} owned)")
+                        track(AnalyticsEvent.ConnectCompleted(AnalyticsBackend.PLEX, servers.size))
                         if (servers.size > 1) {
                             // Held until the picker confirms, as the Apple TV does: the token is
                             // saved together with the chosen servers.
@@ -877,8 +1110,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                             screen = Screen.ChooseServers(servers)
                         } else {
                             forgetFailuresUnlessShared(servers.map { ServerSharing.Ref(it.machineIdentifier, it.url) })
-                            prefs.plexToken = token
-                            prefs.servers = servers
+                            prefs.saveAccountSignIn(token, servers)
                             chooseLibrariesOrScan()
                         }
                         return@launch
@@ -887,12 +1119,71 @@ class AppModel(private val context: Context) : Playback.Listener {
                     if (SystemClock.elapsedRealtime() - shownAt >= waitMs) break
                 }
                 Log.i(TAG, "PLEX CODE expired after ${(SystemClock.elapsedRealtime() - shownAt) / 1000} s; asking for a new one")
+                track(AnalyticsEvent.ConnectCodeExpired(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN))
                 signIn()
             } catch (e: Exception) {
                 Log.w(TAG, "Sign-in failed", e)
+                track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, "plex_tv_unreachable"))
                 screen = Screen.SignIn(null, "COULD NOT REACH PLEX.TV. CHECK YOUR CONNECTION")
             }
         }
+    }
+
+    // ── LOCAL SERVER (NO PLEX.TV), I-057 ─────────────────────────────────
+
+    /** LOCAL SERVER (NO PLEX.TV) on the Plex code screen: the code is dropped and the address screen opens. */
+    fun typeLocalPlexAddress() {
+        signInJob?.cancel()
+        connectJob?.cancel()
+        go(ConnectStep.LocalPlex())
+    }
+
+    /**
+     * CONNECT on the address screen (the Apple TV's `connectLocalPlex`): the address with Plex's port added when none was typed, its /identity,
+     * then its libraries with no token; signed in with an empty token and the "no plex.tv" flag saved. Nothing here asks plex.tv.
+     */
+    fun connectLocalPlex(raw: String) {
+        lastAddress = raw
+        val urls = PlexLocal.candidates(raw)
+        if (urls.isEmpty()) {
+            go(ConnectStep.LocalPlex(), message = "Type your Plex server's address.")
+            return
+        }
+        connectJob?.cancel()
+        go(ConnectStep.LocalPlex(checking = true))
+        connectJob = scope.launch {
+            var last: Throwable? = null
+            for (url in urls) {
+                try {
+                    val found = plex.checkLocalServer(url)
+                    Log.i(TAG, "LOCAL PLEX \"${found.name}\" answered at $url with no sign-in")
+                    finishLocalPlexSignIn(PlexServer(found.name, found.machineIdentifier.ifEmpty { url }, url, token = ""))
+                    return@launch
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: PlexClient.PlexUnauthorizedException) {
+                    Log.i(TAG, "LOCAL PLEX $url wants a sign-in (HTTP ${e.code})")
+                    go(ConnectStep.LocalPlex(), message = PlexLocal.NEEDS_AUTH_MESSAGE)
+                    return@launch
+                } catch (e: Exception) {
+                    last = e
+                }
+            }
+            Log.w(TAG, "Local Plex not reachable", last)
+            go(
+                ConnectStep.LocalPlex(),
+                message = if (last is PlexClient.NotPlexException) "That address answered, but not as a Plex server. Check the address and port (Plex uses 32400)."
+                else unreachableMessage(last ?: java.io.IOException(), "Plex"),
+            )
+        }
+    }
+
+    private fun finishLocalPlexSignIn(server: PlexServer) {
+        endBackgroundWork()
+        mbServer = null
+        forgetFailuresUnlessShared(listOf(ServerSharing.Ref(server.machineIdentifier, server.url)))
+        prefs.saveLocalPlexSignIn(server)
+        chooseLibrariesOrScan()
     }
 
     // ── Demo mode (AppState.enterDemoMode) ───────────────────────────────
@@ -913,6 +1204,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         connectJob?.cancel()
         Log.i(TAG, "DEMO MODE")
         demoMode = true
+        Analytics.setDemoMode(true)
         playback.demo = true
         screen = Screen.Loading("")
         scope.launch {
@@ -921,6 +1213,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             val l = withContext(Dispatchers.Default) {
                 Lineup(config, null, DailyManifest(ZoneId.systemDefault(), manifestStore), DemoData.SERVER_KEY).apply {
                     watershed = prefs.watershed
+                    episodeOrder = prefs.episodeOrder
                     airFixed(DemoData.channels())
                     rebuildSchedules()
                 }
@@ -946,10 +1239,15 @@ class AppModel(private val context: Context) : Playback.Listener {
         if (!demoMode) return
         demoJob?.cancel()
         demoMode = false
+        Analytics.setDemoMode(false)
         playback.demo = false
     }
 
     fun signOut() {
+        HomeRowWorker.cancel(context)
+        HomeRow.clear(context)
+        track(AnalyticsEvent.SettingChanged("disconnect", "tapped"))
+        flushWatch()
         endBackgroundWork()
         closeSettings()
         stopDailyRefresh()
@@ -980,7 +1278,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     fun connectBack() {
         when (val step = connect?.step) {
-            null -> if (screen is Screen.SignIn) showPicker()
+            null -> if (screen is Screen.SignIn) { track(AnalyticsEvent.ConnectCancelled(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN)); showPicker() }
             ConnectStep.Picker -> {}
             is ConnectStep.Find -> showPicker()
             is ConnectStep.TypeAddress -> backToFind(step.kind)
@@ -988,6 +1286,8 @@ class AppModel(private val context: Context) : Playback.Listener {
             is ConnectStep.SignIn -> backToFind(step.server.kind)
             is ConnectStep.QuickConnect -> backToFind(step.server.kind)
             is ConnectStep.SigningIn -> usePassword(step.server)
+            // Back from the local address goes to the Plex code again.
+            is ConnectStep.LocalPlex -> signIn()
         }
     }
 
@@ -1056,6 +1356,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** USE QUICK CONNECT: a code to approve in Jellyfin, polled every 2 s for 5 minutes. */
     fun startQuickConnect(server: CheckedServer) {
         connectJob?.cancel()
+        track(AnalyticsEvent.ConnectStarted((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), AnalyticsConnectMethod.QUICK_CONNECT))
         val message = connect?.message
         go(ConnectStep.QuickConnect(server, null), message)
         connectJob = scope.launch {
@@ -1063,6 +1364,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 mediaBrowser.quickConnectInitiate(server)
             } catch (e: Exception) {
                 Log.w(TAG, "Quick Connect failed to start", e)
+                track(AnalyticsEvent.ConnectFailed((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), "quick_connect_failed"))
                 go(ConnectStep.SignIn(server), message, error = quickConnectFailure(e))
                 return@launch
             }
@@ -1076,6 +1378,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     return@launch
                 }
             }
+            track(AnalyticsEvent.ConnectCodeExpired((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), AnalyticsConnectMethod.QUICK_CONNECT))
             go(ConnectStep.SignIn(server), message, error = "The code expired. Press USE QUICK CONNECT for a new one, or sign in with your password.")
         }
     }
@@ -1094,14 +1397,16 @@ class AppModel(private val context: Context) : Playback.Listener {
         }
         connectJob?.cancel()
         val message = connect?.message
+        track(AnalyticsEvent.ConnectStarted((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), AnalyticsConnectMethod.PASSWORD))
         go(ConnectStep.SigningIn(server), message)
         connectJob = scope.launch {
             try {
                 val signedIn = mediaBrowser.signIn(server, username.trim(), password)
-                if (signedIn == null) go(ConnectStep.SignIn(server), message, error = "Incorrect username or password.")
+                if (signedIn == null) { track(AnalyticsEvent.ConnectFailed((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), "incorrect_login")); go(ConnectStep.SignIn(server), message, error = "Incorrect username or password.") }
                 else finishSignIn(signedIn)
             } catch (e: Exception) {
                 Log.w(TAG, "Sign-in failed", e)
+                track(AnalyticsEvent.ConnectFailed((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), "unreachable"))
                 go(ConnectStep.SignIn(server), message, error = unreachableMessage(e, MediaBrowserClient.displayName(server.kind)))
             }
         }
@@ -1109,6 +1414,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     private fun finishSignIn(server: MediaBrowserServer) {
         endBackgroundWork()
+        track(AnalyticsEvent.ConnectCompleted((if (server.kind == "emby") AnalyticsBackend.EMBY else AnalyticsBackend.JELLYFIN), 1))
         forgetFailuresUnlessShared(listOf(ServerSharing.Ref(server.serverId, server.url)))
         prefs.signOut()
         libraryStore.clear()
@@ -1158,14 +1464,20 @@ class AppModel(private val context: Context) : Playback.Listener {
      * this sign-in; with more than one, the viewer can leave some out before the first scan
      * touches them. One library (or none readable: the scan reports its own error) scans at once.
      */
-    private fun chooseLibrariesOrScan() {
+    private fun chooseLibrariesOrScan(resuming: Boolean = false) {
+        // Owed from here (#338): the sign-in is already saved, so a launch before the choice is made must come back to this step.
+        prefs.libraryPickOwed = true
         // Every sign-in starts again (N-016 rule 9): every library on, every hidden one off, and the old single hidden switch gone.
         saveChoices(LibraryPicker.afterSignIn())
         prefs.clearLegacyHiddenSwitch()
         screen = Screen.Loading("READING YOUR ${backendName.uppercase()} LIBRARY")
         scope.launch {
             val sections = loadAllSections()
+            // A disconnect while the libraries were being read: nothing is signed in to choose for.
+            if (!signedIn) return@launch
             availableSections = sections
+            // Still owed while the picker is offered; cleared when there is nothing to choose, unless a relaunch could not list any library.
+            prefs.libraryPickOwed = LibraryPicker.pickStillOwed(sections, resuming)
             Log.i(TAG, "LIBRARIES ${sections.size} on ${selectedServers.size} server(s)")
             // Offered only when there is something to choose: more than one library, or a hidden one (it starts off) (N-016 rule 8).
             if (LibraryPicker.offersPicker(sections)) screen = Screen.ChooseLibraries(sections) else loadLibrary()
@@ -1179,10 +1491,10 @@ class AppModel(private val context: Context) : Playback.Listener {
         val picked = servers.filter { it.machineIdentifier in chosen }
         if (picked.isEmpty()) return
         Log.i(TAG, "SERVERS ${picked.size} of ${servers.size} chosen")
+        track(AnalyticsEvent.ConnectServerPickerConfirmed(AnalyticsBackend.PLEX, picked.size))
         pendingPlexToken = null
         forgetFailuresUnlessShared(picked.map { ServerSharing.Ref(it.machineIdentifier, it.url) })
-        prefs.plexToken = token
-        prefs.servers = picked
+        prefs.saveAccountSignIn(token, picked)
         chooseLibrariesOrScan()
     }
 
@@ -1191,7 +1503,9 @@ class AppModel(private val context: Context) : Playback.Listener {
         val sections = (screen as? Screen.ChooseLibraries)?.sections ?: return
         if (included.isEmpty()) return
         saveChoices(LibraryPicker.withOn(sections, included))
+        prefs.libraryPickOwed = false
         Log.i(TAG, "LIBRARIES ${included.size} of ${sections.size} included")
+        track(AnalyticsEvent.ConnectLibrarySelectionConfirmed(analyticsBackend, sections.size, sections.size - included.size))
         loadLibrary()
     }
 
@@ -1203,8 +1517,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         val on = isSectionOn(section)
         if (on && enabledSectionCount <= 1) return
         saveChoices(LibraryPicker.toggled(section, pickerState))
+        track(AnalyticsEvent.SettingChanged("library_section", (!on).toString()))
         libraryStore.clear()
-        closeSettings()
         playback.stop()
         loadLibrary(afterSwitch = true)
     }
@@ -1241,7 +1555,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** The category the pane shows. It follows focus on the rail, with no press. */
     var settingsCategory by mutableStateOf(SettingsCategory.PLAYBACK)
-    /** The CHANNELS & BUNDLES sub-page on show: "packages", "missing", or null for its list. */
+    /** The CHANNELS & BUNDLES sub-page on show: "packages", "missing", "franchises", "collections", "weather", or null for its list. */
     var channelsPage: String? by mutableStateOf(null)
     /** Whether focus is on the rail (true) or in the pane's rows. Set by the rail's rows. */
     var settingsOnRail by mutableStateOf(true)
@@ -1273,6 +1587,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         paneSwapping = false
         paneTickHandled = paneFocusTick
         playback.player.volume = 0f
+        weather.mute(true)
         refreshServers()
         refreshSections()
     }
@@ -1283,6 +1598,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         noteRemoteActivity()
         settingsPicker = null
         playback.player.volume = 1f
+        weather.mute(false)
     }
 
     /** Right or OK on the rail, or a link row: focus a pane row (`key`), or its first. */
@@ -1316,6 +1632,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             !settingsOnRail && channelsPage == "missing" -> { paneSwapping = true; channelsPage = "packages"; focusPane("channels_missing") }
             !settingsOnRail && channelsPage == "packages" -> { paneSwapping = true; channelsPage = null; focusPane("channels_packages") }
             !settingsOnRail && channelsPage == "franchises" -> { paneSwapping = true; channelsPage = null; focusPane("channels_franchises") }
+            !settingsOnRail && channelsPage == "weather" -> { paneSwapping = true; channelsPage = null; focusPane("channels_weather") }
             !settingsOnRail && channelsPage == "collections" -> { paneSwapping = true; channelsPage = null; focusPane("channels_collections") }
             !settingsOnRail -> focusRail()
             else -> { closeSettings(); return false }
@@ -1343,6 +1660,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val next = if (on) enabledBundles - id else enabledBundles + id
         enabledBundles = next
         prefs.enabledBundles = next
+        track(AnalyticsEvent.SettingChanged("bundle:$id", (!on).toString()))
         if (!on) buildingBundles = buildingBundles + id
         scope.launch {
             withContext(Dispatchers.Default) {
@@ -1449,7 +1767,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         get() = (availableServers + selectedServers).distinctBy { it.machineIdentifier }
 
     private fun refreshServers() {
-        if (mbServer != null) return
+        // A local server with no plex.tv sign-in has nothing to ask plex.tv about (I-057).
+        if (mbServer != null || !PlexLocal.asksPlexTv(prefs.plexNoPlexTv)) return
         val token = prefs.plexToken ?: return
         scope.launch {
             availableServers = runCatching { plex.discoverServers(token, includeShared = true) }.getOrDefault(availableServers)
@@ -1463,7 +1782,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val included = current.any { it.machineIdentifier == server.machineIdentifier }
         if (included && current.size <= 1) return
         prefs.servers = if (included) current.filterNot { it.machineIdentifier == server.machineIdentifier } else current + server
-        closeSettings()
+        // Settings stays open: the progress shows on this page (SettingsLoadStatus), and the guide shows its own block if the viewer leaves.
         playback.stop()
         loadLibrary(afterSwitch = true)
     }
@@ -1472,6 +1791,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun rescanLibrary() {
         // Demo mode is fully bundled: never the network (loadLibrary's isDemoMode return).
         if (demoMode || loadingLibrary || refreshing) return
+        track(AnalyticsEvent.SettingChanged("rescan", "tapped"))
         refreshInBackground(selectedServers, scannedItems)
     }
 
@@ -1531,6 +1851,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         prefs.subtitlesInFullScreen = subtitlesInFullScreen
         prefs.autoSubtitles = autoSubtitles
         applySubtitles()
+        track(AnalyticsEvent.SettingChanged("subtitles_fullscreen", subtitlesInFullScreen.toString()))
     }
 
     val versionLabel: String = context.packageManager.getPackageInfo(context.packageName, 0).let {
@@ -1552,6 +1873,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         // A guide is up behind this load (a switch from Settings): the read shows in the guide's empty area, not on a full screen.
         val inGuide = screen == Screen.Watching
         loadingLibrary = true
+        val loadStartedAt = SystemClock.elapsedRealtime()
+        track(AnalyticsEvent.LibraryLoadStarted(background = inGuide, firstLoad = !prefs.initialLoadComplete))
         loadPass.start { current ->
             // Set until the load ends any way the process lives to see (LaunchGuard).
             loadMark.loadStarted()
@@ -1675,9 +1998,12 @@ class AppModel(private val context: Context) : Playback.Listener {
                         }
                         override suspend fun build(items: List<MediaItem>): Lineup {
                             step(LoadPhase.BUILDING)
-                            return buildLineup(items, "read") { done, total ->
+                            return buildLineup(items, "read", { done, total ->
                                 if (onScreenFor(LoadPhase.BUILDING)) step(LoadPhase.BUILDING, progress = done.toFloat() / maxOf(total, 1), caption = "Channel $done of $total")
-                            }
+                            }, onSchedule = {
+                                // The channels are matched; the schedules are packed next (the Settings page says so).
+                                if (inGuide && current()) guideLoad = guideLoad?.copy(detail = SettingsLoadStatus.SCHEDULE)
+                            })
                         }
                         override suspend fun show(built: Lineup): Boolean {
                             step(LoadPhase.FINISHING)
@@ -1691,6 +2017,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     if (LibraryLoadCommit(current, effects).run(items, collections) == LoadResult.SHOWN) {
                         // The read is done and the guide is up: say so (the loading pattern's GUIDE READY), and start the music lookups,
                         // which a first full load has no refresh to start (the Apple TV's startDeferredMusicEnrichmentIfNeeded).
+                        track(AnalyticsEvent.LibraryLoadCompleted(lineup?.channels?.size ?: 0, scannedItems.size, inGuide, (SystemClock.elapsedRealtime() - loadStartedAt).toInt(), partial = false))
                         guideReady()
                         startMusicEnrichment()
                     }
@@ -1699,6 +2026,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Library load failed", e)
+                track(AnalyticsEvent.LibraryLoadFailed(if (e is EveryLibraryFailed) "every_library_failed" else "error", inGuide))
                 // A load the viewer left (signed out, another server) has no say over the screen.
                 if (current()) {
                     nudgeLaunch = nudgeLaunch.copy(hadConnectError = true)
@@ -1723,6 +2051,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         // userFacingLoadLibraryError: nothing usable came back, so say what happened and what to check.
         e is LoadStalled && e.userInitiated -> "Stopped waiting. Nothing had come back from your server, so no channels were built. Retry when the connection looks better."
         e is LoadStalled -> "Your server stopped sending data partway through the scan and never resumed. Check that it is awake and reachable on this network, then Retry."
+        // No plex.tv sign-in to expire: the server stopped letting this network in (I-057).
+        e is PlexHttpException && (e.code == 401 || e.code == 403) && mbServer == null && prefs.plexNoPlexTv -> PlexLocal.NEEDS_AUTH_MESSAGE
         e is PlexHttpException && e.code == 401 -> "Session expired. Please reconnect in Settings."
         e is MediaBrowserHttpException && e.code == 401 -> "Session expired. Please reconnect in Settings."
         e is MediaBrowserHttpException -> "$backendName returned HTTP ${e.code}. Check the server is running, then try again."
@@ -1753,6 +2083,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** STOP WAITING: the same way out as the watchdog's, at once (stopWaitingForLibraryScan). */
     fun stopWaitingForLibraryScan() {
+        track(AnalyticsEvent.LibraryStopWaitingTapped)
         if (loadingLibrary) stopWaitingRequested = true
     }
 
@@ -1982,8 +2313,9 @@ class AppModel(private val context: Context) : Playback.Listener {
         }
     }
 
-    private suspend fun buildLineup(items: List<MediaItem>, source: String, onBuild: (Int, Int) -> Unit = { _, _ -> }): Lineup = withContext(Dispatchers.Default) {
+    private suspend fun buildLineup(items: List<MediaItem>, source: String, onBuild: (Int, Int) -> Unit = { _, _ -> }, onSchedule: () -> Unit = {}): Lineup = withContext(Dispatchers.Default) {
         val t0 = SystemClock.elapsedRealtime()
+        adoptPendingChannels()
         val (config, memberships) = channelData.await()
         withContext(Dispatchers.Main) { bundles = config.bundles }
         // Only the wait: the parse itself runs while the library is read.
@@ -1992,7 +2324,9 @@ class AppModel(private val context: Context) : Playback.Listener {
             .replace(Regex("[^A-Za-z0-9]"), "_").take(60)
         val lineup = Lineup(config, memberships, DailyManifest(ZoneId.systemDefault(), manifestStore), serverKey, mbServer?.kind ?: "plex", franchiseDefinitions.await())
         lineup.watershed = prefs.watershed
+        lineup.episodeOrder = prefs.episodeOrder
         lineup.franchiseChoices = franchiseChoices()
+        lineup.setWeather(weatherRow())
         var built = 0
         val switchedOn = lineup.build(items, prefs.enabledBundles, serverCollections) { done, total ->
             built = maxOf(built, done)
@@ -2010,6 +2344,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 "${f.found.count { it.isCovered }} on classics; ${f.channels.size} runtime channel(s)")
         }
         val tFilter = SystemClock.elapsedRealtime()
+        onSchedule()
         lineup.rebuildSchedules()
         Log.i(TAG, "LINEUP ($source) ${items.size} items; $built channels in ${tFilter - t0} ms (config ${configMs}, item facts ${lineup.prepareMs}, filter ${tFilter - t0 - configMs - lineup.prepareMs}); " +
             "${lineup.channels.size} in the guide; schedules in ${SystemClock.elapsedRealtime() - tFilter} ms; " +
@@ -2020,25 +2355,33 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** Puts the lineup on screen and tunes in. False when it has no channels. */
     private fun show(built: Lineup): Boolean {
         lineup = built
+        refreshHomeRow()
         if (built.channels.isEmpty()) {
+            track(AnalyticsEvent.LibraryLoadEmpty)
             screen = Screen.NoChannels
             return false
         }
         screen = Screen.Watching
         startClock()
         startDailyRefresh()
-        // The first channel, or with OPEN ON LAST CHANNEL on the one last tuned when it is still
-        // in the lineup under the same name (channelToOpenFirst).
-        // A link that came before the guide opens its channel instead, full screen, if it names one.
+        // What a launch tunes first (LaunchChannelChoice): a link's channel, then CH 299 with OPEN ON WEATHER on
+        // and a place set, then the channel last tuned with OPEN ON LAST CHANNEL on (when it is still in the
+        // lineup under the same name), then the first library channel. LOCAL WEATHER is a guest in the guide.
         val link = pendingLink?.also { pendingLink = null }?.takeIf { !demoMode }
-        val linked = link?.let { DeepLink.channelIndex(built.channels, { it.id }, { it.number }, it) }?.takeIf { it >= 0 }
-        if (linked != null) {
-            tuneFromViewer(built.channels[linked])
+        val linked = link?.let { DeepLink.channelIndex(built.channels, { it.id }, { it.number }, it) }?.takeIf { it >= 0 }?.let { built.channels[it] }
+        if (link != null && linked == null) Log.i(TAG, "LINK channel $link names no channel in the guide; opening as usual")
+        val launch = LaunchChannelChoice.choose(
+            built.channels, { it.weather }, linked,
+            openOnWeather = prefs.openOnWeather, weatherHasPlace = weather.place != null,
+            remembered = LaunchChannelMemory.channelToOpen(built.channels, { it.id }, { it.name }, prefs.openOnLastChannel, prefs.lastWatchedChannel),
+            demo = demoMode,
+        )!!
+        if (launch.viaLink) {
+            tuneFromViewer(launch.channel)
             fullScreen = true
-            return true
+        } else {
+            tune(launch.channel)
         }
-        if (link != null) Log.i(TAG, "LINK channel $link names no channel in the guide; opening as usual")
-        tune(LaunchChannelMemory.channelToOpenFirst(built.channels, { it.id }, { it.name }, prefs.openOnLastChannel, prefs.lastWatchedChannel, demoMode)!!)
         return true
     }
 
@@ -2052,6 +2395,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 delay(60_000 - System.currentTimeMillis() % 60_000)
                 lineup?.let { l -> withContext(Dispatchers.Default) { l.rebuildSchedules() } }
                 scheduleTick++
+                if (scheduleTick % 10L == 0L) refreshHomeRow()
                 // 9 PM lifts a Watershed hold: the channel comes on the air.
                 if (watershedHold) channel?.let { ch -> if (lineup?.isWatershedHold(ch) == false) tune(ch) }
             }
@@ -2135,7 +2479,26 @@ class AppModel(private val context: Context) : Playback.Listener {
         failureRun.reset()
         skipsInRow = 0
         tuneCount++
+        flushWatch()
+        if (ch.weather) return tuneWeather()
+        weather.deactivate()
+        playback.channelNumber = ch.number
+        playback.channelName = ch.name
         play(l.tune(ch))
+    }
+
+    /** LOCAL WEATHER: no programme. What was playing stops, and the app draws the loop and plays its own music. */
+    private fun tuneWeather() {
+        audioChosenFor = null
+        lastTracks = null
+        skipJob?.cancel()
+        failure = null
+        watershedHold = false
+        item = null
+        delivery = null
+        watchReporter.stop()
+        playback.stop()
+        weather.activate()
     }
 
     private fun play(pick: Pick?) {
@@ -2176,7 +2539,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val list = lineup?.channels ?: return
         if (list.isEmpty()) return
         val i = list.indexOfFirst { it.id == channel?.id }
-        tuneFromViewer(list[Math.floorMod(i + by, list.size)])
+        tuneFromViewer(list[Math.floorMod(i + by, list.size)], if (by > 0) AnalyticsTuneMethod.NEXT else AnalyticsTuneMethod.PREVIOUS)
     }
 
     // ── Links that tune a channel (#194, DeepLink) ──────────────────────
@@ -2221,6 +2584,20 @@ class AppModel(private val context: Context) : Playback.Listener {
         prefs.openOnLastChannel = openOnLastChannel
     }
 
+    // ── OPEN ON WEATHER (N-100, OpenOnWeather) ───────────────────────────
+
+    var openOnWeather by mutableStateOf(prefs.openOnWeather)
+        private set
+
+    /** Why the OPEN ON WEATHER row can't be used right now (CHANNEL OFF, NO LOCATION), or null when it can. */
+    val openOnWeatherBlocker: String? get() = OpenOnWeather.blocker(weather.channelOn, weather.place != null)
+
+    fun toggleOpenOnWeather() {
+        if (openOnWeatherBlocker != null) return
+        openOnWeather = !openOnWeather
+        prefs.openOnWeather = openOnWeather
+    }
+
     /** GUIDE TIMEOUT (#290): 5 MIN unless the viewer chose otherwise. */
     var guideTimeout by mutableStateOf(prefs.guideTimeout)
         private set
@@ -2246,7 +2623,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         while (true) {
             delay(GuideTimeout.CHECK_MS)
             val frontmost = screen == Screen.Watching && !fullScreen && !settingsOpen
-            val playing = channel != null && playback.player.isPlaying
+            // CH 299 counts as playing like a film does (#343): its picture is the app's own, over an idle player.
+            val playing = GuideTimeout.channelIsPlaying(channel != null, playback.player.isPlaying, weather.onScreen)
             if (GuideTimeout.shouldGoFullScreen(guideTimeout, lastRemoteActivityMs, SystemClock.elapsedRealtime(), frontmost, playing)) {
                 Log.i(TAG, "GUIDE TIMEOUT: ${guideTimeout.label} with no press on the guide; full screen on CH ${channel?.number}")
                 fullScreen = true
@@ -2276,7 +2654,8 @@ class AppModel(private val context: Context) : Playback.Listener {
      * last watched. A tune the app makes on its own isn't remembered, so a launch that falls
      * back to the first channel doesn't forget the missing one. Demo mode remembers nothing.
      */
-    fun tuneFromViewer(ch: GuideChannel) {
+    fun tuneFromViewer(ch: GuideChannel, method: AnalyticsTuneMethod = AnalyticsTuneMethod.GUIDE) {
+        track(AnalyticsEvent.ChannelTuned(ch.number, analyticsBackend, method, analyticsChannel(ch)))
         if (!demoMode) {
             val saved = LaunchChannelMemory.Saved(ch.id, ch.name)
             if (prefs.lastWatchedChannel != saved) prefs.lastWatchedChannel = saved
@@ -2286,6 +2665,11 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     override fun onStarted(item: MediaItem, delivery: Delivery) {
         this.delivery = delivery
+        channel?.let { ch ->
+            track(AnalyticsEvent.PlaybackReady(ch.number, analyticsBackend, if (delivery == Delivery.DIRECT_PLAY) AnalyticsDelivery.DIRECT_PLAY else AnalyticsDelivery.TRANSCODE, analyticsChannel(ch)))
+            // A programme boundary on the same channel adds to the stay; a new channel closed the last one when it was tuned.
+            if (watched?.first?.id != ch.id) { flushWatch(); watched = Triple(ch, delivery, analyticsBackend); playback.takeActiveSeconds() }
+        }
         skipsInRow = 0
         watchReporter.onReady()
         // The guide follows what is on, as TunerView rebuilds on a change of current item.
@@ -2337,6 +2721,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         skipJob?.cancel()
         skipsInRow++
         Log.i(TAG, "SKIP ${item.title} on CH ${ch.number} ($skipsInRow in a row): $reason")
+        track(AnalyticsEvent.PlaybackError(ch.number, analyticsBackend, AnalyticsPlaybackError.WATCHDOG_SKIP))
         if (skipsInRow >= PlexDecision.SKIPS_BEFORE_STOP) {
             playback.stop()
             val stopped = PlaybackFailure.ChannelStopped(PlaybackFailure.DeviceCannotRender("Dolby Vision profile 5"))
@@ -2350,6 +2735,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     override fun onFailed(item: MediaItem, failure: PlaybackFailure) {
         nudgeLaunch = nudgeLaunch.copy(hadPlaybackFailure = true)
         val ch = channel ?: return
+        track(AnalyticsEvent.PlaybackError(ch.number, analyticsBackend, AnalyticsPlaybackError.of(failure)))
         skipJob?.cancel()
         recordVerdict(failure.diagnosticSummary, item.title, failure.headline)
         if (failureRun.recordFailure(ch.id)) {
@@ -2439,6 +2825,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         // is not counted as an unfinished load at the next cold start.
         loadMark.released()
         scope.cancel()
+        nowPlayingSession.release()
+        weather.release()
         watchReporter.stop()
         playback.release()
     }

@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The home screen row (N-103): a preview channel of what is on now. -->
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
     <!-- A TV app: the remote, no touch screen. -->
     <uses-feature
@@ -15,6 +17,8 @@
     <queries>
         <!-- OPEN IN JELLYFIN: the Jellyfin app for Android TV, whose startup activity opens an item given as the ItemId extra. -->
         <package android:name="org.jellyfin.androidtv" />
+        <!-- OPEN IN PLEX aims its item link at Plex for Android TV (N-102). -->
+        <package android:name="com.plexapp.android" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="plex" />
@@ -51,5 +55,15 @@
                 <data android:scheme="nostalgex" android:host="channel" />
             </intent-filter>
         </activity>
+        <!-- The home screen: asks for the row's first programs after an install, and tells us when a tile is removed. -->
+        <receiver android:name=".homerow.HomeRowReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.tv.action.INITIALIZE_PROGRAMS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.tv.action.PREVIEW_PROGRAM_BROWSABLE_DISABLED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

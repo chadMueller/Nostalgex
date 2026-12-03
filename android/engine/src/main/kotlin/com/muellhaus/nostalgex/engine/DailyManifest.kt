@@ -31,6 +31,21 @@ import kotlin.math.min
  */
 class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) {
 
+    /**
+     * EPISODE ORDER (I-103), read once by each day that is packed, so one day is one order. A change takes
+     * effect on the next pack: the order is in the day's fingerprint, so a stored day packed under the other
+     * order is packed again, and the memo of the lineup's day, made under the old order, is dropped.
+     * Mirrors the web tuner's setEpisodeOrder and the Apple TV's `EpisodeOrder.current`.
+     */
+    @get:Synchronized
+    @set:Synchronized
+    var episodeOrder: EpisodeOrder = EpisodeOrder.CLASSIC_RERUNS
+        set(value) {
+            if (field == value) return
+            field = value
+            occupancyMemo = null
+        }
+
     // ── Local days ───────────────────────────────────────────────────────
 
     fun localDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
@@ -157,7 +172,11 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
      * after the lineup against it and seen by nothing. Returns channel id to its day's blocks.
      * Mirrors DailyManifestScheduler.packLineupDay.
      */
-    private fun packLineupDay(entries: List<Entry>, extra: Entry?, atMs: Long, serverKey: String): Map<Int, List<StoredBlock>> {
+    private fun packLineupDay(
+        entries: List<Entry>, extra: Entry?, atMs: Long, serverKey: String,
+        /** The order this pack is under, read once by the caller: every day packed here is packed and fingerprinted under it. */
+        order: EpisodeOrder,
+    ): Map<Int, List<StoredBlock>> {
         val dayStartSec = Math.floorDiv(startOfLocalDayMs(atMs), 1000L)
         val dayKey = localDayKey(atMs)
         val dayNumber = localDayNumber(atMs)
@@ -169,8 +188,8 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             val prev = storedBlocks(serverKey, extra.channel.id, yesterdayKey)
             val packed = packDay(extra.pool, dayStartSec, dayNumber, extra.channel.id, prev.mapTo(HashSet()) { it.ratingKey },
                 extra.channel.isPremiereChannel, prev.lastOrNull()?.ratingKey, memo.occupancy, extra.channel.gated,
-                prev.maxOfOrNull { it.endSec })
-            saveManifest(serverKey, Manifest(SCHEMA_VERSION, extra.channel.id, dayKey, poolFingerprint(extra.pool), packed))
+                prev.maxOfOrNull { it.endSec }, order)
+            saveManifest(serverKey, Manifest(SCHEMA_VERSION, extra.channel.id, dayKey, poolFingerprint(extra.pool, order), packed))
             return mapOf(extra.channel.id to packed)
         }
         val occupancy = Occupancy()
@@ -187,7 +206,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         }
         val toPack = ArrayList<Pair<Entry, String>>()
         for (entry in all) {
-            val fp = poolFingerprint(entry.pool)
+            val fp = poolFingerprint(entry.pool, order)
             val cached = loadManifest(serverKey, entry.channel.id, dayKey, fp)
             if (cached != null) {
                 if (entry !== extra) for (b in cached.blocks) occupancy.add(entry.channel.id, b.ratingKey, b.startSec, b.endSec, entry.channel.gated)
@@ -201,7 +220,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             val prev = yesterday.getValue(channel.id)
             val packed = packDay(entry.pool, dayStartSec, dayNumber, channel.id, prev.mapTo(HashSet()) { it.ratingKey },
                 channel.isPremiereChannel, prev.lastOrNull()?.ratingKey, occupancy, channel.gated,
-                prev.maxOfOrNull { it.endSec })
+                prev.maxOfOrNull { it.endSec }, order)
             saveManifest(serverKey, Manifest(SCHEMA_VERSION, channel.id, dayKey, fp, packed))
             packedBy[channel.id] = packed
             if (entry !== extra) {
@@ -219,11 +238,14 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
      * channel has on during its slot; failing that, -1 when `mustFit`, else the one that
      * overlaps least (the earliest of those). `avoidKey` (what just played here) is passed over
      * while there is anything else, and a later part of a story never goes ahead of an earlier
-     * one waiting before it. Mirrors DailyManifestScheduler.pickCandidate.
+     * one waiting before it. Under CLASSIC RERUNS (`keepShowOrder`) an episode never goes ahead of an earlier one
+     * of its show waiting before it, and `avoidShow` (the show that just had its turn) is passed over; the caller
+     * asks again without it when nothing else fits. Mirrors DailyManifestScheduler.pickCandidate.
      */
-    private fun pickCandidate(
+    internal fun pickCandidate(
         queue: List<MediaItem>, t: Long, playSec: (Int) -> Long, occupancy: Occupancy?, channelId: Int,
         avoidKey: String?, mustFit: Boolean, skipGated: Boolean,
+        keepShowOrder: Boolean = false, avoidShow: String? = null,
     ): Int {
         val n = min(LOOKAHEAD, queue.size)
         var best = -1
@@ -232,6 +254,15 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             val item = queue[i]
             if (n > 1 && avoidKey != null && item.ratingKey == avoidKey) continue
             if (i > 0 && waitsForEarlierPart(queue, i)) continue
+            // CLASSIC RERUNS (I-103): an episode never goes ahead of an earlier one of its show waiting before it.
+            if (keepShowOrder && i > 0 && item.type == "episode") {
+                val show = showIdentity(item)
+                var earlier = false
+                for (k in 0 until i) if (queue[k].type == "episode" && showIdentity(queue[k]) == show) { earlier = true; break }
+                if (earlier) continue
+            }
+            // The show that just had its turn is passed over; the caller asks again without it when nothing else fits.
+            if (avoidShow != null && item.type == "episode" && showIdentity(item) == avoidShow) continue
             val ov = occupancy?.overlap(item.ratingKey, t, t + playSec(i), channelId, skipGated) ?: 0L
             if (ov == 0L) return i
             if (ov < bestOverlap) {
@@ -257,13 +288,38 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         gated: Boolean = false,
         /** When the programme running over midnight from yesterday ends, if one is. */
         runsOverUntil: Long? = null,
+        /** EPISODE ORDER (I-103): the order this day is packed under. Read once by the caller, so one day is one order. */
+        order: EpisodeOrder = episodeOrder,
     ): List<StoredBlock> {
         val dayEndSec = dayStartSec + localDayLengthSec(dayStartSec)
         val totalPoolSec = pool.sumOf { it.duration.toLong() * 60 }
         if (totalPoolSec <= 0) return emptyList()
 
         val unplayed = pool.filter { it.ratingKey !in yesterdayAired }
-        val interleaved = interleaveByShow(unplayed, channelId.toLong(), dayNumber)
+        // EPISODE ORDER (I-103): one day is one order, the one passed in. Mirrors DailyManifestScheduler.packDay.
+        val classic = order == EpisodeOrder.CLASSIC_RERUNS
+        val follows = if (classic) seriesNext(pool) else emptyMap()
+        val byKey = pool.associateBy { it.ratingKey }
+        val blocks = ArrayList<StoredBlock>()
+        // What airs next from `queue`. Under CLASSIC RERUNS the second of a pair airs straight after the first, wherever a
+        // programme picked ahead of the pair left it in the queue and whatever another channel has on; and once a show
+        // has had its turn, another title goes next while one is waiting that fits. Mirrors packDay's pickNext.
+        fun pickNext(queue: List<MediaItem>, pairs: Map<String, String>, t: Long, avoidKey: String?, mustFit: Boolean): Int {
+            val lastKey = blocks.lastOrNull()?.ratingKey
+            val last = lastKey?.let { byKey[it] }
+            val playFor = { i: Int -> queue[i].slotSeconds.toLong() }
+            val second = if (classic && last != null && lastKey != null) pairs[lastKey] else null
+            if (second != null) {
+                val n = min(LOOKAHEAD, queue.size)
+                for (j in 0 until n) if (queue[j].ratingKey == second) return j
+            }
+            if (classic && last != null && last.type == "episode") {
+                val other = pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, true, gated, true, showIdentity(last))
+                if (other >= 0) return other
+            }
+            return pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, mustFit, gated, classic, null)
+        }
+        val interleaved = interleaveByShow(unplayed, channelId.toLong(), dayNumber, order, follows)
         val promoted = if (isPremiereChannel) promoteRecentlyAdded(interleaved, dayStartSec, channelId) else interleaved
         val unplayedOrdered = groupSequelParts(promoted).toMutableList()
 
@@ -273,7 +329,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         ) {
             unplayedOrdered.add(unplayedOrdered.removeAt(0))
         }
-        val blocks = ArrayList<StoredBlock>()
+        val primaryPairs = if (classic) pairsIn(unplayedOrdered, follows) else emptyMap()
         // The day starts when the programme running over midnight from yesterday ends: it plays to its own end
         // (#315), so nothing of today's may be on air under it. Null, or before midnight, is the start of the day.
         var t = max(dayStartSec, runsOverUntil ?: dayStartSec)
@@ -283,7 +339,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         // today if the day has room. When nothing waiting fits, the filler loop below goes on.
         val queue = unplayedOrdered.filter { it.duration > 0 }.toMutableList()
         while (queue.isNotEmpty() && t < dayEndSec) {
-            val j = pickCandidate(queue, t, { queue[it].slotSeconds.toLong() }, occupancy, channelId, null, true, gated)
+            val j = pickNext(queue, primaryPairs, t, null, true)
             if (j < 0) break
             val item = queue.removeAt(j)
             val dur = item.slotSeconds.toLong()
@@ -293,7 +349,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
 
         if (t < dayEndSec) {
             // Filler loop: no premiere promotion, sequels only.
-            val orderedFull = groupSequelParts(interleaveByShow(pool, channelId.toLong(), dayNumber + 1))
+            val orderedFull = groupSequelParts(interleaveByShow(pool, channelId.toLong(), dayNumber + 1, order, follows))
             val goldenShift = floor(totalPoolSec * 0.6180339887).toLong()
             val offsetSec = (dayNumber * goldenShift) % totalPoolSec
 
@@ -324,10 +380,11 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             // and a part-way start were cutting files short.
             val loop = (orderedFull.subList(cycleIndex, orderedFull.size) + orderedFull.subList(0, cycleIndex))
                 .filter { it.duration > 0 }.toMutableList()
+            val loopPairs = if (classic) pairsIn(loop, follows) else emptyMap()
             while (t < dayEndSec && loop.isNotEmpty()) {
                 val playFor = { i: Int -> loop[i].slotSeconds.toLong() }
                 val lastKey = blocks.lastOrNull()?.ratingKey ?: yesterdayLastRatingKey
-                val j = pickCandidate(loop, t, playFor, occupancy, channelId, lastKey, false, gated)
+                val j = pickNext(loop, loopPairs, t, lastKey, false)
                 val playSec = playFor(j)
                 val item = loop.removeAt(j)
                 loop.add(item)
@@ -351,7 +408,9 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
 
         val dayStartSec = Math.floorDiv(startOfLocalDayMs(atMs), 1000L)
         val dayKey = localDayKey(atMs)
-        val poolFP = poolFingerprint(validPool)
+        // EPISODE ORDER (I-103), read once: the stored day is looked up, and any day packed below is packed and kept, under this one.
+        val order = episodeOrder
+        val poolFP = poolFingerprint(validPool, order)
         val channelId = channel.id
 
         loadManifest(serverKey, channelId, dayKey, poolFP)?.let { return resolveBlocks(it.blocks, validPool) }
@@ -363,7 +422,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         val at = lineup.indexOfFirst { it.channel.id == channelId }
         val self = Entry(channel, validPool)
         if (at >= 0) lineup[at] = self
-        val packed = packLineupDay(lineup, if (at >= 0) null else self, atMs, serverKey)[channelId]
+        val packed = packLineupDay(lineup, if (at >= 0) null else self, atMs, serverKey, order)[channelId]
         return resolveBlocks(packed ?: emptyList(), validPool)
     }
 
@@ -505,8 +564,10 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
          * 4: a programme's slot is its real runtime in seconds, the day starts when the programme running over
          * midnight from yesterday ends, and the filler loop no longer cuts or shortens a block at midnight
          * (#315, the Apple TV's schema 3). A day stored at 3 has minute slots and is packed again once.
+         * 5: CLASSIC RERUNS airs two consecutive episodes of a show, not any two (EPISODE ORDER, I-103, the web
+         * tuner's schema 5). A day stored at 4 is packed again once.
          */
-        private const val SCHEMA_VERSION = 4
+        private const val SCHEMA_VERSION = 5
 
         /** How far down its running order a channel looks for a programme no other channel has on. DailyManifestScheduler.lookahead. */
         const val LOOKAHEAD = 8
@@ -629,22 +690,146 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             }
         }
 
-        fun interleaveByShow(items: List<MediaItem>, seed: Long, dayNumber: Long): List<MediaItem> {
+        // ── Series order (EPISODE ORDER, I-103) ──────────────────────────────
+
+        private val SE_TAG = Regex("^(?:S([0-9]+))?(?:E([0-9]+))?$")
+
+        /** A season and an episode number read from a tag. */
+        class SeriesNumber(val season: Long, val episode: Long)
+
+        private fun digits(s: String): Long = s.toLongOrNull() ?: Long.MAX_VALUE
+
+        /**
+         * Season and episode from an item's `seTag` ("S01E04", "E04", "S02"); a missing half reads as 0.
+         * Null when the item carries neither. Mirrors the web tuner's seriesNumber and SchedulePoolOrdering.seriesNumber.
+         */
+        fun seriesNumber(item: MediaItem): SeriesNumber? {
+            val tag = item.seTag
+            if (tag.isNullOrEmpty()) return null
+            val m = SE_TAG.matchEntire(tag) ?: return null
+            val s = m.groups[1]?.value
+            val e = m.groups[2]?.value
+            if (s == null && e == null) return null
+            return SeriesNumber(s?.let(::digits) ?: 0, e?.let(::digits) ?: 0)
+        }
+
+        /**
+         * Which show an episode belongs to: the server's id for the show (`showKey`: Plex grandparentRatingKey,
+         * Jellyfin and Emby SeriesId) where the item has one, else the title and year. A film is its own group.
+         */
+        fun showIdentity(item: MediaItem): String {
+            if (item.type != "episode") return "movie_${item.ratingKey}"
+            val key = item.showKey
+            if (!key.isNullOrEmpty()) return "show_$key"
+            val year = item.year
+            return "title_${item.title}|${if (year != null && year != 0) year.toString() else ""}"
+        }
+
+        /**
+         * One show's episodes with a second copy of the same season and episode left out; the first in the
+         * library's order airs. Only a tag with both a season and an episode says two items are one episode.
+         */
+        fun withoutSecondCopies(episodes: List<MediaItem>): List<MediaItem> {
+            if (episodes.size < 2) return episodes
+            val seen = HashSet<String>()
+            return episodes.filter { item ->
+                val tag = item.seTag ?: ""
+                if (item.type != "episode" || !tag.contains('S') || !tag.contains('E')) return@filter true
+                val n = seriesNumber(item) ?: return@filter true
+                seen.add("${n.season}x${n.episode}")
+            }
+        }
+
+        /** The pairs in a day's ordering as it will air: the first's ratingKey to the second's. */
+        fun pairsIn(ordered: List<MediaItem>, follows: Map<String, String>): Map<String, String> {
+            val out = LinkedHashMap<String, String>()
+            var i = 0
+            while (i + 1 < ordered.size) {
+                if (follows[ordered[i].ratingKey] == ordered[i + 1].ratingKey) {
+                    out[ordered[i].ratingKey] = ordered[i + 1].ratingKey
+                    i += 2
+                } else {
+                    i += 1
+                }
+            }
+            return out
+        }
+
+        /** One show's episodes in series order; the unnumbered after the numbered, ties in the order they came. */
+        fun inSeriesOrder(episodes: List<MediaItem>): List<MediaItem> =
+            episodes.withIndex().map { (index, item) -> Triple(item, index, seriesNumber(item)) }
+                .sortedWith { a, b ->
+                    val x = a.third
+                    val y = b.third
+                    when {
+                        x != null && y != null -> when {
+                            x.season != y.season -> x.season.compareTo(y.season)
+                            x.episode != y.episode -> x.episode.compareTo(y.episode)
+                            else -> a.second.compareTo(b.second)
+                        }
+                        x != null -> -1
+                        y != null -> 1
+                        else -> a.second.compareTo(b.second)
+                    }
+                }
+                .map { it.first }
+
+        /**
+         * For each episode in `pool`, the ratingKey of the one after it in its show's series order; the last is
+         * followed by the first. A show with one episode has no entry.
+         */
+        fun seriesNext(pool: List<MediaItem>): Map<String, String> {
+            val groups = LinkedHashMap<String, MutableList<MediaItem>>()
+            for (item in pool) {
+                if (item.type != "episode") continue
+                groups.getOrPut(showIdentity(item)) { ArrayList() }.add(item)
+            }
+            val next = HashMap<String, String>()
+            for (group in groups.values) {
+                if (group.size < 2) continue
+                val ordered = inSeriesOrder(withoutSecondCopies(group))
+                if (ordered.size < 2) continue
+                ordered.forEachIndexed { i, item -> next[item.ratingKey] = ordered[(i + 1) % ordered.size].ratingKey }
+            }
+            return next
+        }
+
+        /**
+         * Interleave items by show for the day (EPISODE ORDER, I-103). CLASSIC RERUNS: each show's episodes in series
+         * order from a random spot, two consecutive ones back to back (`next` says which follows which in the whole
+         * pool; an episode whose neighbour is missing airs alone). SHUFFLE: each show's episodes in random order,
+         * one at a time. A title alone in its group draws nothing from the generator.
+         */
+        fun interleaveByShow(
+            items: List<MediaItem>, seed: Long, dayNumber: Long,
+            order: EpisodeOrder = EpisodeOrder.CLASSIC_RERUNS, next: Map<String, String>? = null,
+        ): List<MediaItem> {
             if (items.size <= 1) return items.toList()
 
             val groups = LinkedHashMap<String, MutableList<MediaItem>>()
-            for (item in items) {
-                // An episode's `title` is its show's name.
-                val key = if (item.type == "episode") item.title else "movie_${item.ratingKey}"
-                groups.getOrPut(key) { ArrayList() }.add(item)
-            }
+            for (item in items) groups.getOrPut(showIdentity(item)) { ArrayList() }.add(item)
 
             val rng = SeededRng((abs(seed) + 1).toULong() + dayNumber.toULong())
-            for (list in groups.values) swiftShuffle(list, rng)
-            val orderedGroups = groups.values.toMutableList()
+
+            val classic = order != EpisodeOrder.SHUFFLE
+            val follows = if (classic) next ?: seriesNext(items) else emptyMap()
+            val orderedGroups = ArrayList<List<MediaItem>>()
+            for (all in groups.values) {
+                // A second copy of an episode does not air, under either order.
+                val list = withoutSecondCopies(all)
+                if (list.size < 2) { orderedGroups.add(list); continue }
+                if (classic) {
+                    val ordered = inSeriesOrder(list)
+                    val start = rng.boundedNext(ordered.size)
+                    orderedGroups.add(ordered.subList(start, ordered.size) + ordered.subList(0, start))
+                } else {
+                    val shuffled = list.toMutableList()
+                    swiftShuffle(shuffled, rng)
+                    orderedGroups.add(shuffled)
+                }
+            }
             swiftShuffle(orderedGroups, rng)
 
-            val maxConsecutive = 2
             val result = ArrayList<MediaItem>(items.size)
             val positions = IntArray(orderedGroups.size)
             var groupIndex = 0
@@ -661,7 +846,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
 
                 val group = orderedGroups[groupIndex]
                 val pos = positions[groupIndex]
-                val take = min(maxConsecutive, group.size - pos)
+                val take = if (classic && pos + 1 < group.size && follows[group[pos].ratingKey] == group[pos + 1].ratingKey) 2 else 1
                 for (i in 0 until take) result.add(group[pos + i])
                 positions[groupIndex] = pos + take
                 if (positions[groupIndex] >= group.size) exhausted++
@@ -755,13 +940,15 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         }
 
         /** Only decides whether a stored manifest is still valid; never feeds the order. */
-        fun poolFingerprint(pool: List<MediaItem>): String {
+        fun poolFingerprint(pool: List<MediaItem>, order: EpisodeOrder = EpisodeOrder.CLASSIC_RERUNS): String {
             // The slot is part of it: a stored day packed with minute slots is packed again once the real
             // runtimes arrive (a library read after the first scan), as a stored day is for any other change.
             val keys = pool.map { "${it.ratingKey}:${it.slotSeconds}" }.sorted().joinToString(",")
             var h = 0
             for (c in keys) h = (h shl 5) - h + c.code
-            return h.toString()
+            // EPISODE ORDER (I-103) is part of it: a day packed under another order is packed again. CLASSIC RERUNS
+            // adds nothing.
+            return h.toString() + order.fingerprintSuffix
         }
     }
 }
