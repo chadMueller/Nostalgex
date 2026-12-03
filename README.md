@@ -196,7 +196,7 @@ The hosted tuner is served over HTTPS, so browsers block mixed content and it ca
 <a id="apps"></a>
 <a id="shared-config"></a>
 <a id="channelsjson"></a>
-Every app reads the same channel configuration, `channels.json` (130+ channels in 14 bundles). The Apple TV app ships its own copy, so a channel change reaches it with an app update. The web tuner reads the site's copy on every load, and the Docker image carries the copy it was built with. Franchise and collection channels are built on top of that from your own library. See `CHANNELS.md` for a readable breakdown of each channel.
+Every app reads the same channel configuration, `channels.json` (130+ channels in 14 bundles). The Apple TV app checks the site's copy when it opens and about once an hour, the Roku app checks it as well, and the Android TV app checks daily, so a channel change reaches them without an app update. The web tuner reads the site's copy on every load, and the Docker image carries the copy it was built with. Franchise and collection channels are built on top of that from your own library. See `CHANNELS.md` for a readable breakdown of each channel.
 
 <a id="schedule-logic"></a>
 Every app uses a daily seeded shuffle. Each channel's pool is shuffled once per day (seeded by date + channel ID), then looped end to end. Your spot in the loop comes from the clock, so tuning in at 2:15 PM always lands at the same place that day. On tvOS, when a video ends the next one starts from the beginning; on first tune in you join mid stream like real TV.

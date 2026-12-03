@@ -13,9 +13,10 @@ Commits carry the detail of *what*; this carries the *why*.
 - `README.md`: Apple TV app `1.0.35`, a "What's new in 1.0.35" block (OPEN ON WEATHER, then the fixes) and the Releases line.
 - `apple-tv.html`: one line for OPEN ON WEATHER in the "Stop scrolling" list. `public/sitemap.xml` lastmod for the home page and /apple-tv.
 - Tag `v1.0.35` on `5d4da88d` (lightweight, like `v1.0.34`) and the GitHub release "Nostalgex 1.0.35 for Apple TV", not marked Latest, so `tuner-v1.0.25` keeps it.
+- `README.md`: the channels.json line said the Apple TV app ships its own copy and needs an app update for a channel change. Since 1.0.34 the app checks the site's copy at launch and about hourly (Roku since 1.0.14, Android daily); the line says so.
 - Not merged: `appletv/1.0.36-next` (#344, HEVC and Pro).
 
-**State.** #341 and #343 are fixed in 1.0.35 on Apple TV. #344 stays open for 1.0.36. No release email sent, nothing posted to Discord.
+**State.** Live on the App Store since 2026-12-03 (build 60, tag `v1.0.35`). #341 and #343 are Apple TV only and fixed in 1.0.35, so they were closed with a comment. #344 stays open for 1.0.36. No release email sent, nothing posted to Discord.
 
 ## 2026-12-02 (blog: Jellyfin Apple TV post title and snippet)
 
