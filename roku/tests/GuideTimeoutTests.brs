@@ -38,6 +38,16 @@ function NxRunGuideTimeoutTests(vectorsPath as String) as Integer
     NxCheck(r, "hand over: never with OFF", NxToStr(NxGuideShouldGoFullscreen(0, 0, 100000, true, true)), "false")
     NxCheck(r, "hand over: a press just now keeps the guide", NxToStr(NxGuideShouldGoFullscreen(300, 9999, 10000, true, true)), "false")
     NxCheck(r, "hand over: exactly at the time", NxToStr(NxGuideShouldGoFullscreen(300, 9700, 10000, true, true)), "true")
+    ' What counts as a playing channel: an airing not stopped by the viewer, with the video playing, or LOCAL WEATHER (CH 299)
+    ' on, which has no stream. The guide goes full screen on it after the timeout, like a film (Apple TV 1.0.35, Android 15).
+    NxCheck(r, "playing: a film", NxToStr(NxGuideChannelIsPlaying(true, false, "playing", false)), "true")
+    NxCheck(r, "playing: CH 299, its video never plays", NxToStr(NxGuideChannelIsPlaying(true, false, "none", true)), "true")
+    NxCheck(r, "playing: a buffering film is not yet", NxToStr(NxGuideChannelIsPlaying(true, false, "buffering", false)), "false")
+    NxCheck(r, "playing: nothing airing", NxToStr(NxGuideChannelIsPlaying(false, false, "playing", true)), "false")
+    NxCheck(r, "playing: stopped by the viewer", NxToStr(NxGuideChannelIsPlaying(true, true, "playing", true)), "false")
+    NxCheck(r, "playing: CH 299 left alone for 5 MIN goes full screen", NxToStr(NxGuideShouldGoFullscreen(300, 9700, 10000, true, NxGuideChannelIsPlaying(true, false, "none", true))), "true")
+    NxCheck(r, "playing: CH 299 with GUIDE TIMEOUT OFF stays in the guide", NxToStr(NxGuideShouldGoFullscreen(0, 0, 100000, true, NxGuideChannelIsPlaying(true, false, "none", true))), "false")
+    NxCheck(r, "playing: CH 299 with a press just now stays in the guide", NxToStr(NxGuideShouldGoFullscreen(300, 9999, 10000, true, NxGuideChannelIsPlaying(true, false, "none", true))), "false")
     print "guide timeout tests: "; r.pass; " passed, "; r.fail; " failed ("; v.values.Count(); " stored values, "; v.due.Count(); " due pairs)"
     return r.fail
 end function

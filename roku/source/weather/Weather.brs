@@ -1300,6 +1300,15 @@ function NxWxChannelIndex(channels as Object) as Integer
     return -1
 end function
 
+' The channel a launch opens on, as an index into the guide's channels, when OPEN ON WEATHER is on and usable
+' (`available`, NxWxOpenOnWeatherAvailable): the weather channel's index. -1 otherwise, and the caller opens where it
+' did before (the last channel, or the first). The channel is in the list only while its switch is on.
+function NxWxOpenIndex(reg as Dynamic, channels as Dynamic, available as Boolean) as Integer
+    if not available or not NxWxOpenOnWeatherOn(reg) then return -1
+    if type(channels) <> "roArray" then return -1
+    return NxWxChannelIndex(channels)
+end function
+
 ' A new array with `item` put at index `at` (an roArray has no Insert method): the others keep their order.
 function NxWxInsertAt(list as Object, at as Integer, item as Object) as Object
     out = []

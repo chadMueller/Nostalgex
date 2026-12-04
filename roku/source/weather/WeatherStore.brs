@@ -58,6 +58,48 @@ sub NxWxSaveChannelOn(on as Boolean)
     reg.Flush()
 end sub
 
+' OPEN ON WEATHER (N-100, Chad 2026-12-01: "open on weather should also be built on the other platforms"): a launch
+' tunes CH 299 instead of the last channel or the first one. Off until the viewer turns it on, per TV, in the
+' registry's weather section, sent nowhere. It wins over OPEN ON LAST CHANNEL (the last channel is still saved, so
+' turning this off opens on it again) and a deep link or a rebuild's resume still win over it (GuideView.onGuide).
+' Every function takes the registry section, so the tests run on a stand-in (the off-TV interpreter has no registry).
+function NxWxOpenOnWeatherOn(reg as Dynamic) as Boolean
+    if reg = invalid then return false
+    return reg.Read("openOnWeather") = "1"
+end function
+
+sub NxWxSaveOpenOnWeather(reg as Dynamic, on as Boolean)
+    if reg = invalid then return
+    if on then reg.Write("openOnWeather", "1") else reg.Write("openOnWeather", "0")
+    reg.Flush()
+end sub
+
+' Whether the row can work: the channel is in the guide (its switch is on) and the viewer has set a place. Without
+' either the row is unavailable and a launch opens as usual. The stored choice is kept, not cleared, so it comes
+' back when the channel or the place does.
+function NxWxOpenOnWeatherAvailable(channelOn as Boolean, place as Dynamic) as Boolean
+    return channelOn and type(place) = "roAssociativeArray"
+end function
+
+' Why the row is unavailable, in the Apple TV's words (`7d00ea3f`): "CHANNEL OFF" first (SHOW LOCAL WEATHER is off), then
+' "NO LOCATION" (no place set), "" when it can work. The row's line under the title says what to do.
+function NxWxOpenOnWeatherBlock(channelOn as Boolean, place as Dynamic) as String
+    if not channelOn then return "CHANNEL OFF"
+    if type(place) <> "roAssociativeArray" then return "NO LOCATION"
+    return ""
+end function
+
+function NxWxOpenOnWeatherBlockLine(block as String) as String
+    if block = "CHANNEL OFF" then return "Turn on SHOW LOCAL WEATHER to start on channel 299"
+    if block = "NO LOCATION" then return "Set a LOCATION to start on channel 299"
+    return "Start on LOCAL WEATHER, channel 299, instead of the last channel"
+end function
+
+' The same, read from the TV's registry.
+function NxWxOpenOnWeatherReady() as Boolean
+    return NxWxOpenOnWeatherAvailable(NxWxChannelOn(), NxWxReadPlace())
+end function
+
 ' One GET with a second try when nothing answered. The first request to nostalgex.app after the stick has sat idle
 ' for a minute or two fails with code 0 (3 of 3 on the stick, 2026-11-28: a place search, another place search, the
 ' first forecast) and the next one works, so a viewer's first search read PLACE LIST NOT AVAILABLE. Only code 0 is tried

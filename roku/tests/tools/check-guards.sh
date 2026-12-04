@@ -84,3 +84,16 @@ if [ -n "$badcall" ]; then
     echo "$badcall" >&2
     exit 1
 fi
+
+# Every Video node turns the platform's own player UI off (enableUI="false"). The app draws its own TUNING and
+# FAILED states, and the node's built-in buffering ring (a circle and a percent) is drawn while the node reports
+# "buffering". It stayed at 0% over a picture that was playing in two reports (I-104, Plex and Jellyfin). Measured
+# on the stick (2026-12-04): tune CH 299, then any channel, and keepVideo (the node that plays the weather music)
+# keeps its BusySpinner visible at "0%" for the rest of the session, drawn at the screen's centre over the playing
+# picture; with enableUI="false" on every node it does not come back. So no node is left to draw it.
+ui=$(perl -0777 -ne 'while (/<Video\b([^>]*)>/g) { my $a = $1; print "$ARGV: <Video$a>\n" unless $a =~ /\benableUI\s*=\s*"false"/ }' components/*.xml || true)
+if [ -n "$ui" ]; then
+    echo "FAIL a Video node without enableUI=\"false\" (its buffering ring can stay over a playing picture, I-104):" >&2
+    echo "$ui" >&2
+    exit 1
+fi

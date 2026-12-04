@@ -303,12 +303,19 @@ sub onGuide()
         ' no link or rebuild names another. -1 with the switch off, nothing
         ' saved, or the channel gone or renamed: channel one, as before.
         remembered = -1
-        if linked < 0 and resumed < 0 and itemId = "" then remembered = NxChannelToOpen(NxLastChannelRegistry(), m.channels)
+        ' OPEN ON WEATHER (N-100): CH 299 when the switch is on, a place is set and the channel is in the
+        ' guide. It wins over the last channel, not over a link or a rebuild's resume. -1 otherwise.
+        weatherAt = -1
+        if linked < 0 and resumed < 0 and itemId = "" then weatherAt = NxWxOpenIndex(NxRegSection("weather"), m.channels, NxWxOpenOnWeatherReady())
+        if linked < 0 and resumed < 0 and itemId = "" and weatherAt < 0 then remembered = NxChannelToOpen(NxLastChannelRegistry(), m.channels)
         if linked >= 0 then
             m.focus = linked
             keepFocusVisible()
         else if resumed >= 0 then
             m.focus = resumed
+            keepFocusVisible()
+        else if weatherAt >= 0 then
+            m.focus = weatherAt
             keepFocusVisible()
         else if remembered >= 0 then
             m.focus = remembered
@@ -322,6 +329,9 @@ sub onGuide()
             setFullscreen(true)
         else if resumed >= 0 then
             pressTune(resumed)
+        else if weatherAt >= 0 then
+            print "guide: opening on LOCAL WEATHER (OPEN ON WEATHER)"
+            pressTune(weatherAt)
         else if remembered >= 0 then
             print "guide: opening on the last channel, "; m.channels[remembered].id
             pressTune(remembered)
@@ -855,16 +865,26 @@ function renderInvite(y as Integer) as Object
     end if
     hc = colorOf(accent, "FF")
     if focused then hc = "0x000000FF"
-    head = newLabel(NxSeasonalHeadline(m.offer, NxSeasonNow()), "DMMono-Medium", 22, hc, 20, NxGuideLineTop(m.rowH, 22), 0)
-    row.AppendChild(head)
-    px = 20 + head.boundingRect().width + 14
-    cta = newLabel("PRESS TO ADD THE " + UCase(NxToStr(m.offer.name)) + " BUNDLE", "DMMono-Medium", 14, "0x000000FF", px + 11, (m.rowH - 28) \ 2 + 5, 0)
+    ' Both texts are the channel name's size at this GUIDE TEXT SIZE step, the band one row tall (NxSeasonalInviteSizes).
+    t = NxSeasonalInviteSizes(m.guideText.name)
+    head = newLabel(NxSeasonalHeadline(m.offer, NxSeasonNow()), "DMMono-Medium", t.size, hc, 20, NxGuideLineTop(m.rowH, t.size), 0)
+    cta = newLabel("PRESS TO ADD THE " + UCase(NxToStr(m.offer.name)) + " BUNDLE", "DMMono-Medium", t.size, "0x000000FF", 0, 0, 0)
+    pillW = Int(cta.boundingRect().width + 2 * t.padH + 0.5)
+    ' One line always: when the lead sentence and the pill do not both fit, the sentence goes and the pill stays.
+    px = 20
+    showHead = NxSeasonalInviteFits(Int(head.boundingRect().width + 0.5), pillW)
+    if showHead then
+        row.AppendChild(head)
+        px = 20 + head.boundingRect().width + 14
+    end if
+    pillY = (m.rowH - t.pillH) \ 2
+    cta.translation = [px + t.padH, pillY + t.padV]
     if focused then cta.color = "0x000000A6"
     pill = CreateObject("roSGNode", "Poster")
     pill.uri = "pkg:/images/look/capsule.9.png"
-    pill.translation = [px, (m.rowH - 28) \ 2]
-    pill.width = cta.boundingRect().width + 22
-    pill.height = 28
+    pill.translation = [px, pillY]
+    pill.width = pillW
+    pill.height = t.pillH
     pill.blendColor = colorOf(accent, "FF")
     if focused then pill.blendColor = "0x0000002E"
     row.AppendChild(pill)
@@ -1252,7 +1272,7 @@ end function
 function guideTimeoutDue(t as LongInteger) as Boolean
     if m.channels = invalid or m.channels.Count() = 0 then return false
     front = not m.fullscreen and m.settings = invalid and m.promptOpen <> true and m.graceEnd = invalid and m.leaving <> true
-    playing = m.playing <> invalid and m.stopped <> true and (m.video.state = "playing" or m.weatherOn = true)
+    playing = NxGuideChannelIsPlaying(m.playing <> invalid, m.stopped = true, m.video.state, m.weatherOn = true)
     return NxGuideShouldGoFullscreen(guideTimeoutSeconds(), m.lastActivity, t, front, playing)
 end function
 

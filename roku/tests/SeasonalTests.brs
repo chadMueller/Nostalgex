@@ -38,6 +38,24 @@ function NxRunSeasonalPromptCases() as Integer
     NxCheck(r, "never, 2030", offer(lineup, store, 10, 2030), "none")
     NxCheck(r, "the other package alone", offer(lineup, store, 12, 2026), "tis-the-season")
 
+    ' The invite's type (Apple TV 1.0.35 f8be01a6, SeasonalInviteSizeTests): the headline and the pill are the channel
+    ' name's size at each GUIDE TEXT SIZE step, 17, 20 and 29, not 22 and 14; the pill's padding is 0.3 and 0.6 of it,
+    ' rounded; it is one row tall; the lead sentence goes first when the line would not fit.
+    for each c in [
+        { step: "small", level: false, name: 17, padV: 5, padH: 10, pillH: 32 },
+        { step: "normal", level: false, name: 20, padV: 6, padH: 12, pillH: 38 },
+        { step: "large", level: true, name: 29, padV: 9, padH: 17, pillH: 56 }
+    ]
+        sizes = NxGuideTextSizesFor(c.step)
+        NxCheck(r, "invite " + c.step + ": the channel name's size", sizes.name.ToStr(), c.name.ToStr())
+        t = NxSeasonalInviteSizes(sizes.name)
+        NxCheck(r, "invite " + c.step + ": text size, padding and pill", FormatJson([t.size, t.padV, t.padH, t.pillH]), FormatJson([c.name, c.padV, c.padH, c.pillH]))
+        NxCheck(r, "invite " + c.step + ": the pill sits inside one row", NxToStr(t.pillH < sizes.rowH), "true")
+    end for
+    NxCheck(r, "invite: a line that fits keeps the headline", NxToStr(NxSeasonalInviteFits(500, 700)), "true")
+    NxCheck(r, "invite: exactly full still fits", NxToStr(NxSeasonalInviteFits(1920 - 20 - 14 - 20 - 700, 700)), "true")
+    NxCheck(r, "invite: one pixel over drops the headline", NxToStr(NxSeasonalInviteFits(1920 - 20 - 14 - 20 - 700 + 1, 700)), "false")
+    NxCheck(r, "invite: the widest headline at LARGER on a real pill still fits (17.4 px a character)", NxToStr(NxSeasonalInviteFits(Int(Len("IT'S OCTOBER. ARE YOU READY TO SCREAM?") * 17.4), Int(Len("PRESS TO ADD THE TIS THE SEASON BUNDLE") * 17.4) + 34)), "true")
     print "seasonal invite cases (upstream SeasonalPromptTests): "; r.pass; " passed,"; r.fail; " failed"
     return r.fail
 end function

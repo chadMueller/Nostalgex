@@ -3,6 +3,38 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-04 (Roku 1.0.16 branch: I-104 reproduced, root cause found)
+
+**Why.** A second reporter (Jellyfin, Roku TV) said the ring starts after LOCAL WEATHER (CH 299) and "follows me" to every channel after it. That is a sequence, so it could be run.
+
+**Reproduced on the 1.0.15 code (c4b39f3f), twice, on a Streaming Stick Plus.** Tune CH 299, then any channel: a white ring with "0%" sits at the centre of the screen over the playing picture, on every channel after, until the app is closed. A control run (channel to channel, no weather) never shows it. The main player was healthy the whole time: `player: playing`, `picture after 5612 ms`, ECP `media-player` state `play` with the position advancing.
+
+**Which node draws it.** ECP `query/app-ui` lists each Video node's built-in UI (a BusySpinner with the percent label, a RetrievingBar). After CH 299 the keep-awake node (`keepVideo`, the 4 x 4 px node that plays the weather music through a Video node so the TV keeps its screensaver off) has its BusySpinner at visible, opacity 1, label "0%", while the main `video` node's spinner is hidden and its player plays. The spinner is laid out for the full 1920 x 1080 screen (translation 900,480, inside a node bounded -54,0,2028,1080), not for the node's 4 px, so it shows at the centre in full screen. A `plugin_inspect` screenshot in full screen shows the ring.
+
+**Fix.** The 1.0.16 change from the day before (`enableUI="false"` on every Video node, d0a77a24) is the fix. On the stick with it: the same sequence (CH 299, then three channels including two franchise channels), the keep node's spinner stays hidden, the main player plays, and the full-screen shot has no ring. The weather music still plays (`keepalive: clip playing`). The guard in `tests/tools/check-guards.sh` and the comments now say why.
+
+**Still unproven.** The platform's own reason a stopped Video node keeps the ring (a node whose player was taken by the next one is the guess). The first reporter's Plex franchise case (1.0.13) is not explained by weather unless they visited CH 299; the same node also plays the WATERSHED hold clip, which has the same start and stop, so it is covered by the same change but was not run.
+
+## 2026-12-03 (Roku 1.0.16 branch: I-104, the 0% ring)
+
+**Why.** Two reports (Plex on a Streaming Stick 4K, Jellyfin on a Roku TV) of the platform's buffering ring staying at 0% over a picture that plays, for a whole film. Chad: "can we fix the 1-04 bug now that this has been reported twice".
+
+**Not reproduced.** On a Streaming Stick Plus (OS 16.0.4) with the store build's code (c4b39f3f, 1.0.15): a lab Jellyfin 12.2.0 (direct play MKV and MP4, a server-converted video and audio, a two-track file with the English track second, a file with an English commentary, 12 cartoon episodes), and an Emby server (franchise channels, joins 7,000 s into a film). About 60 starts: cold launches, relaunches, guide channel changes, weather to a film channel, a 1.0.14 build crashing on CH 299 and relaunching. ECP `media-player` polled every second: `buffer` showed for one sample at each start, then `play` with the position advancing, every time. No Plex run (no lab Plex; the stick's own sign-in is Emby and is not changed for a test).
+
+**Changed (a guess, not a confirmed fix).** Every Video node sets `enableUI="false"` (GuideView's player and keep-awake node, LoadingView's hold node). The app draws its own TUNING and FAILED states; the node's built-in ring is not used. A guard in `tests/tools/check-guards.sh` fails for any Video node without it (it failed on the old code). Whether this hides the ring is not proven on a TV, because the ring never showed.
+
+**Unverified.** That the ring is the Video node's own UI, that `enableUI` hides it on OS 16, and that a reporter's ring is not a real stalled state.
+
+## 2026-12-02 (Roku 1.0.16 branch: OPEN ON WEATHER)
+
+**Why.** "open on weather should also be built on the other platforms" (Chad, Trello N-100). Roku 1.0.15 went out as the CH 299 crash fix only; this is the feature, for 1.0.16, with the Apple TV, web and Android.
+
+**Changed.**
+- Settings > CHANNELS & BUNDLES > LOCAL WEATHER: an OPEN ON WEATHER row after LOCATION. Off until the viewer turns it on, kept per TV in the registry's `weather` section (`openOnWeather`). On, a launch tunes CH 299 instead of the last channel or channel one. It needs SHOW LOCAL WEATHER on and a location set; otherwise the row reads CHANNEL OFF or NO LOCATION (the Apple TV's words), does nothing, and the app opens as usual. The choice is kept for when they come back.
+- A deep link, an item link and the rebuild's resume still win, so the certification deep link behaviour is as it was. The last channel is still saved, so turning the row off opens on it again.
+- GUIDE TIMEOUT already counted CH 299 as playing; that rule is now `NxGuideChannelIsPlaying`, with tests.
+- The holiday invite (TIS THE SEASON and the other seasonal bundles) drew its headline at 22 px and its pill at 14 px at every GUIDE TEXT SIZE. Both are now the channel name's size for the step (17, 20 or 29 px), the pill's padding grows with it, the band stays one guide row tall, and the lead sentence is dropped first if the line would not fit (Apple TV 1.0.35, `f8be01a6`). Measured on the stick at all three steps: the pill is 32, 38 and 56 px tall in rows of 64, 64 and 76. Build 16.
+
 ## 2026-12-03 (site: the ON NOW home row claim is pulled from /android and the changelog)
 
 **Why.** The Android agent tested release 17 on Chad's real Google TV: the "Nostalgex: ON NOW" row does not show on the Google TV launcher. The site must not claim it.
