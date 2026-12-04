@@ -98,7 +98,11 @@
          in full screen, in the place of the video while that channel is tuned. -->
     <WeatherView id="weather" visible="false" translation="[1180,69]" scale="[0.3854,0.3854]" />
     <!-- WATERSHED hold keep-alive (#190): a 4 px black clip, muted and looping, only while a held channel has
-         nothing airing, so the stick keeps running the app (it stops one that plays no video for ~10 minutes). -->
+         nothing airing, so the stick keeps running the app (it stops one that plays no video for ~10 minutes).
+         It also plays CH 299's music. enableUI="false" is not cosmetic here: after the music (or the clip) is
+         stopped for a channel, this node's own buffering ring stayed on at "0%" and was drawn over the playing
+         picture (I-104, measured on the stick: the ring is laid out for the whole 1920 x 1080 screen whatever
+         the node's size). -->
     <Video id="keepVideo" translation="[0,0]" width="4" height="4" enableUI="false" />
     <!-- A forced subtitle line the app draws itself (#237, drawForcedSub): under
          the CRT overlay, as part of the picture. The dark copy behind is its edge. -->

@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-04 (Roku 1.0.16 branch: I-104 reproduced, root cause found)
+
+**Why.** A second reporter (Jellyfin, Roku TV) said the ring starts after LOCAL WEATHER (CH 299) and "follows me" to every channel after it. That is a sequence, so it could be run.
+
+**Reproduced on the 1.0.15 code (c4b39f3f), twice, on a Streaming Stick Plus.** Tune CH 299, then any channel: a white ring with "0%" sits at the centre of the screen over the playing picture, on every channel after, until the app is closed. A control run (channel to channel, no weather) never shows it. The main player was healthy the whole time: `player: playing`, `picture after 5612 ms`, ECP `media-player` state `play` with the position advancing.
+
+**Which node draws it.** ECP `query/app-ui` lists each Video node's built-in UI (a BusySpinner with the percent label, a RetrievingBar). After CH 299 the keep-awake node (`keepVideo`, the 4 x 4 px node that plays the weather music through a Video node so the TV keeps its screensaver off) has its BusySpinner at visible, opacity 1, label "0%", while the main `video` node's spinner is hidden and its player plays. The spinner is laid out for the full 1920 x 1080 screen (translation 900,480, inside a node bounded -54,0,2028,1080), not for the node's 4 px, so it shows at the centre in full screen. A `plugin_inspect` screenshot in full screen shows the ring.
+
+**Fix.** The 1.0.16 change from the day before (`enableUI="false"` on every Video node, d0a77a24) is the fix. On the stick with it: the same sequence (CH 299, then three channels including two franchise channels), the keep node's spinner stays hidden, the main player plays, and the full-screen shot has no ring. The weather music still plays (`keepalive: clip playing`). The guard in `tests/tools/check-guards.sh` and the comments now say why.
+
+**Still unproven.** The platform's own reason a stopped Video node keeps the ring (a node whose player was taken by the next one is the guess). The first reporter's Plex franchise case (1.0.13) is not explained by weather unless they visited CH 299; the same node also plays the WATERSHED hold clip, which has the same start and stop, so it is covered by the same change but was not run.
+
 ## 2026-12-03 (Roku 1.0.16 branch: I-104, the 0% ring)
 
 **Why.** Two reports (Plex on a Streaming Stick 4K, Jellyfin on a Roku TV) of the platform's buffering ring staying at 0% over a picture that plays, for a whole film. Chad: "can we fix the 1-04 bug now that this has been reported twice".
