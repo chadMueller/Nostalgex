@@ -139,21 +139,27 @@ class CollectionsTest {
         assertEquals("1 movie · 2 shows", C.memberSummary(1, 2, 9))
     }
 
-    /** A collection channel of episodes through the shared scheduler: each once, shows spread out. */
+    /**
+     * A collection channel of episodes through the shared scheduler: each once, shows spread out, and under CLASSIC RERUNS (I-103) a
+     * show's episodes in series order from a random spot, wrapping at the end (nostalgex-collections-smoke.mjs).
+     */
     @Test fun aCollectionOfEpisodesSchedulesThroughInterleaveByShow() {
         val eps = listOf(Triple("Alpha Island", "s1", 8), Triple("Bravo Kitchen", "s2", 6), Triple("Charlie Court", "s3", 5))
             .flatMap { (show, key, n) -> episodes(show, key, n) }
         val order = DailyManifest.interleaveByShow(eps, C.ID_BASE.toLong(), 20375)
         assertEquals(19, order.map { it.ratingKey }.toSet().size)
+        // The end of the ordering can be one show alone once the others have run out; only runs with another show still to come count.
         var run = 1
         var maxRun = 1
         for (i in 1 until order.size) {
             run = if (order[i].title == order[i - 1].title) run + 1 else 1
-            maxRun = maxOf(maxRun, run)
+            if (order.drop(i + 1).any { it.title != order[i].title }) maxRun = maxOf(maxRun, run)
         }
-        assertTrue("at most two of a show in a row", maxRun <= 2)
-        val alphaTags = order.filter { it.title == "Alpha Island" }.map { it.seTag }
-        assertTrue("shuffled, not S/E order", alphaTags != alphaTags.sortedBy { it })
+        assertTrue("at most two of a show in a row while another show waits", maxRun <= 2)
+        val alphaTags = order.filter { it.title == "Alpha Island" }.map { it.seTag!! }
+        val sortedTags = alphaTags.sorted()
+        val from = sortedTags.indexOf(alphaTags[0])
+        assertEquals("a show runs in S/E order from its starting episode", sortedTags.drop(from) + sortedTags.take(from), alphaTags)
     }
 
     // ── CollectionShowsTests.swift, CollectionMemberIndex ──

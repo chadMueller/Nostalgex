@@ -64,9 +64,10 @@ private class OkHttpNet : EnrichmentService.Net {
  * The local cache (the web tuner's IndexedDB store, EnrichmentCache.swift's file): one JSON
  * file, read once and written whole to a temporary file and renamed, as LibraryStore is.
  */
-private class FileCache(private val file: File) : EnrichmentService.Cache {
+internal class FileCache(private val file: File) : EnrichmentService.Cache {
+    /** A row is kept by its [EnrichmentService.recordKey] (type and TMDB number); a TMDB 404 has no record to say which, so it carries both. */
     @Serializable
-    private data class Row(val savedAtMs: Long, val record: Enrichment? = null)
+    private data class Row(val tmdbID: String, val mediaType: String, val savedAtMs: Long, val record: Enrichment? = null)
 
     @Serializable
     private data class Saved(val format: Int, val rows: Map<String, Row>)
@@ -80,23 +81,28 @@ private class FileCache(private val file: File) : EnrichmentService.Cache {
     }.getOrNull().orEmpty().toMutableMap().also { rows = it }
 
     @Synchronized
-    override fun getMany(ids: List<String>): Map<String, EnrichmentService.CacheRow> {
+    override fun getMany(keys: List<String>): Map<String, EnrichmentService.CacheRow> {
         val all = loaded()
-        return ids.mapNotNull { id -> all[id]?.let { id to EnrichmentService.CacheRow(id, it.savedAtMs, it.record) } }.toMap()
+        return keys.mapNotNull { key -> all[key]?.let { key to EnrichmentService.CacheRow(it.tmdbID, it.mediaType, it.savedAtMs, it.record) } }.toMap()
     }
 
     @Synchronized
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     override fun putMany(rows: List<EnrichmentService.CacheRow>) {
         val all = loaded()
-        rows.forEach { all[it.tmdbID] = Row(it.savedAtMs, it.record) }
+        rows.forEach { all[it.key] = Row(it.tmdbID, it.mediaType, it.savedAtMs, it.record) }
         val tmp = File(file.path + ".tmp")
         tmp.outputStream().buffered().use { json.encodeToStream(Saved(FORMAT, all), it) }
         tmp.renameTo(file)
     }
 
     companion object {
-        private const val FORMAT = 1
+        /**
+         * 2: rows are kept by type and number (`movie:603`). Format 1 kept them by the bare number, so a film's row could stand in
+         * for a show's; a file in that format is not read, and its titles come again from the shared cache (the web tuner drops
+         * its first store the same way). The file is rewritten in this format on the next save.
+         */
+        const val FORMAT = 2
     }
 }
 

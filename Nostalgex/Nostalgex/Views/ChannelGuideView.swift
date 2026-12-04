@@ -132,7 +132,8 @@ struct ChannelGuideView: View {
                                         SeasonalInviteRow(
                                             bundle: offer,
                                             isFocused: highlighted == Self.seasonalRowID,
-                                            rowHeight: rowHeight
+                                            rowHeight: rowHeight,
+                                            text: appState.guideTextSize.metrics
                                         )
                                     }
                                     .buttonStyle(NoHighlightButtonStyle())
@@ -1239,8 +1240,22 @@ struct SeasonalInviteRow: View {
     let bundle: ChannelBundle
     let isFocused: Bool
     let rowHeight: CGFloat
+    /// GUIDE TEXT SIZE: the invite reads in the guide's own type, the size of the channel names.
+    var text: GuideTextMetrics = GuideTextSize.normal.metrics
 
     private var headline: String { SeasonalPrompt.headline(for: bundle, now: Date()) }
+
+    /// The call to action in the pill.
+    static func callToAction(for bundle: ChannelBundle) -> String { "PRESS TO ADD THE \(bundle.name) BUNDLE" }
+
+    /// Both lines are the channel name's size and face (DM Mono Medium), so the invite is part of the grid
+    /// at every GUIDE TEXT SIZE. It drew at body and caption size (29 and 25 pt) whatever the step, about
+    /// one and a half times the 20 pt rows at DEFAULT (Chad, 2026-12-01: "tis the season call out is huge").
+    static func textSize(_ text: GuideTextMetrics) -> CGFloat { text.name }
+
+    /// The pill's padding grows with the text and leaves the row its air: 6 pt above and below at DEFAULT.
+    static func pillVerticalPadding(_ text: GuideTextMetrics) -> CGFloat { (text.name * 0.3).rounded() }
+    static func pillHorizontalPadding(_ text: GuideTextMetrics) -> CGFloat { (text.name * 0.6).rounded() }
 
     /// Each season gets its own colour so the invite reads as part of that season rather
     /// than as a generic notice.
@@ -1256,25 +1271,16 @@ struct SeasonalInviteRow: View {
     /// row's height so the grid still reads as a grid — the outline, the fill and the pill
     /// do the separating, not size. The first cut was 35% taller with 30pt type and
     /// dominated the screen.
+    ///
+    /// One line always. When the headline and the pill don't both fit, the headline goes
+    /// and the pill stays; the text never shrinks below the rows' size.
     var body: some View {
-        HStack(spacing: 14) {
-            Text(headline)
-                .font(NXFont.bodyMedium)
-                .foregroundStyle(isFocused ? Color.black : Color.nxText)
-                .lineLimit(1)
-
-            // One call to action, not two. "ADD THE SCREAM BUNDLE" next to "PRESS SELECT"
-            // said the same thing twice.
-            Text("PRESS TO ADD THE \(bundle.name) BUNDLE")
-                .font(NXFont.captionMedium)
-                .foregroundStyle(Color.black)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule().fill(isFocused ? Color.black.opacity(0.18) : accent)
-                )
-
-            Spacer(minLength: 0)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                headlineText
+                pill
+            }
+            pill
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight, alignment: .leading)
@@ -1289,5 +1295,28 @@ struct SeasonalInviteRow: View {
             Rectangle().fill(accent).frame(width: isFocused ? 8 : 4)
         }
         .zIndex(1)
+    }
+
+    private var headlineText: some View {
+        Text(headline)
+            .font(.custom("DMMono-Medium", size: Self.textSize(text)))
+            .foregroundStyle(isFocused ? Color.black : Color.nxText)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    // One call to action, not two. "ADD THE SCREAM BUNDLE" next to "PRESS SELECT"
+    // said the same thing twice.
+    private var pill: some View {
+        Text(Self.callToAction(for: bundle))
+            .font(.custom("DMMono-Medium", size: Self.textSize(text)))
+            .foregroundStyle(Color.black)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, Self.pillHorizontalPadding(text))
+            .padding(.vertical, Self.pillVerticalPadding(text))
+            .background(
+                Capsule().fill(isFocused ? Color.black.opacity(0.18) : accent)
+            )
     }
 }

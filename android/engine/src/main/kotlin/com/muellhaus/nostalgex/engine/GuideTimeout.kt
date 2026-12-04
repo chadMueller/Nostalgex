@@ -27,6 +27,17 @@ enum class GuideTimeout(val stored: String, val label: String, val seconds: Long
         fun parse(stored: String?): GuideTimeout = entries.firstOrNull { it.stored == stored } ?: DEFAULT
 
         /**
+         * Whether the channel in the guide counts as playing for this wait: video that is playing, or CH 299 LOCAL WEATHER on
+         * screen. The weather channel draws the app's own loop over an idle player and plays its music from a separate
+         * player, so `videoPlaying` is false there; it still has to hand over to full screen like a film, or the guide's
+         * still logo and grid stay up on an OLED for as long as the TV is left (#343, the Apple TV's `holdsScreenAwake`).
+         * `weatherOnScreen` is false once the app is in the background, the channel is switched off or the sleep timer has
+         * stopped it.
+         */
+        fun channelIsPlaying(hasChannel: Boolean, videoPlaying: Boolean, weatherOnScreen: Boolean): Boolean =
+            hasChannel && (videoPlaying || weatherOnScreen)
+
+        /**
          * Whether the guide should hand over to full screen now (shouldGoFullscreen): only while
          * the guide is the screen in front of the viewer and a channel is playing, so Settings,
          * the loading screen and an empty guide are left alone.

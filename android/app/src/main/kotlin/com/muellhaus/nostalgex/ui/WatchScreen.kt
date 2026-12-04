@@ -3,6 +3,7 @@ package com.muellhaus.nostalgex.ui
 import androidx.compose.foundation.layout.PaddingValues
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.LayoutInflater
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -68,6 +69,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -78,10 +81,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.muellhaus.nostalgex.engine.RetroPicture
+import com.muellhaus.nostalgex.engine.ScreenAwakePolicy
+import com.muellhaus.nostalgex.engine.SeasonalInviteSize
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.zIndex
+import androidx.media3.common.Player
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import com.muellhaus.nostalgex.playback.CaptionLook
 import androidx.tv.material3.Text
 import com.muellhaus.nostalgex.AppModel
 import com.muellhaus.nostalgex.R
@@ -222,7 +233,8 @@ fun WatchScreen(model: AppModel) {
                     // Settings steps back one level at a time; from the rail it closes, back to the live row.
                     model.settingsOpen -> if (!model.settingsBack()) focusLive()
                     // The package sidebar closes back to the guide (BundleJumpSidebar's onExitCommand).
-                    sidebarOpen -> { sidebarOpen = false; focusLive() }
+                    // Back from the bundle list closes it where the guide was, without jumping to a bundle or to the live row.
+                    sidebarOpen -> { sidebarOpen = false; focusedId?.let { focusTarget = it; focusRequest++ } ?: focusLive() }
                     // An open picker first: dropping out of the panel from inside a list would lose it on a mis-press.
                     model.fullScreen && picker != null -> picker = null
                     model.fullScreen && overlay != Overlay.NONE -> overlay = Overlay.NONE
@@ -285,21 +297,47 @@ fun WatchScreen(model: AppModel) {
                     // has its own surface (see the layouts); the player moves between them
                     // without restarting.
                     val layout = if (model.fullScreen) R.layout.player_surface else R.layout.player_texture
+                    val awake = ScreenAwakePolicy.keepsAwake(playing = model.playback.wantsToPlay, weatherOnScreen = model.weather.onScreenState)
+                    // The same answer on the window's own view, so CH 299 (no video: the player is idle) holds the screen too.
+                    val rootView = LocalView.current
+                    DisposableEffect(awake) {
+                        rootView.keepScreenOn = awake
+                        onDispose { rootView.keepScreenOn = false }
+                    }
                     key(layout) {
                         AndroidView(
                             factory = { ctx ->
                                 (LayoutInflater.from(ctx).inflate(layout, null) as PlayerView).apply {
-                                    keepScreenOn = true
+                                    // The player's own subtitle view sits inside its content frame, which RETRO MODE's zoom scales and crops, so the
+                                    // subtitles were zoomed with the picture and could leave the screen (I-116). It stays hidden; SubtitleOverlay
+                                    // below draws the cues over the whole box instead.
+                                    subtitleView?.visibility = View.GONE
                                     player = model.playback.player
                                 }
                             },
                             update = {
+                                // ScreenAwakePolicy: the screen stays on only while a programme plays or CH 299 is on screen. It used to stay on
+                                // through every screen of the app, so an idle guide, a failure card or a stopped player held it awake.
+                                it.keepScreenOn = awake
                                 it.resizeMode = if (model.retroMode) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                // CRT overscan (Apple TV 1.0.35, I-118): Retro scales the picture 3% past its frame, so a file's edge rows and
+                                // columns never show. The view is scaled, not the subtitles (SubtitleOverlay is outside it), and the box clips.
+                                val scale = if (model.retroMode) RetroPicture.OVERSCAN_SCALE else 1f
+                                it.scaleX = scale
+                                it.scaleY = scale
                             },
                             onRelease = { it.player = null },
                             modifier = Modifier.fillMaxSize().clipToBounds(),
                         )
                     }
+                    // LOCAL WEATHER (CH 299) has no programme: the app draws the loop over the empty player.
+                    // Opaque first, so the last programme's picture (a surface keeps its last frame) never shows through.
+                    if (model.channel?.weather == true) {
+                        Box(Modifier.fillMaxSize().background(Color(0xFF0A0A1A)))
+                        WeatherScreen(model, Modifier.fillMaxSize())
+                    }
+                    // Subtitles over the box, outside the zoomed frame, in the clean look (I-111, I-116).
+                    SubtitleOverlay(model.playback.player, Modifier.fillMaxSize())
                     // RETRO MODE's CRT look over the picture, then the tuning card on a slow start.
                     if (model.retroMode) CrtOverlay()
                     TuningOverlay(
@@ -336,6 +374,32 @@ fun WatchScreen(model: AppModel) {
     }
 }
 
+/**
+ * The subtitles, drawn over the whole box and not inside the PlayerView's content frame (I-116). With RETRO MODE on the frame is
+ * zoomed to fill the box, so a subtitle view inside it was zoomed and cropped with the picture; here it is the size of the screen
+ * (full screen) or of the tuner's box, and the text size follows that, as the system's captions do. The look is CaptionLook's:
+ * white with an outline and no box, or the viewer's own accessibility style.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun SubtitleOverlay(player: Player, modifier: Modifier) {
+    AndroidView(
+        factory = { ctx ->
+            SubtitleView(ctx).apply {
+                CaptionLook.apply(this, ctx)
+                val listener = object : Player.Listener {
+                    override fun onCues(cueGroup: CueGroup) = setCues(cueGroup.cues)
+                }
+                player.addListener(listener)
+                setCues(player.currentCues.cues)
+                tag = listener
+            }
+        },
+        onRelease = { (it.tag as? Player.Listener)?.let { l -> player.removeListener(l) } },
+        modifier = modifier,
+    )
+}
+
 // ── Full screen (PlayerView.swift) ───────────────────────────────────────
 
 /** What full screen has open over the picture. */
@@ -369,9 +433,14 @@ private fun FullScreen(
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> { if (down) { model.previousChannel(); onFlash() }; true }
                     // Up: the mini channel strip, from the bottom. Down: Now Playing, from the top.
                     AndroidKeyEvent.KEYCODE_DPAD_UP -> { if (!down) onOverlay(Overlay.STRIP); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { if (!down) onOverlay(Overlay.PANEL); true }
+                    // (LOCAL WEATHER plays no programme, so there is no Now Playing to open.)
+                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { if (!down && model.item != null) onOverlay(Overlay.PANEL); true }
                     // OK flashes the OSD (live TV: nothing to pause).
-                    AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_INFO -> { if (!down) onFlash(); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_INFO -> {
+                        // LOCAL WEATHER with no location: OK is the card's SET LOCATION, and opens the same page as Settings.
+                        if (!down) { if (model.channel?.weather == true && model.weather.place == null) model.openWeatherSettings() else onFlash() }
+                        true
+                    }
                     else -> false
                 }
             },
@@ -384,7 +453,7 @@ private fun FullScreen(
         }
         when (overlay) {
             Overlay.STRIP -> MiniChannelStrip(model, onSelect = { picked ->
-                model.tuneFromViewer(picked)
+                model.tuneFromViewer(picked, com.muellhaus.nostalgex.engine.AnalyticsTuneMethod.MINI_STRIP)
                 onOverlay(Overlay.NONE)
                 onFlash()
             }, onDismiss = { onOverlay(Overlay.NONE) })
@@ -597,7 +666,8 @@ private fun InfoPanel(model: AppModel, ch: GuideChannel, schedule: Schedule, pla
         // the guide's cursor is on, not the live one, is shown as it is on the schedule, with its time range (I-089).
         val item = preview?.item ?: playingItem ?: np!!.item
         val next = if (preview != null) GuideCursor.after(schedule.entries, preview) else schedule.upNext
-        val episodeLine = if (item.type == "episode") listOfNotNull(item.seTag, item.episodeTitle?.takeIf { it.isNotEmpty() }).joinToString("  ") else ""
+        val isLoop = item.librarySource == "weather"
+        val episodeLine = if (isLoop) item.episodeTitle.orEmpty() else if (item.type == "episode") listOfNotNull(item.seTag, item.episodeTitle?.takeIf { it.isNotEmpty() }).joinToString("  ") else ""
         val genres = item.musicGenreDisplay
         val sections = InfoPanelLayout.sections(
             hasArtist = !item.artist.isNullOrEmpty(),
@@ -641,7 +711,13 @@ private fun InfoPanel(model: AppModel, ch: GuideChannel, schedule: Schedule, pla
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            InfoPanelSection.PROGRESS -> if (preview != null) {
+            // LOCAL WEATHER is always live: a full bar and LIVE, no times.
+            InfoPanelSection.PROGRESS -> if (isLoop) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(10)), modifier = Modifier.padding(bottom = sectionGap)) {
+                    Box(Modifier.weight(1f).height(u(4)).clip(RoundedCornerShape(u(2))).background(color))
+                    Text("LIVE", style = font(VT323, 24, Color.White.copy(alpha = 0.55f)))
+                }
+            } else if (preview != null) {
                 // When it is on, where the progress bar is.
                 Text(
                     "${time(preview.startSec)} - ${time(preview.endSec)}",
@@ -810,6 +886,16 @@ private fun Guide(
         target?.let(onFocusTarget)
     }
     fun openBundleList() { stripeMode = false; onSidebar(true) }
+    // Select on the stripe: the guide goes to the first channel of the bundle it is on, with focus on that row (the bundle list, on Left, is
+    // where select used to go).
+    fun selectBundle() {
+        val target = GuideStripes.jumpTargetRow(stripeGroupIndex, stripeGroups, channels.size) ?: return
+        val index = if (target == 0 && offer != null) 0 else target + lead
+        stripeMode = false
+        suppressFocusScroll = true
+        scope.launch { listState.animateScrollToItem(index); delay(400); suppressFocusScroll = false }
+        onFocusTarget(channels[target].id)
+    }
 
     BoxWithConstraints(
         Modifier
@@ -823,7 +909,7 @@ private fun Guide(
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { if (down) jumpBundle(1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { if (down) returnFromStripe(); true }
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { if (down) openBundleList(); true }
-                        AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER -> { if (e.type == KeyEventType.KeyUp) openBundleList(); true }
+                        AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER -> { if (e.type == KeyEventType.KeyUp) selectBundle(); true }
                         else -> false
                     }
                 }
@@ -1117,7 +1203,9 @@ private fun segments(entries: List<ScheduleEntry>, windowStart: Long, duration: 
 }
 
 private fun entryTitle(e: ScheduleEntry): String =
-    if (e.item.type == "episode") listOfNotNull(e.item.title, e.item.episodeTitle).joinToString(": ") else e.item.title
+    // LOCAL WEATHER's bar: its name and the temperature now, not the place (the info panel has that).
+    if (e.item.librarySource == "weather") listOfNotNull(e.item.title, e.item.seTag).joinToString("  ")
+    else if (e.item.type == "episode") listOfNotNull(e.item.title, e.item.episodeTitle).joinToString(": ") else e.item.title
 
 @Composable
 private fun ProgramBlocks(schedule: Schedule?, watershedHold: Boolean, color: Color, focused: Boolean, cursorStart: Long?, programsWidth: Float, visibleStart: Long, now: Double) {
@@ -1152,6 +1240,8 @@ private fun ProgramBlocks(schedule: Schedule?, watershedHold: Boolean, color: Co
                                 when {
                                     isCursor -> Color.Transparent
                                     // Kept at 25% when focused: white titles stay at 4.5:1 on a bright channel colour.
+                                    // LOCAL WEATHER's bar is the row colour at 13% (the web tuner's): it is always on, so it is the quietest fill.
+                                    e.isNowPlaying && e.item.librarySource == "weather" -> color.copy(alpha = 0.13f)
                                     e.isNowPlaying -> color.copy(alpha = 0.25f)
                                     isPast -> Color.White.copy(alpha = 0.02f)
                                     else -> Color.Transparent
@@ -1421,28 +1511,40 @@ private fun SeasonalInviteRow(
     ) {
         Box(Modifier.matchParentSize().padding(u(2)).border(u(if (focused) 4 else 2), accent, shape))
         Box(Modifier.width(u(if (focused) 8 else 4)).fillMaxHeight().background(accent))
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = u(20)),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(u(14)),
-        ) {
+        // Both lines are the channel name's size and face at this GUIDE TEXT SIZE (SeasonalInviteSize), so the invite is part of the
+        // grid at every step. One line always: when the headline and the pill do not both fit, the headline goes and the pill stays.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val text = LocalGuideText.current
+            val size = SeasonalInviteSize.textSize(text)
+            val padH = SeasonalInviteSize.padH(size)
+            val padV = SeasonalInviteSize.padV(size)
             val headline = Season.headline(bundle, java.time.LocalDateTime.now())
-            val style = font(DMMonoMedium, 22, if (focused) Color.Black else accent)
-            BasicText(
-                headline, style = style, maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.7f, maxFontSize = style.fontSize),
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            // One call to action, not two.
-            Text(
-                "PRESS TO ADD THE ${bundle.name} BUNDLE",
-                style = font(DMMonoMedium, 14, if (focused) Color.Black.copy(alpha = 0.65f) else Color.Black),
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (focused) Color.Black.copy(alpha = 0.18f) else accent)
-                    .padding(horizontal = u(11), vertical = u(5)),
-            )
+            val cta = "PRESS TO ADD THE ${bundle.name} BUNDLE"
+            val headStyle = font(DMMonoMedium, size, if (focused) Color.Black else accent)
+            val pillStyle = font(DMMonoMedium, size, if (focused) Color.Black.copy(alpha = 0.65f) else Color.Black)
+            val measurer = rememberTextMeasurer()
+            val unitPx = with(LocalDensity.current) { u(1).toPx() }
+            val headlineW = measurer.measure(headline, headStyle, maxLines = 1).size.width / unitPx.toDouble()
+            val pillW = measurer.measure(cta, pillStyle, maxLines = 1).size.width / unitPx.toDouble() + 2 * padH
+            val showHeadline = SeasonalInviteSize.fits(headlineW, pillW, constraints.maxWidth / unitPx.toDouble())
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = u(SeasonalInviteSize.MARGIN)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(u(SeasonalInviteSize.GAP)),
+            ) {
+                if (showHeadline) BasicText(headline, style = headStyle, maxLines = 1, softWrap = false)
+                // One call to action, not two.
+                Text(
+                    cta,
+                    style = pillStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) Color.Black.copy(alpha = 0.18f) else accent)
+                        .padding(horizontal = u(padH), vertical = u(padV)),
+                )
+            }
         }
     }
 }

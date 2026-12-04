@@ -1,4 +1,5 @@
 import XCTest
+import Observation
 @testable import Nostalgex
 
 /// The TV stays awake while video plays and while the viewer waits on the loading screen
@@ -38,6 +39,14 @@ final class ScreenAwakePolicyTests: XCTestCase {
         XCTAssertTrue(ScreenAwakePolicy.keepsAwake(playbackState: .idle, isLoading: true, hasCredentials: true))
         // The load ends while video plays: playback still holds.
         XCTAssertTrue(ScreenAwakePolicy.keepsAwake(playbackState: .playing, isLoading: false, hasCredentials: true))
+    }
+
+    /// CH 299 leaves the player `.idle` and draws its own picture (#343): on screen it holds like video.
+    func testTheWeatherChannelOnScreenHoldsTheTVAwake() {
+        XCTAssertTrue(ScreenAwakePolicy.keepsAwake(playbackState: .idle, isLoading: false, hasCredentials: true,
+                                                   weatherOnScreen: true))
+        XCTAssertFalse(ScreenAwakePolicy.keepsAwake(playbackState: .idle, isLoading: false, hasCredentials: true,
+                                                    weatherOnScreen: false))
     }
 }
 
@@ -120,5 +129,45 @@ final class ScreenAwakeAppStateTests: XCTestCase {
         XCTAssertTrue(state.keepsScreenAwake, "playback stopped, the load still holds")
         state.isLoading = false
         XCTAssertFalse(state.keepsScreenAwake, "the last holder let go")
+    }
+
+    /// #343, through `WeatherController` (what `WeatherChannelView` calls) and `AppState`: the hold
+    /// follows the channel on screen, and lets go for the sleep timer, the Settings switch and a tune away.
+    /// The music runs at volume 0 under tests; `HarnessScope` keeps the switch out of the real settings.
+    func testTheWeatherChannelHoldsLikeVideo() {
+        let weather = WeatherController.shared
+        let wasOn = weather.channelOn
+        defer { weather.setChannelOn(wasOn) }
+        weather.setChannelOn(true)
+        let state = signedInState()
+        state.playbackState = .idle   // what startWeatherChannel() leaves
+        XCTAssertFalse(weather.holdsScreenAwake)
+        XCTAssertFalse(state.keepsScreenAwake, "the guide with nothing on screen")
+
+        // RootView's onChange reads keepsScreenAwake under Observation; the weather hold must reach it.
+        var told = false
+        withObservationTracking({ _ = state.keepsScreenAwake }, onChange: { told = true })
+        weather.viewAppeared()   // tuned to CH 299
+        XCTAssertTrue(told, "a view watching keepsScreenAwake hears the weather channel come on")
+        XCTAssertTrue(state.keepsScreenAwake, "CH 299 on screen")
+        weather.viewAppeared()   // fullscreen over the guide's picture
+        weather.viewDisappeared()
+        XCTAssertTrue(state.keepsScreenAwake, "still one weather view up")
+
+        weather.stopMusicForSleep()
+        XCTAssertFalse(state.keepsScreenAwake, "the sleep timer ran out: the TV may sleep again")
+
+        weather.viewDisappeared()
+        weather.viewAppeared()   // tuned away and back
+        XCTAssertTrue(state.keepsScreenAwake, "tuned again after the sleep timer")
+
+        weather.setChannelOn(false)
+        XCTAssertFalse(state.keepsScreenAwake, "switched off in Settings")
+        weather.setChannelOn(true)
+        XCTAssertTrue(state.keepsScreenAwake)
+
+        weather.viewDisappeared()   // tuned away
+        XCTAssertFalse(weather.holdsScreenAwake)
+        XCTAssertFalse(state.keepsScreenAwake, "tuned away")
     }
 }

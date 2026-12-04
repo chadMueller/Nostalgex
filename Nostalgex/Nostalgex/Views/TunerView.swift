@@ -139,7 +139,9 @@ struct TunerView: View {
                 lastActivity: RemoteActivityMonitor.lastActivity,
                 now: now,
                 guideIsFrontmost: navigationPath.isEmpty && !appState.isFullScreen,
-                isPlaying: appState.playbackState == .playing && appState.currentChannel != nil
+                // CH 299 holds the TV awake like video (#343), so it hands over to fullscreen like video.
+                isPlaying: (appState.playbackState == .playing || WeatherController.shared.holdsScreenAwake)
+                    && appState.currentChannel != nil
             )
             if goFullscreen {
                 appState.isFullScreen = true

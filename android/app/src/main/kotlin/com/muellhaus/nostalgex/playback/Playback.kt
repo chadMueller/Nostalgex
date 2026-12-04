@@ -11,8 +11,17 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem as ExoItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.muellhaus.nostalgex.analytics.Analytics
+import com.muellhaus.nostalgex.engine.AnalyticsBackend
+import com.muellhaus.nostalgex.engine.AnalyticsEvent
 import com.muellhaus.nostalgex.engine.AudioPick
+import com.muellhaus.nostalgex.engine.NowPlaying
+import com.muellhaus.nostalgex.engine.ScreenAwakePolicy
 import com.muellhaus.nostalgex.engine.PlexClientProfile
+import com.muellhaus.nostalgex.engine.PlexLocal
 import com.muellhaus.nostalgex.engine.PlexDecision
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -164,6 +173,34 @@ class Playback(
 
     private var attempt = 0
 
+    /** The channel the programme is on, for the system's now playing (set by the tuner before it plays). */
+    var channelNumber: Int = 0
+    var channelName: String = ""
+
+    /** The player wants to play and is buffering or ready: what holds the screen awake (ScreenAwakePolicy). Observable. */
+    var wantsToPlay by mutableStateOf(false)
+        private set
+
+    // The time the player actually wants to play, for `playback.stopped` (active watch seconds): paused time does not count.
+    private var activeMs = 0L
+    private var playingSince = 0L
+
+    private fun noteWanting(now: Boolean) {
+        val t = SystemClock.elapsedRealtime()
+        if (now && playingSince == 0L) playingSince = t
+        else if (!now && playingSince != 0L) { activeMs += t - playingSince; playingSince = 0L }
+        wantsToPlay = now
+    }
+
+    /** The seconds played since the last call (or since a new stay began), and the count starts again. */
+    fun takeActiveSeconds(): Double {
+        val t = SystemClock.elapsedRealtime()
+        if (playingSince != 0L) { activeMs += t - playingSince; playingSince = t }
+        val s = activeMs / 1000.0
+        activeMs = 0L
+        return s
+    }
+
     private val http = DefaultHttpDataSource.Factory()
         .setDefaultRequestProperties(plex.headers)
         .setAllowCrossProtocolRedirects(true)
@@ -175,7 +212,9 @@ class Playback(
         .apply {
             playWhenReady = true
             addListener(object : Player.Listener {
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { noteWanting(ScreenAwakePolicy.isPlaying(playWhenReady, playbackState)) }
                 override fun onPlaybackStateChanged(state: Int) {
+                    noteWanting(ScreenAwakePolicy.isPlaying(playWhenReady, state))
                     val c = current ?: return
                     // Every rebuffer once a programme is on, so a stall can be counted from the log.
                     if (started && state == Player.STATE_BUFFERING) {
@@ -317,7 +356,8 @@ class Playback(
     }
 
     /** Where the viewer is in the programme, on the file's own clock. */
-    private fun positionSec(): Long = maxOf(0L, (player.currentPosition / 1000.0 + hlsBase).toLong())
+    /** Where the programme is now in the file, in seconds (the player's position plus an HLS base for a transcode). */
+    fun positionSec(): Long = maxOf(0L, (player.currentPosition / 1000.0 + hlsBase).toLong())
 
     /**
      * Resume where the direct play got to, or the planned offset if it never started. The
@@ -330,6 +370,7 @@ class Playback(
     private fun fallBack(c: Current, reason: String, infoReason: PlaybackInfo.Reason, atOffset: Boolean = false) {
         val at = if (started && !atOffset) positionSec() else c.offsetSec
         Log.i(TAG, "DIRECT PLAY FAILED ${describe(c.item)}: $reason; transcoding from ${at}s")
+        Analytics.track(AnalyticsEvent.PlaybackTranscodeFallback(channelNumber, if (mediaBrowserServer?.kind == "emby") AnalyticsBackend.EMBY else if (mediaBrowserServer != null) AnalyticsBackend.JELLYFIN else AnalyticsBackend.PLEX))
         start(c.item, at, Delivery.TRANSCODE, infoReason, serverStreamOnly = true)
     }
 
@@ -380,7 +421,7 @@ class Playback(
         val exo = if (mb != null) mediaBrowserItem(mb, item, offsetSec, delivery, q, capped) else when (delivery) {
             Delivery.DIRECT_PLAY -> {
                 current = Current(item, offsetSec, delivery, null, System.currentTimeMillis())
-                ExoItem.Builder().setUri("$server${item.partKey}?X-Plex-Token=${Uri.encode(token)}").build()
+                ExoItem.Builder().setUri("$server${item.partKey}" + if (PlexLocal.hasToken(token)) "?X-Plex-Token=${Uri.encode(token)}" else "").build()
             }
             Delivery.TRANSCODE -> {
                 // The web tuner's request (plex-tuner.html playCurrentItem), with its own session
@@ -394,7 +435,7 @@ class Playback(
                     .appendQueryParameter("protocol", "hls")
                     .appendQueryParameter("offset", offsetSec.toString())
                     .appendQueryParameter("copyts", "1")
-                    .appendQueryParameter("X-Plex-Token", token)
+                    .apply { if (PlexLocal.hasToken(token)) appendQueryParameter("X-Plex-Token", token) }
                     .appendQueryParameter("session", session)
                     .appendQueryParameter("X-Plex-Session-Identifier", session)
                     .appendQueryParameter("X-Plex-Client-Identifier", plex.headers.getValue("X-Plex-Client-Identifier"))
@@ -484,7 +525,9 @@ class Playback(
     private fun load(exo: ExoItem, item: MediaItem, offsetSec: Long, delivery: Delivery, capped: Boolean) {
         Log.i(TAG, "TRY ${delivery.label}${if (capped) " (capped at 1080p)" else ""} ${describe(item)} from ${offsetSec}s")
         player.playWhenReady = true
-        player.setMediaItem(exo, offsetSec * 1000)
+        // What the system's now playing shows (NowPlayingSession); the system UI only, never logged.
+        val shown = exo.buildUpon().setMediaMetadata(NowPlayingSession.metadata(NowPlaying.text(channelNumber, channelName, item.title, item.episodeTitle))).build()
+        player.setMediaItem(shown, offsetSec * 1000)
         player.prepare()
         current?.let { watch(attempt, it) }
     }

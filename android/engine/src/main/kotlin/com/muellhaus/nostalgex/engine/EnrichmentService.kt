@@ -25,13 +25,16 @@ import java.util.concurrent.atomic.AtomicInteger
  * do on the Apple TV and the web tuner.
  *
  * A port of scripts/nostalgex-enrichment.js, itself EnrichmentService.swift's mirror:
- *   1. one work item per TMDB id (the first item's media type wins)
+ *   1. one work item per TMDB number and type (an episode is tv, anything else movie). A film and a show with one
+ *      number are two titles, and a record, a cache row and a lookup are keyed by both ([recordKey], `movie:603`,
+ *      `tv:603`, as the web tuner's), because the shared table's key is (tmdb_id, media_type)
  *   2. a local cache, then the shared Supabase cache (`media_enrichments`)
  *   3. the misses from TMDB through the site's relay (api/tmdb.js)
  *   4. OMDb, through the same relay, for at most 50 titles per load that could land on an
  *      IMDb-gated channel, none until the next UTC midnight once OMDb says the day's quota
  *      is gone
- *   5. what was fetched written back to Supabase, TMDB and OMDb columns apart
+ *   5. what was fetched written back to Supabase, TMDB and OMDb columns apart, each row with only the columns it has a
+ *      value for and rows with the same columns together ([upsertGroups], the Apple TV's N-093 and the Roku's)
  * Only TMDB and IMDb ids leave the TV: no titles, no server details.
  *
  * What differs, and why:
@@ -62,11 +65,14 @@ class EnrichmentService(
         fun post(url: String, headers: Map<String, String>, body: String): Response
     }
 
-    /** A cached answer: a record, or null for a title TMDB doesn't know (kept a day). */
-    data class CacheRow(val tmdbID: String, val savedAtMs: Long, val record: Enrichment?)
+    /** A cached answer: a record, or null for a title TMDB doesn't know (kept a day). Kept and looked up by [key]. */
+    data class CacheRow(val tmdbID: String, val mediaType: String, val savedAtMs: Long, val record: Enrichment?) {
+        val key get() = recordKey(mediaType, tmdbID)
+    }
 
     interface Cache {
-        fun getMany(ids: List<String>): Map<String, CacheRow>
+        /** The rows for these [recordKey]s, by key. */
+        fun getMany(keys: List<String>): Map<String, CacheRow>
         fun putMany(rows: List<CacheRow>)
     }
 
@@ -93,7 +99,7 @@ class EnrichmentService(
     data class Result(val records: Map<String, Enrichment>, val stats: Stats)
 
     /**
-     * enrichLibrary: the records for `items`' TMDB ids. Never throws. With `remote` false,
+     * enrichLibrary: the records for `items`' TMDB titles, by [recordKey]. Never throws. With `remote` false,
      * only the local cache is read. `channels` give the OMDb gates; none means no OMDb.
      * `onProgress(done, total, phase)` reports "cache" and "fetch".
      */
@@ -112,14 +118,14 @@ class EnrichmentService(
         if (work.isEmpty()) return Result(records, stats)
 
         // 1. Local cache.
-        val local = runCatching { cache.getMany(work.map { it.tmdbID }) }.getOrDefault(emptyMap())
+        val local = runCatching { cache.getMany(work.map { it.key }) }.getOrDefault(emptyMap())
         val needRemote = ArrayList<WorkItem>()
         for (w in work) {
-            val row = local[w.tmdbID]
+            val row = local[w.key]
             val ttl = if (row?.record != null) CACHE_TTL_MS else MISS_TTL_MS
             if (row != null && nowMs - row.savedAtMs < ttl) {
                 if (row.record != null) {
-                    records[w.tmdbID] = row.record
+                    records[w.key] = row.record
                     stats.local++
                 } else {
                     stats.misses++
@@ -134,18 +140,24 @@ class EnrichmentService(
         val toStore = ArrayList<CacheRow>()
         if (needRemote.isNotEmpty()) {
             onProgress(0, needRemote.size, "cache")
-            for (e in readSupabase(needRemote.map { it.tmdbID }) { d, t -> onProgress(d, t, "cache") }) {
+            // The table is asked by number and can answer with two rows for one (a film and a show), so each number is asked
+            // once and a row is kept only for a title the library has, by its type.
+            val wanted = needRemote.mapTo(HashSet()) { it.key }
+            for (e in readSupabase(needRemote.map { it.tmdbID }.distinct()) { d, t -> onProgress(d, t, "cache") }) {
                 val id = e.tmdbID ?: continue
-                if (records.containsKey(id)) continue
-                records[id] = e
-                toStore += CacheRow(id, nowMs, e)
+                val type = e.mediaType ?: continue
+                val key = recordKey(type, id)
+                // The row of the type the library asked for. A film's row for a number a show asked for is not it.
+                if (key !in wanted || records.containsKey(key)) continue
+                records[key] = e
+                toStore += CacheRow(id, type, nowMs, e)
                 stats.supabase++
             }
         }
         if (toStore.isNotEmpty()) runCatching { cache.putMany(toStore) }
 
         // 3. The relay, for whatever neither cache had.
-        val toFetch = needRemote.filter { !records.containsKey(it.tmdbID) }
+        val toFetch = needRemote.filter { !records.containsKey(it.key) }
         val fresh = ArrayList<Enrichment>()
         val freshStore = ArrayList<CacheRow>()
         if (toFetch.isNotEmpty()) {
@@ -160,13 +172,13 @@ class EnrichmentService(
                         res.status == 200 -> {
                             val doc = parseOrNull(res.body)
                             val e = parseTMDBResponse(doc, w.tmdbID, null, w.mediaType, nowMs)
-                            records[w.tmdbID] = e
+                            records[w.key] = e
                             fresh += e
-                            freshStore += CacheRow(w.tmdbID, nowMs, e)
+                            freshStore += CacheRow(w.tmdbID, w.mediaType, nowMs, e)
                             stats.fetched++
                         }
                         res.status == 404 -> {
-                            freshStore += CacheRow(w.tmdbID, nowMs, null)
+                            freshStore += CacheRow(w.tmdbID, w.mediaType, nowMs, null)
                             stats.misses++
                         }
                         else -> {
@@ -219,9 +231,10 @@ class EnrichmentService(
                                     stats.omdbMisses++
                                 } else {
                                     val merged = mergeOMDb(c.record, parsed, c.imdbID)
-                                    records[c.tmdbID] = merged
+                                    val type = if (merged.mediaType == "tv") "tv" else "movie"
+                                    records[recordKey(type, c.tmdbID)] = merged
                                     omdbFresh += merged
-                                    freshStore += CacheRow(c.tmdbID, nowMs, merged)
+                                    freshStore += CacheRow(c.tmdbID, type, nowMs, merged)
                                     stats.omdbFetched++
                                 }
                             }
@@ -233,8 +246,8 @@ class EnrichmentService(
 
         // 5. Keep what this TV fetched, locally and in the shared cache.
         if (freshStore.isNotEmpty()) runCatching { cache.putMany(freshStore) }
-        if (fresh.isNotEmpty()) stats.upserted = upsertSupabase(fresh, TMDB_COLUMNS, ::toSupabaseRow)
-        if (omdbFresh.isNotEmpty()) stats.omdbUpserted = upsertSupabase(omdbFresh, OMDB_COLUMNS, ::toOMDbRow)
+        if (fresh.isNotEmpty()) stats.upserted = upsertSupabase(fresh, omdb = false)
+        if (omdbFresh.isNotEmpty()) stats.omdbUpserted = upsertSupabase(omdbFresh, omdb = true)
         return Result(records, stats)
     }
 
@@ -256,14 +269,19 @@ class EnrichmentService(
         return out
     }
 
-    /** upsertEnrichments: chunks of 200, merged, touching only `columns`. */
-    private fun upsertSupabase(records: List<Enrichment>, columns: List<String>, toRow: (Enrichment) -> JsonObject): Int {
+    /**
+     * upsertEnrichments: a group of rows with the same columns at a time, in chunks of 200, merged, touching only that
+     * group's columns (see [upsertGroups]).
+     */
+    private fun upsertSupabase(records: List<Enrichment>, omdb: Boolean): Int {
         var written = 0
-        val url = "${config.supabaseURL}/rest/v1/media_enrichments?columns=${columns.joinToString(",")}"
         val headers = supabaseHeaders() + ("Prefer" to "resolution=merge-duplicates,return=minimal")
-        for (part in records.chunked(SUPABASE_CHUNK)) {
-            val res = net.post(url, headers, JsonArray(part.map(toRow)).toString())
-            if (res.status in 1..299) written += part.size
+        for (group in upsertGroups(records, omdb)) {
+            val url = "${config.supabaseURL}/rest/v1/media_enrichments?columns=${group.columns.joinToString(",")}"
+            for (part in group.rows.chunked(SUPABASE_CHUNK)) {
+                val res = net.post(url, headers, JsonArray(part).toString())
+                if (res.status in 1..299) written += part.size
+            }
         }
         return written
     }
@@ -276,9 +294,14 @@ class EnrichmentService(
     private fun fetchOMDb(imdbID: String): Response =
         if (!IMDB_ID.matches(imdbID)) Response(400, null) else net.get("${config.relayURL}?path=omdb/$imdbID", relayHeaders())
 
-    data class WorkItem(val tmdbID: String, val mediaType: String)
+    data class WorkItem(val tmdbID: String, val mediaType: String) {
+        val key get() = recordKey(mediaType, tmdbID)
+    }
 
     data class OmdbCandidate(val tmdbID: String, val imdbID: String, val record: Enrichment)
+
+    /** Rows that carry the same columns, and the columns the request that sends them names. */
+    class UpsertGroup(val columns: List<String>, val rows: List<JsonObject>)
 
     /** An OMDb gate: one per channel with an OMDb rule (OMDBGate). */
     data class Gate(val mediaType: String?, val keywords: Set<String>, val genres: List<String>)
@@ -301,6 +324,12 @@ class EnrichmentService(
         private val ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
         fun isoTime(ms: Long): String = ISO.format(Instant.ofEpochMilli(ms))
+
+        /** The key of a record, a cache row and a lookup: `movie:603` or `tv:603`. Anything but tv is movie. */
+        fun recordKey(mediaType: String?, tmdbID: String?): String = "${if (mediaType == "tv") "tv" else "movie"}:$tmdbID"
+
+        /** The type a library item asks for: an episode is a show, anything else a film. */
+        fun itemMediaType(type: String): String = if (type == "episode") "tv" else "movie"
 
         // ── Pure: shapes ─────────────────────────────────────────────────────
 
@@ -400,6 +429,34 @@ class EnrichmentService(
             put("awards", e.awards)
         }
 
+        /**
+         * The rows an upsert sends, as the Apple TV's SupabaseService.upsertBodies (N-093) and the Roku's: each row carries only
+         * the columns it has a value for (a missing one is left out, never sent as null, because a null would wipe what another
+         * device saved: a rating, a franchise, a count), and rows with the same columns go together. The shared table refuses a
+         * request whose rows do not all carry the same keys (PGRST102), and the columns named in the request decide which columns
+         * the write may touch, so each group names its own. `omdb` picks the OMDb columns; otherwise the TMDB ones. Groups come
+         * in the order one first appears; a group is not cut into requests here.
+         */
+        fun upsertGroups(records: List<Enrichment>, omdb: Boolean): List<UpsertGroup> {
+            val columns = if (omdb) OMDB_COLUMNS else TMDB_COLUMNS
+            val order = ArrayList<String>()
+            val have = HashMap<String, List<String>>()
+            val rows = HashMap<String, MutableList<JsonObject>>()
+            for (e in records) {
+                val full = if (omdb) toOMDbRow(e) else toSupabaseRow(e)
+                val row = LinkedHashMap<String, JsonElement>()
+                for (c in columns) full[c]?.takeIf { it !is JsonNull }?.let { row[c] = it }
+                val signature = row.keys.joinToString(",")
+                if (signature !in rows) {
+                    order += signature
+                    have[signature] = row.keys.toList()
+                    rows[signature] = ArrayList()
+                }
+                rows.getValue(signature) += JsonObject(row)
+            }
+            return order.map { UpsertGroup(have.getValue(it), rows.getValue(it)) }
+        }
+
         // ── Pure: OMDb ───────────────────────────────────────────────────────
 
         private fun omdbValue(v: JsonElement?) = (v as? JsonPrimitive)?.takeIf { it.isString && it.content != "N/A" }?.content
@@ -493,25 +550,25 @@ class EnrichmentService(
             }
         }
 
-        /** The server's genres per TMDB id, across the id's items. */
+        /** The server's genres per title ([recordKey]: type and TMDB number), across the title's items. */
         fun genresByTMDB(items: List<MediaItem>): Map<String, Set<String>> {
             val out = LinkedHashMap<String, LinkedHashSet<String>>()
             for (item in items) {
-                val id = item.tmdbID?.toString() ?: continue
+                val id = item.tmdbID?.toString()?.let { recordKey(itemMediaType(item.type), it) } ?: continue
                 out.getOrPut(id) { LinkedHashSet() }.addAll(item.genres)
             }
             return out
         }
 
-        /** omdbCandidates: unrated, with a valid IMDb id, and admitted by a gate. */
+        /** omdbCandidates: unrated, with a valid IMDb id, and admitted by a gate. `records` and `genresByID` are keyed by [recordKey]. */
         fun omdbCandidates(work: List<WorkItem>, records: Map<String, Enrichment>, genresByID: Map<String, Set<String>>, gates: List<Gate>): List<OmdbCandidate> {
             if (gates.isEmpty()) return emptyList()
             val out = ArrayList<OmdbCandidate>()
             for (w in work) {
-                val e = records[w.tmdbID] ?: continue
+                val e = records[w.key] ?: continue
                 if (e.imdbRating != null) continue
                 val imdb = e.imdbID?.takeIf { IMDB_ID.matches(it) } ?: continue
-                val genres = e.tmdbGenres + (genresByID[w.tmdbID] ?: emptySet())
+                val genres = e.tmdbGenres + (genresByID[w.key] ?: emptySet())
                 if (!isOMDbCandidate(e.mediaType, e.keywords, genres, gates)) continue
                 out += OmdbCandidate(w.tmdbID, imdb, e)
             }
@@ -531,19 +588,25 @@ class EnrichmentService(
         /** OMDb's daily quota resets at midnight UTC. */
         fun nextUTCMidnight(ms: Long): Long = Math.floorDiv(ms, 86_400_000L) * 86_400_000L + 86_400_000L
 
-        /** One work item per TMDB id: episodes are tv, everything else movie; the first item wins. */
+        /**
+         * One work item per title: a TMDB number and its type. A film and a show with the same number are two titles. Episodes
+         * are tv, everything else movie; the first item wins.
+         */
         fun workItems(items: List<Pair<String?, String>>): List<WorkItem> {
-            val byId = LinkedHashMap<String, WorkItem>()
+            val byKey = LinkedHashMap<String, WorkItem>()
             for ((raw, type) in items) {
                 val id = raw?.takeIf { it.isNotEmpty() && TMDB_ID.matches(it) } ?: continue
-                byId.putIfAbsent(id, WorkItem(id, if (type == "episode") "tv" else "movie"))
+                val w = WorkItem(id, itemMediaType(type))
+                byKey.putIfAbsent(w.key, w)
             }
-            return byId.values.toList()
+            return byKey.values.toList()
         }
 
-        /** Each item with its TMDB id's record attached (or left as it was). */
+        /** Each item with the record of its type and TMDB number attached (`records` is keyed by [recordKey]), or left as it was. */
         fun attach(items: List<MediaItem>, records: Map<String, Enrichment>): List<MediaItem> =
-            items.map { item -> item.tmdbID?.toString()?.let(records::get)?.let { item.copy(enrichment = it) } ?: item }
+            items.map { item ->
+                item.tmdbID?.toString()?.let { records[recordKey(itemMediaType(item.type), it)] }?.let { item.copy(enrichment = it) } ?: item
+            }
 
         /** Runs `fn` over `list`, at most `limit` at once. */
         private fun <T> concurrently(list: List<T>, limit: Int, fn: (T) -> Unit) {

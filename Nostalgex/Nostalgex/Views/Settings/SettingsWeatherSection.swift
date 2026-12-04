@@ -1,12 +1,15 @@
 import SwiftUI
 
 /// LOCAL WEATHER, a page under CHANNELS & BUNDLES (Trello I-016; Chad moved it there from PLAYBACK & PICTURE,
-/// 2026-11-16): LOCATION, UNITS and the channel's switch. The same three settings as the web tuner's WEATHER row.
+/// 2026-11-16): LOCATION, OPEN ON WEATHER (N-100, Apple TV first), UNITS and the channel's switch. LOCATION, UNITS
+/// and the switch are the web tuner's WEATHER row.
 struct SettingsWeatherSection: View {
     @Environment(AppState.self) var appState
     let focus: FocusState<SettingsFocus?>.Binding
     @State private var weather = WeatherController.shared
     @State private var showLocation = false
+    /// OPEN ON WEATHER (N-100). Per Apple TV, never synced; see `OpenOnWeather`.
+    @AppStorage(OpenOnWeather.enabledKey, store: AppDefaults.standard) private var openOnWeather = OpenOnWeather.enabledByDefault
 
     static let firstRowID = "weather_location"
 
@@ -30,6 +33,24 @@ struct SettingsWeatherSection: View {
             showLocation = true
         }
         .settingsRow("weather_location", focus: focus)
+
+        // Not in demo mode (what App Review sees), like OPEN ON LAST CHANNEL. Unavailable, with the reason,
+        // while the channel is switched off or has no place: a launch then opens as usual.
+        if appState.launchMemoryApplies {
+            SettingsToggleRow(
+                title: "OPEN ON WEATHER",
+                subtitle: openOnWeatherSubtitle,
+                detail: openOnWeatherBlocker,
+                isOn: openOnWeatherAvailable && openOnWeather,
+                isFocused: isFocused("weather_open_on"),
+                showToggle: openOnWeatherAvailable
+            ) {
+                guard openOnWeatherAvailable else { return }
+                openOnWeather.toggle()
+            }
+            .settingsRow("weather_open_on", focus: focus)
+            .accessibilityValue(openOnWeatherAvailable ? (openOnWeather ? "ON" : "OFF") : (openOnWeatherBlocker ?? "UNAVAILABLE"))
+        }
 
         SettingsToggleRow(
             title: "UNITS",
@@ -61,6 +82,22 @@ struct SettingsWeatherSection: View {
 
     private func isFocused(_ id: String) -> Bool {
         focus.wrappedValue == .row(id)
+    }
+
+    /// OPEN ON WEATHER counts only while CH 299 is in the guide and has a place to forecast.
+    private var openOnWeatherAvailable: Bool { weather.channelOn && weather.place != nil }
+
+    /// Why OPEN ON WEATHER can't be used right now, shown where the switch would be. Nil when it can.
+    private var openOnWeatherBlocker: String? {
+        if !weather.channelOn { return "CHANNEL OFF" }
+        if weather.place == nil { return "NO LOCATION" }
+        return nil
+    }
+
+    private var openOnWeatherSubtitle: String {
+        if !weather.channelOn { return "Turn on SHOW LOCAL WEATHER to start on channel \(WeatherEngine.channelNumber)" }
+        if weather.place == nil { return "Set a LOCATION to start on channel \(WeatherEngine.channelNumber)" }
+        return "Start on LOCAL WEATHER, channel \(WeatherEngine.channelNumber), instead of the last channel"
     }
 
     private var unitsLabel: String {

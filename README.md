@@ -27,14 +27,14 @@ All five are free. Not sure? Use the app on your TV and the web tuner everywhere
 
 <a id="tvos-nostalgex"></a>
 <a id="apple-tv-app"></a>
-## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.34`
+## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.35`
 
 The best way to watch on a TV. Connect one or more servers, then flip channels with the Siri Remote. Needs tvOS 18 or later.
 
 **Quick start:** install [Nostalgex from the App Store](https://apps.apple.com/app/id6762563534), connect your server, pick a channel.
 
 <a id="roku-app"></a>
-## <img src="https://unpkg.com/lucide-static@1.58.0/icons/tv.svg" alt="Roku app" height="28" align="center"> Roku app `1.0.14`
+## <img src="https://unpkg.com/lucide-static@1.58.0/icons/tv.svg" alt="Roku app" height="28" align="center"> Roku app `1.0.15`
 
 An app for Roku TVs and players. Connect one or more servers, then flip channels with the Roku remote. Works with Plex, Jellyfin and Emby.
 
@@ -71,16 +71,13 @@ Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker cont
 
 **Latest: `tuner-v1.0.25`.** OPEN ON WEATHER: a row in Settings, LOCAL WEATHER, under LOCATION, that opens the tuner on CH 299 instead of the last channel (off until you turn it on). On the hosted tuner CH 299 now keeps the screen awake, and subtitles show as clean white text with an outline and no black box. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.25). Already running it? `docker compose pull && docker compose up -d`.
 
-<a id="whats-new-in-1034"></a>
-## What's new in 1.0.34
+<a id="whats-new-in-1035"></a>
+## What's new in 1.0.35
 
-[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.34)
+[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.35)
 
-- **EPISODE ORDER.** In Settings, Channels & Bundles. CLASSIC RERUNS, the default, plays two episodes of a show back to back and in order, like 7 then 8, starting from a random spot in the series. SHUFFLE plays one episode at a time, picked at random. Movie channels stay as they are.
-- **Faster channel updates.** Nostalgex checks for new channel rules when it opens and about once an hour, and uses them the next time you are on the guide, never in the middle of a programme.
-- **Settings shows what the app is doing while it loads.** Switch servers or libraries and a line at the bottom of SERVERS & ACCOUNTS and CHANNELS & BUNDLES shows where it is, then says GUIDE READY.
-- **LOCAL WEATHER place search** shows up to 36 matches, so a postcode that covers lots of towns is no longer cut short.
-- **Fixes:** closing the app on CHOOSE YOUR LIBRARIES no longer skips the picker, LOCAL WEATHER skips the radar screen outside the United States, Canada and Germany, a place search that failed once no longer leaves LOCAL WEATHER stuck on PLACE LIST NOT AVAILABLE, title details are saved properly so the same titles are not looked up again on every library load, and a show and a film that share a TMDB number each keep their own details.
+- **OPEN ON WEATHER.** In Settings, Channels & Bundles, Local Weather. Turn it on and Nostalgex opens on LOCAL WEATHER, channel 299, instead of your last channel. It needs a location set.
+- **Fixes:** LOCAL WEATHER no longer lets the screensaver start, so it keeps your Apple TV awake like a show or a film and the sleep timer still turns it off, the guide goes full screen after GUIDE TIMEOUT on LOCAL WEATHER like on other channels, Retro mode no longer shows a stretched line along the edge of some 4K and Dolby Vision films or draws a faint light line around the edge of the screen, and the holiday bundle banner in the guide matches the guide's text size.
 
 ## Join in
 
@@ -115,7 +112,7 @@ Helping costs nothing too: star the repo, rate the app on the App Store, or tell
 - **MusicBrainz.** Public metadata for the music video channels. No key, no account.
 - **TMDB, via nostalgex.app.** When Supabase values are present, the TMDB ids of titles in your library go to the site's proxy (`api/tmdb.js`, in this repo), which forwards them to TMDB with the site's key, keeps no log, and caches the answer at the edge. OMDb only if you build with a key. Off in your own build unless you add the Supabase values.
 - **Supabase.** The shared enrichment cache, keyed on TMDB id. Same condition as above.
-- **TelemetryDeck.** Anonymous usage signals in the App Store build. No identifiers, no library contents, no server addresses. Off in your own build unless you keep the key.
+- **TelemetryDeck.** Anonymous usage signals in the App Store build and, from Android release 17, the Google Play build. No identifiers, no library contents, no server addresses. Off in your own build unless you keep the key.
 
 The website and web tuner at nostalgex.app load one page analytics script (statsngraphs). The Docker container has its own list in the Docker container extras below. The privacy policy at `/privacy` covers all of this in plain language.
 
@@ -199,12 +196,12 @@ The hosted tuner is served over HTTPS, so browsers block mixed content and it ca
 <a id="apps"></a>
 <a id="shared-config"></a>
 <a id="channelsjson"></a>
-Every app reads the same channel configuration, `channels.json` (130+ channels in 14 bundles). The Apple TV app ships its own copy, so a channel change reaches it with an app update. The web tuner reads the site's copy on every load, and the Docker image carries the copy it was built with. Franchise and collection channels are built on top of that from your own library. See `CHANNELS.md` for a readable breakdown of each channel.
+Every app reads the same channel configuration, `channels.json` (130+ channels in 14 bundles). The Apple TV app checks the site's copy when it opens and about once an hour, the Roku app checks it as well, and the Android TV app checks daily, so a channel change reaches them without an app update. The web tuner reads the site's copy on every load, and the Docker image carries the copy it was built with. Franchise and collection channels are built on top of that from your own library. See `CHANNELS.md` for a readable breakdown of each channel.
 
 <a id="schedule-logic"></a>
 Every app uses a daily seeded shuffle. Each channel's pool is shuffled once per day (seeded by date + channel ID), then looped end to end. Your spot in the loop comes from the clock, so tuning in at 2:15 PM always lands at the same place that day. On tvOS, when a video ends the next one starts from the beginning; on first tune in you join mid stream like real TV.
 
-**The apps share one schedule engine.** Apple TV, the web tuner, Docker and Roku run the same schedule rules, checked against the same golden files in `scripts/`, so the same server on the same day shows the same lineup: premiere priority, sequel adjacency, one title on one channel at a time, and EPISODE ORDER. Android TV follows the same rules but does not have EPISODE ORDER. What still differs is the refresh: the Apple TV and Roku check for changes while running (the Apple TV rereads about every 6 hours), the web tuner rereads when the page loads once its saved copy is 24 hours old, and Android TV rereads at launch and on RESCAN LIBRARY.
+**The apps share one schedule engine.** Apple TV, the web tuner, Docker and Roku run the same schedule rules, checked against the same golden files in `scripts/`, so the same server on the same day shows the same lineup: premiere priority, sequel adjacency, one title on one channel at a time, and EPISODE ORDER. Android TV runs the same rules, EPISODE ORDER included. What still differs is the refresh: the Apple TV and Roku check for changes while running (the Apple TV rereads about every 6 hours), the web tuner rereads when the page loads once its saved copy is 24 hours old, and Android TV rereads at launch and on RESCAN LIBRARY.
 
 </details>
 
@@ -251,7 +248,7 @@ Each film series in your library (Star Wars, Rocky, whatever you own) gets its o
 <a id="maintained"></a>
 Nostalgex has been on the App Store since April 19, 2026, and gets updates every month. I'm one person, and I read every issue.
 
-- **Releases:** 1.0.34 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
+- **Releases:** 1.0.35 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
 - **Dev log:** [docs/DEVLOG.md](docs/DEVLOG.md) explains why things changed and what's still half done.
 - **Outside contributors:** thank you to [@w6trp](https://github.com/w6trp) for #18, #19, #20 and #21 in 1.0.26, and to [@Gorbataras](https://github.com/Gorbataras) for [#5](https://github.com/chadMueller/Nostalgex/pull/5) and [#7](https://github.com/chadMueller/Nostalgex/pull/7) (Emby seek fix, and no more sound over a black picture on Jellyfin and Emby).
 - **Tests** run in CI on every push to `main` and on every pull request.

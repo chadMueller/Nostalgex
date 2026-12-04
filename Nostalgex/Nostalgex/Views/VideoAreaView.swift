@@ -17,14 +17,55 @@ enum PlaybackState: Equatable {
     case watershedHold
 }
 
+// MARK: - Retro picture: fill plus overscan
+
+/// How retro mode lays the picture out. Retro fills its frame (the screen in full screen, the 4:3
+/// box in the guide) and scales the picture a little past it, the way a CRT's overscan hid the
+/// edges of the picture (I-118, 2026-12-01).
+///
+/// A viewer's photos of 4K Dolby Vision files in full screen retro showed the picture's last row
+/// or column smeared across the bottom or right of the screen, a different depth on each show,
+/// and never with retro off. The overscan keeps a file's edge rows and columns off the screen.
+///
+/// The fill is `.resizeAspectFill`, which AVPlayerLayer computes from the item's presentation
+/// size (the size the picture is meant to be shown at, not the coded size); `fillFrame` is the same
+/// geometry, written out for the tests. The layer itself stays the size of its frame and is scaled
+/// by a transform: AVPlayerLayer lays subtitles out against its own bounds, and a layer made larger
+/// than the screen pushed a 4:3 show's subtitles off the bottom (measured on the simulator). Scaled,
+/// they move 3% with the picture and stay on screen.
+enum RetroPicture {
+    /// 3% past the frame: 1.5% off each edge (16 pt of a 1080 pt screen's height, 29 of its width).
+    static let overscan: CGFloat = 0.03
+
+    static var overscanScale: CGFloat { 1 + overscan }
+
+    /// Where the whole picture lands: centred on `bounds`, scaled to fill it, then `overscan` more.
+    /// With no presentation size yet (the item is still loading), the frame's own shape.
+    static func fillFrame(presentationSize: CGSize, in bounds: CGRect, overscan: CGFloat) -> CGRect {
+        guard bounds.width > 0, bounds.height > 0 else { return bounds }
+        let picture = presentationSize.width > 0 && presentationSize.height > 0 ? presentationSize : bounds.size
+        let scale = max(bounds.width / picture.width, bounds.height / picture.height) * (1 + overscan)
+        let size = CGSize(width: picture.width * scale, height: picture.height * scale)
+        return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+}
+
 // MARK: - AVPlayerLayer container (proper layout sizing)
 
 class PlayerContainerView: UIView {
     let playerLayer = AVPlayerLayer()
 
+    /// Retro: fill this view, `RetroPicture.overscan` past its edges, clipped. Off: the whole
+    /// picture fitted, as before.
+    var retroFill = false {
+        didSet { if retroFill != oldValue { setNeedsLayout() } }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
+        clipsToBounds = true
         playerLayer.videoGravity = .resizeAspect
         layer.addSublayer(playerLayer)
     }
@@ -34,7 +75,15 @@ class PlayerContainerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        playerLayer.frame = bounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // Bounds and position, not frame: frame is undefined under a transform.
+        playerLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        playerLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        playerLayer.videoGravity = retroFill ? .resizeAspectFill : .resizeAspect
+        let scale = retroFill ? RetroPicture.overscanScale : 1
+        playerLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+        CATransaction.commit()
     }
 }
 
@@ -42,18 +91,19 @@ class PlayerContainerView: UIView {
 
 struct RawVideoPlayer: UIViewRepresentable {
     let player: AVPlayer
-    var videoGravity: AVLayerVideoGravity = .resizeAspect
+    /// Retro mode: fill with overscan (`RetroPicture`). Off: the whole picture.
+    var retroFill: Bool = false
 
     func makeUIView(context: Context) -> PlayerContainerView {
         let view = PlayerContainerView()
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = videoGravity
+        view.retroFill = retroFill
         return view
     }
 
     func updateUIView(_ uiView: PlayerContainerView, context: Context) {
         uiView.playerLayer.player = player
-        uiView.playerLayer.videoGravity = videoGravity
+        uiView.retroFill = retroFill
     }
 }
 
@@ -97,10 +147,7 @@ struct VideoAreaView: View {
                         EmptyView()
                     case .playing:
                         if let player {
-                            RawVideoPlayer(
-                                player: player,
-                                videoGravity: retroMode ? .resizeAspectFill : .resizeAspect
-                            )
+                            RawVideoPlayer(player: player, retroFill: retroMode)
                         }
                     }
 

@@ -18,7 +18,7 @@ const version = pbx.match(/MARKETING_VERSION = ([0-9.]+);/)?.[1];
 if (!version) { console.error('changelog-check: could not read MARKETING_VERSION'); process.exit(1); }
 
 const { entries } = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/changelog.json'), 'utf8'));
-const entry = entries.find(e => e.version === version);
+const entry = entries.find(e => (e.platform ?? 'appletv') === 'appletv' && e.version === version);
 
 if (!entry) {
   console.error(`changelog-check: the app is at ${version} but content/changelog.json has no entry for it.`);
