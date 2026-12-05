@@ -3,6 +3,10 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-04 (Android: black letterbox bars in full screen)
+
+**Changed (branch `android/fullscreen-black-bars`).** Full screen's bars are black now, not navy. The box behind the player was `Color(0.02f, 0.02f, 0.05f)` (RGB 5, 5, 13) in both the tuner and full screen, copied from the Apple TV's tuner box (`VideoAreaView`), and both PlayerView layouts set a transparent shutter, so with Retro mode off (fit, not zoom) the bars were that navy. On a TV that lifts near-black it read as blue. The Apple TV's full screen (`PlayerView.swift`) is `Color.black`; Android now matches it. The tuner's box keeps the navy, as on the Apple TV. Not built here (no Android SDK on this machine) and not seen on a TV.
+
 ## 2026-12-04 (Roku 1.0.16 branch: I-104 reproduced, root cause found)
 
 **Why.** A second reporter (Jellyfin, Roku TV) said the ring starts after LOCAL WEATHER (CH 299) and "follows me" to every channel after it. That is a sequence, so it could be run.
