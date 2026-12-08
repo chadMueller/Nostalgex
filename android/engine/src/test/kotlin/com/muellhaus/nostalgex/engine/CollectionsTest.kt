@@ -248,8 +248,9 @@ class CollectionsTest {
         m.channels.filter { it.category == cat && (collection == null || it.collection == collection) }.map { it.id }
 
     @Test fun eachKindHasItsOwnRangeAndIDBase() {
-        assertEquals(310, C.FRANCHISE_NUMBER_BASE)
+        assertEquals(311, C.FRANCHISE_NUMBER_BASE)
         assertEquals(399, C.FRANCHISE_NUMBER_BASE + C.FRANCHISE_CAPACITY - 1)
+        assertEquals(89, C.FRANCHISE_CAPACITY)
         assertEquals(1_000_000, C.FOUND_ID_BASE)
         assertEquals(1_010_000, C.FRANCHISE_COLLECTION_ID_BASE)
         assertEquals(400, C.NUMBER_BASE)
@@ -257,7 +258,7 @@ class CollectionsTest {
         assertEquals(1_020_000, C.ID_BASE)
     }
 
-    /** testEightySixFranchisesAndTwoFranchiseCollectionsShareCH310Through397 */
+    /** testEightySixFranchisesAndTwoFranchiseCollectionsShareCH311Through398 */
     @Test fun eightySixFoundAndTwoFranchiseCollectionsShareTheBlock() {
         val cands = listOf(
             candidate("saga-a", CollectionCategory.FRANCHISES), candidate("saga-b", CollectionCategory.FRANCHISES),
@@ -265,9 +266,9 @@ class CollectionsTest {
             candidate("off", CollectionCategory.CUSTOM, enabled = false),
         )
         val m = C.materialize(cands, (0..85).map { found(it) })
-        assertEquals((310..395).toList(), numbers(m, CollectionCategory.FRANCHISES, collection = false))
+        assertEquals((311..396).toList(), numbers(m, CollectionCategory.FRANCHISES, collection = false))
         assertEquals(0, m.overCapFound)
-        assertEquals(listOf(396, 397), numbers(m, CollectionCategory.FRANCHISES, collection = true))
+        assertEquals(listOf(397, 398), numbers(m, CollectionCategory.FRANCHISES, collection = true))
         assertEquals(listOf(1_010_000, 1_010_001), ids(m, CollectionCategory.FRANCHISES, collection = true))
         assertEquals(listOf(400, 401), numbers(m, CollectionCategory.CUSTOM))
         assertEquals(listOf(1_020_000, 1_020_001), ids(m, CollectionCategory.CUSTOM))
@@ -291,22 +292,23 @@ class CollectionsTest {
         )
         val m = C.materialize(cands, f)
         val foundChannels = m.channels.filter { it.foundFranchise }
-        assertEquals(89, foundChannels.size)
-        assertEquals(310, foundChannels.first().number)
+        // 89 numbers: SAGA-A (5 films) and the 88 first by name of the 89 four-film found ones.
+        assertEquals(88, foundChannels.size)
+        assertEquals(311, foundChannels.first().number)
         assertEquals(398, foundChannels.last().number)
         val names = foundChannels.map { it.name }
         assertEquals(names.sortedWith(Comparator(C::compareStrings)), names)
-        assertFalse(names.contains("FRANCHISE 000") || names.contains("FRANCHISE 004"))
+        assertFalse(names.contains("FRANCHISE 000") || names.contains("FRANCHISE 004") || names.contains("FRANCHISE 093"))
         assertEquals(listOf("SAGA-A"), m.channels.filter { it.category == CollectionCategory.FRANCHISES && it.collection }.map { it.name })
         assertEquals(listOf(399), numbers(m, CollectionCategory.FRANCHISES, collection = true))
-        assertEquals(5, m.overCapFound)
+        assertEquals(6, m.overCapFound)
         assertEquals(1, m.overCapFranchises)
         assertEquals(listOf(400), numbers(m, CollectionCategory.CUSTOM))
 
-        // Switching six found franchises off frees the block.
-        val m2 = C.materialize(cands, f.filterIndexed { i, _ -> i !in 5..10 })
+        // Switching seven found franchises off frees the block.
+        val m2 = C.materialize(cands, f.filterIndexed { i, _ -> i !in 5..11 })
         assertEquals(0, m2.overCapFound + m2.overCapFranchises)
-        assertEquals(90, m2.channels.count { it.category == CollectionCategory.FRANCHISES })
+        assertEquals(89, m2.channels.count { it.category == CollectionCategory.FRANCHISES })
         assertEquals(listOf(398, 399), numbers(m2, CollectionCategory.FRANCHISES, collection = true))
     }
 
@@ -316,12 +318,13 @@ class CollectionsTest {
             candidate("saga-%02d".format(it), CollectionCategory.FRANCHISES, films = if (it == 7 || it == 20 || it == 41) 3 else 5)
         }
         val m = C.materialize(cands)
-        assertEquals((310..399).toList(), numbers(m, CollectionCategory.FRANCHISES))
-        assertEquals((1_010_000..1_010_089).toList(), ids(m, CollectionCategory.FRANCHISES))
+        assertEquals((311..399).toList(), numbers(m, CollectionCategory.FRANCHISES))
+        assertEquals((1_010_000..1_010_088).toList(), ids(m, CollectionCategory.FRANCHISES))
         val kept = m.channels.map { it.name }
-        assertFalse(kept.contains("SAGA-07") || kept.contains("SAGA-20") || kept.contains("SAGA-41"))
+        // The three 3-film ones, then the last by name of the 5-film ones (SAGA-92), are left out.
+        assertFalse(kept.contains("SAGA-07") || kept.contains("SAGA-20") || kept.contains("SAGA-41") || kept.contains("SAGA-92"))
         assertEquals(kept.sortedWith(Comparator(C::compareStrings)), kept)
-        assertEquals(3, m.overCapFranchises)
+        assertEquals(4, m.overCapFranchises)
         assertEquals(0, m.overCapCustom)
         assertEquals(emptyList<Int>(), numbers(m, CollectionCategory.CUSTOM))
     }
@@ -341,5 +344,19 @@ class CollectionsTest {
             "4,3,5,2,1 skipped 0",
             kept(Triple("1", "alpha", 3), Triple("2", "Zed", 3), Triple("3", "SAW 2", 3), Triple("4", "SAW 10", 3), Triple("5", "ZED", 3)),
         )
+    }
+
+    /** Static numbers (FranchiseNumbering): a franchise switched on later takes a free number and nobody moves. */
+    @Test fun aNewFranchiseTakesTheLowestFreeNumberAndNobodyMoves() {
+        val first = C.materialize(emptyList(), listOf(found(3), found(5)))
+        assertEquals(listOf(311, 312), first.channels.map { it.number })
+        // ALPHA-sorting FRANCHISE 001 comes first, yet takes the free CH 313: the two before it stay put.
+        val second = C.materialize(emptyList(), listOf(found(1), found(3), found(5)), numberMap = first.numberMap)
+        assertEquals(mapOf("FRANCHISE 003" to 311, "FRANCHISE 005" to 312, "FRANCHISE 001" to 313), second.channels.associate { it.name to it.number })
+        // One switched off leaves a gap, and it gets its number back when switched on again.
+        val third = C.materialize(emptyList(), listOf(found(1), found(5)), numberMap = second.numberMap)
+        assertEquals(mapOf("FRANCHISE 005" to 312, "FRANCHISE 001" to 313), third.channels.associate { it.name to it.number })
+        val fourth = C.materialize(emptyList(), listOf(found(1), found(3), found(5)), numberMap = third.numberMap)
+        assertEquals(second.channels.associate { it.name to it.number }, fourth.channels.associate { it.name to it.number })
     }
 }

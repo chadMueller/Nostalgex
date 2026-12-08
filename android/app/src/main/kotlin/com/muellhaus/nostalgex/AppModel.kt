@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.muellhaus.nostalgex.engine.ChannelConfig
 import com.muellhaus.nostalgex.engine.LiveChannels
+import com.muellhaus.nostalgex.engine.LiveFranchises
 import com.muellhaus.nostalgex.engine.OpenInJellyfin
 import com.muellhaus.nostalgex.engine.OpenInPlex
 import com.muellhaus.nostalgex.engine.OpenOnWeather
@@ -880,6 +881,17 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** A copy fetched from nostalgex.app that passed the checks, waiting for the next guide rebuild (N-074). Never applied under a playing guide on its own. */
     @Volatile private var pendingChannels: ChannelConfig? = null
 
+    /** franchises.json the same way (LiveFranchises): the last good copy fetched from nostalgex.app, else the bundled one. */
+    private val liveFranchises = LiveChannelsSetup.createFranchises(context)
+    /** franchises.json: the dictionary the franchise builder and the fold read. Files only, no network on this path. */
+    @Volatile private var franchiseDefinitions: Deferred<List<FranchiseDefinition>> = scope.async(Dispatchers.Default) {
+        runCatching { liveFranchises.load() }.getOrNull()
+            ?.also { Log.i(TAG, "CONFIG franchises.json v${it.version} (${it.source}), ${it.definitions.size} entries") }?.definitions
+            ?: runCatching { FranchiseBuilder.parseDefinitions(asset("franchises.json")) }.getOrDefault(emptyList())
+    }
+    /** A franchises.json fetched from nostalgex.app that passed the checks, waiting for the next guide rebuild, as [pendingChannels]. */
+    @Volatile private var pendingFranchises: LiveFranchises.Refresh.Updated? = null
+
     // ── LOCAL WEATHER, CH 299 (I-016) ──
 
     val weather = WeatherController(context, scope)
@@ -965,6 +977,13 @@ class AppModel(private val context: Context) : Playback.Listener {
         channelData = CompletableDeferred(fresh to memberships)
     }
 
+    private fun adoptPendingFranchises() {
+        val fresh = pendingFranchises ?: return
+        pendingFranchises = null
+        Log.i(TAG, "CONFIG franchises.json v${fresh.version} applied at this guide rebuild, ${fresh.definitions.size} entries")
+        franchiseDefinitions = CompletableDeferred(fresh.definitions)
+    }
+
     /**
      * At launch and about every 24 hours while the app runs, ask the site for channels.json, behind everything else (its own thread, an 8 second
      * limit). A copy that fails the checks is thrown away and the one in use stays (LiveChannels).
@@ -979,18 +998,24 @@ class AppModel(private val context: Context) : Playback.Listener {
                 is LiveChannels.Refresh.Unchanged -> Log.i(TAG, "CONFIG live channels.json unchanged")
                 is LiveChannels.Refresh.Kept -> Log.i(TAG, "CONFIG live channels.json not used (${r.reason}); keeping the copy in use")
             }
+            // franchises.json the same way, behind the channels (LiveFranchises).
+            val tf = SystemClock.elapsedRealtime()
+            when (val f = liveFranchises.refresh()) {
+                is LiveFranchises.Refresh.Updated -> { pendingFranchises = f; Log.i(TAG, "CONFIG live franchises.json v${f.version} kept, applies at the next guide rebuild") }
+                is LiveFranchises.Refresh.Unchanged -> Log.i(TAG, "CONFIG live franchises.json unchanged (${SystemClock.elapsedRealtime() - tf} ms)")
+                is LiveFranchises.Refresh.Kept -> Log.i(TAG, "CONFIG live franchises.json not used (${f.reason}); keeping the copy in use")
+            }
             delay(LiveChannels.REFRESH_MS)
         }
-    }
-    /** franchises.json: the dictionary the franchise builder and the fold read. */
-    private val franchiseDefinitions: Deferred<List<FranchiseDefinition>> = scope.async(Dispatchers.Default) {
-        runCatching { FranchiseBuilder.parseDefinitions(asset("franchises.json")) }.getOrDefault(emptyList())
     }
     private val manifestStore = FileManifestStore(context)
     private var signInJob: Job? = null
     private var clockJob: Job? = null
 
     init {
+        // 1.0.36 turned STAR TREK, FAST & FURIOUS and JASON BOURNE off by default; an install that has a lineup keeps them as they were.
+        prefs.migrateFranchiseDefaultsIfNeeded().takeIf { it.isNotEmpty() }
+            ?.let { Log.i(TAG, "FRANCHISES: kept the former defaults as they were (${it.sorted().joinToString(", ")})") }
         watchReporter.setChoices(prefs.showNowPlaying, prefs.markWatched)
         playback.quality = streamQuality
         playback.mediaBrowserServer = mbServer
@@ -2316,6 +2341,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private suspend fun buildLineup(items: List<MediaItem>, source: String, onBuild: (Int, Int) -> Unit = { _, _ -> }, onSchedule: () -> Unit = {}): Lineup = withContext(Dispatchers.Default) {
         val t0 = SystemClock.elapsedRealtime()
         adoptPendingChannels()
+        adoptPendingFranchises()
         val (config, memberships) = channelData.await()
         withContext(Dispatchers.Main) { bundles = config.bundles }
         // Only the wait: the parse itself runs while the library is read.
@@ -2326,6 +2352,16 @@ class AppModel(private val context: Context) : Playback.Listener {
         lineup.watershed = prefs.watershed
         lineup.episodeOrder = prefs.episodeOrder
         lineup.franchiseChoices = franchiseChoices()
+        // Static franchise numbers: each franchise channel keeps the number it was first given (FranchiseNumbering). An install
+        // from before 1.0.36 keeps the old gate for every franchise until this build has frozen today's numbers.
+        lineup.keepAll = prefs.franchiseNumbersAwaitFreeze
+        // A new install has no numbers to freeze: write an empty map, so it never looks like an old one at its next launch.
+        if (!lineup.keepAll && !prefs.hasFranchiseNumbers) prefs.franchiseNumbers = emptyMap()
+        lineup.numberMap = prefs.franchiseNumbers
+        lineup.onNumberMap = { map ->
+            prefs.franchiseNumbers = map
+            Log.i(TAG, "FRANCHISES: ${map.size} static number(s) remembered")
+        }
         lineup.setWeather(weatherRow())
         var built = 0
         val switchedOn = lineup.build(items, prefs.enabledBundles, serverCollections) { done, total ->

@@ -9,7 +9,7 @@ import java.util.Locale
  * `CollectionCategory`. [wire] is the web tuner's and the Roku port's string.
  */
 enum class CollectionCategory(val wire: String) {
-    /** FRANCHISES: movie series and sequels, CH 310-399 with the found franchises. */
+    /** FRANCHISES: movie series and sequels, CH 311-399 with the found franchises. */
     FRANCHISES("franchises"),
     /** OTHER COLLECTIONS: actors, directors and the viewer's own sets, CH 400-499. */
     CUSTOM("custom"),

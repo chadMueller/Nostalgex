@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.muellhaus.nostalgex.engine.ChannelConfig
 import com.muellhaus.nostalgex.engine.EpisodeOrder
+import com.muellhaus.nostalgex.engine.FranchiseBuilder
+import com.muellhaus.nostalgex.engine.FranchiseNumbering
 import com.muellhaus.nostalgex.engine.GuideTextSize
 import com.muellhaus.nostalgex.engine.GuideTimeout
 import com.muellhaus.nostalgex.engine.LanguageChoice
@@ -136,7 +138,7 @@ class Prefs(private val prefs: SharedPreferences) {
     /**
      * Franchises switched on and off by stable id ("dict:STAR WARS", "tmdb:2806"), under the
      * Apple TV's keys (PreferenceSync). A franchise in neither set takes its default: a stock
-     * classic on, a found franchise on only if the dictionary says so (FranchiseDictionary.isOn).
+     * classic on, a found franchise off (since 1.0.36 no entry in franchises.json is on by default; FranchiseDictionary.isOn).
      */
     var enabledFranchises: Set<String>
         get() = prefs.getStringSet("nostalgex_enabled_franchises", null) ?: emptySet()
@@ -145,6 +147,40 @@ class Prefs(private val prefs: SharedPreferences) {
     var disabledFranchises: Set<String>
         get() = prefs.getStringSet("nostalgex_disabled_franchises", null) ?: emptySet()
         set(value) = prefs.edit().putStringSet("nostalgex_disabled_franchises", value).apply()
+
+    /**
+     * Static franchise channel numbers, `key=number` strings (FranchiseNumbering.encode), under the Apple TV's key. Synced
+     * with the rest of the settings; the key's presence, even holding nothing, says today's numbers were frozen.
+     */
+    var franchiseNumbers: Map<String, Int>
+        get() = FranchiseNumbering.decode(prefs.getStringSet(FranchiseNumbering.STORAGE_KEY, null) ?: emptySet())
+        set(value) = prefs.edit().putStringSet(FranchiseNumbering.STORAGE_KEY, FranchiseNumbering.encode(value).toSet()).apply()
+
+    /**
+     * An install from before 1.0.36 that has not frozen its franchise numbers yet: a lineup was chosen once, and no
+     * numbers were ever stored. Until the first build that knows its franchises freezes them, every franchise keeps the
+     * old gate (3+ films), so the 12 hour rule never takes away a channel the viewer already has.
+     */
+    val franchiseNumbersAwaitFreeze: Boolean get() = prefs.contains("enabledBundles") && !hasFranchiseNumbers
+
+    /** Numbers were stored once, even an empty map: a new install writes one at its first build so it never looks like an old one. */
+    val hasFranchiseNumbers: Boolean get() = prefs.contains(FranchiseNumbering.STORAGE_KEY)
+
+    /**
+     * 1.0.36 turned STAR TREK and FAST & FURIOUS off by default (and JASON BOURNE left the stock franchises' defaults).
+     * Once per install, at launch: an install that has chosen a lineup before records the former defaults as switched
+     * on unless the viewer switched them off, so no channel leaves anyone's guide. A new install only sets the flag
+     * and starts with them off. Returns the ids it recorded, empty when nothing changed (FranchiseBuilder.freezeFormerDefaults).
+     */
+    fun migrateFranchiseDefaultsIfNeeded(): Set<String> {
+        if (prefs.getBoolean("nostalgex_franchise_defaults_frozen", false)) return emptySet()
+        prefs.edit().putBoolean("nostalgex_franchise_defaults_frozen", true).apply()
+        if (!prefs.contains("enabledBundles")) return emptySet()
+        val frozen = FranchiseBuilder.freezeFormerDefaults(enabledFranchises, disabledFranchises)
+        if (frozen == enabledFranchises) return emptySet()
+        enabledFranchises = frozen
+        return frozen
+    }
 
     /** Server collections switched on, by collection id; every collection starts off. The Apple TV's key. */
     var enabledCollections: Set<String>
@@ -171,7 +207,7 @@ class Prefs(private val prefs: SharedPreferences) {
 
     /**
      * SYNC WITH MY OTHER ANDROID TVS (Settings > SERVERS & ACCOUNTS, the Apple TV's iCloud row): per TV, off by default, and never
-     * itself synced. Off, nothing is mirrored for the backup; on, the 13 settings in SyncedPreferences are (SettingsBackup).
+     * itself synced. Off, nothing is mirrored for the backup; on, the 14 settings in SyncedPreferences are (SettingsBackup).
      */
     var settingsBackup: Boolean
         get() = prefs.getBoolean(SettingsBackup.ENABLED_KEY, false)

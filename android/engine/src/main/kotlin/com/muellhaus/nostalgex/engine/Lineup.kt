@@ -42,6 +42,22 @@ class Lineup(
 
     @Volatile var franchiseChoices = FranchiseChoices()
 
+    /**
+     * The remembered static franchise numbers (FranchiseNumbering, key "f:dict:ROCKY" or "c:<collection id>"). Every
+     * franchise build numbers from them; the new map goes to [onNumberMap] when it changed.
+     */
+    @Volatile var numberMap: Map<String, Int> = emptyMap()
+
+    /**
+     * True until an install from before 1.0.36 has frozen its numbers: every franchise then keeps the old gate (3+
+     * films), so the 12 hour rule never takes away a channel the viewer already has. Cleared by the first franchise
+     * build, which freezes today's numbers.
+     */
+    @Volatile var keepAll = false
+
+    /** Told the franchise number map to remember, when a build changed it or froze it. */
+    @Volatile var onNumberMap: ((Map<String, Int>) -> Unit)? = null
+
     /** The server's collections, read with the library. */
     private var collections: List<ServerCollection> = emptyList()
 
@@ -65,7 +81,7 @@ class Lineup(
         channels = select(lastBundles)
     }
 
-    /** Runtime channels: found franchises and server collections, CH 310-499. */
+    /** Runtime channels: found franchises and server collections, CH 311-499. */
     private var runtime: List<GuideChannel> = emptyList()
 
     /** The pools built at the last library load: the chosen packages' channels, or every channel if those filled nothing. */
@@ -167,8 +183,15 @@ class Lineup(
             franchiseDefinitions, FRANCHISES_BUNDLE in bundles, c.enabledFranchises, c.disabledFranchises,
             eligible, stock, classicIds, memberships, config.exclusiveRules,
             FranchiseLineup.CollectionInput(collections, Collections.indexLibrary(eligible) { it.serverUrl ?: "" }, staticChannels, c.enabledCollections),
+            numberMap = numberMap, keepAll = keepAll,
         )
         franchises = result
+        // The first build after the update freezes today's numbers; later ones remember a new franchise's number.
+        if (keepAll || result.numberMap != numberMap) {
+            numberMap = result.numberMap
+            keepAll = false
+            onNumberMap?.invoke(result.numberMap)
+        }
         for (id in classicIds) pools[id] = (rulePools[id] ?: emptyList()) + (result.stockAdditions[id] ?: emptyList())
         runtime = result.channels.map { ch ->
             GuideChannel(
@@ -300,8 +323,10 @@ class Lineup(
         val packageOn = FRANCHISES_BUNDLE in bundles
         val classicIds = franchiseBundle()?.channelIDs ?: emptyList()
         val switchedOff = franchises?.switchedOffStock ?: emptySet()
+        // So does one this library cannot fill for 12 hours (1.0.36).
+        val shortStock = franchises?.shortStock ?: emptySet()
         val picked = config.channels.filter { it.id in ids && it.id in available }
-            .filter { FranchiseLineup.stockVisible(it.id, packageOn, classicIds, switchedOff) }
+            .filter { FranchiseLineup.stockVisible(it.id, packageOn, classicIds, switchedOff, shortStock) }
             .map { GuideChannel(it, pools.getValue(it.id).filter { item -> item.duration > 0 }) }
         // Found franchises and franchise collections go with the package; other collections air when switched on.
         val dynamic = runtime.filter { it.def.category != CollectionCategory.FRANCHISES.wire || packageOn }

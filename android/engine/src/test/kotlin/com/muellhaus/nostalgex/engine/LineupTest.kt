@@ -41,12 +41,12 @@ class LineupTest {
     private fun lineup() = Lineup(config, memberships, DailyManifest(zone, InMemoryManifestStore()), "test")
 
     /**
-     * Server collections in the guide: a franchise collection at CH 310 while FRANCHISES is on,
+     * Server collections in the guide: a franchise collection at CH 311 while FRANCHISES is on,
      * another collection at CH 400 whatever the package, both scheduled and in the sidebar, and
      * each gone when its switch is (materializeDynamicChannels, applyBundleFilter).
      */
     @Test
-    fun serverCollectionsBecomeChannelsAt310And400() {
+    fun serverCollectionsBecomeChannelsAt311And400() {
         val definitions = FranchiseBuilder.parseDefinitions(repoRoot.resolve("franchises.json").readText())
         // Unrelated titles, as on the emulator's Jellyfin: "Film 1, 2, 3" would read as a numbered series.
         val titles = mapOf("m1" to "Night of the Living Dead", "m2" to "Carnival of Souls", "m3" to "House on Haunted Hill",
@@ -66,7 +66,7 @@ class LineupTest {
         assertEquals(CollectionCategory.FRANCHISES, categories["BLENDER OPEN MOVIE TRILOGY"])
         val byNumber = l.channels.associateBy { it.number }
         assertEquals("NIGHT HORRORS", byNumber[400]?.name)
-        assertEquals("BLENDER OPEN MOVIE TRILOGY", byNumber[310]?.name)
+        assertEquals("BLENDER OPEN MOVIE TRILOGY", byNumber[311]?.name)
         assertEquals(listOf("m1", "m2", "m3"), byNumber.getValue(400).pool.map { it.ratingKey })
         assertEquals(l.channels.sortedBy { it.number }.map { it.id }, l.channels.map { it.id })
         l.rebuildSchedules(ZonedDateTime.of(2026, 10, 29, 20, 15, 0, 0, zone))
@@ -80,6 +80,39 @@ class LineupTest {
         // Its own switch off: gone too.
         l.setFranchiseChoices(Lineup.FranchiseChoices(), setOf("nostalgex"))
         assertEquals(emptyList<Int>(), l.channels.map { it.number }.filter { it >= 300 })
+    }
+
+    /**
+     * Enrichment that lands after the first franchise pass (Apple TV e08430f1). A franchise found only through its TMDB
+     * collection id appears when the rebuild holds the rows (the background refresh rebuilds when the enriched items differ),
+     * takes the next free number, and nothing already on moves, even though its name sorts first.
+     */
+    @Test
+    fun aFranchiseFoundByLateEnrichmentTakesTheNextFreeNumberAndNothingMoves() {
+        val definitions = FranchiseBuilder.parseDefinitions(repoRoot.resolve("franchises.json").readText())
+        fun films(prefix: String, collection: Int, name: String, enriched: Boolean) = (1..3).map { i ->
+            MediaItem(
+                ratingKey = "$prefix$i", title = "$prefix piece $i", type = "movie", duration = 240, librarySource = "movie",
+                serverUrl = "srv", tmdbID = (collection * 10 + i).toLong(),
+                enrichment = if (enriched) Enrichment(franchiseID = collection.toDouble(), franchiseName = name) else null,
+            )
+        }
+        val l = Lineup(config, memberships, DailyManifest(zone, InMemoryManifestStore()), "test", "plex", definitions)
+        l.franchiseChoices = Lineup.FranchiseChoices(enabledFranchises = setOf("tmdb:100", "tmdb:200"))
+        val bundles = setOf("nostalgex", "franchises")
+        val filler = library(300, 6).map { it.copy(serverUrl = "srv") }
+
+        // First pass: only the Zulu Saga rows are in the enrichment cache.
+        l.build(filler + films("zulu", 100, "Zulu Saga", true) + films("aard", 200, "Aardvark Saga", false), bundles)
+        assertEquals(listOf("ZULU SAGA" to 311), l.channels.filter { it.number >= 300 }.map { it.name to it.number })
+        assertTrue("f:tmdb:100" in l.numberMap)
+
+        // The rows arrive: a rebuild of the same library with the enrichment attached.
+        l.build(filler + films("zulu", 100, "Zulu Saga", true) + films("aard", 200, "Aardvark Saga", true), bundles)
+        val numbers = l.channels.filter { it.number >= 300 }.associate { it.name to it.number }
+        assertEquals(mapOf("ZULU SAGA" to 311, "AARDVARK SAGA" to 312), numbers)
+        assertEquals(311, l.numberMap["f:tmdb:100"])
+        assertEquals(312, l.numberMap["f:tmdb:200"])
     }
 
     @Test

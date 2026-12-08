@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-08 (Android: franchise rules, sticky numbers, 12 hour gate; branch `android/franchise-12h-sticky`)
+
+**Why.** The Apple TV 1.0.36 build changed how franchise channels are chosen and numbered (287dc27a, 95790feb, 1059455a, e4450edd, cbe792ee, with the golden files and DEVLOG at e1a4f910). Android's engine reads the same `franchises.json` and golden files, so it had to follow. Chad approved the port on 2026-12-08. Owen Voke's original port (PR #151) is the base this builds on.
+
+**Changed.** `FranchiseBuilder.kt` gets the shows rule (2 or more shows, or 1 show plus 1 film) and the 720 minute gate (films plus episodes; a missing running time counts as 100 for a film, 22 for an episode). A channel already kept stays even under 12 hours, and everything counts as kept until the first build after the update freezes it. `FranchiseNumbering.kt` (new) is the sticky number map, stable id to number, ported from `assignStickyNumbers`; found franchises start at CH 311 (`Collections.kt`), and the map is saved and restored with the other settings (14 synced keys now). `FranchiseLineup.kt` and `Lineup.kt`: stock folds apply only while the stock id is in the lineup, and a stock franchise channel hides when the library is under 12 hours. `Prefs.kt`: STAR TREK, FAST & FURIOUS and JASON BOURNE start off on a new install; an install that already had them freezes its current state. `LiveFranchises.kt` (new) fetches `franchises.json` live like `channels.json` (ETag, validated, bundled copy as the fallback) and applies it at the next guide rebuild. The 17 new entries come in with the shared `franchises.json`. `channels.json` v51 (2891d5f0) is not in this branch; it goes live after the port is public.
+
+**State.** Engine and app unit tests read `scripts/franchise-golden.json` and `scripts/franchise-lineup-golden.json` at e1a4f910. Branch not merged. Not run on the Google TV; the emulator is the only check.
+
+**Enrichment that lands after the franchise pass (Apple TV e08430f1).** Ported as behaviour, not as code. The Apple TV had to save how many collection rows its found franchises were built with, because it restores found franchises from the library snapshot. Android keeps no found franchises on disk: every `buildLineup` runs the builder over the enriched items, and the background refresh rebuilds whenever the enriched items differ from the guide's (`LibraryRefresh`, "enrichment changed"). So a collection-only franchise (JAMES BOND, ROCKY, X-MEN) appears at the next rebuild after its rows land, takes the next free number and nothing on the guide moves (the sticky map). `LineupTest.aFranchiseFoundByLateEnrichmentTakesTheNextFreeNumberAndNothingMoves` pins that, with the late franchise's name sorting before the one already on.
+
+**Open.** Android freezes at the first guide build after the update, Apple TV waits for the found-franchise pass. The iCloud style merge of number maps is not wired on Android (the map rides Auto Backup with the other settings).
+
 ## 2026-12-07 (Roku 1.0.16 is live: the go-live sync)
 
 **Shipped.** Roku 1.0.16 (build 16) is on the Roku Channel Store, published 2026-12-07 (Pacific, Dec 8 UTC). It holds OPEN ON WEATHER, the holiday banner at the channel name's size at every GUIDE TEXT SIZE step, and the fix for the 0% loading ring that stayed over a playing picture after CH 299 (the keep-awake Video node's own spinner, hidden by `enableUI="false"`). Tag `roku-v1.0.16` on `1b8e2935` (PR #349), signed package recorded in `roku/releases.tsv` (PR #351).

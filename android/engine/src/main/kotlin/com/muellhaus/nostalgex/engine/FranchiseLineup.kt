@@ -21,7 +21,8 @@ import java.util.Locale
  *   2. while the package is on, what a classic covers joins that classic's pool;
  *   3. the server's collections are classified and folded against the classics and the
  *      found franchises that are left;
- *   4. the found franchises and the franchise collections that are on share CH 310-399.
+ *   4. the found franchises and the franchise collections that are on share CH 311-399, each on its own static number
+ *      (FranchiseNumbering).
  */
 object FranchiseLineup {
     /** A franchise the builder found, as Settings lists it (FoundFranchise). */
@@ -70,6 +71,8 @@ object FranchiseLineup {
         val stockAdditions: Map<Int, List<MediaItem>>,
         /** The classics the viewer switched off in the franchise list. */
         val switchedOffStock: Set<Int>,
+        /** The classics whose pool, folds included, runs under 12 hours: they stay off the guide (stockChannelOnAir). */
+        val shortStock: Set<Int>,
         val rows: List<Row>,
         val candidates: List<Collections.Candidate>,
         /** Every runtime channel, in number order. */
@@ -77,6 +80,8 @@ object FranchiseLineup {
         val overCapFound: Int,
         val overCapFranchises: Int,
         val overCapCustom: Int,
+        /** The franchise numbers to remember after this build (FranchiseNumbering). */
+        val numberMap: Map<String, Int> = emptyMap(),
     )
 
     // ── Choices ──────────────────────────────────────────────────────────
@@ -334,11 +339,12 @@ object FranchiseLineup {
 
     /**
      * Whether a channel is in the guide, as far as the FRANCHISES package decides it
-     * (applyBundleFilter). A classic switched off in the franchise list leaves on its own;
-     * runtime franchise channels all go with the package; anything else isn't its to decide.
+     * (applyBundleFilter). A classic switched off in the franchise list leaves on its own, as does one the
+     * library cannot fill for 12 hours (`shortStock`, 1.0.36); runtime franchise channels all go with the
+     * package; anything else isn't its to decide.
      */
-    fun stockVisible(channelID: Int, packageOn: Boolean, bundleChannelIDs: List<Int>, switchedOffStock: Set<Int>) =
-        channelID !in bundleChannelIDs || (packageOn && channelID !in switchedOffStock)
+    fun stockVisible(channelID: Int, packageOn: Boolean, bundleChannelIDs: List<Int>, switchedOffStock: Set<Int>, shortStock: Set<Int> = emptySet()) =
+        channelID !in bundleChannelIDs || (packageOn && channelID !in switchedOffStock && channelID !in shortStock)
 
     fun runtimeVisible(channel: Collections.CollectionChannel, packageOn: Boolean) =
         channel.category != CollectionCategory.FRANCHISES || packageOn
@@ -364,12 +370,19 @@ object FranchiseLineup {
         collections: CollectionInput?,
         itemKey: (MediaItem) -> String = { it.ratingKey },
         enrichmentFor: (MediaItem) -> Enrichment? = { it.enrichment },
+        /** Stored static franchise numbers; the keys "f:<stableID>" also mark the channels the viewer has, which keep the old gate. */
+        numberMap: Map<String, Int> = emptyMap(),
+        /** True until an install from before 1.0.36 has frozen its numbers: every franchise keeps the old gate. */
+        keepAll: Boolean = false,
     ): Result {
         // Music videos live in a movie-typed library and are never franchise films.
         val movies = items.filter { it.type == "movie" && it.librarySource.ifEmpty { "movie" } == "movie" }
         val tvItems = items.filter { it.type == "episode" }
         val groupings = FranchiseBuilder.build(
             movies, tvItems, definitions, stockChannels.filter { it.id in bundleChannelIDs }.map { it.id }, enrichmentFor = enrichmentFor,
+            // A franchise holding a static number is a channel the viewer has: it keeps the old gate (1.0.36).
+            kept = numberMap.keys.filter { it.startsWith("f:") }.mapTo(HashSet()) { it.substring(2) },
+            keepAll = keepAll,
         )
         val found = foundFromGroupings(groupings, enabledIDs, disabledIDs, definitions)
 
@@ -380,6 +393,8 @@ object FranchiseLineup {
 
         val rows = listRows(definitions, bundleChannelIDs, unioned, found, enabledIDs, disabledIDs, itemKey)
         val switchedOffStock = switchedOffStockChannelIDs(definitions, enabledIDs, disabledIDs)
+        // A stock franchise channel whose pool (folds included) runs under 12 hours stays off the guide (1.0.36).
+        val shortStock = franchiseStock.filter { !FranchiseBuilder.stockChannelOnAir(it.itemPool) }.mapTo(java.util.TreeSet()) { it.id }
 
         val candidates = collections?.let { col ->
             val targets = foldTargets(definitions, franchiseStock, found, itemKey)
@@ -398,10 +413,13 @@ object FranchiseLineup {
         } ?: emptyList()
 
         val dynamicFound = if (packageOn) found.filter { !it.isCovered && it.enabled } else emptyList()
-        val materialized = Collections.materialize(candidates, dynamicFound.map { Collections.FoundFranchiseEntry(it.id, it.name, it.movies, it.tvItems) })
+        val materialized = Collections.materialize(
+            candidates, dynamicFound.map { Collections.FoundFranchiseEntry(it.id, it.name, it.movies, it.tvItems) },
+            numberMap = numberMap, inheritsFor = { FranchiseBuilder.inheritedIDs(it, definitions) },
+        )
         return Result(
-            found, stockAdditions, switchedOffStock, rows, candidates, materialized.channels,
-            materialized.overCapFound, materialized.overCapFranchises, materialized.overCapCustom,
+            found, stockAdditions, switchedOffStock, shortStock, rows, candidates, materialized.channels,
+            materialized.overCapFound, materialized.overCapFranchises, materialized.overCapCustom, materialized.numberMap,
         )
     }
 }

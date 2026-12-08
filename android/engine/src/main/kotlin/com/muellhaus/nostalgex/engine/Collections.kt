@@ -63,8 +63,9 @@ object Collections {
     const val FRANCHISE_COLLECTION_ID_BASE = DYNAMIC_BASE + CATEGORY_STRIDE
     const val ID_BASE = DYNAMIC_BASE + 2 * CATEGORY_STRIDE
 
-    // Found franchises and franchise collections: one pool, CH 310-399.
-    const val FRANCHISE_NUMBER_BASE = 310
+    // Found franchises and franchise collections: one pool, CH 311-399 (CH 310 is the stock ROCKY since 1.0.36).
+    // Mirrors DynamicChannelBlock.displayNumberBase.
+    const val FRANCHISE_NUMBER_BASE = 311
     const val FRANCHISE_NUMBER_END = 399
     const val FRANCHISE_CAPACITY = FRANCHISE_NUMBER_END - FRANCHISE_NUMBER_BASE + 1
 
@@ -140,7 +141,7 @@ object Collections {
         val byShow: Map<String, List<MediaItem>>,
     )
 
-    /** A found franchise for the CH 310-399 pool, `materialize`'s `opts.found` entry. */
+    /** A found franchise for the CH 311-399 pool, `materialize`'s `opts.found` entry. */
     data class FoundFranchiseEntry(
         val id: String,
         val name: String,
@@ -174,6 +175,8 @@ object Collections {
         val overCapCustom: Int,
         /** Found franchises past the franchise block. */
         val overCapFound: Int,
+        /** The franchise numbers to remember after this build (FranchiseNumbering). */
+        val numberMap: Map<String, Int> = emptyMap(),
     )
 
     /** One entry for [keptInDisplayOrder]. */
@@ -469,15 +472,22 @@ object Collections {
     /**
      * Swift `materializeDynamicChannels`: every runtime channel, in number order.
      *
-     * The franchise pool (CH 310-399): the [found] franchises (switched on, no stock channel
-     * covering them) and the enabled, unfolded candidates classified FRANCHISES. When more than
-     * 90 are on, the ones with the most films stay, then the kept ones are numbered by name,
-     * then stable id (`f:` found, `c:` collection). Ids stay per kind, in numbering order.
+     * The franchise pool (CH 311-399): the [found] franchises (switched on, no stock channel
+     * covering them) and the enabled, unfolded candidates classified FRANCHISES. Each keeps the number it
+     * was first given ([numberMap], FranchiseNumbering); a new one takes the lowest free number, several
+     * at once A to Z, so an empty map is the old A to Z numbering. When more than 89 are on, the ones with
+     * the most films stay. Ids stay per kind, in numbering order. [inheritsFor] lists the found ids a curated
+     * franchise took over; the new map comes back as `numberMap`.
      *
      * OTHER COLLECTIONS (CH 400-499): the other enabled, unfolded candidates in list order,
      * the first 100. Anything switched on past a block is not built.
      */
-    fun materialize(candidates: List<Candidate>, found: List<FoundFranchiseEntry> = emptyList()): Materialized {
+    fun materialize(
+        candidates: List<Candidate>,
+        found: List<FoundFranchiseEntry> = emptyList(),
+        numberMap: Map<String, Int> = emptyMap(),
+        inheritsFor: (String) -> List<String> = { emptyList() },
+    ): Materialized {
         val entries = ArrayList<BlockEntry<Any>>()
         for (f in found) entries.add(BlockEntry(f.name, "f:${f.id}", f.movies.size, f))
         val others = ArrayList<Candidate>()
@@ -491,11 +501,19 @@ object Collections {
         }
 
         val channels = ArrayList<CollectionChannel>()
-        val pool = keptInDisplayOrder(entries, FRANCHISE_CAPACITY)
+        val numbering = FranchiseNumbering.assign(
+            entries.map { e ->
+                val inherits = (e.value as? FoundFranchiseEntry)?.let { f -> inheritsFor(f.id).map { "f:$it" } } ?: emptyList()
+                FranchiseNumbering.Entry(e.stableID, e.name, e.films, inherits)
+            },
+            numberMap, FRANCHISE_NUMBER_BASE, FRANCHISE_CAPACITY,
+        )
+        val kept = entries.filter { it.stableID in numbering.numbers }.sortedBy { numbering.numbers.getValue(it.stableID) }
         var foundCount = 0
         var collectionCount = 0
-        pool.kept.forEachIndexed { slot, e ->
-            val number = FRANCHISE_NUMBER_BASE + slot
+        for (e in kept) {
+            val number = numbering.numbers.getValue(e.stableID)
+            val slot = number - FRANCHISE_NUMBER_BASE
             val color = COLORS[slot % COLORS.size]
             when (val v = e.value) {
                 is FoundFranchiseEntry -> channels.add(CollectionChannel(
@@ -510,7 +528,7 @@ object Collections {
                 ))
             }
         }
-        val keptStable = pool.kept.mapTo(HashSet()) { it.stableID }
+        val keptStable = kept.mapTo(HashSet()) { it.stableID }
         val waiting = entries.filter { it.stableID !in keptStable }
         val overCapFound = waiting.count { it.value is FoundFranchiseEntry }
         val overCapFranchises = waiting.size - overCapFound
@@ -528,7 +546,7 @@ object Collections {
             ))
             slot++
         }
-        return Materialized(channels, overCapFranchises + overCapCustom, overCapFranchises, overCapCustom, overCapFound)
+        return Materialized(channels, overCapFranchises + overCapCustom, overCapFranchises, overCapCustom, overCapFound, numbering.map)
     }
 
     // ── Network: Plex ──
