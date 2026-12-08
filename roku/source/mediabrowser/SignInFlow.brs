@@ -374,10 +374,14 @@ end function
 ' users, typingName }: screen "picker", "find", "type" or "signin"; auth ""
 ' or "checking", "quick", "signing", "plex"; discovery "idle", "searching",
 ' "several" or "none"; picked true when a user tile was picked; users the
-' server's public user count.
+' server's public user count; help true while the "can't reach" screen is up.
 function NxSignInDefaultFocus(s as Object) as String
     if s.auth = "quick" then return "usePassword"
     if s.auth = "checking" or s.auth = "signing" or s.auth = "plex" then return "cancel"
+    ' The "can't reach" screen starts on TRY AGAIN.
+    if NxSignInIsBool(s.help) then
+        if s.help then return "tryAgain"
+    end if
     if s.screen = "find" then
         if s.discovery = "several" then return "found-0"
         if s.discovery = "none" then return "type"
@@ -451,6 +455,141 @@ function NxSignInCopy() as Object
         plexWaiting: "WAITING FOR AUTHORIZATION",
         plexFinding: "FINDING YOUR SERVERS"
     }
+end function
+
+' ── The "can't reach your server" screen ───────────────────────────────────
+' Upstream's Views/ConnectHelp.swift, the words the Apple TV puts up where a
+' single red line used to be, with "this Apple TV" changed to "this Roku". The
+' same shape for every backend: a title, one lead line, numbered steps, a
+' footer line that names the buttons, then TRY AGAIN (focused first) and BACK.
+' Only the steps differ where the fix does: Plex is Remote Access and the
+' network, Jellyfin and Emby are the address, the port and http or https.
+'
+' A problem is { kind, found, backend, reason, address }:
+'   plexUnreachable (totalServers,  none of the servers on the account
+'     ownedServers)                  answered: one of the three below, by the counts
+'   plexServerUnreachable (found)  signed in, the servers on the account are
+'                                  the viewer's, none answered
+'   plexSharedUnreachable (found)  only servers shared by someone else, none answered
+'   plexNoServer                   the account has no server
+'   plexTVUnreachable              plex.tv's server list didn't come back
+'   serverUnreachable              a Jellyfin or Emby address that didn't
+'                                  answer: backend, reason (the line
+'                                  NxSignInCheckMessage gives), address (what
+'                                  was tried)
+
+' Which Plex problem a set of servers that all stayed quiet is: the account's
+' count of servers and how many of them are the viewer's own.
+' ConnectHelp.plexProblem(totalServers:ownedServers:).
+function NxConnectHelpPlexProblem(totalServers as Integer, ownedServers as Integer) as Object
+    if totalServers = 0 then return { kind: "plexNoServer", found: 0 }
+    if ownedServers = 0 then return { kind: "plexSharedUnreachable", found: totalServers }
+    return { kind: "plexServerUnreachable", found: totalServers }
+end function
+
+' A made-up problem for the sign-in tour (tests/signin, ?help=NAME), so each
+' version of the screen can be looked at without a server that is down:
+' owned, owned3, shared, shared3, none, plextv, jellyfin, emby. invalid for
+' any other name.
+function NxConnectHelpFixture(name as String) as Dynamic
+    if name = "owned" then return { kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }
+    if name = "owned3" then return { kind: "plexUnreachable", totalServers: 3, ownedServers: 1 }
+    if name = "shared" then return { kind: "plexUnreachable", totalServers: 1, ownedServers: 0 }
+    if name = "shared3" then return { kind: "plexUnreachable", totalServers: 3, ownedServers: 0 }
+    if name = "none" then return { kind: "plexNoServer" }
+    if name = "plextv" then return { kind: "plexTVUnreachable" }
+    if name = "jellyfin" or name = "emby" then
+        return { kind: "serverUnreachable", backend: name, reason: NxSignInCheckMessage("unreachable", -7, name), address: "192.168.1.10:8096" }
+    end if
+    return invalid
+end function
+
+function NxConnectHelpIsProblem(problem as Dynamic) as Boolean
+    if type(problem) <> "roAssociativeArray" then return false
+    if not NxIsString(problem.kind) then return false
+    return problem.kind <> ""
+end function
+
+' Every fixed line the screen can show, as upstream's ConnectHelp.Copy.
+function NxConnectHelpCopy() as Object
+    return {
+        tryAgain: "TRY AGAIN",
+        plexTitle: "CAN'T REACH YOUR PLEX SERVER",
+        plexSteps: [
+            "Check that Plex Media Server is running.",
+            "Put this Roku on the same network as the server.",
+            "Not at home? Turn on Remote Access in Plex settings."
+        ],
+        plexFooter: "Then press TRY AGAIN.",
+        sharedTitle: "CAN'T REACH THE SHARED PLEX SERVER",
+        sharedSteps: [
+            "Ask the owner to check the server is running with Remote Access on.",
+            "Check that this Roku is online."
+        ],
+        noServerTitle: "NO PLEX SERVER ON THIS ACCOUNT",
+        noServerLead: "Nostalgex needs Plex Media Server running on a computer or NAS.",
+        noServerSteps: [
+            "Wrong account? Press BACK and sign in with the one your server uses.",
+            "New server? Check it's running and signed in to this account."
+        ],
+        plexTVTitle: "CAN'T REACH PLEX.TV",
+        plexTVLead: "Your server list didn't load.",
+        plexTVSteps: [
+            "Check that this Roku is online.",
+            "Wait a minute. plex.tv may be busy."
+        ],
+        serverFooter: "Then press TRY AGAIN, or BACK to fix the address."
+    }
+end function
+
+function NxConnectHelpPlexLead(found as Integer) as String
+    if found = 1 then return "Plex found your server, but it didn't answer."
+    return "Plex found " + found.ToStr() + " servers, but none answered."
+end function
+
+function NxConnectHelpSharedLead(found as Integer) as String
+    if found = 1 then return "The server shared with you didn't answer."
+    return "None of the " + found.ToStr() + " servers shared with you answered."
+end function
+
+function NxConnectHelpServerSteps(backend as String) as Object
+    name = NxKindName(backend)
+    return [
+        "Check that " + name + " is running.",
+        "Check the address and port. The usual port is 8096.",
+        "Use http:// unless you set up HTTPS.",
+        "Put this Roku on the same network as the server."
+    ]
+end function
+
+' What the screen shows for a problem: { kind, title, lead, address, steps,
+' footer }. address is "" except for Jellyfin and Emby, where it is the one
+' that was tried. ConnectHelp.init(_:).
+function NxConnectHelp(problem as Object) as Object
+    c = NxConnectHelpCopy()
+    kind = problem.kind
+    ' A load that reached none of the servers on the account says only how many
+    ' there are and how many are the viewer's own; which problem that is is
+    ' decided here, as ConnectHelp.plexProblem does.
+    if kind = "plexUnreachable" then
+        return NxConnectHelp(NxConnectHelpPlexProblem(Int(NxNumberOr0(problem.totalServers)), Int(NxNumberOr0(problem.ownedServers))))
+    end if
+    found = Int(NxNumberOr0(problem.found))
+    if kind = "plexSharedUnreachable" then
+        return { kind: kind, title: c.sharedTitle, lead: NxConnectHelpSharedLead(found), address: "", steps: c.sharedSteps, footer: c.plexFooter }
+    else if kind = "plexNoServer" then
+        return { kind: kind, title: c.noServerTitle, lead: c.noServerLead, address: "", steps: c.noServerSteps, footer: c.plexFooter }
+    else if kind = "plexTVUnreachable" then
+        return { kind: kind, title: c.plexTVTitle, lead: c.plexTVLead, address: "", steps: c.plexTVSteps, footer: c.plexFooter }
+    else if kind = "serverUnreachable" then
+        backend = NxToStr(problem.backend)
+        return {
+            kind: kind, title: "CAN'T REACH YOUR " + UCase(NxKindName(backend)) + " SERVER",
+            lead: NxToStr(problem.reason), address: NxToStr(problem.address),
+            steps: NxConnectHelpServerSteps(backend), footer: c.serverFooter
+        }
+    end if
+    return { kind: "plexServerUnreachable", title: c.plexTitle, lead: NxConnectHelpPlexLead(found), address: "", steps: c.plexSteps, footer: c.plexFooter }
 end function
 
 function NxSignInConnectTitle(kind as String) as String

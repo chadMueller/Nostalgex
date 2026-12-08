@@ -15,6 +15,10 @@
     <field id="code" type="string" value="" />
     <field id="account" type="string" value="" />
     <field id="message" type="string" value="" />
+    <!-- With status "error": the "can't reach your server" screen's problem
+         (SignInFlow.brs, NxConnectHelp) when plex.tv listed no server or
+         didn't answer; empty for any other error, which `message` explains. -->
+    <field id="problem" type="assocarray" />
     <!-- mode "password" only. -->
     <field id="email" type="string" value="" />
     <field id="password" type="string" value="" />

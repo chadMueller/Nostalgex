@@ -19,6 +19,16 @@ sub onArgs()
     ' back to the connect screen as MainScene sends a Plex sign-in error.
     m.plexError = NxToStr(a.plexerror) = "1"
     print "TOUR args: discovery "; m.connect.discoveryFixture
+    ' help=owned|owned3|shared|shared3|none|plextv|jellyfin|emby: the "can't
+    ' reach your server" screen, as MainScene puts it up for Plex (a made-up
+    ' problem; TRY AGAIN looks "again" for 2 s and finds the same). jellyfin
+    ' and emby check the address for real on TRY AGAIN: it is not a server.
+    m.helpName = NxToStr(a.help)
+    problem = NxConnectHelpFixture(m.helpName)
+    if problem <> invalid then
+        print "TOUR help: "; m.helpName
+        m.connect.help = problem
+    end if
     ' picker=1: the Plex library picker (ServerPickerView) over made-up
     ' servers, for its look; nothing is saved from it here.
     if NxToStr(a.picker) = "1" then
@@ -40,6 +50,21 @@ end sub
 
 sub onDone()
     done = m.connect.done
+    if done = "helpRetry" then
+        m.connect.plexCode = ""
+        m.connect.plexState = "finding"
+        m.retry = CreateObject("roSGNode", "Timer")
+        m.retry.duration = 2
+        m.retry.ObserveField("fire", "onRetried")
+        m.top.AppendChild(m.retry)
+        m.retry.control = "start"
+        print "TOUR TRY AGAIN"
+        return
+    end if
+    if done = "helpBack" then
+        print "TOUR BACK from the can't-reach screen: signed out"
+        return
+    end if
     if done = "plex" then
         m.connect.plexCode = "TOUR"
         m.connect.plexState = "code"
@@ -62,6 +87,15 @@ sub onExpired()
     print "TOUR plex code expired"
 end sub
 
+' The made-up search found nothing again.
+sub onRetried()
+    if m.connect.plexState <> "finding" then return
+    m.connect.plexState = ""
+    m.connect.help = NxConnectHelpFixture(m.helpName)
+    print "TOUR the search found nothing again"
+end sub
+
 sub onPlexCancel()
     m.connect.plexState = ""
+    print "TOUR search cancelled"
 end sub

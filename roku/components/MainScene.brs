@@ -104,15 +104,62 @@ sub showConnect()
 end sub
 
 sub closeConnect()
+    m.helpSource = ""
     if m.connect = invalid then return
     m.top.RemoveChild(m.connect)
     m.connect = invalid
     m.top.SetFocus(true)
 end sub
 
+' True when a task reported a problem for the "can't reach your server"
+' screen: an associative array with its kind.
+function hasProblem(problem as Dynamic) as Boolean
+    if type(problem) <> "roAssociativeArray" then return false
+    return NxToStr(problem.kind) <> ""
+end function
+
+' The "can't reach your server" screen (ConnectView's help field) over the
+' connect screen, for a Plex sign-in or load that found no server it could
+' use. source is what TRY AGAIN runs again: the sign-in's search for servers,
+' or the library load.
+sub showHelp(problem as Object, source as String)
+    if m.connect = invalid then return
+    m.helpSource = source
+    m.prompt.text = ""
+    m.hint.text = ""
+    m.connect.help = problem
+end sub
+
+' TRY AGAIN. The library load runs again with the saved sign-in; the sign-in's
+' search runs again from the token it already holds, so no new code at
+' plex.tv/link (and no code on screen: ConnectView shows FINDING YOUR SERVERS).
+sub retryAfterHelp()
+    if m.helpSource = "library" then
+        print "connect: TRY AGAIN on the can't-reach screen; loading the library again"
+        closeConnect()
+        startLibrary(true)
+        return
+    end if
+    print "connect: TRY AGAIN on the can't-reach screen; looking for servers again"
+    m.connect.plexCode = ""
+    m.connect.plexState = "finding"
+    startSignIn()
+end sub
+
 sub onConnectDone()
     if m.connect = invalid then return
     done = m.connect.done
+    if done = "helpRetry" then
+        retryAfterHelp()
+        return
+    end if
+    if done = "helpBack" then
+        ' BACK on the "can't reach" screen drops the Plex sign-in: the first
+        ' choices again, nothing signed in.
+        print "connect: BACK on the can't-reach screen; signing out"
+        signOut()
+        return
+    end if
     if done = "plex" then
         ' The code shows on the connect screen; it closes once signed in.
         m.connect.plexCode = ""
@@ -206,6 +253,15 @@ sub onSignInState()
         else if m.library = invalid then
             afterSignIn()
         end if
+    else if state = "error" and hasProblem(m.signIn.problem) and m.guide = invalid then
+        ' Signed in, but plex.tv listed no server or didn't answer: the "can't
+        ' reach your server" screen, with TRY AGAIN. At a launch (a saved
+        ' sign-in with no servers) the connect screen is not up yet.
+        problem = m.signIn.problem
+        onPlexCancel()
+        showConnect()
+        showHelp(problem, "signin")
+        launchComplete()
     else if state = "error" and m.connect <> invalid then
         ' From the Plex code: back to the first choices with the reason in
         ' red, as upstream; CONNECT TO PLEX tries again.
@@ -458,6 +514,13 @@ sub onLibraryStatus()
         if m.seeded then removeSeedGuide()
         closeLoading()
         m.signedInClock = invalid
+        if hasProblem(m.library.problem) then
+            ' No server it could use answered: the "can't reach your server" screen.
+            showConnect()
+            showHelp(m.library.problem, "library")
+            launchComplete()
+            return
+        end if
         m.prompt.text = m.library.message
         m.hint.text = "Press OK to try again, or * to sign out of " + NxKindName(NxSignedInKind()) + " on this TV."
         launchComplete()

@@ -160,10 +160,12 @@ sub finishSignIn(token as String, account as Dynamic, fresh as Boolean)
     m.top.status = "discovering"
     servers = NxPlexServers(token)
     if servers = invalid then
+        m.top.problem = { kind: "plexTVUnreachable" }
         fail(NxSignInCopy().plexCantList)
         return
     end if
     if servers.Count() = 0 then
+        m.top.problem = { kind: "plexNoServer" }
         fail(NxSignInCopy().plexNoServers)
         return
     end if

@@ -404,8 +404,16 @@ sub loadLibrary()
             return
         end if
         if missing = invalid then
+            m.top.problem = { kind: "plexTVUnreachable" }
             fail("Can't reach plex.tv to find your servers. Check the TV's internet connection, then press OK to try again.")
         else
+            ' How many servers the account has and how many are the viewer's own decide
+            ' which steps the screen gives (NxConnectHelp).
+            owned = 0
+            for each s in servers
+                if NxTruthy(s.owned) then owned = owned + 1
+            end for
+            m.top.problem = { kind: "plexUnreachable", totalServers: servers.Count(), ownedServers: owned }
             fail("None of your Plex servers answered over a secure (HTTPS) connection. In Plex, set Settings > Network > Secure connections to Preferred. Press OK to try again.")
         end if
         return

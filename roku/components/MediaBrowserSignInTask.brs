@@ -29,6 +29,7 @@ end sub
 sub probe()
     result = NxSignInCheck(m.top.address, NxSignInLiveSend())
     if result.server = invalid then
+        m.top.unreachable = result.reason = "unreachable"
         fail(NxSignInCheckMessage(result.reason, result.code, m.top.kind, m.top.address))
         return
     end if
