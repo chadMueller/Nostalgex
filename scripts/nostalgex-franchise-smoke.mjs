@@ -73,6 +73,10 @@ for (const c of golden.cases) {
   });
 }
 
+for (const v of golden.stockOnAir) {
+  check(`stock on air: ${v.about}`, () => deepStrictEqual(FB.stockChannelOnAir(v.pool), v.expected));
+}
+
 for (const v of golden.gateVectors) {
   check(`gate ${v.about}`, () => {
     deepStrictEqual(FB.dynamicQualifies(v), v.expected);
@@ -153,5 +157,5 @@ console.log(
   `franchise golden: ${total} checks passed (${golden.cases.length} cases, ${golden.titleKeys.length} title keys, ` +
     `${golden.filmMatches.length} film matches, ${golden.mergeKeys.length} merge keys, ${golden.collectionFolds.length} collection folds, ` +
     `${golden.inheritedSwitches.length} inherited switches, ${golden.defaultsMigration.length} default freezes, ` +
-    `${golden.stickyNumbers.length} sticky-number cases, ${golden.gateVectors.length} gate vectors)`
+    `${golden.stickyNumbers.length} sticky-number cases, ${golden.gateVectors.length} gate vectors, ${golden.stockOnAir.length} stock on-air vectors)`
 );

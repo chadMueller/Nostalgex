@@ -367,12 +367,14 @@
    * `applyBundleFilter`: found franchises and the server's franchise collections are
    * runtime channels that belong to the stock package, so they show while it is on and all
    * go with it when it is off, and a classic switched off in the franchise list leaves
-   * the guide on its own. Anything else is not this package's to decide.
+   * the guide on its own, as does one the library cannot fill for 12 hours (`shortStock`,
+   * 1.0.36; optional so a page that does not pass it yet keeps today's guide). Anything
+   * else is not this package's to decide.
    */
-  function franchiseChannelVisible(channel, { packageOn, bundleChannelIDs, switchedOffStock }) {
+  function franchiseChannelVisible(channel, { packageOn, bundleChannelIDs, switchedOffStock, shortStock }) {
     if (channel.stock) {
       if (!bundleChannelIDs.includes(channel.id)) return true;
-      return packageOn && !switchedOffStock.has(channel.id);
+      return packageOn && !switchedOffStock.has(channel.id) && !(shortStock && shortStock.has(channel.id));
     }
     if (channel.category === 'franchises') return packageOn;
     return true;
@@ -401,7 +403,8 @@
    *   keepAll           true until the first build that knows the franchises has frozen
    *                     the numbers on an install from before 1.0.36
    *
-   * Returns { found, stockAdditions (Map), switchedOffStock (Set), rows, candidates,
+   * Returns { found, stockAdditions (Map), switchedOffStock (Set), shortStock (Set, stock franchise
+   * channels under 12 hours: keep them off the guide), rows, candidates,
    * channels, overCap, overCapFranchises, overCapCustom, overCapFound }. `rows` are the
    * Settings franchise list; `channels` every runtime channel in number order. The
    * caller appends `stockAdditions` to the classics' pools when `packageOn`.
@@ -449,6 +452,8 @@
       definitions, bundleChannelIDs, stockChannels: unioned, found, enabledIDs, disabledIDs, itemKey,
     });
     const switchedOffStock = switchedOffStockChannelIDs(definitions, enabledIDs, disabledIDs);
+    // A stock franchise channel whose pool (folds included) runs under 12 hours stays off the guide (1.0.36).
+    const shortStock = new Set(franchiseStock.filter((c) => !fb.stockChannelOnAir(c.itemPool)).map((c) => c.id));
 
     let candidates = [];
     const col = opts.collections;
@@ -475,6 +480,7 @@
       found,
       stockAdditions,
       switchedOffStock,
+      shortStock,
       rows,
       candidates,
       channels: materialized.channels,

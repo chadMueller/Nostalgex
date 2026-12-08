@@ -135,6 +135,7 @@ function runLineup(s) {
   const guide = [...stockChannels, ...result.channels]
     .filter((ch) => FL.franchiseChannelVisible(ch, {
       packageOn: s.packageOn, bundleChannelIDs: BUNDLE_CHANNEL_IDS, switchedOffStock: result.switchedOffStock,
+      shortStock: result.shortStock,
     }))
     .map((ch) => ch.number)
     .filter((n) => n >= 300 && n <= 499)
@@ -200,7 +201,7 @@ check("numbers: the blocks sit where the Apple TV puts them", () => {
     [C.FOUND_ID_BASE, C.FRANCHISE_COLLECTION_ID_BASE, C.ID_BASE],
     [1000000, 1010000, 1020000],
   );
-  deepStrictEqual([C.FRANCHISE_NUMBER_BASE, C.FRANCHISE_NUMBER_END, C.FRANCHISE_CAPACITY], [310, 399, 90]);
+  deepStrictEqual([C.FRANCHISE_NUMBER_BASE, C.FRANCHISE_NUMBER_END, C.FRANCHISE_CAPACITY], [311, 399, 89]);
   deepStrictEqual([C.NUMBER_BASE, C.NUMBER_END, C.CAPACITY], [400, 499, 100]);
 });
 

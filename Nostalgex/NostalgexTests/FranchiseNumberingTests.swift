@@ -10,7 +10,7 @@ import XCTest
 /// the found ones, so the FRANCHISES package moved them. Then each kind got a fixed block:
 /// found franchises 300-449, franchise collections 450-499, other collections 500-699.
 /// Since 1.0.29 every franchise channel is in the 300s: the stock FRANCHISES package at
-/// 300-306, then found franchises and franchise collections in one pool from 310 to 399,
+/// 300-306, then found franchises and franchise collections in one pool from 310 (311 since 1.0.36) to 399,
 /// numbered by name. Other collections own 400-499 and HIGH ROTATION 500 up.
 @MainActor
 final class FranchiseNumberingTests: XCTestCase {
@@ -111,12 +111,12 @@ final class FranchiseNumberingTests: XCTestCase {
         }
         // Found franchises and franchise collections share one franchise block.
         for kind in [DynamicChannelBlock.foundFranchises, .collectionFranchises] {
-            XCTAssertEqual(kind.displayNumberBase, 310)
+            XCTAssertEqual(kind.displayNumberBase, 311, "CH 310 is the stock ROCKY since 1.0.36")
             XCTAssertEqual(kind.displayNumberEnd, 399)
         }
         XCTAssertEqual(DynamicChannelBlock.otherCollections.displayNumberBase, 400)
         XCTAssertEqual(DynamicChannelBlock.otherCollections.displayNumberEnd, 499)
-        XCTAssertEqual(DynamicChannelBlock.allCases.map(\.capacity), [90, 90, 100])
+        XCTAssertEqual(DynamicChannelBlock.allCases.map(\.capacity), [89, 89, 100])
         XCTAssertLessThan(DynamicChannelBlock.foundFranchises.displayNumberEnd,
                           DynamicChannelBlock.otherCollections.displayNumberBase)
     }
@@ -129,7 +129,7 @@ final class FranchiseNumberingTests: XCTestCase {
         XCTAssertEqual(CollectionCategory.custom.block, .otherCollections)
     }
 
-    func testEightySixFranchisesAndTwoFranchiseCollectionsShareCH310Through397() throws {
+    func testEightySixFranchisesAndTwoFranchiseCollectionsShareCH311Through398() throws {
         let state = makeState()
         state.foundFranchises = (0..<86).map { franchise($0) }
         state.discoveredCollections = [
@@ -141,11 +141,11 @@ final class FranchiseNumberingTests: XCTestCase {
         state.materializeDynamicChannels()
 
         let found = state.allChannels.filter { state.foundFranchiseChannelIDs.contains($0.id) }.map(\.number)
-        XCTAssertEqual(found, Array(310...395))
-        XCTAssertEqual(numbers(state, .foundFranchises), Array(310...395))
+        XCTAssertEqual(found, Array(311...396))
+        XCTAssertEqual(numbers(state, .foundFranchises), Array(311...396))
         // One pool, A to Z: FRANCHISE 000-085, then SAGA-A and SAGA-B.
         XCTAssertEqual(inBlock(state, .collectionFranchises).map(\.name), ["SAGA-A", "SAGA-B"])
-        XCTAssertEqual(numbers(state, .collectionFranchises), [396, 397])
+        XCTAssertEqual(numbers(state, .collectionFranchises), [397, 398])
         XCTAssertEqual(inBlock(state, .collectionFranchises).map(\.id), [1_010_000, 1_010_001])
         XCTAssertEqual(numbers(state, .otherCollections), [400, 401])
 
@@ -178,23 +178,23 @@ final class FranchiseNumberingTests: XCTestCase {
         state.foundFranchises = []
         state.materializeDynamicChannels()
         let baseline = collectionChannels(state)
-        XCTAssertEqual(baseline["ALIEN SAGA"], [1_010_000, 310])
-        XCTAssertEqual(baseline["MAD MAX"], [1_010_001, 311])
+        XCTAssertEqual(baseline["ALIEN SAGA"], [1_010_000, 311])
+        XCTAssertEqual(baseline["MAD MAX"], [1_010_001, 312])
         XCTAssertEqual(baseline["HANKS"], [1_020_000, 400])
 
         // 64 found (FRANCHISE 000-063) sort between ALIEN SAGA and MAD MAX, but numbers are static
         // (FranchiseNumbering): the collections keep theirs and the new ones take the next free ones.
         state.foundFranchises = (0..<64).map { franchise($0) }
         state.materializeDynamicChannels()
-        XCTAssertEqual(collectionChannels(state)["ALIEN SAGA"], [1_010_000, 310])
-        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 311])
-        XCTAssertEqual(numbers(state, .foundFranchises), Array(312...375))
+        XCTAssertEqual(collectionChannels(state)["ALIEN SAGA"], [1_010_000, 311])
+        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 312])
+        XCTAssertEqual(numbers(state, .foundFranchises), Array(313...376))
         XCTAssertEqual(collectionChannels(state)["HANKS"], [1_020_000, 400], "other collections never move")
 
         // One found franchise switched off through the real toggle: a gap, nothing moves.
         state.toggleFranchise(state.foundFranchises[10])
-        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 311])
-        XCTAssertEqual(numbers(state, .foundFranchises), Array(312...375).filter { $0 != 322 })
+        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 312])
+        XCTAssertEqual(numbers(state, .foundFranchises), Array(313...376).filter { $0 != 323 })
         XCTAssertEqual(collectionChannels(state)["HANKS"], [1_020_000, 400])
 
         // A full block still leaves the other collections alone.
@@ -213,11 +213,11 @@ final class FranchiseNumberingTests: XCTestCase {
         ]
         state.foundFranchises = (0..<3).map { franchise($0) }
         state.materializeDynamicChannels()
-        XCTAssertEqual(numbers(state, .collectionFranchises), [310, 314])
+        XCTAssertEqual(numbers(state, .collectionFranchises), [311, 315])
 
         state.enabledBundleIDs.remove(AppState.franchisesBundleID)
         state.rebuildLineupAfterBundleChange(newlyEnabled: [], byViewer: false)
-        XCTAssertEqual(numbers(state, .collectionFranchises), [310, 314])
+        XCTAssertEqual(numbers(state, .collectionFranchises), [311, 315])
         XCTAssertEqual(numbers(state, .foundFranchises), [])
         XCTAssertEqual(state.foundFranchiseChannelIDs, [])
     }
@@ -234,9 +234,9 @@ final class FranchiseNumberingTests: XCTestCase {
     func testFranchiseBlockIsCappedAt399AndKeepsTheBiggestOfBothKinds() {
         let state = makeState()
         state.enabledBundleIDs.insert(CollectionCategory.franchises.bundleID)
-        // 94 found (five with 3 films) and two franchise collections (5 and 3 films): 96 on,
-        // six too many. The six 3-film ones wait, whatever their kind.
-        state.foundFranchises = (0..<94).map { franchise($0, films: $0 < 5 ? 3 : 4) }
+        // 93 found (five with 3 films) and two franchise collections (5 and 3 films): 95 on,
+        // six too many for 89 places. The six 3-film ones wait, whatever their kind.
+        state.foundFranchises = (0..<93).map { franchise($0, films: $0 < 5 ? 3 : 4) }
         state.discoveredCollections = [
             collection("saga-a", category: .franchises, films: 5),
             collection("saga-b", category: .franchises, films: 3),
@@ -246,8 +246,8 @@ final class FranchiseNumberingTests: XCTestCase {
         state.materializeDynamicChannels()
 
         let found = inBlock(state, .foundFranchises)
-        XCTAssertEqual(found.count, 89)
-        XCTAssertEqual(found.first?.number, 310)
+        XCTAssertEqual(found.count, 88)
+        XCTAssertEqual(found.first?.number, 311)
         XCTAssertEqual(found.last?.number, 398)
         XCTAssertEqual(found.map(\.name), found.map(\.name).sorted(), "A to Z")
         XCTAssertFalse(found.contains { $0.name == "FRANCHISE 000" || $0.name == "FRANCHISE 004" },
@@ -262,24 +262,24 @@ final class FranchiseNumberingTests: XCTestCase {
         for i in 5..<11 { state.foundFranchises[i].enabled = false }
         state.materializeDynamicChannels()
         XCTAssertEqual(state.dynamicChannelsOverCap, [:])
-        let all = state.allChannels.filter { $0.number >= 310 && $0.number <= 399 }
-        XCTAssertEqual(all.map(\.number), Array(310...399))
+        let all = state.allChannels.filter { $0.number >= 311 && $0.number <= 399 }
+        XCTAssertEqual(all.map(\.number), Array(311...399))
     }
 
     func testFranchiseCollectionsAloneFillTheBlockAndKeepTheBiggest() {
         let state = makeState()
         state.enabledBundleIDs.insert(CollectionCategory.franchises.bundleID)
-        // 93 on; three have 3 films, the rest 5. Ties on films go by name, then id.
-        state.discoveredCollections = (0..<93).map { i in
+        // 92 on; three have 3 films, the rest 5. Ties on films go by name, then id.
+        state.discoveredCollections = (0..<92).map { i in
             collection(String(format: "saga-%02d", i), category: .franchises, films: [7, 20, 41].contains(i) ? 3 : 5)
         }
 
         state.materializeDynamicChannels()
 
         let kept = inBlock(state, .collectionFranchises)
-        XCTAssertEqual(kept.count, 90)
-        XCTAssertEqual(kept.map(\.number), Array(310...399))
-        XCTAssertEqual(kept.map(\.id), Array(1_010_000...1_010_089))
+        XCTAssertEqual(kept.count, 89)
+        XCTAssertEqual(kept.map(\.number), Array(311...399))
+        XCTAssertEqual(kept.map(\.id), Array(1_010_000...1_010_088))
         XCTAssertFalse(kept.contains { ["SAGA-07", "SAGA-20", "SAGA-41"].contains($0.name) })
         XCTAssertEqual(kept.map(\.name), kept.map(\.name).sorted())
         XCTAssertEqual(state.dynamicChannelsOverCap[.collectionFranchises], 3)
@@ -355,7 +355,7 @@ final class FranchiseNumberingTests: XCTestCase {
 
         let dynamic = state.allChannels.filter { ChannelIDSpace.isDynamic($0.id) }
         XCTAssertEqual(dynamic.map(\.name), ["FRANCHISE 001", "FRANCHISE 003", "HANKS"])
-        XCTAssertEqual(dynamic.map(\.number), [310, 311, 400])
+        XCTAssertEqual(dynamic.map(\.number), [311, 312, 400])
         XCTAssertFalse(state.allChannels.contains { $0.number == 221 }, "the stale row is gone")
 
         // The snapshot row path agrees.
@@ -422,14 +422,14 @@ final class FranchiseNumberingTests: XCTestCase {
         XCTAssertEqual(state.foundFranchises.map(\.name), ["ALIEN", "DIE HARD"])
         state.materializeDynamicChannels()
         XCTAssertFalse(state.franchiseNumbersAwaitFreeze)
-        XCTAssertEqual(state.franchiseNumberMap, ["f:tmdb:1570": 310])
+        XCTAssertEqual(state.franchiseNumberMap, ["f:tmdb:1570": 311])
 
-        // From then on the 12 hour rule applies: DIE HARD, which the viewer has, stays on CH 310; ALIEN, never
+        // From then on the 12 hour rule applies: DIE HARD, which the viewer has, stays on CH 311; ALIEN, never
         // switched on, is not offered.
         state.rebuildFoundFranchises(enrichmentFor: lookup)
         state.materializeDynamicChannels()
         XCTAssertEqual(state.foundFranchises.map(\.name), ["DIE HARD"])
-        XCTAssertEqual(numbers(state, .foundFranchises), [310])
+        XCTAssertEqual(numbers(state, .foundFranchises), [311])
 
         // A new install never had either: nothing under 12 hours is offered.
         let fresh = makeState()
@@ -501,16 +501,16 @@ final class FranchiseNumberingTests: XCTestCase {
         func numbers() -> [String: Int] {
             Dictionary(uniqueKeysWithValues: state.channels.filter { $0.rules == nil }.map { ($0.name, $0.number) })
         }
-        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 310, "JOHN WICK": 311, "STAR TREK": 312])
+        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 311, "JOHN WICK": 312, "STAR TREK": 313])
 
         state.toggleFranchise(state.listedFoundFranchises.first { $0.name == "JOHN WICK" }!)
-        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 310, "STAR TREK": 312], "311 is a gap, STAR TREK does not move")
+        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 311, "STAR TREK": 313], "312 is a gap, STAR TREK does not move")
 
         state.toggleFranchise(state.listedFoundFranchises.first { $0.name == "JOHN WICK" }!)
-        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 310, "JOHN WICK": 311, "STAR TREK": 312])
+        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 311, "JOHN WICK": 312, "STAR TREK": 313])
         XCTAssertEqual(FranchiseNumbering.decode(UserDefaults.standard.stringArray(forKey: PreferenceSync.franchiseNumbersKey) ?? []),
                        state.franchiseNumberMap)
-        XCTAssertEqual(state.franchiseNumberMap["f:dict:STAR TREK"], 312)
+        XCTAssertEqual(state.franchiseNumberMap["f:dict:STAR TREK"], 313)
     }
 
     func testAddAllAndRemoveAllStillWorkWithDefaults() {
@@ -530,7 +530,7 @@ final class FranchiseNumberingTests: XCTestCase {
         relaunched.setAllFoundFranchises(enabled: true)
         XCTAssertEqual(onNames(relaunched), ["FAST & FURIOUS", "JOHN WICK", "STAR TREK"])
         XCTAssertEqual(UserDefaults.standard.stringArray(forKey: disabledKey), [])
-        XCTAssertEqual(relaunched.channels.filter { $0.rules == nil }.map(\.number), [310, 311, 312])
+        XCTAssertEqual(relaunched.channels.filter { $0.rules == nil }.map(\.number), [311, 312, 313])
     }
 
     func testNoChannelWhenTheLibraryHasNoneOfThem() {

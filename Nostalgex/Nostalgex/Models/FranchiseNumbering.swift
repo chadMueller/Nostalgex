@@ -2,13 +2,13 @@ import Foundation
 
 /// Static franchise channel numbers (Chad, 2026-12-08: "we should impose static real numbers").
 ///
-/// The franchise pool (found franchises and the server's franchise collections, CH 310-399) used to be numbered A to
+/// The franchise pool (found franchises and the server's franchise collections, CH 311-399) used to be numbered A to
 /// Z on every build, so switching one on moved every channel after it. Now each channel keeps the number it was first
 /// given, remembered by its pool key (`f:dict:STAR WARS`, `f:tmdb:2806`, `c:<collection id>`):
 ///
 /// - A channel with a remembered number keeps it. Switching one off, or a library losing one, leaves a gap; the rest
 ///   never move. Switched back on, it gets its old number back.
-/// - A new one takes the lowest free number from CH 310. Free means held by nothing on now and remembered for nothing.
+/// - A new one takes the lowest free number from CH 311 (CH 310 is the stock ROCKY). Free means held by nothing on now and remembered for nothing.
 ///   Several new ones at once are numbered A to Z, so a first build, or an install from before this (the migration),
 ///   comes out exactly as the old A to Z numbering did and freezes it.
 /// - A curated franchise that took over found collections (ROCKY took tmdb:1575 and tmdb:553717) keeps the number of

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Golden vectors for franchise channel grouping. Read by BOTH Nostalgex/NostalgexTests/FranchiseGoldenTests.swift (the Apple TV builder) and scripts/nostalgex-franchise-smoke.mjs (the web builder, npm run test:franchises). Each case runs against franchises.json unless it carries its own definitions. Items are the tuner's shape: movies carry TMDB data under enrichment ({ franchiseID, franchiseName }); no enrichment key means not enriched yet; franchiseID null means enriched but TMDB has no collection. tvItems use the SHOW title. Expected groupings list item ids in input order. inheritedSwitches pins FranchiseDictionary.isOn / FB.isOn for a curated entry that took over a found collection. defaultsMigration pins the one-time freeze of the pre-1.0.36 defaults; stickyNumbers, numberMapMerges and numberMapStrings pin static franchise numbers (FranchiseNumbering / assignStickyNumbers). When a rule changes, change both engines, then update or add a case here. Since 1.0.36 a new dynamic channel needs 12 hours of films and episodes (dynamicQualifies). An item may carry duration in minutes; none, or 0, counts as a 100 minute film or a 22 minute episode. A case may list kept stable ids (channels the viewer already has, which keep the old gate) or set keepAll (every franchise keeps the old gate: 3+ films, or the shows rule for a curated one). The cases from before 1.0.36 set keepAll, so they still pin grouping, merges and the shows rule; the 12 hour cases come after them. gateVectors pin dynamicQualifies itself.",
+  "about": "Golden vectors for franchise channel grouping. Read by BOTH Nostalgex/NostalgexTests/FranchiseGoldenTests.swift (the Apple TV builder) and scripts/nostalgex-franchise-smoke.mjs (the web builder, npm run test:franchises). Each case runs against franchises.json unless it carries its own definitions. Items are the tuner's shape: movies carry TMDB data under enrichment ({ franchiseID, franchiseName }); no enrichment key means not enriched yet; franchiseID null means enriched but TMDB has no collection. tvItems use the SHOW title. Expected groupings list item ids in input order. inheritedSwitches pins FranchiseDictionary.isOn / FB.isOn for a curated entry that took over a found collection. defaultsMigration pins the one-time freeze of the pre-1.0.36 defaults; stickyNumbers, numberMapMerges and numberMapStrings pin static franchise numbers (FranchiseNumbering / assignStickyNumbers). When a rule changes, change both engines, then update or add a case here. Since 1.0.36 a new dynamic channel needs 12 hours of films and episodes (dynamicQualifies). An item may carry duration in minutes; none, or 0, counts as a 100 minute film or a 22 minute episode. A case may list kept stable ids (channels the viewer already has, which keep the old gate) or set keepAll (every franchise keeps the old gate: 3+ films, or the shows rule for a curated one). The cases from before 1.0.36 set keepAll, so they still pin grouping, merges and the shows rule; the 12 hour cases come after them. gateVectors pin dynamicQualifies itself. stockOnAir pins the 12 hour rule for stock franchise channels (a pool of { type, duration }).",
   "cases": [
     {
       "name": "john-wick-parabellum-joins-by-collection",
@@ -2680,6 +2680,494 @@
           "fromDictionary": true
         }
       ]
+    },
+    {
+      "name": "today-channels-json-bourne-folds-star-trek-is-found",
+      "about": "1.0.36 against the channels.json in use today (stock 100-106, CH 106 is JASON BOURNE). BOURNE folds into it with Treadstone; STAR TREK points at stock 107, which this file does not have, so it builds as a found channel (three films and twelve episodes, 890 minutes). One channel each, no duplicate.",
+      "availableStockChannelIDs": [
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106
+      ],
+      "movies": [
+        {
+          "id": "st1",
+          "title": "Star Trek: The Motion Picture",
+          "enrichment": {
+            "franchiseID": 151,
+            "franchiseName": "Star Trek: The Original Series Collection"
+          },
+          "duration": 132
+        },
+        {
+          "id": "st2",
+          "title": "Star Trek II: The Wrath of Khan",
+          "enrichment": {
+            "franchiseID": 151,
+            "franchiseName": "Star Trek: The Original Series Collection"
+          },
+          "duration": 113
+        },
+        {
+          "id": "st3",
+          "title": "Star Trek III: The Search for Spock",
+          "enrichment": {
+            "franchiseID": 151,
+            "franchiseName": "Star Trek: The Original Series Collection"
+          },
+          "duration": 105
+        },
+        {
+          "id": "bo1",
+          "title": "The Bourne Identity",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 119
+        },
+        {
+          "id": "bo2",
+          "title": "The Bourne Supremacy",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 108
+        },
+        {
+          "id": "bo3",
+          "title": "The Bourne Ultimatum",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 115
+        },
+        {
+          "id": "bo4",
+          "title": "The Bourne Legacy",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 135
+        },
+        {
+          "id": "bo5",
+          "title": "Jason Bourne",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 123
+        }
+      ],
+      "tvItems": [
+        {
+          "id": "tng1",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 1",
+          "duration": 45
+        },
+        {
+          "id": "tng2",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 2",
+          "duration": 45
+        },
+        {
+          "id": "tng3",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 3",
+          "duration": 45
+        },
+        {
+          "id": "tng4",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 4",
+          "duration": 45
+        },
+        {
+          "id": "tng5",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 5",
+          "duration": 45
+        },
+        {
+          "id": "tng6",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 6",
+          "duration": 45
+        },
+        {
+          "id": "tng7",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 7",
+          "duration": 45
+        },
+        {
+          "id": "tng8",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 8",
+          "duration": 45
+        },
+        {
+          "id": "tng9",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 9",
+          "duration": 45
+        },
+        {
+          "id": "tng10",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 10",
+          "duration": 45
+        },
+        {
+          "id": "tng11",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 11",
+          "duration": 45
+        },
+        {
+          "id": "tng12",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 12",
+          "duration": 45
+        },
+        {
+          "id": "tr1",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 1",
+          "duration": 45
+        },
+        {
+          "id": "tr2",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 2",
+          "duration": 45
+        },
+        {
+          "id": "tr3",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 3",
+          "duration": 45
+        },
+        {
+          "id": "tr4",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 4",
+          "duration": 45
+        }
+      ],
+      "expected": [
+        {
+          "name": "JASON BOURNE",
+          "stableID": "dict:JASON BOURNE",
+          "placement": {
+            "type": "stock",
+            "channelID": 106
+          },
+          "movies": [
+            "bo1",
+            "bo2",
+            "bo3",
+            "bo4",
+            "bo5"
+          ],
+          "tvItems": [
+            "tr1",
+            "tr2",
+            "tr3",
+            "tr4"
+          ],
+          "mergedFranchiseIDs": [
+            31562
+          ],
+          "fromDictionary": true
+        },
+        {
+          "name": "STAR TREK",
+          "stableID": "dict:STAR TREK",
+          "placement": {
+            "type": "dynamic"
+          },
+          "movies": [
+            "st1",
+            "st2",
+            "st3"
+          ],
+          "tvItems": [
+            "tng1",
+            "tng2",
+            "tng3",
+            "tng4",
+            "tng5",
+            "tng6",
+            "tng7",
+            "tng8",
+            "tng9",
+            "tng10",
+            "tng11",
+            "tng12"
+          ],
+          "mergedFranchiseIDs": [
+            151
+          ],
+          "fromDictionary": true
+        }
+      ]
+    },
+    {
+      "name": "new-channels-json-star-trek-folds-bourne-is-found",
+      "about": "The same library against the channels.json that drops BOURNE and adds STAR TREK 107 to ROCKY 111. STAR TREK folds into 107; BOURNE, with no stock channel left, builds as a found channel (five films and Treadstone, 780 minutes). One channel each, no duplicate.",
+      "availableStockChannelIDs": [
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        107,
+        108,
+        109,
+        110,
+        111
+      ],
+      "movies": [
+        {
+          "id": "st1",
+          "title": "Star Trek: The Motion Picture",
+          "enrichment": {
+            "franchiseID": 151,
+            "franchiseName": "Star Trek: The Original Series Collection"
+          },
+          "duration": 132
+        },
+        {
+          "id": "st2",
+          "title": "Star Trek II: The Wrath of Khan",
+          "enrichment": {
+            "franchiseID": 151,
+            "franchiseName": "Star Trek: The Original Series Collection"
+          },
+          "duration": 113
+        },
+        {
+          "id": "st3",
+          "title": "Star Trek III: The Search for Spock",
+          "enrichment": {
+            "franchiseID": 151,
+            "franchiseName": "Star Trek: The Original Series Collection"
+          },
+          "duration": 105
+        },
+        {
+          "id": "bo1",
+          "title": "The Bourne Identity",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 119
+        },
+        {
+          "id": "bo2",
+          "title": "The Bourne Supremacy",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 108
+        },
+        {
+          "id": "bo3",
+          "title": "The Bourne Ultimatum",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 115
+        },
+        {
+          "id": "bo4",
+          "title": "The Bourne Legacy",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 135
+        },
+        {
+          "id": "bo5",
+          "title": "Jason Bourne",
+          "enrichment": {
+            "franchiseID": 31562,
+            "franchiseName": "The Bourne Collection"
+          },
+          "duration": 123
+        }
+      ],
+      "tvItems": [
+        {
+          "id": "tng1",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 1",
+          "duration": 45
+        },
+        {
+          "id": "tng2",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 2",
+          "duration": 45
+        },
+        {
+          "id": "tng3",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 3",
+          "duration": 45
+        },
+        {
+          "id": "tng4",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 4",
+          "duration": 45
+        },
+        {
+          "id": "tng5",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 5",
+          "duration": 45
+        },
+        {
+          "id": "tng6",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 6",
+          "duration": 45
+        },
+        {
+          "id": "tng7",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 7",
+          "duration": 45
+        },
+        {
+          "id": "tng8",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 8",
+          "duration": 45
+        },
+        {
+          "id": "tng9",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 9",
+          "duration": 45
+        },
+        {
+          "id": "tng10",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 10",
+          "duration": 45
+        },
+        {
+          "id": "tng11",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 11",
+          "duration": 45
+        },
+        {
+          "id": "tng12",
+          "title": "Star Trek: The Next Generation",
+          "episodeTitle": "Episode 12",
+          "duration": 45
+        },
+        {
+          "id": "tr1",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 1",
+          "duration": 45
+        },
+        {
+          "id": "tr2",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 2",
+          "duration": 45
+        },
+        {
+          "id": "tr3",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 3",
+          "duration": 45
+        },
+        {
+          "id": "tr4",
+          "title": "Treadstone",
+          "episodeTitle": "Episode 4",
+          "duration": 45
+        }
+      ],
+      "expected": [
+        {
+          "name": "STAR TREK",
+          "stableID": "dict:STAR TREK",
+          "placement": {
+            "type": "stock",
+            "channelID": 107
+          },
+          "movies": [
+            "st1",
+            "st2",
+            "st3"
+          ],
+          "tvItems": [
+            "tng1",
+            "tng2",
+            "tng3",
+            "tng4",
+            "tng5",
+            "tng6",
+            "tng7",
+            "tng8",
+            "tng9",
+            "tng10",
+            "tng11",
+            "tng12"
+          ],
+          "mergedFranchiseIDs": [
+            151
+          ],
+          "fromDictionary": true
+        },
+        {
+          "name": "JASON BOURNE",
+          "stableID": "dict:JASON BOURNE",
+          "placement": {
+            "type": "dynamic"
+          },
+          "movies": [
+            "bo1",
+            "bo2",
+            "bo3",
+            "bo4",
+            "bo5"
+          ],
+          "tvItems": [
+            "tr1",
+            "tr2",
+            "tr3",
+            "tr4"
+          ],
+          "mergedFranchiseIDs": [
+            31562
+          ],
+          "fromDictionary": true
+        }
+      ]
     }
   ],
   "titleKeys": [
@@ -3496,6 +3984,143 @@
       "curated": true,
       "kept": true,
       "expected": true
+    }
+  ],
+  "stockOnAir": [
+    {
+      "about": "three 240 minute films: 12 hours, on air",
+      "pool": [
+        {
+          "type": "movie",
+          "duration": 240
+        },
+        {
+          "type": "movie",
+          "duration": 240
+        },
+        {
+          "type": "movie",
+          "duration": 240
+        }
+      ],
+      "expected": true
+    },
+    {
+      "about": "six 2 hour films: 12 hours exactly, on air",
+      "pool": [
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        }
+      ],
+      "expected": true
+    },
+    {
+      "about": "five 2 hour films and one 1 hour 59: a minute short, off the guide",
+      "pool": [
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 120
+        },
+        {
+          "type": "movie",
+          "duration": 119
+        }
+      ],
+      "expected": false
+    },
+    {
+      "about": "no runtime: 7 films count 700 minutes, off; with one 22 minute episode with no runtime, 722, on",
+      "pool": [
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "episode"
+        }
+      ],
+      "expected": true
+    },
+    {
+      "about": "seven films with no runtime alone: 700 minutes, off",
+      "pool": [
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        },
+        {
+          "type": "movie"
+        }
+      ],
+      "expected": false
     }
   ]
 }

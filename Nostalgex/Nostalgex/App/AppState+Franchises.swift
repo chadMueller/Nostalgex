@@ -175,6 +175,15 @@ extension AppState {
         discoveredCollections.filter { !$0.isFoldedIntoFranchise }
     }
 
+    /// Stock franchise channels whose pool in this library, folds included, runs under 12 hours. They stay off the
+    /// guide (`FranchiseChannelBuilder.stockChannelOnAir`); a found franchise folded into one goes with it.
+    var shortStockFranchiseChannelIDs: Set<Int> {
+        let bundleIDs = Set(bundles.first(where: { $0.id == Self.franchisesBundleID })?.channelIDs ?? [])
+        return Set(allChannels.filter {
+            bundleIDs.contains($0.id) && $0.rules != nil && !FranchiseChannelBuilder.stockChannelOnAir(pool: $0.itemPool)
+        }.map(\.id))
+    }
+
     /// Stock franchise channels present in the current lineup, by id.
     private var availableStockFranchiseChannelIDs: Set<Int> {
         let bundleIDs = Set(bundles.first(where: { $0.id == Self.franchisesBundleID })?.channelIDs ?? [])

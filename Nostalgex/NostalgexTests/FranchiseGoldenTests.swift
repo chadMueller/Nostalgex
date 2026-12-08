@@ -25,6 +25,17 @@ final class FranchiseGoldenTests: XCTestCase {
         let numberMapMerges: [MapMerge]
         let numberMapStrings: [MapStrings]
         let gateVectors: [Gate]
+        let stockOnAir: [OnAir]
+    }
+
+    private struct OnAir: Decodable {
+        struct PoolItem: Decodable {
+            let type: String
+            let duration: Int?
+        }
+        let about: String
+        let pool: [PoolItem]
+        let expected: Bool
     }
 
     private struct Gate: Decodable {
@@ -300,6 +311,16 @@ final class FranchiseGoldenTests: XCTestCase {
     }
 
     /// Static franchise numbers: add, remove, merge, migrate, full block (FranchiseNumbering).
+    func testGoldenStockOnAir() throws {
+        for v in try loadGolden().stockOnAir {
+            let pool = v.pool.enumerated().map { i, p in
+                let item = Item(id: "p\(i)", title: "Pool \(i)", episodeTitle: nil, enrichment: nil, duration: p.duration)
+                return p.type == "episode" ? episode(item) : movie(item)
+            }
+            XCTAssertEqual(FranchiseChannelBuilder.stockChannelOnAir(pool: pool), v.expected, "stock on air: \(v.about)")
+        }
+    }
+
     func testGoldenGateVectors() throws {
         XCTAssertEqual(FranchiseChannelBuilder.minimumMinutes, 720)
         XCTAssertEqual(FranchiseChannelBuilder.fallbackFilmMinutes, 100)

@@ -329,6 +329,23 @@
       + tvItems.reduce((n, it) => n + mins(it, FALLBACK_EPISODE_MINUTES), 0);
   }
 
+  /** A pool's runtime, films and episodes mixed by `type`. Mirrors `FranchiseChannelBuilder.poolMinutes`. */
+  function poolMinutes(items) {
+    return (items || []).reduce((n, it) => {
+      const d = Number(it && it.duration);
+      if (Number.isFinite(d) && d > 0) return n + Math.trunc(d);
+      return n + (it && it.type === 'episode' ? FALLBACK_EPISODE_MINUTES : FALLBACK_FILM_MINUTES);
+    }, 0);
+  }
+
+  /**
+   * A stock franchise channel (FRANCHISES package) airs only when its pool, folds included, runs 12 hours.
+   * Franchise channels only. Mirrors `FranchiseChannelBuilder.stockChannelOnAir`.
+   */
+  function stockChannelOnAir(pool) {
+    return poolMinutes(pool) >= DEFAULT_MINIMUM_MINUTES;
+  }
+
   /**
    * The gate for a franchise with no stock channel in the lineup (1.0.36). New: 12 hours
    * and a film, or 2+ shows for a curated one. Kept (the viewer already has it): the old
@@ -565,6 +582,8 @@
     curatedQualifies,
     dynamicQualifies,
     runtimeMinutes,
+    poolMinutes,
+    stockChannelOnAir,
     distinctShowCount,
     cleanFranchiseName,
     stripParentheticalSuffix,

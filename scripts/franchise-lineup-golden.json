@@ -919,19 +919,19 @@
      {"category":"custom","id":"c-disney","title":"DISNEY CLASSICS","foldedInto":null}
     ],
     "channels": [
-     {"id":1010000,"items":["al1","al2","al3"],"kind":"franchiseCollection","name":"ALIEN SAGA","number":310},
-     {"id":1000000,"items":["w1","w2","w3"],"kind":"found","name":"JOHN WICK","number":311},
-     {"id":1000001,"items":["sk1","sk2","sk3"],"kind":"found","name":"SPY KIDS","number":312},
-     {"id":1010001,"items":["st1","st2","b1"],"kind":"franchiseCollection","name":"VOYAGER MIX","number":313},
+     {"id":1010000,"items":["al1","al2","al3"],"kind":"franchiseCollection","name":"ALIEN SAGA","number":311},
+     {"id":1000000,"items":["w1","w2","w3"],"kind":"found","name":"JOHN WICK","number":312},
+     {"id":1000001,"items":["sk1","sk2","sk3"],"kind":"found","name":"SPY KIDS","number":313},
+     {"id":1010001,"items":["st1","st2","b1"],"kind":"franchiseCollection","name":"VOYAGER MIX","number":314},
      {"id":1020000,"items":["t1","t2","t3"],"kind":"otherCollection","name":"TOM HANKS","number":400}
     ],
     "overCap": {},
-    "guide": [300,301,310,311,312,313,400]
+    "guide": [300,301,311,312,313,314,400]
    }
   },
   {
    "name": "the same library, package off",
-   "about": "Nothing found airs and no classic joins a pool. The franchise collections that are on still take CH 310 and up, and leave the guide with the package.",
+   "about": "Nothing found airs and no classic joins a pool. The franchise collections that are on still take CH 311 and up, and leave the guide with the package.",
    "packageOn": false,
    "enabledFranchiseIDs": ["dict:JOHN WICK","tmdb:99999"],
    "disabledFranchiseIDs": ["dict:HARRY POTTER"],
@@ -1255,8 +1255,8 @@
      {"category":"custom","id":"c-disney","title":"DISNEY CLASSICS","foldedInto":null}
     ],
     "channels": [
-     {"id":1010000,"items":["al1","al2","al3"],"kind":"franchiseCollection","name":"ALIEN SAGA","number":310},
-     {"id":1010001,"items":["st1","st2","b1"],"kind":"franchiseCollection","name":"VOYAGER MIX","number":311},
+     {"id":1010000,"items":["al1","al2","al3"],"kind":"franchiseCollection","name":"ALIEN SAGA","number":311},
+     {"id":1010001,"items":["st1","st2","b1"],"kind":"franchiseCollection","name":"VOYAGER MIX","number":312},
      {"id":1020000,"items":["t1","t2","t3"],"kind":"otherCollection","name":"TOM HANKS","number":400}
     ],
     "overCap": {},
@@ -1379,9 +1379,9 @@
      {"category":"franchises","foldedInto":"STAR WARS","id":"c-sw","title":"STAR WARS COLLECTION"},
      {"category":"custom","id":"c-hanks","title":"TOM HANKS","foldedInto":null}
     ],
-    "channels": [{"id":1000000,"items":["sw1","sw2","sw3","m1","m2","m3"],"kind":"found","name":"STAR WARS","number":310}],
+    "channels": [{"id":1000000,"items":["sw1","sw2","sw3","m1","m2","m3"],"kind":"found","name":"STAR WARS","number":311}],
     "overCap": {},
-    "guide": [310]
+    "guide": [311]
    }
   },
   {
@@ -1562,7 +1562,7 @@
   },
   {
    "name": "the franchise block is full",
-   "about": "94 found franchises are on (five with 3 films, the rest 4) and two franchise collections (5 and 3 films): 96 want 90 places, so the six 3-film ones wait whatever their kind. The kept ones are numbered A to Z, CH 310-399, and the other collection keeps CH 400.",
+   "about": "94 found franchises are on (five with 3 films, the rest 4) and two franchise collections (5 and 3 films): 96 want 89 places (CH 310 went to the stock ROCKY in 1.0.36), so the six 3-film ones wait whatever their kind, and so does the last 4-film one by name. The kept ones are numbered A to Z, CH 311-399, and the other collection keeps CH 400.",
    "packageOn": true,
    "enabledFranchiseIDs": [
     "tmdb:10000", "tmdb:10001", "tmdb:10002", "tmdb:10003", "tmdb:10004", "tmdb:10005", "tmdb:10006", "tmdb:10007",
@@ -5494,110 +5494,109 @@
      {"category":"custom","id":"c-hanks","title":"TOM HANKS","foldedInto":null}
     ],
     "channels": [
-     {"id":1000000,"items":["f05-1","f05-2","f05-3","f05-4"],"kind":"found","name":"FRANCHISE 05","number":310},
-     {"id":1000001,"items":["f06-1","f06-2","f06-3","f06-4"],"kind":"found","name":"FRANCHISE 06","number":311},
-     {"id":1000002,"items":["f07-1","f07-2","f07-3","f07-4"],"kind":"found","name":"FRANCHISE 07","number":312},
-     {"id":1000003,"items":["f08-1","f08-2","f08-3","f08-4"],"kind":"found","name":"FRANCHISE 08","number":313},
-     {"id":1000004,"items":["f09-1","f09-2","f09-3","f09-4"],"kind":"found","name":"FRANCHISE 09","number":314},
-     {"id":1000005,"items":["f10-1","f10-2","f10-3","f10-4"],"kind":"found","name":"FRANCHISE 10","number":315},
-     {"id":1000006,"items":["f11-1","f11-2","f11-3","f11-4"],"kind":"found","name":"FRANCHISE 11","number":316},
-     {"id":1000007,"items":["f12-1","f12-2","f12-3","f12-4"],"kind":"found","name":"FRANCHISE 12","number":317},
-     {"id":1000008,"items":["f13-1","f13-2","f13-3","f13-4"],"kind":"found","name":"FRANCHISE 13","number":318},
-     {"id":1000009,"items":["f14-1","f14-2","f14-3","f14-4"],"kind":"found","name":"FRANCHISE 14","number":319},
-     {"id":1000010,"items":["f15-1","f15-2","f15-3","f15-4"],"kind":"found","name":"FRANCHISE 15","number":320},
-     {"id":1000011,"items":["f16-1","f16-2","f16-3","f16-4"],"kind":"found","name":"FRANCHISE 16","number":321},
-     {"id":1000012,"items":["f17-1","f17-2","f17-3","f17-4"],"kind":"found","name":"FRANCHISE 17","number":322},
-     {"id":1000013,"items":["f18-1","f18-2","f18-3","f18-4"],"kind":"found","name":"FRANCHISE 18","number":323},
-     {"id":1000014,"items":["f19-1","f19-2","f19-3","f19-4"],"kind":"found","name":"FRANCHISE 19","number":324},
-     {"id":1000015,"items":["f20-1","f20-2","f20-3","f20-4"],"kind":"found","name":"FRANCHISE 20","number":325},
-     {"id":1000016,"items":["f21-1","f21-2","f21-3","f21-4"],"kind":"found","name":"FRANCHISE 21","number":326},
-     {"id":1000017,"items":["f22-1","f22-2","f22-3","f22-4"],"kind":"found","name":"FRANCHISE 22","number":327},
-     {"id":1000018,"items":["f23-1","f23-2","f23-3","f23-4"],"kind":"found","name":"FRANCHISE 23","number":328},
-     {"id":1000019,"items":["f24-1","f24-2","f24-3","f24-4"],"kind":"found","name":"FRANCHISE 24","number":329},
-     {"id":1000020,"items":["f25-1","f25-2","f25-3","f25-4"],"kind":"found","name":"FRANCHISE 25","number":330},
-     {"id":1000021,"items":["f26-1","f26-2","f26-3","f26-4"],"kind":"found","name":"FRANCHISE 26","number":331},
-     {"id":1000022,"items":["f27-1","f27-2","f27-3","f27-4"],"kind":"found","name":"FRANCHISE 27","number":332},
-     {"id":1000023,"items":["f28-1","f28-2","f28-3","f28-4"],"kind":"found","name":"FRANCHISE 28","number":333},
-     {"id":1000024,"items":["f29-1","f29-2","f29-3","f29-4"],"kind":"found","name":"FRANCHISE 29","number":334},
-     {"id":1000025,"items":["f30-1","f30-2","f30-3","f30-4"],"kind":"found","name":"FRANCHISE 30","number":335},
-     {"id":1000026,"items":["f31-1","f31-2","f31-3","f31-4"],"kind":"found","name":"FRANCHISE 31","number":336},
-     {"id":1000027,"items":["f32-1","f32-2","f32-3","f32-4"],"kind":"found","name":"FRANCHISE 32","number":337},
-     {"id":1000028,"items":["f33-1","f33-2","f33-3","f33-4"],"kind":"found","name":"FRANCHISE 33","number":338},
-     {"id":1000029,"items":["f34-1","f34-2","f34-3","f34-4"],"kind":"found","name":"FRANCHISE 34","number":339},
-     {"id":1000030,"items":["f35-1","f35-2","f35-3","f35-4"],"kind":"found","name":"FRANCHISE 35","number":340},
-     {"id":1000031,"items":["f36-1","f36-2","f36-3","f36-4"],"kind":"found","name":"FRANCHISE 36","number":341},
-     {"id":1000032,"items":["f37-1","f37-2","f37-3","f37-4"],"kind":"found","name":"FRANCHISE 37","number":342},
-     {"id":1000033,"items":["f38-1","f38-2","f38-3","f38-4"],"kind":"found","name":"FRANCHISE 38","number":343},
-     {"id":1000034,"items":["f39-1","f39-2","f39-3","f39-4"],"kind":"found","name":"FRANCHISE 39","number":344},
-     {"id":1000035,"items":["f40-1","f40-2","f40-3","f40-4"],"kind":"found","name":"FRANCHISE 40","number":345},
-     {"id":1000036,"items":["f41-1","f41-2","f41-3","f41-4"],"kind":"found","name":"FRANCHISE 41","number":346},
-     {"id":1000037,"items":["f42-1","f42-2","f42-3","f42-4"],"kind":"found","name":"FRANCHISE 42","number":347},
-     {"id":1000038,"items":["f43-1","f43-2","f43-3","f43-4"],"kind":"found","name":"FRANCHISE 43","number":348},
-     {"id":1000039,"items":["f44-1","f44-2","f44-3","f44-4"],"kind":"found","name":"FRANCHISE 44","number":349},
-     {"id":1000040,"items":["f45-1","f45-2","f45-3","f45-4"],"kind":"found","name":"FRANCHISE 45","number":350},
-     {"id":1000041,"items":["f46-1","f46-2","f46-3","f46-4"],"kind":"found","name":"FRANCHISE 46","number":351},
-     {"id":1000042,"items":["f47-1","f47-2","f47-3","f47-4"],"kind":"found","name":"FRANCHISE 47","number":352},
-     {"id":1000043,"items":["f48-1","f48-2","f48-3","f48-4"],"kind":"found","name":"FRANCHISE 48","number":353},
-     {"id":1000044,"items":["f49-1","f49-2","f49-3","f49-4"],"kind":"found","name":"FRANCHISE 49","number":354},
-     {"id":1000045,"items":["f50-1","f50-2","f50-3","f50-4"],"kind":"found","name":"FRANCHISE 50","number":355},
-     {"id":1000046,"items":["f51-1","f51-2","f51-3","f51-4"],"kind":"found","name":"FRANCHISE 51","number":356},
-     {"id":1000047,"items":["f52-1","f52-2","f52-3","f52-4"],"kind":"found","name":"FRANCHISE 52","number":357},
-     {"id":1000048,"items":["f53-1","f53-2","f53-3","f53-4"],"kind":"found","name":"FRANCHISE 53","number":358},
-     {"id":1000049,"items":["f54-1","f54-2","f54-3","f54-4"],"kind":"found","name":"FRANCHISE 54","number":359},
-     {"id":1000050,"items":["f55-1","f55-2","f55-3","f55-4"],"kind":"found","name":"FRANCHISE 55","number":360},
-     {"id":1000051,"items":["f56-1","f56-2","f56-3","f56-4"],"kind":"found","name":"FRANCHISE 56","number":361},
-     {"id":1000052,"items":["f57-1","f57-2","f57-3","f57-4"],"kind":"found","name":"FRANCHISE 57","number":362},
-     {"id":1000053,"items":["f58-1","f58-2","f58-3","f58-4"],"kind":"found","name":"FRANCHISE 58","number":363},
-     {"id":1000054,"items":["f59-1","f59-2","f59-3","f59-4"],"kind":"found","name":"FRANCHISE 59","number":364},
-     {"id":1000055,"items":["f60-1","f60-2","f60-3","f60-4"],"kind":"found","name":"FRANCHISE 60","number":365},
-     {"id":1000056,"items":["f61-1","f61-2","f61-3","f61-4"],"kind":"found","name":"FRANCHISE 61","number":366},
-     {"id":1000057,"items":["f62-1","f62-2","f62-3","f62-4"],"kind":"found","name":"FRANCHISE 62","number":367},
-     {"id":1000058,"items":["f63-1","f63-2","f63-3","f63-4"],"kind":"found","name":"FRANCHISE 63","number":368},
-     {"id":1000059,"items":["f64-1","f64-2","f64-3","f64-4"],"kind":"found","name":"FRANCHISE 64","number":369},
-     {"id":1000060,"items":["f65-1","f65-2","f65-3","f65-4"],"kind":"found","name":"FRANCHISE 65","number":370},
-     {"id":1000061,"items":["f66-1","f66-2","f66-3","f66-4"],"kind":"found","name":"FRANCHISE 66","number":371},
-     {"id":1000062,"items":["f67-1","f67-2","f67-3","f67-4"],"kind":"found","name":"FRANCHISE 67","number":372},
-     {"id":1000063,"items":["f68-1","f68-2","f68-3","f68-4"],"kind":"found","name":"FRANCHISE 68","number":373},
-     {"id":1000064,"items":["f69-1","f69-2","f69-3","f69-4"],"kind":"found","name":"FRANCHISE 69","number":374},
-     {"id":1000065,"items":["f70-1","f70-2","f70-3","f70-4"],"kind":"found","name":"FRANCHISE 70","number":375},
-     {"id":1000066,"items":["f71-1","f71-2","f71-3","f71-4"],"kind":"found","name":"FRANCHISE 71","number":376},
-     {"id":1000067,"items":["f72-1","f72-2","f72-3","f72-4"],"kind":"found","name":"FRANCHISE 72","number":377},
-     {"id":1000068,"items":["f73-1","f73-2","f73-3","f73-4"],"kind":"found","name":"FRANCHISE 73","number":378},
-     {"id":1000069,"items":["f74-1","f74-2","f74-3","f74-4"],"kind":"found","name":"FRANCHISE 74","number":379},
-     {"id":1000070,"items":["f75-1","f75-2","f75-3","f75-4"],"kind":"found","name":"FRANCHISE 75","number":380},
-     {"id":1000071,"items":["f76-1","f76-2","f76-3","f76-4"],"kind":"found","name":"FRANCHISE 76","number":381},
-     {"id":1000072,"items":["f77-1","f77-2","f77-3","f77-4"],"kind":"found","name":"FRANCHISE 77","number":382},
-     {"id":1000073,"items":["f78-1","f78-2","f78-3","f78-4"],"kind":"found","name":"FRANCHISE 78","number":383},
-     {"id":1000074,"items":["f79-1","f79-2","f79-3","f79-4"],"kind":"found","name":"FRANCHISE 79","number":384},
-     {"id":1000075,"items":["f80-1","f80-2","f80-3","f80-4"],"kind":"found","name":"FRANCHISE 80","number":385},
-     {"id":1000076,"items":["f81-1","f81-2","f81-3","f81-4"],"kind":"found","name":"FRANCHISE 81","number":386},
-     {"id":1000077,"items":["f82-1","f82-2","f82-3","f82-4"],"kind":"found","name":"FRANCHISE 82","number":387},
-     {"id":1000078,"items":["f83-1","f83-2","f83-3","f83-4"],"kind":"found","name":"FRANCHISE 83","number":388},
-     {"id":1000079,"items":["f84-1","f84-2","f84-3","f84-4"],"kind":"found","name":"FRANCHISE 84","number":389},
-     {"id":1000080,"items":["f85-1","f85-2","f85-3","f85-4"],"kind":"found","name":"FRANCHISE 85","number":390},
-     {"id":1000081,"items":["f86-1","f86-2","f86-3","f86-4"],"kind":"found","name":"FRANCHISE 86","number":391},
-     {"id":1000082,"items":["f87-1","f87-2","f87-3","f87-4"],"kind":"found","name":"FRANCHISE 87","number":392},
-     {"id":1000083,"items":["f88-1","f88-2","f88-3","f88-4"],"kind":"found","name":"FRANCHISE 88","number":393},
-     {"id":1000084,"items":["f89-1","f89-2","f89-3","f89-4"],"kind":"found","name":"FRANCHISE 89","number":394},
-     {"id":1000085,"items":["f90-1","f90-2","f90-3","f90-4"],"kind":"found","name":"FRANCHISE 90","number":395},
-     {"id":1000086,"items":["f91-1","f91-2","f91-3","f91-4"],"kind":"found","name":"FRANCHISE 91","number":396},
-     {"id":1000087,"items":["f92-1","f92-2","f92-3","f92-4"],"kind":"found","name":"FRANCHISE 92","number":397},
-     {"id":1000088,"items":["f93-1","f93-2","f93-3","f93-4"],"kind":"found","name":"FRANCHISE 93","number":398},
+     {"id":1000000,"items":["f05-1","f05-2","f05-3","f05-4"],"kind":"found","name":"FRANCHISE 05","number":311},
+     {"id":1000001,"items":["f06-1","f06-2","f06-3","f06-4"],"kind":"found","name":"FRANCHISE 06","number":312},
+     {"id":1000002,"items":["f07-1","f07-2","f07-3","f07-4"],"kind":"found","name":"FRANCHISE 07","number":313},
+     {"id":1000003,"items":["f08-1","f08-2","f08-3","f08-4"],"kind":"found","name":"FRANCHISE 08","number":314},
+     {"id":1000004,"items":["f09-1","f09-2","f09-3","f09-4"],"kind":"found","name":"FRANCHISE 09","number":315},
+     {"id":1000005,"items":["f10-1","f10-2","f10-3","f10-4"],"kind":"found","name":"FRANCHISE 10","number":316},
+     {"id":1000006,"items":["f11-1","f11-2","f11-3","f11-4"],"kind":"found","name":"FRANCHISE 11","number":317},
+     {"id":1000007,"items":["f12-1","f12-2","f12-3","f12-4"],"kind":"found","name":"FRANCHISE 12","number":318},
+     {"id":1000008,"items":["f13-1","f13-2","f13-3","f13-4"],"kind":"found","name":"FRANCHISE 13","number":319},
+     {"id":1000009,"items":["f14-1","f14-2","f14-3","f14-4"],"kind":"found","name":"FRANCHISE 14","number":320},
+     {"id":1000010,"items":["f15-1","f15-2","f15-3","f15-4"],"kind":"found","name":"FRANCHISE 15","number":321},
+     {"id":1000011,"items":["f16-1","f16-2","f16-3","f16-4"],"kind":"found","name":"FRANCHISE 16","number":322},
+     {"id":1000012,"items":["f17-1","f17-2","f17-3","f17-4"],"kind":"found","name":"FRANCHISE 17","number":323},
+     {"id":1000013,"items":["f18-1","f18-2","f18-3","f18-4"],"kind":"found","name":"FRANCHISE 18","number":324},
+     {"id":1000014,"items":["f19-1","f19-2","f19-3","f19-4"],"kind":"found","name":"FRANCHISE 19","number":325},
+     {"id":1000015,"items":["f20-1","f20-2","f20-3","f20-4"],"kind":"found","name":"FRANCHISE 20","number":326},
+     {"id":1000016,"items":["f21-1","f21-2","f21-3","f21-4"],"kind":"found","name":"FRANCHISE 21","number":327},
+     {"id":1000017,"items":["f22-1","f22-2","f22-3","f22-4"],"kind":"found","name":"FRANCHISE 22","number":328},
+     {"id":1000018,"items":["f23-1","f23-2","f23-3","f23-4"],"kind":"found","name":"FRANCHISE 23","number":329},
+     {"id":1000019,"items":["f24-1","f24-2","f24-3","f24-4"],"kind":"found","name":"FRANCHISE 24","number":330},
+     {"id":1000020,"items":["f25-1","f25-2","f25-3","f25-4"],"kind":"found","name":"FRANCHISE 25","number":331},
+     {"id":1000021,"items":["f26-1","f26-2","f26-3","f26-4"],"kind":"found","name":"FRANCHISE 26","number":332},
+     {"id":1000022,"items":["f27-1","f27-2","f27-3","f27-4"],"kind":"found","name":"FRANCHISE 27","number":333},
+     {"id":1000023,"items":["f28-1","f28-2","f28-3","f28-4"],"kind":"found","name":"FRANCHISE 28","number":334},
+     {"id":1000024,"items":["f29-1","f29-2","f29-3","f29-4"],"kind":"found","name":"FRANCHISE 29","number":335},
+     {"id":1000025,"items":["f30-1","f30-2","f30-3","f30-4"],"kind":"found","name":"FRANCHISE 30","number":336},
+     {"id":1000026,"items":["f31-1","f31-2","f31-3","f31-4"],"kind":"found","name":"FRANCHISE 31","number":337},
+     {"id":1000027,"items":["f32-1","f32-2","f32-3","f32-4"],"kind":"found","name":"FRANCHISE 32","number":338},
+     {"id":1000028,"items":["f33-1","f33-2","f33-3","f33-4"],"kind":"found","name":"FRANCHISE 33","number":339},
+     {"id":1000029,"items":["f34-1","f34-2","f34-3","f34-4"],"kind":"found","name":"FRANCHISE 34","number":340},
+     {"id":1000030,"items":["f35-1","f35-2","f35-3","f35-4"],"kind":"found","name":"FRANCHISE 35","number":341},
+     {"id":1000031,"items":["f36-1","f36-2","f36-3","f36-4"],"kind":"found","name":"FRANCHISE 36","number":342},
+     {"id":1000032,"items":["f37-1","f37-2","f37-3","f37-4"],"kind":"found","name":"FRANCHISE 37","number":343},
+     {"id":1000033,"items":["f38-1","f38-2","f38-3","f38-4"],"kind":"found","name":"FRANCHISE 38","number":344},
+     {"id":1000034,"items":["f39-1","f39-2","f39-3","f39-4"],"kind":"found","name":"FRANCHISE 39","number":345},
+     {"id":1000035,"items":["f40-1","f40-2","f40-3","f40-4"],"kind":"found","name":"FRANCHISE 40","number":346},
+     {"id":1000036,"items":["f41-1","f41-2","f41-3","f41-4"],"kind":"found","name":"FRANCHISE 41","number":347},
+     {"id":1000037,"items":["f42-1","f42-2","f42-3","f42-4"],"kind":"found","name":"FRANCHISE 42","number":348},
+     {"id":1000038,"items":["f43-1","f43-2","f43-3","f43-4"],"kind":"found","name":"FRANCHISE 43","number":349},
+     {"id":1000039,"items":["f44-1","f44-2","f44-3","f44-4"],"kind":"found","name":"FRANCHISE 44","number":350},
+     {"id":1000040,"items":["f45-1","f45-2","f45-3","f45-4"],"kind":"found","name":"FRANCHISE 45","number":351},
+     {"id":1000041,"items":["f46-1","f46-2","f46-3","f46-4"],"kind":"found","name":"FRANCHISE 46","number":352},
+     {"id":1000042,"items":["f47-1","f47-2","f47-3","f47-4"],"kind":"found","name":"FRANCHISE 47","number":353},
+     {"id":1000043,"items":["f48-1","f48-2","f48-3","f48-4"],"kind":"found","name":"FRANCHISE 48","number":354},
+     {"id":1000044,"items":["f49-1","f49-2","f49-3","f49-4"],"kind":"found","name":"FRANCHISE 49","number":355},
+     {"id":1000045,"items":["f50-1","f50-2","f50-3","f50-4"],"kind":"found","name":"FRANCHISE 50","number":356},
+     {"id":1000046,"items":["f51-1","f51-2","f51-3","f51-4"],"kind":"found","name":"FRANCHISE 51","number":357},
+     {"id":1000047,"items":["f52-1","f52-2","f52-3","f52-4"],"kind":"found","name":"FRANCHISE 52","number":358},
+     {"id":1000048,"items":["f53-1","f53-2","f53-3","f53-4"],"kind":"found","name":"FRANCHISE 53","number":359},
+     {"id":1000049,"items":["f54-1","f54-2","f54-3","f54-4"],"kind":"found","name":"FRANCHISE 54","number":360},
+     {"id":1000050,"items":["f55-1","f55-2","f55-3","f55-4"],"kind":"found","name":"FRANCHISE 55","number":361},
+     {"id":1000051,"items":["f56-1","f56-2","f56-3","f56-4"],"kind":"found","name":"FRANCHISE 56","number":362},
+     {"id":1000052,"items":["f57-1","f57-2","f57-3","f57-4"],"kind":"found","name":"FRANCHISE 57","number":363},
+     {"id":1000053,"items":["f58-1","f58-2","f58-3","f58-4"],"kind":"found","name":"FRANCHISE 58","number":364},
+     {"id":1000054,"items":["f59-1","f59-2","f59-3","f59-4"],"kind":"found","name":"FRANCHISE 59","number":365},
+     {"id":1000055,"items":["f60-1","f60-2","f60-3","f60-4"],"kind":"found","name":"FRANCHISE 60","number":366},
+     {"id":1000056,"items":["f61-1","f61-2","f61-3","f61-4"],"kind":"found","name":"FRANCHISE 61","number":367},
+     {"id":1000057,"items":["f62-1","f62-2","f62-3","f62-4"],"kind":"found","name":"FRANCHISE 62","number":368},
+     {"id":1000058,"items":["f63-1","f63-2","f63-3","f63-4"],"kind":"found","name":"FRANCHISE 63","number":369},
+     {"id":1000059,"items":["f64-1","f64-2","f64-3","f64-4"],"kind":"found","name":"FRANCHISE 64","number":370},
+     {"id":1000060,"items":["f65-1","f65-2","f65-3","f65-4"],"kind":"found","name":"FRANCHISE 65","number":371},
+     {"id":1000061,"items":["f66-1","f66-2","f66-3","f66-4"],"kind":"found","name":"FRANCHISE 66","number":372},
+     {"id":1000062,"items":["f67-1","f67-2","f67-3","f67-4"],"kind":"found","name":"FRANCHISE 67","number":373},
+     {"id":1000063,"items":["f68-1","f68-2","f68-3","f68-4"],"kind":"found","name":"FRANCHISE 68","number":374},
+     {"id":1000064,"items":["f69-1","f69-2","f69-3","f69-4"],"kind":"found","name":"FRANCHISE 69","number":375},
+     {"id":1000065,"items":["f70-1","f70-2","f70-3","f70-4"],"kind":"found","name":"FRANCHISE 70","number":376},
+     {"id":1000066,"items":["f71-1","f71-2","f71-3","f71-4"],"kind":"found","name":"FRANCHISE 71","number":377},
+     {"id":1000067,"items":["f72-1","f72-2","f72-3","f72-4"],"kind":"found","name":"FRANCHISE 72","number":378},
+     {"id":1000068,"items":["f73-1","f73-2","f73-3","f73-4"],"kind":"found","name":"FRANCHISE 73","number":379},
+     {"id":1000069,"items":["f74-1","f74-2","f74-3","f74-4"],"kind":"found","name":"FRANCHISE 74","number":380},
+     {"id":1000070,"items":["f75-1","f75-2","f75-3","f75-4"],"kind":"found","name":"FRANCHISE 75","number":381},
+     {"id":1000071,"items":["f76-1","f76-2","f76-3","f76-4"],"kind":"found","name":"FRANCHISE 76","number":382},
+     {"id":1000072,"items":["f77-1","f77-2","f77-3","f77-4"],"kind":"found","name":"FRANCHISE 77","number":383},
+     {"id":1000073,"items":["f78-1","f78-2","f78-3","f78-4"],"kind":"found","name":"FRANCHISE 78","number":384},
+     {"id":1000074,"items":["f79-1","f79-2","f79-3","f79-4"],"kind":"found","name":"FRANCHISE 79","number":385},
+     {"id":1000075,"items":["f80-1","f80-2","f80-3","f80-4"],"kind":"found","name":"FRANCHISE 80","number":386},
+     {"id":1000076,"items":["f81-1","f81-2","f81-3","f81-4"],"kind":"found","name":"FRANCHISE 81","number":387},
+     {"id":1000077,"items":["f82-1","f82-2","f82-3","f82-4"],"kind":"found","name":"FRANCHISE 82","number":388},
+     {"id":1000078,"items":["f83-1","f83-2","f83-3","f83-4"],"kind":"found","name":"FRANCHISE 83","number":389},
+     {"id":1000079,"items":["f84-1","f84-2","f84-3","f84-4"],"kind":"found","name":"FRANCHISE 84","number":390},
+     {"id":1000080,"items":["f85-1","f85-2","f85-3","f85-4"],"kind":"found","name":"FRANCHISE 85","number":391},
+     {"id":1000081,"items":["f86-1","f86-2","f86-3","f86-4"],"kind":"found","name":"FRANCHISE 86","number":392},
+     {"id":1000082,"items":["f87-1","f87-2","f87-3","f87-4"],"kind":"found","name":"FRANCHISE 87","number":393},
+     {"id":1000083,"items":["f88-1","f88-2","f88-3","f88-4"],"kind":"found","name":"FRANCHISE 88","number":394},
+     {"id":1000084,"items":["f89-1","f89-2","f89-3","f89-4"],"kind":"found","name":"FRANCHISE 89","number":395},
+     {"id":1000085,"items":["f90-1","f90-2","f90-3","f90-4"],"kind":"found","name":"FRANCHISE 90","number":396},
+     {"id":1000086,"items":["f91-1","f91-2","f91-3","f91-4"],"kind":"found","name":"FRANCHISE 91","number":397},
+     {"id":1000087,"items":["f92-1","f92-2","f92-3","f92-4"],"kind":"found","name":"FRANCHISE 92","number":398},
      {"id":1010000,"items":["sa1","sa2","sa3","sa4","sa5"],"kind":"franchiseCollection","name":"SAGA A","number":399},
      {"id":1020000,"items":["t1","t2","t3"],"kind":"otherCollection","name":"TOM HANKS","number":400}
     ],
-    "overCap": {"collectionFranchises":1,"foundFranchises":5},
+    "overCap": {"collectionFranchises":1,"foundFranchises":6},
     "guide": [
-     310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332,
-     333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355,
-     356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378,
-     379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400
+     311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333,
+     334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356,
+     357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379,
+     380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400
     ]
    }
   },
   {
    "name": "franchise collections alone fill the block",
-   "about": "93 franchise collections are on, three with 3 films and the rest 5: the three wait, the 90 kept take CH 310-399 A to Z, and nothing spills into 400.",
+   "about": "93 franchise collections are on, three with 3 films and the rest 5: the three wait, and so does SAGA-92 (the block holds 89 since CH 310 went to the stock ROCKY in 1.0.36; ties on films go by name), the 89 kept take CH 311-399 A to Z, and nothing spills into 400.",
    "packageOn": true,
    "enabledFranchiseIDs": [],
    "disabledFranchiseIDs": [],
@@ -6335,638 +6334,631 @@
       "items": ["s00-1","s00-2","s00-3","s00-4","s00-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-00",
-      "number": 310
+      "number": 311
      },
      {
       "id": 1010001,
       "items": ["s01-1","s01-2","s01-3","s01-4","s01-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-01",
-      "number": 311
+      "number": 312
      },
      {
       "id": 1010002,
       "items": ["s02-1","s02-2","s02-3","s02-4","s02-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-02",
-      "number": 312
+      "number": 313
      },
      {
       "id": 1010003,
       "items": ["s03-1","s03-2","s03-3","s03-4","s03-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-03",
-      "number": 313
+      "number": 314
      },
      {
       "id": 1010004,
       "items": ["s04-1","s04-2","s04-3","s04-4","s04-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-04",
-      "number": 314
+      "number": 315
      },
      {
       "id": 1010005,
       "items": ["s05-1","s05-2","s05-3","s05-4","s05-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-05",
-      "number": 315
+      "number": 316
      },
      {
       "id": 1010006,
       "items": ["s06-1","s06-2","s06-3","s06-4","s06-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-06",
-      "number": 316
+      "number": 317
      },
      {
       "id": 1010007,
       "items": ["s08-1","s08-2","s08-3","s08-4","s08-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-08",
-      "number": 317
+      "number": 318
      },
      {
       "id": 1010008,
       "items": ["s09-1","s09-2","s09-3","s09-4","s09-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-09",
-      "number": 318
+      "number": 319
      },
      {
       "id": 1010009,
       "items": ["s10-1","s10-2","s10-3","s10-4","s10-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-10",
-      "number": 319
+      "number": 320
      },
      {
       "id": 1010010,
       "items": ["s11-1","s11-2","s11-3","s11-4","s11-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-11",
-      "number": 320
+      "number": 321
      },
      {
       "id": 1010011,
       "items": ["s12-1","s12-2","s12-3","s12-4","s12-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-12",
-      "number": 321
+      "number": 322
      },
      {
       "id": 1010012,
       "items": ["s13-1","s13-2","s13-3","s13-4","s13-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-13",
-      "number": 322
+      "number": 323
      },
      {
       "id": 1010013,
       "items": ["s14-1","s14-2","s14-3","s14-4","s14-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-14",
-      "number": 323
+      "number": 324
      },
      {
       "id": 1010014,
       "items": ["s15-1","s15-2","s15-3","s15-4","s15-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-15",
-      "number": 324
+      "number": 325
      },
      {
       "id": 1010015,
       "items": ["s16-1","s16-2","s16-3","s16-4","s16-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-16",
-      "number": 325
+      "number": 326
      },
      {
       "id": 1010016,
       "items": ["s17-1","s17-2","s17-3","s17-4","s17-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-17",
-      "number": 326
+      "number": 327
      },
      {
       "id": 1010017,
       "items": ["s18-1","s18-2","s18-3","s18-4","s18-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-18",
-      "number": 327
+      "number": 328
      },
      {
       "id": 1010018,
       "items": ["s19-1","s19-2","s19-3","s19-4","s19-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-19",
-      "number": 328
+      "number": 329
      },
      {
       "id": 1010019,
       "items": ["s21-1","s21-2","s21-3","s21-4","s21-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-21",
-      "number": 329
+      "number": 330
      },
      {
       "id": 1010020,
       "items": ["s22-1","s22-2","s22-3","s22-4","s22-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-22",
-      "number": 330
+      "number": 331
      },
      {
       "id": 1010021,
       "items": ["s23-1","s23-2","s23-3","s23-4","s23-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-23",
-      "number": 331
+      "number": 332
      },
      {
       "id": 1010022,
       "items": ["s24-1","s24-2","s24-3","s24-4","s24-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-24",
-      "number": 332
+      "number": 333
      },
      {
       "id": 1010023,
       "items": ["s25-1","s25-2","s25-3","s25-4","s25-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-25",
-      "number": 333
+      "number": 334
      },
      {
       "id": 1010024,
       "items": ["s26-1","s26-2","s26-3","s26-4","s26-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-26",
-      "number": 334
+      "number": 335
      },
      {
       "id": 1010025,
       "items": ["s27-1","s27-2","s27-3","s27-4","s27-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-27",
-      "number": 335
+      "number": 336
      },
      {
       "id": 1010026,
       "items": ["s28-1","s28-2","s28-3","s28-4","s28-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-28",
-      "number": 336
+      "number": 337
      },
      {
       "id": 1010027,
       "items": ["s29-1","s29-2","s29-3","s29-4","s29-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-29",
-      "number": 337
+      "number": 338
      },
      {
       "id": 1010028,
       "items": ["s30-1","s30-2","s30-3","s30-4","s30-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-30",
-      "number": 338
+      "number": 339
      },
      {
       "id": 1010029,
       "items": ["s31-1","s31-2","s31-3","s31-4","s31-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-31",
-      "number": 339
+      "number": 340
      },
      {
       "id": 1010030,
       "items": ["s32-1","s32-2","s32-3","s32-4","s32-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-32",
-      "number": 340
+      "number": 341
      },
      {
       "id": 1010031,
       "items": ["s33-1","s33-2","s33-3","s33-4","s33-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-33",
-      "number": 341
+      "number": 342
      },
      {
       "id": 1010032,
       "items": ["s34-1","s34-2","s34-3","s34-4","s34-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-34",
-      "number": 342
+      "number": 343
      },
      {
       "id": 1010033,
       "items": ["s35-1","s35-2","s35-3","s35-4","s35-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-35",
-      "number": 343
+      "number": 344
      },
      {
       "id": 1010034,
       "items": ["s36-1","s36-2","s36-3","s36-4","s36-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-36",
-      "number": 344
+      "number": 345
      },
      {
       "id": 1010035,
       "items": ["s37-1","s37-2","s37-3","s37-4","s37-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-37",
-      "number": 345
+      "number": 346
      },
      {
       "id": 1010036,
       "items": ["s38-1","s38-2","s38-3","s38-4","s38-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-38",
-      "number": 346
+      "number": 347
      },
      {
       "id": 1010037,
       "items": ["s39-1","s39-2","s39-3","s39-4","s39-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-39",
-      "number": 347
+      "number": 348
      },
      {
       "id": 1010038,
       "items": ["s40-1","s40-2","s40-3","s40-4","s40-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-40",
-      "number": 348
+      "number": 349
      },
      {
       "id": 1010039,
       "items": ["s42-1","s42-2","s42-3","s42-4","s42-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-42",
-      "number": 349
+      "number": 350
      },
      {
       "id": 1010040,
       "items": ["s43-1","s43-2","s43-3","s43-4","s43-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-43",
-      "number": 350
+      "number": 351
      },
      {
       "id": 1010041,
       "items": ["s44-1","s44-2","s44-3","s44-4","s44-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-44",
-      "number": 351
+      "number": 352
      },
      {
       "id": 1010042,
       "items": ["s45-1","s45-2","s45-3","s45-4","s45-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-45",
-      "number": 352
+      "number": 353
      },
      {
       "id": 1010043,
       "items": ["s46-1","s46-2","s46-3","s46-4","s46-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-46",
-      "number": 353
+      "number": 354
      },
      {
       "id": 1010044,
       "items": ["s47-1","s47-2","s47-3","s47-4","s47-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-47",
-      "number": 354
+      "number": 355
      },
      {
       "id": 1010045,
       "items": ["s48-1","s48-2","s48-3","s48-4","s48-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-48",
-      "number": 355
+      "number": 356
      },
      {
       "id": 1010046,
       "items": ["s49-1","s49-2","s49-3","s49-4","s49-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-49",
-      "number": 356
+      "number": 357
      },
      {
       "id": 1010047,
       "items": ["s50-1","s50-2","s50-3","s50-4","s50-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-50",
-      "number": 357
+      "number": 358
      },
      {
       "id": 1010048,
       "items": ["s51-1","s51-2","s51-3","s51-4","s51-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-51",
-      "number": 358
+      "number": 359
      },
      {
       "id": 1010049,
       "items": ["s52-1","s52-2","s52-3","s52-4","s52-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-52",
-      "number": 359
+      "number": 360
      },
      {
       "id": 1010050,
       "items": ["s53-1","s53-2","s53-3","s53-4","s53-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-53",
-      "number": 360
+      "number": 361
      },
      {
       "id": 1010051,
       "items": ["s54-1","s54-2","s54-3","s54-4","s54-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-54",
-      "number": 361
+      "number": 362
      },
      {
       "id": 1010052,
       "items": ["s55-1","s55-2","s55-3","s55-4","s55-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-55",
-      "number": 362
+      "number": 363
      },
      {
       "id": 1010053,
       "items": ["s56-1","s56-2","s56-3","s56-4","s56-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-56",
-      "number": 363
+      "number": 364
      },
      {
       "id": 1010054,
       "items": ["s57-1","s57-2","s57-3","s57-4","s57-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-57",
-      "number": 364
+      "number": 365
      },
      {
       "id": 1010055,
       "items": ["s58-1","s58-2","s58-3","s58-4","s58-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-58",
-      "number": 365
+      "number": 366
      },
      {
       "id": 1010056,
       "items": ["s59-1","s59-2","s59-3","s59-4","s59-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-59",
-      "number": 366
+      "number": 367
      },
      {
       "id": 1010057,
       "items": ["s60-1","s60-2","s60-3","s60-4","s60-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-60",
-      "number": 367
+      "number": 368
      },
      {
       "id": 1010058,
       "items": ["s61-1","s61-2","s61-3","s61-4","s61-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-61",
-      "number": 368
+      "number": 369
      },
      {
       "id": 1010059,
       "items": ["s62-1","s62-2","s62-3","s62-4","s62-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-62",
-      "number": 369
+      "number": 370
      },
      {
       "id": 1010060,
       "items": ["s63-1","s63-2","s63-3","s63-4","s63-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-63",
-      "number": 370
+      "number": 371
      },
      {
       "id": 1010061,
       "items": ["s64-1","s64-2","s64-3","s64-4","s64-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-64",
-      "number": 371
+      "number": 372
      },
      {
       "id": 1010062,
       "items": ["s65-1","s65-2","s65-3","s65-4","s65-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-65",
-      "number": 372
+      "number": 373
      },
      {
       "id": 1010063,
       "items": ["s66-1","s66-2","s66-3","s66-4","s66-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-66",
-      "number": 373
+      "number": 374
      },
      {
       "id": 1010064,
       "items": ["s67-1","s67-2","s67-3","s67-4","s67-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-67",
-      "number": 374
+      "number": 375
      },
      {
       "id": 1010065,
       "items": ["s68-1","s68-2","s68-3","s68-4","s68-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-68",
-      "number": 375
+      "number": 376
      },
      {
       "id": 1010066,
       "items": ["s69-1","s69-2","s69-3","s69-4","s69-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-69",
-      "number": 376
+      "number": 377
      },
      {
       "id": 1010067,
       "items": ["s70-1","s70-2","s70-3","s70-4","s70-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-70",
-      "number": 377
+      "number": 378
      },
      {
       "id": 1010068,
       "items": ["s71-1","s71-2","s71-3","s71-4","s71-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-71",
-      "number": 378
+      "number": 379
      },
      {
       "id": 1010069,
       "items": ["s72-1","s72-2","s72-3","s72-4","s72-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-72",
-      "number": 379
+      "number": 380
      },
      {
       "id": 1010070,
       "items": ["s73-1","s73-2","s73-3","s73-4","s73-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-73",
-      "number": 380
+      "number": 381
      },
      {
       "id": 1010071,
       "items": ["s74-1","s74-2","s74-3","s74-4","s74-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-74",
-      "number": 381
+      "number": 382
      },
      {
       "id": 1010072,
       "items": ["s75-1","s75-2","s75-3","s75-4","s75-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-75",
-      "number": 382
+      "number": 383
      },
      {
       "id": 1010073,
       "items": ["s76-1","s76-2","s76-3","s76-4","s76-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-76",
-      "number": 383
+      "number": 384
      },
      {
       "id": 1010074,
       "items": ["s77-1","s77-2","s77-3","s77-4","s77-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-77",
-      "number": 384
+      "number": 385
      },
      {
       "id": 1010075,
       "items": ["s78-1","s78-2","s78-3","s78-4","s78-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-78",
-      "number": 385
+      "number": 386
      },
      {
       "id": 1010076,
       "items": ["s79-1","s79-2","s79-3","s79-4","s79-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-79",
-      "number": 386
+      "number": 387
      },
      {
       "id": 1010077,
       "items": ["s80-1","s80-2","s80-3","s80-4","s80-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-80",
-      "number": 387
+      "number": 388
      },
      {
       "id": 1010078,
       "items": ["s81-1","s81-2","s81-3","s81-4","s81-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-81",
-      "number": 388
+      "number": 389
      },
      {
       "id": 1010079,
       "items": ["s82-1","s82-2","s82-3","s82-4","s82-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-82",
-      "number": 389
+      "number": 390
      },
      {
       "id": 1010080,
       "items": ["s83-1","s83-2","s83-3","s83-4","s83-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-83",
-      "number": 390
+      "number": 391
      },
      {
       "id": 1010081,
       "items": ["s84-1","s84-2","s84-3","s84-4","s84-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-84",
-      "number": 391
+      "number": 392
      },
      {
       "id": 1010082,
       "items": ["s85-1","s85-2","s85-3","s85-4","s85-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-85",
-      "number": 392
+      "number": 393
      },
      {
       "id": 1010083,
       "items": ["s86-1","s86-2","s86-3","s86-4","s86-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-86",
-      "number": 393
+      "number": 394
      },
      {
       "id": 1010084,
       "items": ["s87-1","s87-2","s87-3","s87-4","s87-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-87",
-      "number": 394
+      "number": 395
      },
      {
       "id": 1010085,
       "items": ["s88-1","s88-2","s88-3","s88-4","s88-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-88",
-      "number": 395
+      "number": 396
      },
      {
       "id": 1010086,
       "items": ["s89-1","s89-2","s89-3","s89-4","s89-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-89",
-      "number": 396
+      "number": 397
      },
      {
       "id": 1010087,
       "items": ["s90-1","s90-2","s90-3","s90-4","s90-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-90",
-      "number": 397
+      "number": 398
      },
      {
       "id": 1010088,
       "items": ["s91-1","s91-2","s91-3","s91-4","s91-5"],
       "kind": "franchiseCollection",
       "name": "SAGA-91",
-      "number": 398
-     },
-     {
-      "id": 1010089,
-      "items": ["s92-1","s92-2","s92-3","s92-4","s92-5"],
-      "kind": "franchiseCollection",
-      "name": "SAGA-92",
       "number": 399
      }
     ],
-    "overCap": {"collectionFranchises":3},
+    "overCap": {"collectionFranchises":4},
     "guide": [
-     310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332,
-     333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355,
-     356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378,
-     379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399
+     311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333,
+     334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356,
+     357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379,
+     380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399
     ]
    }
   },
@@ -7668,15 +7660,15 @@
     ],
     "collections": [],
     "channels": [
-     {"id":1000000,"items":["n2-1","n2-2","n2-3"],"kind":"found","name":"ALPHA BETA","number":310},
-     {"id":1000001,"items":["n1-1","n1-2","n1-3"],"kind":"found","name":"FRANCHISE 10","number":311},
-     {"id":1000002,"items":["n0-1","n0-2","n0-3"],"kind":"found","name":"FRANCHISE 2","number":312},
-     {"id":1000003,"items":["n5-1","n5-2","n5-3"],"kind":"found","name":"ROCKY 3","number":313},
-     {"id":1000004,"items":["n4-1","n4-2","n4-3"],"kind":"found","name":"ROCKY SERIES","number":314},
-     {"id":1000005,"items":["n3-1","n3-2","n3-3"],"kind":"found","name":"ZETA PRIME","number":315}
+     {"id":1000000,"items":["n2-1","n2-2","n2-3"],"kind":"found","name":"ALPHA BETA","number":311},
+     {"id":1000001,"items":["n1-1","n1-2","n1-3"],"kind":"found","name":"FRANCHISE 10","number":312},
+     {"id":1000002,"items":["n0-1","n0-2","n0-3"],"kind":"found","name":"FRANCHISE 2","number":313},
+     {"id":1000003,"items":["n5-1","n5-2","n5-3"],"kind":"found","name":"ROCKY 3","number":314},
+     {"id":1000004,"items":["n4-1","n4-2","n4-3"],"kind":"found","name":"ROCKY SERIES","number":315},
+     {"id":1000005,"items":["n3-1","n3-2","n3-3"],"kind":"found","name":"ZETA PRIME","number":316}
     ],
     "overCap": {},
-    "guide": [310,311,312,313,314,315]
+    "guide": [311,312,313,314,315,316]
    }
   },
   {
@@ -7816,7 +7808,7 @@
      }
     ],
     "stockPools": {},
-    "switchedOffStock": [],
+    "switchedOffStock": [107],
     "rows": [
      {
       "countLabel": "3 movies",
@@ -7908,9 +7900,9 @@
      }
     ],
     "collections": [],
-    "channels": [{"id":1000000,"items":["mx1","mx2","mx3"],"kind":"found","name":"THE MATRIX","number":310}],
+    "channels": [{"id":1000000,"items":["mx1","mx2","mx3"],"kind":"found","name":"THE MATRIX","number":311}],
     "overCap": {},
-    "guide": [310]
+    "guide": [311]
    }
   }
  ]

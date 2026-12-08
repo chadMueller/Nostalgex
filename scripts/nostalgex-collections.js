@@ -47,8 +47,9 @@
   const FOUND_ID_BASE = DYNAMIC_BASE;
   const FRANCHISE_COLLECTION_ID_BASE = DYNAMIC_BASE + CATEGORY_STRIDE;
   const ID_BASE = DYNAMIC_BASE + 2 * CATEGORY_STRIDE;
-  // Found franchises and franchise collections: one pool, CH 310-399.
-  const FRANCHISE_NUMBER_BASE = 310;
+  // Found franchises and franchise collections: one pool, CH 311-399 (CH 310 is the stock ROCKY
+  // since 1.0.36). Mirrors DynamicChannelBlock.displayNumberBase.
+  const FRANCHISE_NUMBER_BASE = 311;
   const FRANCHISE_NUMBER_END = 399;
   const FRANCHISE_CAPACITY = FRANCHISE_NUMBER_END - FRANCHISE_NUMBER_BASE + 1;
   // Other collections: CH 400-499.
@@ -680,7 +681,7 @@
   /**
    * Swift `materializeDynamicChannels`: every runtime channel, in number order.
    *
-   * The franchise pool (CH 310-399): the found franchises in `opts.found` (the switched-on
+   * The franchise pool (CH 311-399): the found franchises in `opts.found` (the switched-on
    * ones no stock channel covers: { id, name, movies, tvItems }) and the enabled, unfolded
    * candidates the classifier called FRANCHISES. When more than 90 are on, the ones with
    * the most films stay, then the kept ones are numbered by name, then stable id (`f:`

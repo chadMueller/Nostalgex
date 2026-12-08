@@ -50,7 +50,7 @@ final class ChannelNumberingTests: XCTestCase {
     /// Every package owns a block with room to grow, so a new channel never pushes the next
     /// package along (three 80s channels once moved KIDZ ZONE from 20 to 23). Each starts
     /// at its block's first number. 200-299 is free for future packages; runtime channels
-    /// take 310-499 (`DynamicChannelBlock`).
+    /// take 311-499 (`DynamicChannelBlock`).
     static let blocks: [String: ClosedRange<Int>] = [
         "nostalgex": 1...29, "kids": 30...49, "essentials": 50...69, "premium": 70...89,
         "adventureland": 90...109, "sports": 110...119, "truecrime": 120...129,

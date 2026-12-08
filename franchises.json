@@ -6,7 +6,7 @@
     "version": "Content version, raised on every change. An app keeps a live copy only when it is at least as new as the one it carries.",
     "formatVersion": "Optional, missing means 1. Raised only when a change would break the builds already out there; an app ignores a copy newer than it reads.",
     "canonicalName": "Channel-ready display name, upper-cased. Also the stable id: dict:<canonicalName>.",
-    "stockChannelID": "The channels.json channel this franchise folds into, or null to build a dynamic channel.",
+    "stockChannelID": "The channels.json channel this franchise folds into, or null to build a dynamic channel. A fold happens only while that channel is in the lineup, so an id the live channels.json does not have yet (STAR TREK 107 to ROCKY 111, 1.0.36) builds a dynamic channel until it does, and JASON BOURNE keeps 106 so it folds into the stock BOURNE channel until channels.json drops it. Never reuse a retired channel id for another franchise. A stock franchise channel airs only when the library fills 12 hours of it.",
     "tmdbCollectionIDs": "TMDB belongs_to_collection ids that roll up into this franchise. Empty for a studio-ruled franchise.",
     "nameMatchTokens": "Word-boundary, case-insensitive substrings. Join TV shows, and films TMDB leaves outside any collection.",
     "tvShowTitles": "Shows that belong but do not name-match. Exact title, case and punctuation ignored.",
@@ -115,7 +115,7 @@
     },
     {
       "canonicalName": "STAR TREK",
-      "stockChannelID": null,
+      "stockChannelID": 107,
       "tmdbCollectionIDs": [151, 115570, 115575],
       "nameMatchTokens": ["star trek"],
       "tvShowTitles": [
@@ -131,7 +131,7 @@
     },
     {
       "canonicalName": "FAST & FURIOUS",
-      "stockChannelID": null,
+      "stockChannelID": 109,
       "tmdbCollectionIDs": [9485],
       "nameMatchTokens": ["fast & furious", "fast and furious", "fast saga"],
       "tvShowTitles": ["Fast & Furious Spy Racers"],
@@ -142,7 +142,7 @@
     },
     {
       "canonicalName": "JAMES BOND",
-      "stockChannelID": null,
+      "stockChannelID": 108,
       "tmdbCollectionIDs": [645],
       "nameMatchTokens": ["james bond", "007"],
       "tvShowTitles": [],
@@ -186,7 +186,7 @@
     },
     {
       "canonicalName": "TRANSFORMERS",
-      "stockChannelID": null,
+      "stockChannelID": 110,
       "tmdbCollectionIDs": [8650],
       "nameMatchTokens": ["transformers"],
       "tvShowTitles": [],
@@ -340,7 +340,7 @@
     },
     {
       "canonicalName": "ROCKY",
-      "stockChannelID": null,
+      "stockChannelID": 111,
       "tmdbCollectionIDs": [1575, 553717],
       "nameMatchTokens": [],
       "tvShowTitles": [],

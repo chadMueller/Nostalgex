@@ -331,6 +331,8 @@ extension AppState {
             enabledChannelIDs.formUnion(franchiseCollectionIDs)
             // A classic switched off in the franchise list leaves the guide on its own.
             enabledChannelIDs.subtract(switchedOffStockFranchiseChannelIDs)
+            // So does one this library cannot fill for 12 hours (1.0.36).
+            enabledChannelIDs.subtract(shortStockFranchiseChannelIDs)
         } else {
             enabledChannelIDs.subtract(franchiseCollectionIDs)
         }
@@ -669,7 +671,7 @@ extension AppState {
     }
 
     /// Rebuilds every runtime channel: the switched-on found franchises and franchise
-    /// collections in one pool (CH 310-399), then the other collections (CH 400-499). Ids
+    /// collections in one pool (CH 311-399), then the other collections (CH 400-499). Ids
     /// stay per kind (`idBase` + the channel's place among its own kind, by number). Franchise
     /// numbers are static (`FranchiseNumbering`); other collections number by place in their block.
     func materializeDynamicChannels() {
@@ -707,7 +709,7 @@ extension AppState {
         let visible = visibleDiscoveredCollections
 
         // Franchises: found ones and the server's franchise collections, one pool from CH
-        // 310. Found ones are not a bundle of their own: they belong to the stock FRANCHISES
+        // 311. Found ones are not a bundle of their own: they belong to the stock FRANCHISES
         // package, so they take a number only while it is on (as on Roku, which only finds
         // them then); a hidden one holding a slot left gaps among the collections. Franchise
         // collections stay in their category bundle. The stable id carries the kind, so a

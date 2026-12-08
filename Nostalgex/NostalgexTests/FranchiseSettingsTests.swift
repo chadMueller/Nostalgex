@@ -120,6 +120,31 @@ final class FranchiseSettingsTests: XCTestCase {
                              enabled: enabled, matchedChannel: nil, contentOverlap: nil, category: category)
     }
 
+    // MARK: - The 12 hour rule for stock franchise channels (1.0.36)
+
+    /// Chad, 2026-12-08: a stock franchise channel shows only if the library fills 12 hours of it; "the 12 hour
+    /// rule - this is only for franchises", so a genre channel with the same short pool stays.
+    func testAStockFranchiseChannelAirsOnlyWhenTheLibraryFillsTwelveHours() {
+        let state = makeState(stockStarWars: true)   // three 4 hour films: 12 hours
+        var genre = Channel(id: 5, number: 5, name: "ACTION", color: .red, category: "genre",
+                            rules: ChannelRules(titleContains: ["Big"]), timeRestrictions: nil, minItems: 1)
+        genre.itemPool = [movie("t1", "Big")]
+        state.allChannels.append(genre)
+        state.bundles.append(ChannelBundle(id: "nostalgex", name: "NOSTALGEX", description: nil,
+                                           channelIDs: [5], activeMonths: nil, enabled: true))
+        state.enabledBundleIDs.insert("nostalgex")
+
+        state.applyBundleFilter()
+        XCTAssertEqual(state.channels.map(\.id).sorted(), [5, 100])
+        XCTAssertEqual(state.shortStockFranchiseChannelIDs, [])
+
+        // Two of the three: 8 hours. STAR WARS leaves the guide; the 4 hour genre channel does not.
+        state.allChannels[0].itemPool.removeLast()
+        state.applyBundleFilter()
+        XCTAssertEqual(state.shortStockFranchiseChannelIDs, [100])
+        XCTAssertEqual(state.channels.map(\.id), [5])
+    }
+
     // MARK: - Persistence round-trip
 
     func testFoundFranchiseDefaultsOffAndItsSwitchPersistsAcrossRelaunch() {
@@ -182,7 +207,7 @@ final class FranchiseSettingsTests: XCTestCase {
         let dynamic = state.channels.filter { $0.rules == nil }
         XCTAssertEqual(dynamic.map(\.name), ["JOHN WICK", "SPY KIDS", "THE HUNGER GAMES"])
         // Collection numbering convention: display numbers from the FRANCHISES range.
-        XCTAssertEqual(dynamic.map(\.number), [310, 311, 312])
+        XCTAssertEqual(dynamic.map(\.number), [311, 312, 313])
         XCTAssertEqual(dynamic.map(\.id), [1_000_000, 1_000_001, 1_000_002])
         XCTAssertEqual(Set(UserDefaults.standard.stringArray(forKey: franchisesKey) ?? []),
                        ["dict:JOHN WICK", "dict:THE HUNGER GAMES", "tmdb:99999"])

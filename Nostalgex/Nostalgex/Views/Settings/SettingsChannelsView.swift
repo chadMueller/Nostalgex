@@ -454,7 +454,7 @@ private struct ChannelsFranchisesPage: View {
 
     @ViewBuilder
     private func overCapNotes(on: Bool) -> some View {
-        // Only when the franchise block (CH 310-399) is actually full; otherwise nothing.
+        // Only when the franchise block (CH 311-399) is actually full; otherwise nothing.
         // Found franchises and franchise collections share it, so one note counts both.
         let over = on
             ? appState.dynamicChannelsOverCap[.foundFranchises, default: 0]
