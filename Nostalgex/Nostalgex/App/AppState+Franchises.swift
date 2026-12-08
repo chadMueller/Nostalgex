@@ -213,7 +213,7 @@ extension AppState {
             kept: keptFranchiseIDs,
             keepAll: franchiseNumbersAwaitFreeze
         )
-        applyFoundFranchiseGroupings(groupings, lookup: lookup)
+        applyFoundFranchiseGroupings(groupings, lookup: lookup, enrichmentRows: enrichmentService.franchiseRowCount)
     }
 
     /// Found franchises the viewer already has a channel for: the ones holding a static number. They keep the
@@ -233,7 +233,8 @@ extension AppState {
     /// `rebuildFoundFranchises` with the builder off the main actor (1.4 s on a Mac with a 10.7k item library).
     /// Same inputs, same builder; the result is applied on the main actor only if the library, the enrichment
     /// and the lineup did not move meanwhile, else the pass runs again (three tries).
-    func rebuildFoundFranchisesOffMain() async {
+    @discardableResult
+    func rebuildFoundFranchisesOffMain() async -> Bool {
         for _ in 0..<3 {
             let session = librarySessionGeneration
             let stamp = currentRefilterStamp()
@@ -252,16 +253,20 @@ extension AppState {
                     keepAll: keepAll
                 )
             }.value
-            guard !Task.isCancelled, session == librarySessionGeneration, !isLoading else { return }
+            guard !Task.isCancelled, session == librarySessionGeneration, !isLoading else { return false }
             guard stamp == currentRefilterStamp() else { continue }
-            applyFoundFranchiseGroupings(groupings) { item in item.enrichmentKey.flatMap { cache[$0] } }
-            return
+            applyFoundFranchiseGroupings(groupings, lookup: { item in item.enrichmentKey.flatMap { cache[$0] } },
+                                         enrichmentRows: EnrichmentService.franchiseRowCount(cache))
+            return true
         }
+        return false
     }
 
     private func applyFoundFranchiseGroupings(_ groupings: [FranchiseChannelBuilder.FranchiseGrouping],
-                                              lookup: @escaping (PlexMediaItem) -> MediaEnrichment?) {
+                                              lookup: @escaping (PlexMediaItem) -> MediaEnrichment?,
+                                              enrichmentRows: Int) {
         foundFranchisesResolved = true
+        foundFranchisesEnrichmentRows = enrichmentRows
         foundFranchises = groupings.map { g in
             let covered: Int? = {
                 if case let .stock(channelID) = g.placement { return channelID }

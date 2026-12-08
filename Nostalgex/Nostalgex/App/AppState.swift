@@ -598,6 +598,9 @@ class AppState {
     /// True once `foundFranchises` holds a real answer (a builder pass or a restored snapshot), so the freeze above
     /// never happens on a lineup that has not found its franchises yet.
     var foundFranchisesResolved = false
+    /// `EnrichmentService.franchiseRowCount` when `foundFranchises` was last built (nil: unknown, a snapshot from
+    /// before 1.0.36). Saved with the snapshot; a restore whose enrichment holds more rebuilds the franchises.
+    var foundFranchisesEnrichmentRows: Int?
     /// Enabled items per category that did not get a channel because the category's
     /// display range was full (see `DynamicChannelBlock.displayNumberEnd`). Zero normally.
     var dynamicChannelsOverCap: [DynamicChannelBlock: Int] = [:]
