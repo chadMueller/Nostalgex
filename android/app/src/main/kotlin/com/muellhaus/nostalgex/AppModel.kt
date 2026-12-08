@@ -182,6 +182,20 @@ sealed interface ConnectStep {
     data class LocalPlex(val checking: Boolean = false) : ConnectStep
     /** The "can't reach your server" screen (ConnectHelp). `kind` and `label` are what TRY AGAIN checks again on Jellyfin and Emby; Plex has neither. */
     data class Help(val help: ConnectHelp, val kind: String? = null, val label: String = "") : ConnectStep
+
+    companion object {
+        /**
+         * Where an address that answered, but isn't a Jellyfin or Emby server, shows its line: the address
+         * screen, from the one it was typed on or from the help screen's TRY AGAIN (Apple TV's
+         * SettingsView.checkServer drops the help and shows the line on the address). Anything else
+         * (the find screen's own pick) goes back to find.
+         */
+        fun afterNotAServer(from: ConnectStep?, kind: String): ConnectStep = when {
+            from is TypeAddress -> from
+            from is Help && from.help.problem is ConnectHelp.Problem.ServerUnreachable -> TypeAddress(kind)
+            else -> Find(kind)
+        }
+    }
 }
 
 /** LAN discovery on the find screen. */
@@ -1377,7 +1391,9 @@ class AppModel(private val context: Context) : Playback.Listener {
         val trimmed = address.trim()
         if (trimmed.isEmpty()) return
         connectJob?.cancel()
-        val from = (connect?.step as? ConnectStep.TypeAddress) ?: ConnectStep.Find(kind)
+        val from = ConnectStep.afterNotAServer(connect?.step, kind)
+        // TRY AGAIN checks the address again: the address screen shows it filled in, to fix.
+        if (connect?.step is ConnectStep.Help) lastAddress = trimmed
         go(ConnectStep.Checking(kind, label))
         connectJob = scope.launch {
             val server = try {

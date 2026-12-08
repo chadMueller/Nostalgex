@@ -94,4 +94,13 @@ class ConnectHelpTest {
             for (promise in listOf("soon", "forever", "always", "guarantee")) assertFalse("$promise in: $line", promise in words)
         }
     }
+
+    /** TRY AGAIN on a Jellyfin or Emby help screen, and the address answers as something else: back to the address screen, not find. */
+    @Test fun notAServerAfterTryAgainShowsTheAddressScreen() {
+        val help = ConnectStep.Help(ConnectHelp.of(Problem.ServerUnreachable("Jellyfin", "Nothing answered.", "10.0.0.5:8096")), "jellyfin", "10.0.0.5:8096")
+        assertEquals(ConnectStep.TypeAddress("jellyfin"), ConnectStep.afterNotAServer(help, "jellyfin"))
+        // From the address screen itself, and from find's own pick, as before.
+        assertEquals(ConnectStep.TypeAddress("emby"), ConnectStep.afterNotAServer(ConnectStep.TypeAddress("emby"), "emby"))
+        assertEquals(ConnectStep.Find("emby"), ConnectStep.afterNotAServer(ConnectStep.Find("emby"), "emby"))
+    }
 }
