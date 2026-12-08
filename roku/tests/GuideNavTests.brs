@@ -79,21 +79,21 @@ function NxRunGuideNavTests() as Integer
         { id: "decades", name: "DECADES", channelIDs: [90] }
     ]
     on = ["nostalgex", "truecrime", "essentials", "franchises", "seasonal", "high-rotation"]
-    jumps = [{ name: "OTHER COLLECTIONS", ids: [1020000] }]
+    jumps = [{ name: "MY COLLECTIONS", ids: [1020000] }]
     ' The guide in number order: 1, 50, 120 (id 40), 180 (id 131), 300, 310, 311, 400, 500.
     guide = [
         { id: 1, color: "#1" }, { id: 50, color: "#2" }, { id: 40, color: "#3" }, { id: 131, color: "#4" },
         { id: 100, color: "#5" }, { id: 1010000, color: "#6" }, { id: 1000000, color: "#7" },
         { id: 1020000, color: "#8" }, { id: 150, color: "#9" }
     ]
-    NxCheck(r, "jump list: guide order, one FRANCHISES, HIGH ROTATION last", NxGnJumpNames(NxGuideJumpTargets(bundles, on, jumps, guide)), "NOSTALGEX@0,PRIME TIME@1,CASE FILES@2,SCREAM@3,FRANCHISES@4,OTHER COLLECTIONS@7,HIGH ROTATION@8")
+    NxCheck(r, "jump list: guide order, one FRANCHISES, HIGH ROTATION last", NxGnJumpNames(NxGuideJumpTargets(bundles, on, jumps, guide)), "NOSTALGEX@0,PRIME TIME@1,CASE FILES@2,SCREAM@3,FRANCHISES@4,MY COLLECTIONS@7,HIGH ROTATION@8")
     ' SCREAM leading the guide in October leads the list.
     lead = [guide[3], guide[0], guide[1], guide[2], guide[4], guide[5], guide[6], guide[7], guide[8]]
-    NxCheck(r, "jump list: a seasonal lead leads", NxGnJumpNames(NxGuideJumpTargets(bundles, on, jumps, lead)), "SCREAM@0,NOSTALGEX@1,PRIME TIME@2,CASE FILES@3,FRANCHISES@4,OTHER COLLECTIONS@7,HIGH ROTATION@8")
+    NxCheck(r, "jump list: a seasonal lead leads", NxGnJumpNames(NxGuideJumpTargets(bundles, on, jumps, lead)), "SCREAM@0,NOSTALGEX@1,PRIME TIME@2,CASE FILES@3,FRANCHISES@4,MY COLLECTIONS@7,HIGH ROTATION@8")
     ' No classic shown: FRANCHISES jumps to the first franchise channel there is.
     noClassic = [guide[0], guide[5], guide[6]]
     NxCheck(r, "jump list: FRANCHISES without a classic", NxGnJumpNames(NxGuideJumpTargets(bundles, on, invalid, noClassic)), "NOSTALGEX@0,FRANCHISES@1")
-    NxCheck(r, "jump list: a package off, or nothing shown", NxGnJumpNames(NxGuideJumpTargets(bundles, ["decades"], jumps, guide)), "OTHER COLLECTIONS@7")
+    NxCheck(r, "jump list: a package off, or nothing shown", NxGnJumpNames(NxGuideJumpTargets(bundles, ["decades"], jumps, guide)), "MY COLLECTIONS@7")
 
     ' An empty guide takes every vertical key without a step to take (#93), on to SETTINGS: Up and Down answer -1
     ' whatever the focus was left at (Back from SETTINGS on the empty guide left it at -1), and the stripe and

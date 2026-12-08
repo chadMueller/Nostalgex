@@ -46,7 +46,7 @@ end sub
 ' classified by CollectionClassifier.brs), as Settings names them.
 function NxCollectionCategoryName(category as Dynamic) as String
     if NxToStr(category) = "franchises" then return "FRANCHISES"
-    return "OTHER COLLECTIONS"
+    return "MY COLLECTIONS"
 end function
 
 function NxCollectionCategoryDescription(category as Dynamic) as String
