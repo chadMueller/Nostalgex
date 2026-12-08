@@ -251,7 +251,7 @@ class Lineup(
         val franchiseIds = runtime.filter { it.def.category == CollectionCategory.FRANCHISES.wire }.map { it.id }
         val otherIds = runtime.filter { it.def.category != CollectionCategory.FRANCHISES.wire }.map { it.id }
         val bundles = config.bundles.map { b -> if (b.id == FRANCHISES_BUNDLE) b.copy(channelIDs = b.channelIDs + franchiseIds) else b } +
-            listOfNotNull(if (otherIds.isEmpty()) null else ChannelConfig.Bundle(OTHER_COLLECTIONS_BUNDLE, "OTHER COLLECTIONS", otherIds, null))
+            listOfNotNull(if (otherIds.isEmpty()) null else ChannelConfig.Bundle(OTHER_COLLECTIONS_BUNDLE, "MY COLLECTIONS", otherIds, null))
         return bundles.filter { it.id in enabledBundles || it.id == OTHER_COLLECTIONS_BUNDLE }
             .mapNotNull { b -> b.channelIDs.mapNotNull { position[it] }.minOrNull()?.let { at -> Triple(b, channels[at], at) } }
             .sortedBy { it.third }
