@@ -73,6 +73,18 @@ const LASTMOD_PATH = path.join(SCRIPTS_DIR, "bundle-lastmod.json");
 
 const HUB_PATH = "/channels";
 const HUB_CANONICAL = `${SITE_ORIGIN}${HUB_PATH}`;
+
+// The App Store link for the hub: the nav button and the "Start watching" line. It
+// carries its own campaign tag (ct=channels_page) so installs from this page
+// show up on their own in App Store Connect. The shared APPLE_TV_URL stays as it
+// is for every other page.
+const HUB_APP_STORE_URL =
+  "https://apps.apple.com/app/apple-store/id6762563534?pt=128802261&ct=channels_page&mt=8";
+
+// The hub copy was refreshed on this date and the page has no content file whose
+// commit date would show it, so the sitemap's /channels lastmod is never older
+// than this. Move it when the hub copy changes again.
+const HUB_COPY_LASTMOD = "2026-12-07";
 const WEBSITE_ID = `${SITE_ORIGIN}/#website`;
 
 const TITLE_MAX = 60;
@@ -566,11 +578,36 @@ function breadcrumbJsonLd(canonical, items) {
 // same strings the page carries rather than a second copy.
 export function hubMeta() {
   return {
-    title: "Retro TV Channel Guide for Plex and Jellyfin | Nostalgex",
+    title: "Retro Cable TV Channels From Plex and Jellyfin | Nostalgex",
     description:
-      "Browse every Nostalgex channel and bundle. Free, open source live TV from your own Plex or Jellyfin library on Apple TV, with no manual scheduling.",
+      "Retro cable TV channels from your own Plex or Jellyfin library, built for you by Nostalgex. 130+ channels in 14 bundles, from cartoons to 90s sitcoms.",
   };
 }
+
+// The hub's FAQ. One list feeds the visible section and the FAQPage JSON-LD, so
+// the two cannot drift. Approved copy, used as written.
+const HUB_FAQ = [
+  {
+    q: "How do I get retro cable TV channels from Plex?",
+    a: "Install Nostalgex on your Apple TV, Roku, or Android TV or Google TV (open beta), or open the free web tuner in a browser, and sign in to your Plex server. Nostalgex builds 130+ channels from your own library on its own, so there's nothing to program.",
+  },
+  {
+    q: "Does Nostalgex supply the movies and shows on these channels?",
+    a: "No. Nostalgex plays your own library and doesn't host or supply movies or shows. Every channel on this page fills from the titles you already own, and a channel only shows up once you own enough to fill it.",
+  },
+  {
+    q: "Can I choose what goes on each channel?",
+    a: "No, and that's the point. Nostalgex sorts your library into channels by genre, decade, studio and franchise on its own. You can switch whole bundles on and off in settings, but you never program a lineup.",
+  },
+  {
+    q: "What is LOCAL WEATHER on channel 299?",
+    a: "LOCAL WEATHER is a weather channel that loops current conditions, today's forecast, the 5 day forecast and radar, with its own music. Set your city or postcode in Settings. OPEN ON WEATHER, which opens Nostalgex on LOCAL WEATHER instead of your last channel, is on Apple TV, Android TV and the web tuner.",
+  },
+  {
+    q: "Is Nostalgex free?",
+    a: "Yes. Nostalgex is free and open source under the MIT license, and there's no account to make.",
+  },
+];
 
 // The hub has no content file, so its hero is named here. It uses the bundles
 // screen from the Apple TV set the home page ships, which is app UI rather than a
@@ -622,7 +659,7 @@ function renderWeatherRow() {
 }
 
 function renderHubPage(model, assetHrefs) {
-  const { bundles, totalChannels, bundleCount, content } = model;
+  const { bundles, bundleCount, content } = model;
   const { title, description } = hubMeta(model);
 
   const crumbs = [
@@ -657,8 +694,24 @@ function renderHubPage(model, assetHrefs) {
           item: `${SITE_ORIGIN}${HUB_PATH}/${bundle.id}`,
         })),
       },
+      {
+        "@type": "FAQPage",
+        "@id": `${HUB_CANONICAL}#faq`,
+        mainEntity: HUB_FAQ.map((item) => ({
+          "@type": "Question",
+          name: item.q,
+          acceptedAnswer: { "@type": "Answer", text: item.a },
+        })),
+      },
     ],
   };
+
+  const faqHtml = HUB_FAQ.map(
+    (item) => `          <div class="bundle-faq-item">
+            <h3>${escapeHtml(item.q)}</h3>
+            <p>${escapeHtml(item.a)}</p>
+          </div>`,
+  ).join("\n");
 
   // Each bundle is one row of the guide: the row head carries the name, the
   // count and the blurb, and the strip beside it holds the channel cells. The
@@ -712,14 +765,14 @@ ${cells}${moreCell}
     appScriptHref: appScript,
   })}
 <body class="page-channels">
-${renderNav()}
+${renderNav({ appStoreUrl: HUB_APP_STORE_URL })}
 
   <main id="top" class="channels-main">
     <div class="container">
 ${renderBreadcrumb(crumbs)}
       <header class="channels-head">
-        <h1>Channel Guide: ${escapeHtml(totalChannels)} Channels in ${escapeHtml(bundleCount)} Bundles</h1>
-        <p class="channels-dek">Every channel here is a rule, not a playlist. Point the app at your own Plex or Jellyfin server and the channels with enough matching titles switch themselves on, grouped into the ${escapeHtml(bundleCount)} bundles below. This is the whole lineup, so you can see what the guide would look like before you install anything.</p>
+        <h1>Channel Guide: 130+ Channels in ${escapeHtml(bundleCount)} Bundles</h1>
+        <p class="channels-dek">Nostalgex builds retro cable TV channels from your own Plex or Jellyfin library: 130+ channels in 14 bundles, like SAT MORNING CARTOONS, 90S SITCOMS and VHS VAULT, with a guide that looks like cable in the 90s. It's plug and play, so you connect your server and the channels fill themselves from what you own, with no lineups to program. This page is the whole lineup, so you can see what your guide would look like before you install anything.</p>
       </header>
       ${renderCover(hubImageRef(), { className: "channels-cover" })}
 
@@ -728,9 +781,16 @@ ${rows}
 ${renderWeatherRow()}
       </div>
 
+      <section class="bundle-faq" aria-labelledby="channels-faq-heading">
+        <h2 id="channels-faq-heading">Channel guide FAQ</h2>
+        <div class="bundle-faq-list">
+${faqHtml}
+        </div>
+      </section>
+
       <section class="channels-cta" aria-labelledby="channels-cta-heading">
         <h2 id="channels-cta-heading">Start watching</h2>
-        <p>Nostalgex is free and open source. Set it up with <a href="/plex">Nostalgex for Plex</a> or <a href="/jellyfin">Nostalgex for Jellyfin</a>, get the <a href="${escapeAttr(APPLE_TV_URL)}" target="_blank" rel="noopener">Apple TV app from the App Store</a>, or try it in the browser with the <a href="/web-tuner">free web tuner</a>.</p>
+        <p>Nostalgex is free and open source. Set it up with <a href="/plex">Nostalgex for Plex</a> or <a href="/jellyfin">Nostalgex for Jellyfin</a>, get the <a href="${escapeAttr(HUB_APP_STORE_URL)}" target="_blank" rel="noopener">Apple TV app from the App Store</a>, or try it in the browser with the <a href="/web-tuner">free web tuner</a>.</p>
       </section>
     </div>
   </main>
@@ -1078,7 +1138,9 @@ function resolveLastmods(bundles, content) {
   }
 
   const all = [...dates.values()].filter(Boolean).sort();
-  return { dates, hubDate: all.length ? all.at(-1) : null, cache, cacheChanged };
+  const newest = all.length ? all.at(-1) : null;
+  const hubDate = newest && newest > HUB_COPY_LASTMOD ? newest : HUB_COPY_LASTMOD;
+  return { dates, hubDate, cache, cacheChanged };
 }
 
 // ---------------------------------------------------------------------------
@@ -1144,7 +1206,7 @@ function buildLlmsSection(model) {
   return [
     "## Channels",
     "",
-    `- [Channel Guide](${HUB_CANONICAL}): all ${totalChannels} channels in ${bundleCount} bundles`,
+    `- [Channel Guide](${HUB_CANONICAL}): 130+ channels in ${bundleCount} bundles`,
     "",
     "### Bundles",
     "",
@@ -1214,6 +1276,7 @@ export async function renderBundles(assetHrefs = {}, options = {}) {
     indexed: true,
     // The hub has no content file, so there is no intro to count.
     words: null,
+    faq: HUB_FAQ,
   });
 
   for (const bundle of renderable) {
