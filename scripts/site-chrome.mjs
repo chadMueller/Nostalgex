@@ -60,7 +60,11 @@ export function escapeAttr(text) {
 // The announcement bar (content/announcements.json) sits in front of the nav, so
 // every generated page gets it from here. The static pages carry the same markup
 // in an ANNOUNCE region that scripts/render-announcements.mjs keeps current.
-export function renderNav() {
+//
+// The "Get the tvOS app" button goes to APPLE_TV_URL unless a page passes its own
+// `appStoreUrl`, which is how a page gets a tracked App Store link (a `ct` value
+// of its own). Every page that passes nothing renders exactly what it did before.
+export function renderNav({ appStoreUrl = APPLE_TV_URL } = {}) {
   const bar = renderBar();
   const announce = bar ? `\n  ${bar.split("\n").join("\n  ")}\n` : "";
   return `${announce}
@@ -80,7 +84,7 @@ export function renderNav() {
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
           <span class="btn-icon-text">Web app</span>
         </a>
-        <a class="btn btn-ink btn-sm btn-icon" href="${APPLE_TV_URL}" target="_blank" rel="noopener" aria-label="Get the tvOS app" title="Get the tvOS app">
+        <a class="btn btn-ink btn-sm btn-icon" href="${escapeAttr(appStoreUrl)}" target="_blank" rel="noopener" aria-label="Get the tvOS app" title="Get the tvOS app">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7.5" width="19" height="13" rx="2.5"/><path d="M8 3.5l4 4 4-4"/></svg>
           <span class="btn-icon-text">Get the tvOS app</span>
         </a>
