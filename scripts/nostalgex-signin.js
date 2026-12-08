@@ -481,10 +481,6 @@
     plexTimeout: 'plex.tv took too long to respond. Check your connection, then click CONNECT TO PLEX again.',
     plexUnreachable: 'Could not reach plex.tv. Check your connection, then click CONNECT TO PLEX again.',
     plexHttp: (status) => `plex.tv returned an error (HTTP ${status}). Try again in a moment.`,
-    plexNoServer: "Signed in, but no Plex Media Server was found on your account. Set up Plex on a computer or NAS (with media), make sure it's running, then try again.",
-    plexOwnUnreachable: (n) => `Signed in, but couldn't reach your Plex server from this network (${n} found, none reachable). Make sure the server is running and Remote Access is enabled, then try again.`,
-    plexSharedUnreachable: (n) => `Signed in, but the shared library you have access to isn't reachable right now (${n} found, none reachable). Ask the server's owner to confirm it's online and Remote Access is on, then try again.`,
-    plexFindFailed: "Signed in, but couldn't reach plex.tv to find your servers. Check your connection and try again.",
     goPlexLink: 'GO TO plex.tv/link AND ENTER:',
     scanToConnect: 'SCAN TO CONNECT',
     plexConnecting: 'CONNECTING TO PLEX.TV',
@@ -496,23 +492,137 @@
   };
 
   /**
-   * The amber line for a failed check, by error code and page. A network failure from an
-   * https page to an http or private address is the browser's block, not the server.
+   * Which browser block a failed check was, or null. A network failure from an https page
+   * to an http or private address is the browser's block, not the server, and nothing the
+   * viewer retries will change it: localFromSecure | mixedContent | null.
    */
+  function secureBlock(err, page) {
+    const p = page || {};
+    if (p.protocol !== 'https:') return null;
+    const url = (err && err.url) || '';
+    // A private address can't answer this page: over http the browser blocks it, and
+    // over https (the default here) no certificate is valid for it.
+    if (/^https?:\/\/(?:[^@/]*@)?(?:10\.|127\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|\[(?:::1|f[cd][0-9a-f]{2}:|fe80:)|localhost(?:[:/]|$))/i.test(url)) return 'localFromSecure';
+    if (/^http:\/\//i.test(url)) return 'mixedContent';
+    return null;
+  }
+
+  /** The amber line for a failed check, by error code and page. */
   function checkErrorMessage(err, kind, page) {
     const p = page || {};
     if (p.online === false) return COPY.offline;
     const code = err && err.code;
     if (code === 'notAServer') return COPY.notAServer;
     if (code === 'timeout') return COPY.timeout(kind);
-    const url = (err && err.url) || '';
-    if (p.protocol === 'https:') {
-      // A private address can't answer this page: over http the browser blocks it, and
-      // over https (the default here) no certificate is valid for it.
-      if (/^https?:\/\/(?:[^@/]*@)?(?:10\.|127\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|\[(?:::1|f[cd][0-9a-f]{2}:|fe80:)|localhost(?:[:/]|$))/i.test(url)) return COPY.localFromSecure;
-      if (/^http:\/\//i.test(url)) return COPY.mixedContent;
-    }
+    const block = secureBlock(err, p);
+    if (block) return COPY[block];
     return COPY.nothingAnswered;
+  }
+
+  /**
+   * What a failed address check shows. `help` is the CAN'T REACH screen (connectHelp), with
+   * `message` as its lead line; otherwise `message` is the amber line on the address screen.
+   * Only "nothing answered", "too slow" and "offline" are the screen's: a server that
+   * answered and isn't Jellyfin or Emby, and the browser's own block on an https page, have
+   * a one-line fix of their own, and TRY AGAIN could not change either.
+   */
+  function checkFailure(err, kind, page) {
+    const message = checkErrorMessage(err, kind, page);
+    const p = page || {};
+    const code = err && err.code;
+    const line = p.online !== false && (code === 'notAServer' || (code !== 'timeout' && !!secureBlock(err, p)));
+    return { help: !line, message };
+  }
+
+  // ── The CAN'T REACH screen ────────────────────────────────────────────────
+  // PARITY with Apple TV (Nostalgex/Nostalgex/Views/ConnectHelp.swift, branch
+  // appletv/unreachable-help): same title, lead, steps and footer for each problem.
+  // The web says "this device" where the app says "this Apple TV", and "click" where it
+  // says "press". On an https page (the hosted tuner) the "use http://" step is replaced,
+  // because that page can't reach plain http at all.
+
+  const HELP = {
+    tryAgain: 'TRY AGAIN',
+    back: 'BACK',
+    // Plex, servers the viewer owns.
+    plexTitle: "CAN'T REACH YOUR PLEX SERVER",
+    plexLead: (found) => (found === 1
+      ? "Plex found your server, but it didn't answer."
+      : `Plex found ${found} servers, but none answered.`),
+    plexSteps: [
+      'Check that Plex Media Server is running.',
+      'Put this device on the same network as the server.',
+      'Not at home? Turn on Remote Access in Plex settings.',
+    ],
+    plexFooter: 'Then click TRY AGAIN.',
+    // Plex, shared servers only: the fix is the owner's.
+    sharedTitle: "CAN'T REACH THE SHARED PLEX SERVER",
+    sharedLead: (found) => (found === 1
+      ? "The server shared with you didn't answer."
+      : `None of the ${found} servers shared with you answered.`),
+    sharedSteps: [
+      'Ask the owner to check the server is running with Remote Access on.',
+      'Check that this device is online.',
+    ],
+    // Plex, nothing on the account.
+    noServerTitle: 'NO PLEX SERVER ON THIS ACCOUNT',
+    noServerLead: 'Nostalgex needs Plex Media Server running on a computer or NAS.',
+    noServerSteps: [
+      'Wrong account? Click BACK and sign in with the one your server uses.',
+      "New server? Check it's running and signed in to this account.",
+    ],
+    // Plex, the server list didn't come back.
+    plexTVTitle: "CAN'T REACH PLEX.TV",
+    plexTVLead: "Your server list didn't load.",
+    plexTVSteps: [
+      'Check that this device is online.',
+      'Wait a minute. plex.tv may be busy.',
+    ],
+    // Jellyfin and Emby: the address.
+    serverTitle: (kind) => `CAN'T REACH YOUR ${NAMES[kind].toUpperCase()} SERVER`,
+    serverSteps: (kind, secure) => [
+      `Check that ${NAMES[kind]} is running.`,
+      'Check the address and port. The usual port is 8096.',
+      // The Apple TV's third step is "Use http:// unless you set up HTTPS." An https page can't reach http.
+      secure ? 'This page only reaches https addresses.' : 'Use http:// unless you set up HTTPS.',
+      'Put this device on the same network as the server.',
+    ],
+    serverFooter: 'Then click TRY AGAIN, or BACK to fix the address.',
+  };
+
+  /**
+   * Which Plex problem an empty discovery is, by how many servers the account has and how
+   * many of them the viewer owns. Only for a discovery that reached nothing.
+   * Returns { type, found }: plexNoServer | plexSharedUnreachable | plexServerUnreachable.
+   */
+  function plexProblem(totalServers, ownedServers) {
+    if (!totalServers) return { type: 'plexNoServer' };
+    if (!ownedServers) return { type: 'plexSharedUnreachable', found: totalServers };
+    return { type: 'plexServerUnreachable', found: totalServers };
+  }
+
+  /**
+   * The screen for a problem: { title, lead, address, steps, footer }. `problem` is
+   * plexProblem's answer, { type: 'plexTVUnreachable' }, or
+   * { type: 'serverUnreachable', kind, reason, address } (reason: checkErrorMessage's line,
+   * address: what was typed). `page` is { protocol }.
+   */
+  function connectHelp(problem, page) {
+    const secure = !!page && page.protocol === 'https:';
+    switch (problem.type) {
+      case 'plexServerUnreachable':
+        return { title: HELP.plexTitle, lead: HELP.plexLead(problem.found), address: null, steps: HELP.plexSteps, footer: HELP.plexFooter };
+      case 'plexSharedUnreachable':
+        return { title: HELP.sharedTitle, lead: HELP.sharedLead(problem.found), address: null, steps: HELP.sharedSteps, footer: HELP.plexFooter };
+      case 'plexNoServer':
+        return { title: HELP.noServerTitle, lead: HELP.noServerLead, address: null, steps: HELP.noServerSteps, footer: HELP.plexFooter };
+      case 'plexTVUnreachable':
+        return { title: HELP.plexTVTitle, lead: HELP.plexTVLead, address: null, steps: HELP.plexTVSteps, footer: HELP.plexFooter };
+      case 'serverUnreachable':
+        return { title: HELP.serverTitle(problem.kind), lead: problem.reason, address: problem.address, steps: HELP.serverSteps(problem.kind, secure), footer: HELP.serverFooter };
+      default:
+        throw new Error(`unknown connect problem: ${problem.type}`);
+    }
   }
 
   const api = {
@@ -520,7 +630,8 @@
     splitAddress, basePath, addressCandidates,
     parseDiscoveryReply, dedupeServers, discoveryOutcome, findCandidates, findServers,
     parsePublicInfo, parseQuickConnectEnabled, parsePublicUsers, preferredMethod, offersQuickConnect,
-    checkServer, checkErrorMessage,
+    checkServer, checkErrorMessage, checkFailure, secureBlock,
+    plexProblem, connectHelp, HELP,
     quickConnectInitiateOutcome, quickConnectPollOutcome, quickConnect, signInWithPassword, authHeader,
     COPY,
   };

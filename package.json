@@ -126,6 +126,7 @@
     "test:emby-ratings": "node scripts/nostalgex-emby-ratings-smoke.mjs",
     "test:jellyfin-quick-connect": "node scripts/nostalgex-jellyfin-quick-connect-smoke.mjs",
     "test:signin": "node scripts/nostalgex-signin-smoke.mjs",
+    "test:unreachable-help:browser": "node scripts/unreachable-help-browser-smoke.mjs",
     "test:deezer-csp": "node scripts/deezer-csp-browser-smoke.mjs",
     "test:tuner-isolation": "node scripts/tuner-isolation-check.mjs",
     "test:tuner-isolation:builds": "node scripts/tuner-isolation-check.mjs --builds",
