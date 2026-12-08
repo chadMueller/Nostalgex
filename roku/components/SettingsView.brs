@@ -974,8 +974,14 @@ sub drawRow(page as Object, i as Integer, row as Object, y as Float)
             stateColor = m.accent + "FF"
         end if
     else if row.kind = "collectionsToggle" then
+        ' The viewer's own collections sit under the MY COLLECTIONS header, so the
+        ' fold-out says what is in it rather than repeating the name.
         label = NxCollectionCategoryName(row.category)
         detail = NxCollectionCategoryDescription(row.category) + " · " + collectionsOnAir(row.category)
+        if NxToStr(row.category) <> "franchises" then
+            label = NxCollectionCategoryDescription(row.category)
+            detail = collectionsOnAir(row.category)
+        end if
         if m.collectionsChanged then detail = "Changes air when you go back to the guide · " + collectionsOnAir(row.category)
         state = "SHOW"
         if m.collectionsOpen[row.category] = true then state = "HIDE"
