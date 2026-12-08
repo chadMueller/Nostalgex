@@ -15,23 +15,6 @@
 <!-- SELFHOST:START (auto-generated) -->
   <url><loc>https://www.nostalgex.app/self-host</loc><lastmod>2026-10-15</lastmod></url>
 <!-- SELFHOST:END (auto-generated) -->
-<!-- CHANNELS:START (generated) -->
-  <url><loc>https://www.nostalgex.app/channels</loc><lastmod>2026-11-04</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/nostalgex</loc><lastmod>2026-10-29</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/kids</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/essentials</loc><lastmod>2026-11-04</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/premium</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/adventureland</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/sports</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/truecrime</loc><lastmod>2026-11-04</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/decades</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/arthouse</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/streamers</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/seasonal</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/tis-the-season</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/franchises</loc><lastmod>2026-10-31</lastmod></url>
-  <url><loc>https://www.nostalgex.app/channels/high-rotation</loc><lastmod>2026-10-31</lastmod></url>
-  <!-- CHANNELS:END (generated) -->
 <!-- BLOG:START (generated) -->
   <url><loc>https://www.nostalgex.app/blog</loc><lastmod>2026-12-18</lastmod></url>
   <url><loc>https://www.nostalgex.app/blog/gifts-for-plex-users</loc><lastmod>2026-12-10</lastmod></url>
@@ -55,4 +38,21 @@
   <url><loc>https://www.nostalgex.app/blog/best-90s-buddy-cop-movies-channel</loc><lastmod>2026-12-01</lastmod></url>
   <url><loc>https://www.nostalgex.app/blog/90s-slasher-movies-halloween-marathon</loc><lastmod>2026-12-01</lastmod></url>
   <!-- BLOG:END (generated) -->
+<!-- CHANNELS:START (generated) -->
+  <url><loc>https://www.nostalgex.app/channels</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/nostalgex</loc><lastmod>2026-10-29</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/kids</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/essentials</loc><lastmod>2026-11-04</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/premium</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/adventureland</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/sports</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/truecrime</loc><lastmod>2026-11-04</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/decades</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/arthouse</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/streamers</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/seasonal</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/tis-the-season</loc><lastmod>2026-10-31</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/franchises</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://www.nostalgex.app/channels/high-rotation</loc><lastmod>2026-10-31</lastmod></url>
+  <!-- CHANNELS:END (generated) -->
 </urlset>
