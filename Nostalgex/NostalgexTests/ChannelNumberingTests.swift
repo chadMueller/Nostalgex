@@ -56,7 +56,7 @@ final class ChannelNumberingTests: XCTestCase {
         "adventureland": 90...109, "sports": 110...119, "truecrime": 120...129,
         "decades": 130...149, "arthouse": 150...159, "streamers": 160...179,
         "seasonal": 180...189, "tis-the-season": 190...199,
-        "franchises": 300...309, "high-rotation": 500...519,
+        "franchises": 300...310, "high-rotation": 500...519,
     ]
 
     func testEveryBundleStartsItsOwnBlock() throws {

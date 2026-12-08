@@ -242,7 +242,9 @@ final class FranchiseLineupGoldenTests: XCTestCase {
         let enrich = lookup(s.items)
 
         let state = AppState()
-        let franchiseChannelIDs = [100, 101, 102, 103, 104, 105, 106]
+        // The package as the shipped channels.json defines it (100-106 until the stock additions go live, then
+        // 100-105 and 107-111), the same list the node runner reads.
+        let franchiseChannelIDs = config.bundles.first { $0.id == AppState.franchisesBundleID }?.channelIDs ?? []
         state.bundles = [
             ChannelBundle(id: AppState.franchisesBundleID, name: "FRANCHISES", description: nil,
                           channelIDs: franchiseChannelIDs, activeMonths: nil, enabled: s.packageOn)

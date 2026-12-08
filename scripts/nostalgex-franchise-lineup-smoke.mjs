@@ -205,13 +205,12 @@ check("numbers: the blocks sit where the Apple TV puts them", () => {
   deepStrictEqual([C.NUMBER_BASE, C.NUMBER_END, C.CAPACITY], [400, 499, 100]);
 });
 
-check("channels.json: the classics are CH 300-306 and nothing numbered reaches 310-499", () => {
+check("channels.json: the classics run from CH 300 with no gap, below the franchise block, and nothing reaches 311-499", () => {
   const franchises = channelsJson.bundles.find((b) => b.id === "franchises");
-  deepStrictEqual(
-    franchises.channelIDs.map((id) => channelsJson.channels.find((c) => c.id === id).number),
-    [300, 301, 302, 303, 304, 305, 306],
-  );
-  const clash = channelsJson.channels.filter((c) => c.number >= 310 && c.number <= 499).map((c) => c.number);
+  const numbers = franchises.channelIDs.map((id) => channelsJson.channels.find((c) => c.id === id).number);
+  deepStrictEqual(numbers, numbers.map((_, i) => 300 + i));
+  if (numbers[numbers.length - 1] >= C.FRANCHISE_NUMBER_BASE) throw new Error(`the classics reach CH ${numbers[numbers.length - 1]}`);
+  const clash = channelsJson.channels.filter((c) => c.number >= C.FRANCHISE_NUMBER_BASE && c.number <= 499).map((c) => c.number);
   deepStrictEqual(clash, []);
 });
 
