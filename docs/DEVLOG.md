@@ -3,6 +3,23 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-07 (Apple TV: the "can't reach your server" screen, branch only)
+
+**Why.** A Plex sign-in that found no server it could reach (`no_reachable_server`) was the most common way a first connect failed from Nov 23 to Dec 6. The screen said it in one red line ("Make sure the server is running and Remote Access is enabled") with no steps and no way to retry short of a new code at plex.tv/link.
+
+**Changed (local branch `appletv/unreachable-help`, off `appletv/1.0.36-next`, not pushed).**
+- New `ConnectHelp`: a title, one line on what happened, two to four numbered steps, and TRY AGAIN and BACK. The screen is the same for Plex, Jellyfin and Emby; only the steps change where the fix does. For Plex the steps cover the server running, being on the same network, and Remote Access. Chad, 2026-12-08, asked for shorter, more direct words; the router and plex.direct step was cut. For Jellyfin and Emby they cover the address and port, http or https, and the network.
+- Plex: an empty discovery is one of three problems (no server on the account, shared servers only, owned servers that didn't answer), and plex.tv not sending the list is a fourth. Each one gets its own steps. The token is held in memory only, so TRY AGAIN looks for servers again without a new code. BACK drops it.
+- Jellyfin and Emby: when the address check can't reach the server, the help screen opens with the specific reason and the address that was tried. TRY AGAIN checks the same address; BACK returns to the address field with it filled in. "That address isn't a Jellyfin or Emby server" keeps its one line, because something did answer.
+- Analytics: the same events and reasons from the same places. TRY AGAIN counts as a new attempt (started, then completed or failed).
+- `-uiTestPlexDiscovery owned|shared|none|plextv` fakes a failed discovery, in Debug builds under a harness root only, for `ConnectHelpWalkTests`.
+
+**Tested.** Builds. `ConnectHelpTests`, `SignInCopyTests`, `SignInFlowTests` and `SessionDurabilityTests` pass (39 tests). In `ConnectHelpWalkTests` on the tvOS 26.1 simulator, the four Plex walks pass, including TRY AGAIN with no code and BACK to the picker. The Emby walk passes, including BACK returning to the address field with the address filled in. The Jellyfin walk reached the help screen and TRY AGAIN on its first run; on the rerun the keyboard didn't open on a slow simulator and nothing was typed. That was the test, not the app: Jellyfin and Emby go through the same code.
+
+**Half-done.** On a local branch, not pushed. Chad approved the copy on 2026-12-08; a review passed the same day. Sign-out and DEMO MODE now drop the held token too, and the test fixture returns nothing outside Debug builds.
+
+**Next.** The web tuner, Roku and Android still show the old one line. Each gets the same screen and words next.
+
 ## 2026-12-03 (site: Apple TV 1.0.35 is live, the site flip and the v1.0.35 tag)
 
 **Why.** Chad, 2026-12-03: "apple is live with 1.0.35". The store build came from `appletv/1.0.35-next` at `5d4da88d` (build 60). The public record follows the same steps as 1.0.34.

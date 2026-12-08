@@ -453,6 +453,13 @@ class AppState {
     /// login screen say "finding your servers" instead of leaving the "waiting for
     /// authorization" message up during the (network-bound) discovery step.
     var isDiscoveringServers: Bool = false
+    /// Set when a Plex sign-in worked but no server could be reached (or plex.tv didn't send
+    /// the server list). The connect screen shows it in place of the backend picker, with
+    /// TRY AGAIN (`retryPlexDiscovery`). Cleared by a new sign-in, a success, or BACK.
+    var plexConnectHelp: ConnectHelp? = nil
+    /// The Plex token from that sign-in, so TRY AGAIN looks for servers again without a new
+    /// code at plex.tv/link. Memory only, never stored; gone with `plexConnectHelp`.
+    var pendingPlexDiscoveryToken: String? = nil
     /// Jellyfin Quick Connect code the user enters/approves in their dashboard.
     /// Displayed by the login screen while polling, analogous to `pinCode`.
     var jellyfinQuickConnectCode: String = ""
