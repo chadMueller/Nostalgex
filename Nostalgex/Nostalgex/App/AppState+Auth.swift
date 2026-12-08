@@ -576,6 +576,7 @@ extension AppState {
     func enterDemoMode() {
         // Wipe any half-finished auth state
         cancelPINAuth()
+        dismissPlexConnectHelp()
         errorMessage = nil
         authError = nil
         lastFailureDiagnostic = nil
@@ -956,6 +957,7 @@ extension AppState {
         playbackTracker = nil
         outgoing?.stop()
         cancelPINAuth()
+        dismissPlexConnectHelp()
         invalidatePlaybackAttempt()
         cancellables.removeAll()
         stopActiveTranscodeIfNeeded()
@@ -1134,10 +1136,14 @@ extension AppState {
     /// that way, with no code to link, so the "can't reach" screen can be walked and shot.
     /// Debug builds under a harness root only; a viewer's Apple TV never fakes a sign-in.
     static var uiTestPlexDiscoveryFixture: String? {
+        #if DEBUG
         guard TestLaunchFlags.isolationActive else { return nil }
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "-uiTestPlexDiscovery"), flag + 1 < arguments.count else { return nil }
         return arguments[flag + 1]
+        #else
+        return nil
+        #endif
     }
 
     // MARK: - Jellyfin Auth
