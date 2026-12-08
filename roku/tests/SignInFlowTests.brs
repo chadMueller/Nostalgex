@@ -339,7 +339,11 @@ function NxRunSignInFlowTests() as Integer
     NxCheck(r, "help: several Plex servers", NxConnectHelp({ kind: "plexUnreachable", totalServers: 3, ownedServers: 1 }).lead, "Plex found 3 servers, but none answered.")
     NxCheck(r, "help: one shared server", NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 0 }).lead, "The server shared with you didn't answer.")
     NxCheck(r, "help: several shared servers", NxConnectHelp({ kind: "plexUnreachable", totalServers: 3, ownedServers: 0 }).lead, "None of the 3 servers shared with you answered.")
-    NxCheck(r, "help: Plex steps, in order", NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }).steps.Join(" | "), "Check that Plex Media Server is running. | Put this Roku on the same network as the server. | Not at home? Turn on Remote Access in Plex settings.")
+    NxCheck(r, "help: Plex steps, in order", NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }).steps.Join(" | "), "Check that Plex Media Server is running. | Put this Roku on the same network as the server. | Not at home? Turn on Remote Access in Plex settings. | Still stuck? In Plex settings, set Network, then Secure connections, to Preferred.")
+    ' The Secure connections step is the Roku's own, for the viewer's own server only.
+    for each p in [{ kind: "plexUnreachable", totalServers: 1, ownedServers: 0 }, { kind: "plexNoServer" }, { kind: "plexTVUnreachable" }]
+        NxCheck(r, "help: no Secure connections step on " + p.kind + " " + NxToStr(p.ownedServers), NxToStr(Instr(1, NxConnectHelp(p).steps.Join(" "), "Secure connections") > 0), "false")
+    end for
     NxCheck(r, "help: no server steps", NxConnectHelp({ kind: "plexNoServer" }).steps.Join(" | "), "Wrong account? Press BACK and sign in with the one your server uses. | New server? Check it's running and signed in to this account.")
     NxCheck(r, "help: plex.tv steps", NxConnectHelp({ kind: "plexTVUnreachable" }).steps.Join(" | "), "Check that this Roku is online. | Wait a minute. plex.tv may be busy.")
     NxCheck(r, "help: Plex footer", NxConnectHelp({ kind: "plexTVUnreachable" }).footer, "Then press TRY AGAIN.")

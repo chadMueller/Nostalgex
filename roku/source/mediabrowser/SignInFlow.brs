@@ -520,6 +520,13 @@ function NxConnectHelpCopy() as Object
             "Put this Roku on the same network as the server.",
             "Not at home? Turn on Remote Access in Plex settings."
         ],
+        ' Roku only, a fourth step after the Apple TV's three, for the viewer's own
+        ' server: the Roku reads a Plex server over HTTPS (or plain HTTP on the home
+        ' network, which is no use for a server that is not home), so a server whose
+        ' Secure connections setting leaves it with no HTTPS address never counts as
+        ' reachable here, however well it answers on an Apple TV. The old load error
+        ' said this in its own words (LibraryTask).
+        plexRokuStep: "Still stuck? In Plex settings, set Network, then Secure connections, to Preferred.",
         plexFooter: "Then press TRY AGAIN.",
         sharedTitle: "CAN'T REACH THE SHARED PLEX SERVER",
         sharedSteps: [
@@ -589,7 +596,10 @@ function NxConnectHelp(problem as Object) as Object
             steps: NxConnectHelpServerSteps(backend), footer: c.serverFooter
         }
     end if
-    return { kind: "plexServerUnreachable", title: c.plexTitle, lead: NxConnectHelpPlexLead(found), address: "", steps: c.plexSteps, footer: c.plexFooter }
+    steps = []
+    steps.Append(c.plexSteps)
+    steps.Push(c.plexRokuStep)
+    return { kind: "plexServerUnreachable", title: c.plexTitle, lead: NxConnectHelpPlexLead(found), address: "", steps: steps, footer: c.plexFooter }
 end function
 
 function NxSignInConnectTitle(kind as String) as String
