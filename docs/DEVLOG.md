@@ -3,6 +3,26 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-08 (Apple TV + engine: franchise rules, sticky numbers, stock franchise channels, branch only)
+
+**Why.** Chad, 2026-12-08: franchises should only appear when there is enough to watch ("12 hours is good"), a show-led franchise should count, a channel's number should not move when another franchise comes or goes, and five franchises that most libraries have become stock channels (JASON BOURNE leaves stock). The dictionary also needed to update without an app release.
+
+**Changed (branch `appletv/1.0.36-next`).**
+- Shows rule: a curated franchise also qualifies with 2 or more shows, or 1 show and 1 film. 17 new curated entries in `franchises.json` (DC held).
+- 12 hour rule: a found or curated franchise with no stock channel builds only when its films and episodes reach 12 hours. It replaces the 3 film gate. An item with no duration counts as a 100 minute film or a 22 minute episode. A channel a viewer already has keeps its number when it falls under 12 hours; the rule only stops new ones.
+- Stock franchise channels (STAR WARS to ROCKY) air only when the library fills 12 hours of them, folds included. Genre, decade and other stock channels, MY COLLECTIONS and Pro custom channels are untouched.
+- Sticky numbers: a new franchise takes the next free number from CH 311 (ROCKY takes CH 310); removing one leaves a gap; a merge keeps the survivor's number. Existing installs freeze today's numbers once, after the first franchise pass. The map syncs through iCloud with a union merge.
+- Off by default: a new franchise is off until the viewer turns it on. STAR TREK, FAST & FURIOUS and JASON BOURNE are no longer on by default; a viewer who had them on keeps them on (a one-time migration).
+- Stock folds: `franchises.json` v2 points STAR TREK (107), JAMES BOND (108), FAST & FURIOUS (109), TRANSFORMERS (110) and ROCKY (111) at new stock channel ids. A fold happens only while that channel is in the lineup, so the same build works with today's `channels.json` and with v51. JASON BOURNE keeps 106 and folds into stock BOURNE until v51 drops it.
+- Live `franchises.json`: the Apple TV checks nostalgex.app's copy at launch and with the live channel rules, keeps it only when it is at least as new as the bundled one, and applies it at the same safe points.
+- Last commit, kept apart: `channels.json` v51 adds the five stock channels (display CH 306 to 310) and removes JASON BOURNE (106). It is pushed live only after the Roku and Android builds that understand the folds are public and the web port is merged; an older app would show STAR TREK twice.
+
+**Tested.** Franchise goldens (Swift and node, 101 node checks), including trilogy under 12 hours, trilogy plus a show over 12 hours, missing durations, a kept channel under 12 hours, and both `channels.json` files. Swift franchise and live-config tests pass with today's `channels.json` and with v51. Simulator: a live `franchises.json` v4 with a new entry, installed while the app ran, was applied on return to the foreground without a rescan, and the entry appeared off with no number.
+
+**Half-done.** Viewer-visible once v51 is live: a viewer with STAR TREK on at CH 31x sees it at stock CH 306 instead, once. A short library hides a stock franchise channel, and any found franchise folded into it with it. A new install between 1.0.36 and v51 sees JASON BOURNE off by default.
+
+**Next.** Port to Roku, Android and the web tuner: the 12 hour rule, the CH 311 base, the number map, off by default with the defaults freeze, and the stock folds. Then push `channels.json` v51.
+
 ## 2026-12-07 (Apple TV: the "can't reach your server" screen, branch only)
 
 **Why.** A Plex sign-in that found no server it could reach (`no_reachable_server`) was the most common way a first connect failed from Nov 23 to Dec 6. The screen said it in one red line ("Make sure the server is running and Remote Access is enabled") with no steps and no way to retry short of a new code at plex.tv/link.
