@@ -9,7 +9,7 @@ import Foundation
 ///
 /// The screen looks the same for every backend: title, one line about what happened,
 /// numbered steps, one line on what to press, TRY AGAIN, BACK. Only the steps differ where
-/// the fix differs: Plex is Remote Access and plex.direct, Jellyfin and Emby are the address,
+/// the fix differs: Plex is Remote Access and the network, Jellyfin and Emby are the address,
 /// the port and http or https. Kept out of SwiftUI so the copy can be tested.
 struct ConnectHelp: Equatable {
 
@@ -86,45 +86,42 @@ struct ConnectHelp: Equatable {
         static let plexTitle = "CAN'T REACH YOUR PLEX SERVER"
         static func plexLead(found: Int) -> String {
             found == 1
-                ? "You're signed in, and Plex found your server, but it didn't answer this Apple TV."
-                : "You're signed in, and Plex found \(found) servers, but none answered this Apple TV."
+                ? "Plex found your server, but it didn't answer."
+                : "Plex found \(found) servers, but none answered."
         }
         static let plexSteps = [
-            "Make sure Plex Media Server is running on your computer or NAS.",
+            "Check that Plex Media Server is running.",
             "Put this Apple TV on the same network as the server.",
-            "Away from home? In Plex, open Settings, then Remote Access, and turn it on.",
-            "Same network and still stuck? Your router may block plex.direct. In Plex, open Settings, then Network, and add the server's LAN address, like http://192.168.1.10:32400, to Custom server access URLs.",
+            "Not at home? Turn on Remote Access in Plex settings.",
         ]
-        static let plexFooter = "Then press TRY AGAIN. You won't need a new code."
+        static let plexFooter = "Then press TRY AGAIN."
 
         // Plex, shared servers only: the fix is the owner's.
         static let sharedTitle = "CAN'T REACH THE SHARED PLEX SERVER"
         static func sharedLead(found: Int) -> String {
             found == 1
-                ? "You're signed in, but the server shared with you didn't answer this Apple TV."
-                : "You're signed in, but none of the \(found) servers shared with you answered this Apple TV."
+                ? "The server shared with you didn't answer."
+                : "None of the \(found) servers shared with you answered."
         }
         static let sharedSteps = [
-            "Ask the server's owner to check that Plex Media Server is running.",
-            "Ask them to open Plex, then Settings, then Remote Access, and turn it on.",
-            "Make sure this Apple TV is online.",
+            "Ask the owner to check the server is running with Remote Access on.",
+            "Check that this Apple TV is online.",
         ]
 
         // Plex, nothing on the account.
         static let noServerTitle = "NO PLEX SERVER ON THIS ACCOUNT"
-        static let noServerLead = "You're signed in, but this Plex account has no Plex Media Server."
+        static let noServerLead = "Nostalgex needs Plex Media Server running on a computer or NAS."
         static let noServerSteps = [
-            "Nostalgex plays your own library, so it needs Plex Media Server running on a computer or NAS.",
-            "Used a different account for your server? Press BACK and connect with that one.",
-            "Just set one up? Make sure it's running and signed in to this Plex account.",
+            "Wrong account? Press BACK and sign in with the one your server uses.",
+            "New server? Check it's running and signed in to this account.",
         ]
 
         // Plex, the server list didn't come back.
         static let plexTVTitle = "CAN'T REACH PLEX.TV"
-        static let plexTVLead = "You're signed in, but the list of your servers didn't come back from plex.tv."
+        static let plexTVLead = "Your server list didn't load."
         static let plexTVSteps = [
-            "Make sure this Apple TV is online. Its Settings, then Network, shows the connection.",
-            "plex.tv may be busy. Give it a minute.",
+            "Check that this Apple TV is online.",
+            "Wait a minute. plex.tv may be busy.",
         ]
 
         // Jellyfin and Emby: the address.
@@ -132,13 +129,13 @@ struct ConnectHelp: Equatable {
         static func serverSteps(_ kind: MediaBackendKind) -> [String] {
             let name = kind.displayName
             return [
-                "Make sure \(name) is running on your computer or NAS.",
-                "Check the address and port. \(name) uses port 8096 unless you changed it.",
-                "Use http:// unless you set up HTTPS on the server. HTTPS is usually port 8920.",
-                "Put this Apple TV on the same network as the server, or use an address that works from outside it.",
+                "Check that \(name) is running.",
+                "Check the address and port. The usual port is 8096.",
+                "Use http:// unless you set up HTTPS.",
+                "Put this Apple TV on the same network as the server.",
             ]
         }
-        static let serverFooter = "Then press TRY AGAIN, or BACK to change the address."
+        static let serverFooter = "Then press TRY AGAIN, or BACK to fix the address."
 
         static var all: [String] {
             var lines: [String] = [tryAgain, plexTitle, plexLead(found: 1), plexLead(found: 2), plexFooter]

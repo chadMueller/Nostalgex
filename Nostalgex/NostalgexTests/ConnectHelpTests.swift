@@ -39,17 +39,16 @@ final class ConnectHelpTests: XCTestCase {
         }
     }
 
-    /// Plex's fix is Remote Access and plex.direct; never Jellyfin's port.
+    /// Plex's fix is Remote Access and the network; never Jellyfin's port.
     func testPlexStepsSayWhereRemoteAccessIs() {
         let steps = ConnectHelp(.plexServerUnreachable(found: 1)).steps.joined(separator: " ")
-        XCTAssertTrue(steps.contains("Settings, then Remote Access"))
-        XCTAssertTrue(steps.contains("plex.direct"))
+        XCTAssertTrue(steps.contains("Remote Access"))
         XCTAssertTrue(steps.contains("same network"))
         XCTAssertFalse(steps.contains("8096"))
         // Only the owner can turn on Remote Access, so a shared server's steps ask them.
         XCTAssertTrue(ConnectHelp(.plexSharedUnreachable(found: 1)).steps.joined().contains("Ask"))
         // TRY AGAIN keeps the sign-in.
-        XCTAssertTrue(ConnectHelp.Copy.plexFooter.contains("new code"))
+        XCTAssertTrue(ConnectHelp.Copy.plexFooter.contains("TRY AGAIN"))
     }
 
     /// Jellyfin and Emby: the address, the port, http or https. They name their own server,
