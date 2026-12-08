@@ -95,6 +95,34 @@
 .signin-warn { font-size: max(14px, var(--nx-fs)); line-height: 1.5; color: var(--sg-warn); }
 .signin-hint { margin: -6px 0 0 4px; font-size: max(13px, var(--nx-fs)); text-align: left; color: rgba(255, 255, 255, 0.55); }
 
+/* ---- Can't reach your server: numbered steps, as on the Apple TV ---- */
+.signin-steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+.signin-steps li {
+  counter-increment: step;
+  display: flex;
+  gap: 14px;
+  font-size: max(15px, var(--nx-fs));
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.8);
+}
+.signin-steps li::before {
+  content: counter(step);
+  flex: 0 0 1.4em;
+  text-align: right;
+  font-weight: 500;
+  color: var(--sg-cyan);
+}
+.signin-footer { font-size: max(14px, var(--nx-fs)); line-height: 1.5; color: rgba(255, 255, 255, 0.55); }
+
 /* Waiting lines: ".", "..", "..." every half second. */
 .signin-dots::after {
   content: "...";
