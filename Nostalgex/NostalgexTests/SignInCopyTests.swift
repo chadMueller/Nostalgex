@@ -41,7 +41,7 @@ final class SignInCopyTests: XCTestCase {
         let quickConnect = quickConnectErrors.map { AppState.quickConnectFailureMessage($0) }
         return unreachable + plex + quickConnect
             + [AppState.plexCodeExpiredMessage, AppState.quickConnectCodeExpiredMessage]
-            + SignInFlow.Copy.all + LANServerDiscovery.Copy.all
+            + SignInFlow.Copy.all + LANServerDiscovery.Copy.all + ConnectHelp.Copy.all
     }
 
     /// The remote has no tap, and the screens say "address", never "URL".
