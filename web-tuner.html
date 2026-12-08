@@ -293,6 +293,18 @@
           <button class="signin-btn signin-btn--quiet" id="checking-cancel" type="button">CANCEL</button>
         </section>
 
+        <!-- 6b. Can't reach your server: what happened, a few steps, TRY AGAIN. The Apple TV's
+             screen (ConnectHelp.swift); the words come from scripts/nostalgex-signin.js (connectHelp). -->
+        <section class="signin-screen" data-screen="help" id="help-box" aria-labelledby="help-title" hidden>
+          <h2 class="signin-title" id="help-title"></h2>
+          <p class="signin-text" id="help-lead"></p>
+          <p class="signin-dim signin-meta" id="help-address" hidden></p>
+          <ol class="signin-steps" id="help-steps"></ol>
+          <p class="signin-footer" id="help-footer"></p>
+          <button class="signin-btn signin-btn--primary" id="help-retry" type="button">TRY AGAIN</button>
+          <button class="signin-btn signin-btn--quiet" id="help-back" type="button">BACK</button>
+        </section>
+
         <!-- 7. Sign in -->
         <section class="signin-screen" data-screen="signin" id="signin-screen-box" aria-labelledby="signin-name" hidden>
           <div class="signin-head">
@@ -387,6 +399,9 @@
   // ---- Screens, focus and keys ----
   let screen = 'picker';
   const BACK = {};
+  // The Plex sign-in that found no server it could reach, kept in memory only so TRY AGAIN looks
+  // again without a new code. Never stored. BACK, a new sign-in or any way back to the picker drops it.
+  let heldPlexToken = null;
 
   function showScreen(name, focusId) {
     screen = name;
@@ -430,6 +445,7 @@
   function showPicker(error) {
     stopPlex();
     stopMedia();
+    heldPlexToken = null;
     setLine('picker-error', error || '');
     showScreen('picker', 'connect-btn');
   }
@@ -491,6 +507,7 @@
   async function startPlexAuth() {
     stopPlex();
     stopMedia();
+    heldPlexToken = null;
     const run = plexRun;
     setLine('picker-error', '');
     $('connect-pin').textContent = '----';
@@ -558,11 +575,11 @@
       const resources = await res.json();
       servers = resources.filter(r => r.provides && r.provides.includes('server'));
     } catch (err) {
-      if (run === plexRun) showPicker(C.plexFindFailed);
+      if (run === plexRun) showPlexHelp({ type: 'plexTVUnreachable' }, authToken);
       return;
     }
     if (run !== plexRun) return;
-    if (servers.length === 0) return showPicker(C.plexNoServer);
+    if (servers.length === 0) return showPlexHelp(S.plexProblem(0, 0), authToken);
 
     // Several servers: the tuner page's own picker asks which libraries to use.
     if (servers.length > 1) {
@@ -589,7 +606,7 @@
     const results = await Promise.all(sorted.map(async (conn) => ({ conn, ok: await testConnection(conn.uri, token) })));
     if (run !== plexRun) return;
     const working = results.find(r => r.ok);
-    if (!working) return showPicker(server.owned === false ? C.plexSharedUnreachable(servers.length) : C.plexOwnUnreachable(servers.length));
+    if (!working) return showPlexHelp(S.plexProblem(servers.length, server.owned === false ? 0 : servers.length), authToken);
 
     sessionStorage.setItem('plex90_token', token);
     sessionStorage.setItem('plex90_user_token', authToken);
@@ -604,6 +621,23 @@
     try { sessionStorage.setItem('plex90_fresh_signin', '1'); } catch (e) {}   // the tuner page starts every sign-in with every library on
     showScreen('done');
     window.location.href = 'plex-tuner.html' + window.location.search;
+  }
+
+  // The can't-reach screen for a Plex sign-in that was approved: the token stays in memory so
+  // TRY AGAIN runs the same discovery again, with no new code.
+  function showPlexHelp(problem, authToken) {
+    heldPlexToken = authToken;
+    showHelp(S.connectHelp(problem, pageInfo()), retryPlexDiscovery, () => showPicker());
+  }
+  function retryPlexDiscovery() {
+    const authToken = heldPlexToken;
+    if (!authToken) return showPicker();
+    stopPlex();
+    const run = plexRun;
+    flow.origin = 'plex';
+    $('checking-status').textContent = C.plexFinding;
+    showScreen('checking', 'checking-cancel');
+    completeAuth(authToken, run);
   }
 
   $('connect-btn').addEventListener('click', startPlexAuth);
@@ -621,7 +655,7 @@
   const DEFAULT_SCHEME = location.protocol === 'https:' ? 'https' : 'http';
   const KIND_NAME = { jellyfin: 'JELLYFIN', emby: 'EMBY' };
   // run: bumped whenever the viewer leaves a step, so a late answer from it is ignored.
-  const flow = { kind: 'jellyfin', origin: 'address', server: null, user: null, note: '', run: 0, finding: false, qc: null };
+  const flow = { kind: 'jellyfin', origin: 'address', server: null, user: null, note: '', run: 0, finding: false, qc: null, help: null };
 
   function stopMedia() {
     flow.run++;
@@ -736,7 +770,11 @@
       server = await S.checkServer(address, { defaultScheme: DEFAULT_SCHEME });
     } catch (err) {
       if (run !== flow.run) return;
-      return backToOrigin(S.checkErrorMessage(err, flow.kind, pageInfo()));
+      const failure = S.checkFailure(err, flow.kind, pageInfo());
+      if (!failure.help) return backToOrigin(failure.message);
+      // Nothing answered: the can't-reach screen, with what was typed and the specific reason.
+      const problem = { type: 'serverUnreachable', kind: flow.kind, reason: failure.message, address };
+      return showHelp(S.connectHelp(problem, pageInfo()), () => startCheck(address, label, origin), () => backToOrigin());
     }
     if (run !== flow.run) return;
     // The server's own answer wins over the button that was pressed.
@@ -756,7 +794,26 @@
     }
   }
   function backFromServer() { return CAN_FIND ? showFind(false) : showAddress(); }
-  BACK.checking = () => backToOrigin();
+  // CANCEL on the checking screen: a Plex look-again goes back to the sign-in choices.
+  BACK.checking = () => (flow.origin === 'plex' ? showPicker() : backToOrigin());
+
+  // 6b. Can't reach your server. One screen for every backend: title, one line on what
+  // happened, numbered steps, one line on what to click, TRY AGAIN (focused first), BACK.
+  function showHelp(help, retry, back) {
+    stopMedia();
+    $('help-title').textContent = help.title;
+    $('help-lead').textContent = help.lead;
+    setLine('help-address', help.address);
+    $('help-steps').replaceChildren(...help.steps.map((step) => {
+      const li = document.createElement('li');
+      li.textContent = step;
+      return li;
+    }));
+    $('help-footer').textContent = help.footer;
+    flow.help = { retry, back };
+    showScreen('help', 'help-retry');
+  }
+  BACK.help = () => { const h = flow.help; if (h) h.back(); else showPicker(); };
 
   // 7. Sign in: the server's users as tiles when it lists them, otherwise the fields.
   function showSignIn(error) {
@@ -916,6 +973,8 @@
   });
   $('address-back').addEventListener('click', BACK.address);
   $('checking-cancel').addEventListener('click', BACK.checking);
+  $('help-retry').addEventListener('click', () => { if (flow.help) flow.help.retry(); });
+  $('help-back').addEventListener('click', BACK.help);
   $('signin-user').addEventListener('input', syncSignIn);
   // Enter in the username field moves on to the password, as closing the keyboard does on a TV.
   $('signin-user').addEventListener('keydown', (e) => {

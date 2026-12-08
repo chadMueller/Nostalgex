@@ -923,7 +923,7 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     end for
     ' Entries no package switch owns: collection channels ride on no package.
     jumps = []
-    if customCollectionIDs.Count() > 0 then jumps.Push({ name: "OTHER COLLECTIONS", ids: customCollectionIDs })
+    if customCollectionIDs.Count() > 0 then jumps.Push({ name: "MY COLLECTIONS", ids: customCollectionIDs })
     guide = {
         channels: out, builtAt: builtAt&, watershed: builtWatershed, episodeOrder: NxEpisodeOrder(), poolsFingerprint: fingerprint, items: items.Count(), bundles: bundleList, enabledBundles: bundles, jumps: jumps,
         franchises: franchiseRows, franchiseOverCap: franchiseOverCap, franchiseCapacity: NxFranchiseCapacity(),

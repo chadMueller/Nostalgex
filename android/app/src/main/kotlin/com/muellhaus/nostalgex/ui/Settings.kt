@@ -851,7 +851,7 @@ private fun CollectionsPage(model: AppModel) {
             )
             else -> Column(verticalArrangement = Arrangement.spacedBy(u(10))) {
                 Row(horizontalArrangement = Arrangement.spacedBy(u(12)), verticalAlignment = Alignment.Bottom) {
-                    Subheader("OTHER COLLECTIONS")
+                    Subheader("MY COLLECTIONS")
                     Text("${rows.count { it.enabled }}/${rows.size} ON", style = font(VT323, DesignTokens.CompactSize.TAG, Tokens.Text2))
                 }
                 val over = f?.overCapCustom ?: 0
