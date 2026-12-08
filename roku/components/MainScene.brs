@@ -14,6 +14,10 @@ sub init()
     ' True from a sign-in made on this screen until the library first loads: the
     ' "can't reach" screen's BACK signs out only then (see showHelp).
     m.freshSignIn = false
+    ' Where the "can't reach" screen came from: "signin", "library", or "" for
+    ' ConnectView's own (the email and password sign-in's).
+    m.helpSource = ""
+    m.helpMessage = ""
     m.prompt = m.top.FindNode("prompt")
     m.hint = m.top.FindNode("hint")
     m.top.SetFocus(true)
@@ -166,9 +170,13 @@ sub retryAfterHelp()
         return
     end if
     print "connect: TRY AGAIN on the can't-reach screen; looking for servers again"
+    ' The screen ConnectView put up itself is the email and password sign-in's,
+    ' made on this screen just now: still a fresh sign-in, so BACK on whatever
+    ' screen the search ends on signs it out, as the first step there says.
+    if m.helpSource = "" then m.freshSignIn = true
     m.connect.plexCode = ""
     m.connect.plexState = "finding"
-    startSignIn()
+    startSignIn(true)
 end sub
 
 sub onConnectDone()
@@ -236,10 +244,12 @@ sub onPlexCancel()
     if m.connect <> invalid then m.connect.plexState = ""
 end sub
 
-sub startSignIn()
+' afterHelp: this is TRY AGAIN on the "can't reach" screen (PlexSignInTask).
+sub startSignIn(afterHelp = false as Boolean)
     m.prompt.text = "Connecting to Plex…"
     m.hint.text = ""
     m.signIn = CreateObject("roSGNode", "PlexSignInTask")
+    m.signIn.afterHelp = afterHelp
     m.signIn.ObserveField("status", "onSignInState")
     ' The code is watched on its own, apart from the status.
     m.signIn.ObserveField("code", "onSignInCode")
@@ -293,7 +303,15 @@ sub onSignInState()
         message = m.signIn.message
         ' A sign-in made just now is done with; a saved one stays as it is, so
         ' OK on the screen BACK returns to tries it again.
-        if m.freshSignIn then onPlexCancel()
+        if m.freshSignIn then
+            onPlexCancel()
+        else if m.connect <> invalid then
+            ' A saved sign-in's task stays (OK on the failed launch's screen tries it
+            ' again), but the connect screen's search is over: without this a second
+            ' TRY AGAIN would set "finding" again, which changes nothing, and the
+            ' screen would show no sign of the search.
+            m.connect.plexState = ""
+        end if
         showConnect()
         showHelp(problem, "signin", message)
         launchComplete()
@@ -560,11 +578,14 @@ sub onLibraryStatus()
         m.hint.text = "Press OK to try again, or * to sign out of " + NxKindName(NxSignedInKind()) + " on this TV."
         launchComplete()
     else if status = "ready" then
-        ' The library loaded: a later failure is a returning viewer's.
-        m.freshSignIn = false
         ' Read once: each read copies the whole guide out of the task.
         g = m.library.guide
         seed = NxTruthy(g.seed)
+        ' The library loaded: a later failure is a returning viewer's. The cold-boot
+        ' seed also reports ready, before any server is asked, and TRY AGAIN shows
+        ' it while the load runs again: that proves nothing, so a sign-in made just
+        ' now stays fresh until the real guide arrives.
+        if not seed then m.freshSignIn = false
         ' A launch deep link names a channel the seed's one channel likely
         ' isn't, and the seed's guide would take the link: it waits for the
         ' real guide behind the loading screen, as before the seed.

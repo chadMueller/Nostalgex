@@ -19,6 +19,10 @@
          (SignInFlow.brs, NxConnectHelp) when plex.tv listed no server or
          didn't answer; empty for any other error, which `message` explains. -->
     <field id="problem" type="assocarray" />
+    <!-- Set by MainScene for a run that is TRY AGAIN on the "can't reach your
+         server" screen: a plex.tv that still doesn't answer then reports
+         `problem` (plexTVUnreachable) so the screen stays up. -->
+    <field id="afterHelp" type="boolean" value="false" />
     <!-- mode "password" only. -->
     <field id="email" type="string" value="" />
     <field id="password" type="string" value="" />

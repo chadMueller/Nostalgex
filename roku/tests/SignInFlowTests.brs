@@ -316,6 +316,43 @@ function NxRunSignInFlowTests() as Integer
     NxCheck(r, "help back: plex.tv down on a saved sign-in leaves it alone", NxConnectHelpBackAction(NxConnectHelpMark({ kind: "plexTVUnreachable" }, false)), "leave")
     NxCheck(r, "help back: a problem with no mark is fresh (password screen, tour)", NxConnectHelpBackAction({ kind: "plexNoServer" }), "signOut")
     NxCheck(r, "help back: nothing to read signs out only as before", NxConnectHelpBackAction(invalid), "signOut")
+    ' The screen reads the problem back out of a node field (ConnectView's `help`),
+    ' and a node field hands a Boolean back boxed: type() says "roBoolean", not
+    ' "Boolean" (a Roku TV, 2026-12-08; the cases above call the functions
+    ' directly, which is how a type() test on the plain word got through). The
+    ' boxed value is made by hand here, so it is read the same off the TV.
+    boxed = NxConnectHelpMark(load, false)
+    boxed.fresh = CreateObject("roBoolean")
+    boxed.fresh.SetBoolean(false)
+    NxCheck(r, "help back: a boxed false (what a node field returns) leaves a saved sign-in alone", type(boxed.fresh) + " " + NxConnectHelpBackAction(boxed), "roBoolean leave")
+    boxed.fresh = CreateObject("roBoolean")
+    boxed.fresh.SetBoolean(true)
+    NxCheck(r, "help back: a boxed true signs out", type(boxed.fresh) + " " + NxConnectHelpBackAction(boxed), "roBoolean signOut")
+    ' And through a real node field, as ConnectView gets it: on a TV the value
+    ' comes back boxed, here (the interpreter doesn't box) it comes back plain.
+    node = CreateObject("roSGNode", "Node")
+    if type(node) = "roSGNode" then
+        node.addField("help", "assocarray", false)
+        node.help = NxConnectHelpMark(load, false)
+        NxCheck(r, "help back: through a node field, a saved sign-in is left alone", NxConnectHelpBackAction(node.help), "leave")
+        node.help = NxConnectHelpMark(load, true)
+        NxCheck(r, "help back: through a node field, a fresh sign-in signs out", NxConnectHelpBackAction(node.help), "signOut")
+        node.help = NxConnectHelpMark({ kind: "plexNoServer" }, false)
+        NxCheck(r, "help back: through a node field, no server on a saved sign-in", NxConnectHelpBackAction(node.help), "leave")
+    end if
+    ' What a load that reached nothing reports: the servers it tried, not every
+    ' one on the account, as the Apple TV counts the servers it probed.
+    three = [{ owned: true }, { owned: false }, { owned: false }]
+    tried = NxServersTried(three, [true, true, true])
+    NxCheck(r, "help tried: every server on", tried.total.ToStr() + " " + tried.owned.ToStr(), "3 1")
+    tried = NxServersTried(three, [false, true, true])
+    NxCheck(r, "help tried: own server switched off", tried.total.ToStr() + " " + tried.owned.ToStr(), "2 0")
+    tried = NxServersTried(three, [true, false, false])
+    NxCheck(r, "help tried: only the own server on", tried.total.ToStr() + " " + tried.owned.ToStr(), "1 1")
+    tried = NxServersTried(three, [false, false, false])
+    NxCheck(r, "help tried: none on", tried.total.ToStr() + " " + tried.owned.ToStr(), "0 0")
+    tried = NxServersTried(three, [false, true, true])
+    NxCheck(r, "help tried: a shared server that is on reads as shared, not as the viewer's own", NxConnectHelp({ kind: "plexUnreachable", totalServers: tried.total, ownedServers: tried.owned }).title, "CAN'T REACH THE SHARED PLEX SERVER")
     marked = NxConnectHelpMark(load, false)
     NxCheck(r, "help mark: keeps the problem's own fields", NxToStr(marked.kind) + " " + NxToStr(marked.totalServers) + " " + NxToStr(marked.ownedServers), "plexUnreachable 1 1")
     NxCheck(r, "help mark: leaves the problem it was given as it was", NxToStr(load.DoesExist("fresh")), "false")

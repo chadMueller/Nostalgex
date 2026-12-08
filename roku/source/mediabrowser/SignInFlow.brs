@@ -511,8 +511,11 @@ function NxConnectHelpIsProblem(problem as Dynamic) as Boolean
 end function
 
 ' Stamps a Plex problem with whether the viewer signed in just now (fresh) or
-' is a returning one whose saved sign-in failed to load (a server asleep after
-' a TV restart). The screen's BACK reads it: NxConnectHelpBackAction.
+' is a returning one whose saved sign-in failed to load (a saved sign-in whose
+' server was never reached, or whose plex.tv list didn't load). A server that
+' has been reached before is not probed again, so its failure reads "Couldn't
+' read the library", not this screen. The screen's BACK reads it:
+' NxConnectHelpBackAction.
 function NxConnectHelpMark(problem as Object, fresh as Boolean) as Object
     marked = {}
     for each key in problem
@@ -529,7 +532,14 @@ end function
 ' (OK tries again, * signs out, the remote's Back leaves the app). A problem
 ' with no mark (the password screen's own, the sign-in tour's) is fresh.
 function NxConnectHelpBackAction(problem as Dynamic) as String
-    if type(problem) = "roAssociativeArray" and type(problem.fresh) = "Boolean" and problem.fresh = false then return "leave"
+    ' Read through NxSignInIsBool: after the problem has been through a node field
+    ' (ConnectView's `help`), type() says "roBoolean", not "Boolean".
+    if type(problem) = "roAssociativeArray" and NxSignInIsBool(problem.fresh) then
+        fresh = problem.fresh
+        ' A boxed Boolean is unboxed, not compared with a plain one.
+        if type(fresh) = "roBoolean" then fresh = fresh.GetBoolean()
+        if fresh = false then return "leave"
+    end if
     return "signOut"
 end function
 
