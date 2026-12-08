@@ -13,7 +13,8 @@ final class FranchiseChannelTests: XCTestCase {
         PlexMediaItem(
             id: id, title: title, artist: nil, episodeTitle: nil, seTag: nil,
             summary: "", year: 2000, originallyAvailableAt: nil, contentRating: nil,
-            duration: 120, ratingKey: id, partKey: nil, container: nil,
+            // 240 minute films: a trilogy passes the 12 hour gate (FranchiseChannelBuilder.minimumMinutes).
+            duration: 240, ratingKey: id, partKey: nil, container: nil,
             videoCodec: nil, audioCodec: nil, videoProfile: nil, bitrate: nil,
             genres: [], rating: 0, userRating: 0, type: .movie, thumb: nil, art: nil,
             viewCount: 0, addedAt: 0, studio: nil, tmdbID: id, imdbID: nil, librarySource: .movie

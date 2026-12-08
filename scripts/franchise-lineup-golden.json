@@ -800,7 +800,7 @@
       "covered": null
      },
      {
-      "enabled": true,
+      "enabled": false,
       "fromDictionary": true,
       "id": "dict:STAR TREK",
       "movies": ["st1","st2","st3"],
@@ -890,7 +890,7 @@
      },
      {
       "countLabel": "3 movies, 1 show",
-      "enabled": true,
+      "enabled": false,
       "id": "dict:STAR TREK",
       "name": "STAR TREK",
       "stockChannelID": null,
@@ -922,12 +922,11 @@
      {"id":1010000,"items":["al1","al2","al3"],"kind":"franchiseCollection","name":"ALIEN SAGA","number":310},
      {"id":1000000,"items":["w1","w2","w3"],"kind":"found","name":"JOHN WICK","number":311},
      {"id":1000001,"items":["sk1","sk2","sk3"],"kind":"found","name":"SPY KIDS","number":312},
-     {"id":1000002,"items":["st1","st2","st3","v1","v2"],"kind":"found","name":"STAR TREK","number":313},
-     {"id":1010001,"items":["st1","st2","b1"],"kind":"franchiseCollection","name":"VOYAGER MIX","number":314},
+     {"id":1010001,"items":["st1","st2","b1"],"kind":"franchiseCollection","name":"VOYAGER MIX","number":313},
      {"id":1020000,"items":["t1","t2","t3"],"kind":"otherCollection","name":"TOM HANKS","number":400}
     ],
     "overCap": {},
-    "guide": [300,301,310,311,312,313,314,400]
+    "guide": [300,301,310,311,312,313,400]
    }
   },
   {
@@ -1141,7 +1140,7 @@
       "covered": null
      },
      {
-      "enabled": true,
+      "enabled": false,
       "fromDictionary": true,
       "id": "dict:STAR TREK",
       "movies": ["st1","st2","st3"],
@@ -1227,7 +1226,7 @@
      },
      {
       "countLabel": "3 movies, 1 show",
-      "enabled": true,
+      "enabled": false,
       "id": "dict:STAR TREK",
       "name": "STAR TREK",
       "stockChannelID": null,
@@ -7682,7 +7681,7 @@
   },
   {
    "name": "defaults and the viewer's choices",
-   "about": "Fast & Furious and Star Trek start on by the dictionary; The Matrix and The Hunger Games start off. The viewer switched Star Trek off and The Matrix on. Spy Kids has two films, under the gate of three, so it is not found at all. A choice is kept for a franchise whether or not the library has it.",
+   "about": "Every franchise starts off since 1.0.36 (Fast & Furious and Star Trek used to start on; an install from before keeps them through a one-time migration, see defaultsMigration in franchise-golden.json). The viewer switched Star Trek off and The Matrix on. Spy Kids has two films, under the gate of three, so it is not found at all. A choice is kept for a franchise whether or not the library has it.",
    "packageOn": true,
    "enabledFranchiseIDs": ["dict:THE MATRIX","dict:JAMES BOND"],
    "disabledFranchiseIDs": ["dict:STAR TREK"],
@@ -7780,7 +7779,7 @@
    "expected": {
     "found": [
      {
-      "enabled": true,
+      "enabled": false,
       "fromDictionary": true,
       "id": "dict:FAST & FURIOUS",
       "movies": ["ff1","ff2","ff3"],
@@ -7821,7 +7820,7 @@
     "rows": [
      {
       "countLabel": "3 movies",
-      "enabled": true,
+      "enabled": false,
       "id": "dict:FAST & FURIOUS",
       "name": "FAST & FURIOUS",
       "stockChannelID": null,
@@ -7909,12 +7908,9 @@
      }
     ],
     "collections": [],
-    "channels": [
-     {"id":1000000,"items":["ff1","ff2","ff3"],"kind":"found","name":"FAST & FURIOUS","number":310},
-     {"id":1000001,"items":["mx1","mx2","mx3"],"kind":"found","name":"THE MATRIX","number":311}
-    ],
+    "channels": [{"id":1000000,"items":["mx1","mx2","mx3"],"kind":"found","name":"THE MATRIX","number":310}],
     "overCap": {},
-    "guide": [310,311]
+    "guide": [310]
    }
   }
  ]

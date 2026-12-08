@@ -508,6 +508,103 @@
     return { kept: kept.sort(alphabetical), skipped: entries.length - capacity };
   }
 
+  // ── Pure: static franchise numbers (FranchiseNumbering.swift) ──────────────
+
+  /**
+   * Static numbers for the franchise pool (Chad, 2026-12-08). Mirrors
+   * `FranchiseNumbering.assign`: a remembered number stays; a gap stays a gap; a new
+   * entry takes the lowest free number, several new ones A to Z (so an empty map gives
+   * the old A to Z numbering, the migration); a curated franchise takes over the number
+   * of the first former found collection in `inherits` that had one; numbers remembered
+   * for entries that are not on are given back only when the block is full, lowest
+   * first; past that the most films stay.
+   *
+   * entries: [{ key, name, films, inherits? }]. map: { key: number }.
+   * Returns { numbers: { key: number }, map, skipped }.
+   */
+  function assignStickyNumbers(entries, storedMap, base, capacity) {
+    const end = base + capacity;
+    const map = new Map();
+    for (const [k, n] of Object.entries(storedMap || {})) if (Number.isInteger(n) && n >= base && n < end) map.set(k, n);
+    const alphabetical = (a, b) => compareStrings(a.name, b.name) || compareStrings(a.key, b.key);
+    const ordered = entries.slice().sort(alphabetical);
+    const poolKeys = new Set(entries.map((e) => e.key));
+
+    for (const e of ordered) {
+      const inherits = e.inherits || [];
+      if (map.has(e.key) || !inherits.length) continue;
+      const from = inherits.find((k) => map.has(k));
+      if (from !== undefined) map.set(e.key, map.get(from));
+      for (const k of inherits) if (!poolKeys.has(k)) map.delete(k);
+    }
+
+    const numbers = {};
+    const taken = new Set();
+    const fresh = [];
+    for (const e of ordered) {
+      const n = map.get(e.key);
+      if (n !== undefined && !taken.has(n)) {
+        numbers[e.key] = n;
+        taken.add(n);
+      } else {
+        map.delete(e.key);
+        fresh.push(e);
+      }
+    }
+
+    const held = new Set(map.values());
+    let free = [];
+    for (let n = base; n < end; n++) if (!taken.has(n) && !held.has(n)) free.push(n);
+    if (fresh.length > free.length) {
+      const reclaimable = Array.from(map).filter(([k]) => !poolKeys.has(k)).sort((a, b) => a[1] - b[1]);
+      for (const [k, n] of reclaimable.slice(0, fresh.length - free.length)) {
+        map.delete(k);
+        free.push(n);
+      }
+      free.sort((a, b) => a - b);
+    }
+    let chosen = fresh;
+    if (fresh.length > free.length) {
+      chosen = fresh
+        .slice()
+        .sort((a, b) => (a.films !== b.films ? b.films - a.films : alphabetical(a, b)))
+        .slice(0, free.length)
+        .sort(alphabetical);
+    }
+    chosen.forEach((e, i) => {
+      numbers[e.key] = free[i];
+      map.set(e.key, free[i]);
+    });
+    return { numbers, map: Object.fromEntries(Array.from(map).sort((a, b) => compareStrings(a[0], b[0]))), skipped: fresh.length - chosen.length };
+  }
+
+  /** `key=number` strings, sorted. Mirrors `FranchiseNumbering.encode`. */
+  function encodeNumberMap(map) {
+    return Object.entries(map || {}).map(([k, n]) => `${k}=${n}`).sort(compareStrings);
+  }
+
+  /** Mirrors `FranchiseNumbering.decode`: split at the last `=`, unreadable ones dropped. */
+  function decodeNumberMap(strings) {
+    const out = {};
+    for (const s of strings || []) {
+      if (typeof s !== 'string') continue;
+      const eq = s.lastIndexOf('=');
+      if (eq <= 0) continue;
+      const tail = s.slice(eq + 1);
+      if (!/^-?\d+$/.test(tail)) continue;
+      out[s.slice(0, eq)] = Number(tail);
+    }
+    return out;
+  }
+
+  /** Mirrors `FranchiseNumbering.merge`: incoming wins a shared key; a local-only key stays unless its number is taken. */
+  function mergeNumberMaps(incoming, local) {
+    const out = { ...(incoming || {}) };
+    const used = new Set(Object.values(out));
+    for (const [k, n] of Object.entries(local || {})) if (!(k in out) && !used.has(n)) out[k] = n;
+    return out;
+  }
+
   // ── Pure: candidates and channels ──────────────────────────────────────────
 
   /**
@@ -615,11 +712,23 @@
     }
 
     const channels = [];
-    const pool = keptInDisplayOrder(entries, FRANCHISE_CAPACITY);
+    // Static numbers (assignStickyNumbers). opts.numberMap is the remembered map ({} or
+    // absent: the old A to Z numbering); opts.inheritsFor(foundID) lists the found ids a
+    // curated franchise took over. The new map comes back as `numberMap`.
+    const inheritsFor = typeof opts.inheritsFor === 'function' ? opts.inheritsFor : () => [];
+    const numbering = assignStickyNumbers(
+      entries.map((e) => ({ key: e.stableID, name: e.name, films: e.films,
+        inherits: e.found ? inheritsFor(e.found.id).map((id) => 'f:' + id) : [] })),
+      opts.numberMap || {}, FRANCHISE_NUMBER_BASE, FRANCHISE_CAPACITY);
+    const pool = {
+      kept: entries.filter((e) => e.stableID in numbering.numbers)
+        .sort((a, b) => numbering.numbers[a.stableID] - numbering.numbers[b.stableID]),
+    };
     let foundCount = 0;
     let collectionCount = 0;
-    pool.kept.forEach((e, slot) => {
-      const number = FRANCHISE_NUMBER_BASE + slot;
+    pool.kept.forEach((e) => {
+      const number = numbering.numbers[e.stableID];
+      const slot = number - FRANCHISE_NUMBER_BASE;
       if (e.found) {
         const f = e.found;
         const items = [...(f.movies || []), ...(f.tvItems || [])];
@@ -652,6 +761,7 @@
     }
     return {
       channels,
+      numberMap: numbering.map,
       overCap: overCapFranchises + overCapCustom,
       overCapFranchises,
       overCapCustom,
@@ -843,6 +953,10 @@
     MIN_MOVIES,
     classify,
     keptInDisplayOrder,
+    assignStickyNumbers,
+    encodeNumberMap,
+    decodeNumberMap,
+    mergeNumberMaps,
     compareStrings,
     cleanTitle,
     decadeNormalized,

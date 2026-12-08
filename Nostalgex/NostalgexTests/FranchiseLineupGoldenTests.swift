@@ -206,7 +206,8 @@ final class FranchiseLineupGoldenTests: XCTestCase {
         return PlexMediaItem(
             id: g.id, title: g.title, artist: nil, episodeTitle: isEpisode ? (g.episodeTitle ?? "Pilot") : nil,
             seTag: isEpisode ? "S01E01" : nil, summary: "", year: 2000, originallyAvailableAt: nil, contentRating: nil,
-            duration: isEpisode ? 45 : 120, ratingKey: g.id, partKey: nil, container: nil,
+            // Films run 240 minutes so a trilogy passes the 12 hour gate; the gate is pinned in franchise-golden.json.
+            duration: isEpisode ? 45 : 240, ratingKey: g.id, partKey: nil, container: nil,
             videoCodec: nil, audioCodec: nil, videoProfile: nil, bitrate: nil,
             genres: g.genres ?? [], rating: 0, userRating: 0, type: isEpisode ? .episode : .movie,
             thumb: nil, art: nil, viewCount: 0, addedAt: 0, studio: nil, tmdbID: g.tmdbID ?? g.id, imdbID: nil,

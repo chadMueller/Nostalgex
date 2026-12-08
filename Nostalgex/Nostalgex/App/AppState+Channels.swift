@@ -670,8 +670,8 @@ extension AppState {
 
     /// Rebuilds every runtime channel: the switched-on found franchises and franchise
     /// collections in one pool (CH 310-399), then the other collections (CH 400-499). Ids
-    /// stay per kind (`idBase` + the channel's place among its own kind); numbers come from
-    /// the channel's place in its block (see `DynamicChannelBlock`).
+    /// stay per kind (`idBase` + the channel's place among its own kind, by number). Franchise
+    /// numbers are static (`FranchiseNumbering`); other collections number by place in their block.
     func materializeDynamicChannels() {
         // Clear runtime-created channels only. This used to be "id >= 220", which also
         // deleted everything channels.json defined from 220 up — see ChannelIDSpace.
@@ -723,13 +723,34 @@ extension AppState {
         let pool: [PoolEntry] =
             foundFranchises.filter { isFranchisesBundleOn && $0.enabled && !$0.isCoveredByStock }.map { .found($0) }
             + visible.filter { $0.category == .franchises && $0.enabled }.map { .collection($0) }
-        let franchisePool = DynamicChannelBlock.keptInDisplayOrder(
-            pool, capacity: franchiseBlock.capacity,
-            name: \.name, stableID: \.stableID, films: \.films)
+        // Static numbers (FranchiseNumbering): each keeps the number it was first given; a new one takes the lowest
+        // free one. With nothing remembered yet (the first build after the update) this is the old A to Z order.
+        let numbering = FranchiseNumbering.assign(
+            pool.map { entry in
+                let inherits: [String]
+                if case .found(let f) = entry { inherits = FranchiseDictionary.inheritedIDs(for: f.id).map { "f:" + $0 } } else { inherits = [] }
+                return FranchiseNumbering.Entry(key: entry.stableID, name: entry.name, films: entry.films, inherits: inherits)
+            },
+            map: franchiseNumberMap, base: franchiseBlock.displayNumberBase, capacity: franchiseBlock.capacity)
+        if franchiseNumbersAwaitFreeze {
+            // First build after the update: freeze today's numbers, but only once the franchises are known, so a
+            // collection scan that lands first cannot freeze a lineup without them.
+            if foundFranchisesResolved {
+                franchiseNumbersAwaitFreeze = false
+                saveFranchiseNumberMap(numbering.map)
+                print("[Plex90] Franchises: froze \(numbering.map.count) static numbers")
+            }
+        } else if numbering.map != franchiseNumberMap {
+            saveFranchiseNumberMap(numbering.map)
+        }
+        let numberedPool = pool
+            .compactMap { entry in numbering.numbers[entry.stableID].map { (entry, $0) } }
+            .sorted { $0.1 < $1.1 }
+        let franchisePool = (kept: numberedPool.map(\.0), skipped: numbering.skipped)
         var franchiseIDs: [Int] = []
         var franchiseCollectionIDs: [Int] = []
-        for (slot, entry) in franchisePool.kept.enumerated() {
-            let number = franchiseBlock.displayNumberBase + slot
+        for (entry, number) in numberedPool {
+            let slot = number - franchiseBlock.displayNumberBase
             switch entry {
             case .found(let franchise):
                 let channel = makeChannel(id: DynamicChannelBlock.foundFranchises.idBase + franchiseIDs.count,
@@ -847,6 +868,14 @@ extension AppState {
 
     /// The bundle id of the removed NOTABLE STARS category, kept only for migration.
     static let retiredActorsBundleID = "collections-actors"
+
+    /// Keeps the franchise number map (`FranchiseNumbering`) and hands it to iCloud sync.
+    func saveFranchiseNumberMap(_ map: [String: Int]) {
+        franchiseNumberMap = map
+        let encoded = FranchiseNumbering.encode(map)
+        AppDefaults.standard.set(encoded, forKey: PreferenceSync.franchiseNumbersKey)
+        preferenceSync.record(PreferenceSync.franchiseNumbersKey, value: encoded)
+    }
 
     func saveCollectionPreferences() {
         AppDefaults.standard.set(Array(enabledCollectionKeys), forKey: "nostalgex_enabled_collections")

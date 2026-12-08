@@ -236,8 +236,20 @@ enum FranchiseDictionary {
         byCollectionID[id]
     }
 
-    /// Stable ids of the franchises that start switched on (STAR TREK, FAST & FURIOUS).
+    /// Stable ids of the franchises that start switched on. None since 1.0.36 (Chad, 2026-12-08: "franchises
+    /// shouldnt be on by default"); the flag stays for a future entry.
     static var defaultOnIDs: Set<String> { current.defaultOnIDs }
+
+    /// The franchises that started switched on before 1.0.36. An install from before keeps them as it saw them
+    /// (`freezingFormerDefaults`); a new install starts with them off. Mirrors `FORMER_DEFAULT_ON_IDS` in the web port.
+    static let formerDefaultOnIDs: [String] = ["dict:STAR TREK", "dict:FAST & FURIOUS"]
+
+    /// Today's effective switches written down, once, so turning the defaults off moves nothing on an existing
+    /// install: a former default the viewer did not switch off is recorded as switched on. Mirrors
+    /// `freezeFormerDefaults` in the web port.
+    static func freezingFormerDefaults(enabled: Set<String>, disabled: Set<String>) -> Set<String> {
+        enabled.union(formerDefaultOnIDs.filter { !disabled.contains($0) })
+    }
 
     /// The found ids a curated franchise took over: `tmdb:<id>` for each of its
     /// collections, lowest first. A collection the app used to find on its own (SHREK,

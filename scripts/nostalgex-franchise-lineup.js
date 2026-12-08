@@ -395,6 +395,11 @@
    *   collections       { raw, indexByServer, staticChannels, channelsByID, enabledKeys }
    *                     as nostalgex-collections.js `buildCandidates`; optional
    *   enrichmentFor     default `item.enrichment`
+   *   numberMap         stored static franchise numbers { poolKey: number } (1.0.36); the
+   *                     returned `numberMap` is what to store. Keys "f:<stableID>" also mark
+   *                     the channels the viewer has, which keep the old gate (12 hour rule).
+   *   keepAll           true until the first build that knows the franchises has frozen
+   *                     the numbers on an install from before 1.0.36
    *
    * Returns { found, stockAdditions (Map), switchedOffStock (Set), rows, candidates,
    * channels, overCap, overCapFranchises, overCapCustom, overCapFound }. `rows` are the
@@ -422,6 +427,10 @@
       definitions,
       enrichmentFor,
       availableStockChannelIDs: stockChannels.filter((c) => bundleChannelIDs.includes(c.id)).map((c) => c.id),
+      // A franchise holding a static number is a channel the viewer has: it keeps the old gate (1.0.36).
+      // keepAll: the caller has not frozen its numbers yet (an install from before 1.0.36).
+      kept: Object.keys(opts.numberMap || {}).filter((k) => k.startsWith('f:')).map((k) => k.slice(2)),
+      keepAll: opts.keepAll === true,
     });
     const found = foundFromGroupings(groupings, enabledIDs, disabledIDs, definitions);
 
@@ -459,6 +468,8 @@
 
     const materialized = cl.materialize(candidates, {
       found: opts.packageOn ? found.filter((f) => !isCovered(f) && f.enabled) : [],
+      numberMap: opts.numberMap,
+      inheritsFor: (id) => fb.inheritedIDs(id, definitions),
     });
     return {
       found,
@@ -467,6 +478,7 @@
       rows,
       candidates,
       channels: materialized.channels,
+      numberMap: materialized.numberMap,
       overCap: materialized.overCap,
       overCapFranchises: materialized.overCapFranchises,
       overCapCustom: materialized.overCapCustom,

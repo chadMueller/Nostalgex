@@ -103,7 +103,8 @@ final class FranchiseConfigStoreTests: XCTestCase {
         let live = FranchiseConfigStore.active(bundled: try shipped(), cached: try withNewEntry("LIVE ONE", version: 3))
 
         // Before: the builder does not know LIVE ONE, so two of its shows build nothing.
-        let shows = [episode("a", "Show A"), episode("b", "Show B")]
+        // Nine 45 minute episodes of each: 13.5 hours, over the 12 hour gate.
+        let shows = (1...9).flatMap { [episode("a\($0)", "Show A"), episode("b\($0)", "Show B")] }
         XCTAssertTrue(FranchiseChannelBuilder.build(movies: [], tvItems: shows, enrichmentFor: { _ in nil }).isEmpty)
 
         // The safe point sees a newer kept copy than the one the guide was built from...
@@ -128,6 +129,6 @@ final class FranchiseConfigStoreTests: XCTestCase {
     func testEveryNewEntryShipsSwitchedOff() throws {
         // A switched-off franchise takes no channel number, so a live file adding one cannot renumber anything.
         let defs = try FranchiseDictionary.decode(try shipped())
-        XCTAssertEqual(Set(defs.filter(\.defaultOn).map(\.canonicalName)), ["STAR TREK", "FAST & FURIOUS"])
+        XCTAssertEqual(defs.filter(\.defaultOn).map(\.canonicalName), [], "every franchise is off by default since 1.0.36")
     }
 }

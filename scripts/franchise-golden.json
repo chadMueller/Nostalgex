@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Golden vectors for franchise channel grouping. Read by BOTH Nostalgex/NostalgexTests/FranchiseGoldenTests.swift (the Apple TV builder) and scripts/nostalgex-franchise-smoke.mjs (the web builder, npm run test:franchises). Each case runs against franchises.json unless it carries its own definitions. Items are the tuner's shape: movies carry TMDB data under enrichment ({ franchiseID, franchiseName }); no enrichment key means not enriched yet; franchiseID null means enriched but TMDB has no collection. tvItems use the SHOW title. Expected groupings list item ids in input order. inheritedSwitches pins FranchiseDictionary.isOn / FB.isOn for a curated entry that took over a found collection. When a rule changes, change both engines, then update or add a case here.",
+  "about": "Golden vectors for franchise channel grouping. Read by BOTH Nostalgex/NostalgexTests/FranchiseGoldenTests.swift (the Apple TV builder) and scripts/nostalgex-franchise-smoke.mjs (the web builder, npm run test:franchises). Each case runs against franchises.json unless it carries its own definitions. Items are the tuner's shape: movies carry TMDB data under enrichment ({ franchiseID, franchiseName }); no enrichment key means not enriched yet; franchiseID null means enriched but TMDB has no collection. tvItems use the SHOW title. Expected groupings list item ids in input order. inheritedSwitches pins FranchiseDictionary.isOn / FB.isOn for a curated entry that took over a found collection. defaultsMigration pins the one-time freeze of the pre-1.0.36 defaults; stickyNumbers, numberMapMerges and numberMapStrings pin static franchise numbers (FranchiseNumbering / assignStickyNumbers). When a rule changes, change both engines, then update or add a case here. Since 1.0.36 a new dynamic channel needs 12 hours of films and episodes (dynamicQualifies). An item may carry duration in minutes; none, or 0, counts as a 100 minute film or a 22 minute episode. A case may list kept stable ids (channels the viewer already has, which keep the old gate) or set keepAll (every franchise keeps the old gate: 3+ films, or the shows rule for a curated one). The cases from before 1.0.36 set keepAll, so they still pin grouping, merges and the shows rule; the 12 hour cases come after them. gateVectors pin dynamicQualifies itself.",
   "cases": [
     {
       "name": "john-wick-parabellum-joins-by-collection",
@@ -71,7 +71,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "john-wick-unenriched-parabellum-stays-out",
@@ -100,7 +101,8 @@
         }
       ],
       "tvItems": [],
-      "expected": []
+      "expected": [],
+      "keepAll": true
     },
     {
       "name": "star-wars-folds-into-ch100",
@@ -211,7 +213,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "star-wars-without-ch100-is-dynamic",
@@ -269,7 +272,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "marvel-shows-by-exact-title",
@@ -408,7 +412,8 @@
           ],
           "fromDictionary": false
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "transformers-bumblebee-rise-of-the-beasts",
@@ -476,7 +481,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "star-trek-merges-three-collections",
@@ -578,7 +584,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "die-hard-auto-found-takes-no-title-only-films",
@@ -648,7 +655,8 @@
           ],
           "fromDictionary": false
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "two-film-franchises-do-not-build",
@@ -697,7 +705,8 @@
         }
       ],
       "tvItems": [],
-      "expected": []
+      "expected": [],
+      "keepAll": true
     },
     {
       "name": "auto-found-tv-joins-by-name-lowest-collection-first",
@@ -811,7 +820,8 @@
           ],
           "fromDictionary": false
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "mixed-library-ordering-and-gates",
@@ -969,7 +979,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "same-name-collections-merge",
@@ -1048,7 +1059,8 @@
           ],
           "fromDictionary": false
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "explicit-title-beats-another-franchises-token",
@@ -1107,7 +1119,8 @@
           "mergedFranchiseIDs": [],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "split-collections-merge-by-name",
@@ -1275,7 +1288,8 @@
           ],
           "fromDictionary": false
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "spider-man-merges-five-collections",
@@ -1398,7 +1412,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "curated-two-shows-build-without-films",
@@ -1456,7 +1471,8 @@
           "mergedFranchiseIDs": [],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "curated-one-show-alone-does-not-build",
@@ -1515,7 +1531,8 @@
           "episodeTitle": "Death Has a Shadow"
         }
       ],
-      "expected": []
+      "expected": [],
+      "keepAll": true
     },
     {
       "name": "curated-one-show-plus-one-film-builds",
@@ -1627,7 +1644,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "shows-rule-is-curated-only",
@@ -1675,7 +1693,8 @@
           "episodeTitle": "Filmed Before a Live Studio Audience"
         }
       ],
-      "expected": []
+      "expected": [],
+      "keepAll": true
     },
     {
       "name": "rocky-and-creed-are-one-franchise",
@@ -1735,7 +1754,8 @@
           ],
           "fromDictionary": true
         }
-      ]
+      ],
+      "keepAll": true
     },
     {
       "name": "tidy-ups-join-their-franchises",
@@ -1882,6 +1902,778 @@
           "tvItems": [
             "mda1"
           ],
+          "mergedFranchiseIDs": [
+            10709
+          ],
+          "fromDictionary": true
+        }
+      ],
+      "keepAll": true
+    },
+    {
+      "name": "trilogy-under-12-hours-no-channel",
+      "about": "The 12 hour rule (1.0.36). Three Die Hard films (auto-found) and three Mighty Ducks films (curated) run about 6 hours each, so neither makes a new channel. Before 1.0.36 both did (3+ films).",
+      "availableStockChannelIDs": [],
+      "movies": [
+        {
+          "id": "d1",
+          "title": "Die Hard",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 132
+        },
+        {
+          "id": "d2",
+          "title": "Die Hard 2",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 124
+        },
+        {
+          "id": "d3",
+          "title": "Die Hard with a Vengeance",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 128
+        },
+        {
+          "id": "md1",
+          "title": "The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 104
+        },
+        {
+          "id": "md2",
+          "title": "D2: The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 107
+        },
+        {
+          "id": "md3",
+          "title": "D3: The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 104
+        }
+      ],
+      "tvItems": [],
+      "expected": []
+    },
+    {
+      "name": "trilogy-plus-show-over-12-hours-channel",
+      "about": "The same Mighty Ducks trilogy (315 min) plus twenty 30 minute episodes of Game Changers is 915 minutes, over 12 hours: a channel. Die Hard alone stays under.",
+      "availableStockChannelIDs": [],
+      "movies": [
+        {
+          "id": "d1",
+          "title": "Die Hard",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 132
+        },
+        {
+          "id": "d2",
+          "title": "Die Hard 2",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 124
+        },
+        {
+          "id": "d3",
+          "title": "Die Hard with a Vengeance",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 128
+        },
+        {
+          "id": "md1",
+          "title": "The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 104
+        },
+        {
+          "id": "md2",
+          "title": "D2: The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 107
+        },
+        {
+          "id": "md3",
+          "title": "D3: The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 104
+        }
+      ],
+      "tvItems": [
+        {
+          "id": "gc1",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 1",
+          "duration": 30
+        },
+        {
+          "id": "gc2",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 2",
+          "duration": 30
+        },
+        {
+          "id": "gc3",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 3",
+          "duration": 30
+        },
+        {
+          "id": "gc4",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 4",
+          "duration": 30
+        },
+        {
+          "id": "gc5",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 5",
+          "duration": 30
+        },
+        {
+          "id": "gc6",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 6",
+          "duration": 30
+        },
+        {
+          "id": "gc7",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 7",
+          "duration": 30
+        },
+        {
+          "id": "gc8",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 8",
+          "duration": 30
+        },
+        {
+          "id": "gc9",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 9",
+          "duration": 30
+        },
+        {
+          "id": "gc10",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 10",
+          "duration": 30
+        },
+        {
+          "id": "gc11",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 11",
+          "duration": 30
+        },
+        {
+          "id": "gc12",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 12",
+          "duration": 30
+        },
+        {
+          "id": "gc13",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 13",
+          "duration": 30
+        },
+        {
+          "id": "gc14",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 14",
+          "duration": 30
+        },
+        {
+          "id": "gc15",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 15",
+          "duration": 30
+        },
+        {
+          "id": "gc16",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 16",
+          "duration": 30
+        },
+        {
+          "id": "gc17",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 17",
+          "duration": 30
+        },
+        {
+          "id": "gc18",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 18",
+          "duration": 30
+        },
+        {
+          "id": "gc19",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 19",
+          "duration": 30
+        },
+        {
+          "id": "gc20",
+          "title": "The Mighty Ducks: Game Changers",
+          "episodeTitle": "Episode 20",
+          "duration": 30
+        }
+      ],
+      "expected": [
+        {
+          "name": "THE MIGHTY DUCKS",
+          "stableID": "dict:THE MIGHTY DUCKS",
+          "placement": {
+            "type": "dynamic"
+          },
+          "movies": [
+            "md1",
+            "md2",
+            "md3"
+          ],
+          "tvItems": [
+            "gc1",
+            "gc2",
+            "gc3",
+            "gc4",
+            "gc5",
+            "gc6",
+            "gc7",
+            "gc8",
+            "gc9",
+            "gc10",
+            "gc11",
+            "gc12",
+            "gc13",
+            "gc14",
+            "gc15",
+            "gc16",
+            "gc17",
+            "gc18",
+            "gc19",
+            "gc20"
+          ],
+          "mergedFranchiseIDs": [
+            10709
+          ],
+          "fromDictionary": true
+        }
+      ]
+    },
+    {
+      "name": "missing-durations-count-100-per-film-22-per-episode",
+      "about": "An item with no runtime (none given, or 0) counts as a 100 minute film or a 22 minute episode. Eight Alpha films are 800 minutes: a channel. Seven Beta films are 700: none. FRIENDS has two shows: 30 Friends and 3 Joey episodes with no runtime are 726 minutes: a channel.",
+      "availableStockChannelIDs": [],
+      "movies": [
+        {
+          "id": "a1",
+          "title": "Alpha 1",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          },
+          "duration": 0
+        },
+        {
+          "id": "a2",
+          "title": "Alpha 2",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          }
+        },
+        {
+          "id": "a3",
+          "title": "Alpha 3",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          }
+        },
+        {
+          "id": "a4",
+          "title": "Alpha 4",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          }
+        },
+        {
+          "id": "a5",
+          "title": "Alpha 5",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          }
+        },
+        {
+          "id": "a6",
+          "title": "Alpha 6",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          }
+        },
+        {
+          "id": "a7",
+          "title": "Alpha 7",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          }
+        },
+        {
+          "id": "a8",
+          "title": "Alpha 8",
+          "enrichment": {
+            "franchiseID": 900001,
+            "franchiseName": "Alpha Collection"
+          }
+        },
+        {
+          "id": "b1",
+          "title": "Beta 1",
+          "enrichment": {
+            "franchiseID": 900002,
+            "franchiseName": "Beta Collection"
+          }
+        },
+        {
+          "id": "b2",
+          "title": "Beta 2",
+          "enrichment": {
+            "franchiseID": 900002,
+            "franchiseName": "Beta Collection"
+          }
+        },
+        {
+          "id": "b3",
+          "title": "Beta 3",
+          "enrichment": {
+            "franchiseID": 900002,
+            "franchiseName": "Beta Collection"
+          }
+        },
+        {
+          "id": "b4",
+          "title": "Beta 4",
+          "enrichment": {
+            "franchiseID": 900002,
+            "franchiseName": "Beta Collection"
+          }
+        },
+        {
+          "id": "b5",
+          "title": "Beta 5",
+          "enrichment": {
+            "franchiseID": 900002,
+            "franchiseName": "Beta Collection"
+          }
+        },
+        {
+          "id": "b6",
+          "title": "Beta 6",
+          "enrichment": {
+            "franchiseID": 900002,
+            "franchiseName": "Beta Collection"
+          }
+        },
+        {
+          "id": "b7",
+          "title": "Beta 7",
+          "enrichment": {
+            "franchiseID": 900002,
+            "franchiseName": "Beta Collection"
+          }
+        }
+      ],
+      "tvItems": [
+        {
+          "id": "fr1",
+          "title": "Friends",
+          "episodeTitle": "The One 1"
+        },
+        {
+          "id": "fr2",
+          "title": "Friends",
+          "episodeTitle": "The One 2"
+        },
+        {
+          "id": "fr3",
+          "title": "Friends",
+          "episodeTitle": "The One 3"
+        },
+        {
+          "id": "fr4",
+          "title": "Friends",
+          "episodeTitle": "The One 4"
+        },
+        {
+          "id": "fr5",
+          "title": "Friends",
+          "episodeTitle": "The One 5"
+        },
+        {
+          "id": "fr6",
+          "title": "Friends",
+          "episodeTitle": "The One 6"
+        },
+        {
+          "id": "fr7",
+          "title": "Friends",
+          "episodeTitle": "The One 7"
+        },
+        {
+          "id": "fr8",
+          "title": "Friends",
+          "episodeTitle": "The One 8"
+        },
+        {
+          "id": "fr9",
+          "title": "Friends",
+          "episodeTitle": "The One 9"
+        },
+        {
+          "id": "fr10",
+          "title": "Friends",
+          "episodeTitle": "The One 10"
+        },
+        {
+          "id": "fr11",
+          "title": "Friends",
+          "episodeTitle": "The One 11"
+        },
+        {
+          "id": "fr12",
+          "title": "Friends",
+          "episodeTitle": "The One 12"
+        },
+        {
+          "id": "fr13",
+          "title": "Friends",
+          "episodeTitle": "The One 13"
+        },
+        {
+          "id": "fr14",
+          "title": "Friends",
+          "episodeTitle": "The One 14"
+        },
+        {
+          "id": "fr15",
+          "title": "Friends",
+          "episodeTitle": "The One 15"
+        },
+        {
+          "id": "fr16",
+          "title": "Friends",
+          "episodeTitle": "The One 16"
+        },
+        {
+          "id": "fr17",
+          "title": "Friends",
+          "episodeTitle": "The One 17"
+        },
+        {
+          "id": "fr18",
+          "title": "Friends",
+          "episodeTitle": "The One 18"
+        },
+        {
+          "id": "fr19",
+          "title": "Friends",
+          "episodeTitle": "The One 19"
+        },
+        {
+          "id": "fr20",
+          "title": "Friends",
+          "episodeTitle": "The One 20"
+        },
+        {
+          "id": "fr21",
+          "title": "Friends",
+          "episodeTitle": "The One 21"
+        },
+        {
+          "id": "fr22",
+          "title": "Friends",
+          "episodeTitle": "The One 22"
+        },
+        {
+          "id": "fr23",
+          "title": "Friends",
+          "episodeTitle": "The One 23"
+        },
+        {
+          "id": "fr24",
+          "title": "Friends",
+          "episodeTitle": "The One 24"
+        },
+        {
+          "id": "fr25",
+          "title": "Friends",
+          "episodeTitle": "The One 25"
+        },
+        {
+          "id": "fr26",
+          "title": "Friends",
+          "episodeTitle": "The One 26"
+        },
+        {
+          "id": "fr27",
+          "title": "Friends",
+          "episodeTitle": "The One 27"
+        },
+        {
+          "id": "fr28",
+          "title": "Friends",
+          "episodeTitle": "The One 28"
+        },
+        {
+          "id": "fr29",
+          "title": "Friends",
+          "episodeTitle": "The One 29"
+        },
+        {
+          "id": "fr30",
+          "title": "Friends",
+          "episodeTitle": "The One 30"
+        },
+        {
+          "id": "jo1",
+          "title": "Joey",
+          "episodeTitle": "Joey and 1"
+        },
+        {
+          "id": "jo2",
+          "title": "Joey",
+          "episodeTitle": "Joey and 2"
+        },
+        {
+          "id": "jo3",
+          "title": "Joey",
+          "episodeTitle": "Joey and 3"
+        }
+      ],
+      "expected": [
+        {
+          "name": "ALPHA",
+          "stableID": "tmdb:900001",
+          "placement": {
+            "type": "dynamic"
+          },
+          "movies": [
+            "a1",
+            "a2",
+            "a3",
+            "a4",
+            "a5",
+            "a6",
+            "a7",
+            "a8"
+          ],
+          "tvItems": [],
+          "mergedFranchiseIDs": [
+            900001
+          ],
+          "fromDictionary": false
+        },
+        {
+          "name": "FRIENDS",
+          "stableID": "dict:FRIENDS",
+          "placement": {
+            "type": "dynamic"
+          },
+          "movies": [],
+          "tvItems": [
+            "fr1",
+            "fr2",
+            "fr3",
+            "fr4",
+            "fr5",
+            "fr6",
+            "fr7",
+            "fr8",
+            "fr9",
+            "fr10",
+            "fr11",
+            "fr12",
+            "fr13",
+            "fr14",
+            "fr15",
+            "fr16",
+            "fr17",
+            "fr18",
+            "fr19",
+            "fr20",
+            "fr21",
+            "fr22",
+            "fr23",
+            "fr24",
+            "fr25",
+            "fr26",
+            "fr27",
+            "fr28",
+            "fr29",
+            "fr30",
+            "jo1",
+            "jo2",
+            "jo3"
+          ],
+          "mergedFranchiseIDs": [],
+          "fromDictionary": true
+        }
+      ]
+    },
+    {
+      "name": "kept-channel-under-12-hours-stays",
+      "about": "A channel the viewer already has (it holds a static number) keeps the old gate, so the 12 hour rule never takes it away. Die Hard is kept by its own id. THE MIGHTY DUCKS is kept through tmdb:10709, the auto-found collection it took over. Zombieland is kept but has two films, which the old gate never built either.",
+      "availableStockChannelIDs": [],
+      "kept": [
+        "tmdb:1570",
+        "tmdb:10709",
+        "tmdb:537982"
+      ],
+      "movies": [
+        {
+          "id": "d1",
+          "title": "Die Hard",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 132
+        },
+        {
+          "id": "d2",
+          "title": "Die Hard 2",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 124
+        },
+        {
+          "id": "d3",
+          "title": "Die Hard with a Vengeance",
+          "enrichment": {
+            "franchiseID": 1570,
+            "franchiseName": "Die Hard Collection"
+          },
+          "duration": 128
+        },
+        {
+          "id": "md1",
+          "title": "The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 104
+        },
+        {
+          "id": "md2",
+          "title": "D2: The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 107
+        },
+        {
+          "id": "md3",
+          "title": "D3: The Mighty Ducks",
+          "enrichment": {
+            "franchiseID": 10709,
+            "franchiseName": "The Mighty Ducks Collection"
+          },
+          "duration": 104
+        },
+        {
+          "id": "z1",
+          "title": "Zombieland",
+          "enrichment": {
+            "franchiseID": 537982,
+            "franchiseName": "Zombieland Collection"
+          },
+          "duration": 88
+        },
+        {
+          "id": "z2",
+          "title": "Zombieland: Double Tap",
+          "enrichment": {
+            "franchiseID": 537982,
+            "franchiseName": "Zombieland Collection"
+          },
+          "duration": 99
+        }
+      ],
+      "tvItems": [],
+      "expected": [
+        {
+          "name": "DIE HARD",
+          "stableID": "tmdb:1570",
+          "placement": {
+            "type": "dynamic"
+          },
+          "movies": [
+            "d1",
+            "d2",
+            "d3"
+          ],
+          "tvItems": [],
+          "mergedFranchiseIDs": [
+            1570
+          ],
+          "fromDictionary": false
+        },
+        {
+          "name": "THE MIGHTY DUCKS",
+          "stableID": "dict:THE MIGHTY DUCKS",
+          "placement": {
+            "type": "dynamic"
+          },
+          "movies": [
+            "md1",
+            "md2",
+            "md3"
+          ],
+          "tvItems": [],
           "mergedFranchiseIDs": [
             10709
           ],
@@ -2179,20 +2971,20 @@
       "on": false
     },
     {
-      "about": "nothing saved: the default, on for STAR TREK",
+      "about": "nothing saved: STAR TREK is off by default since 1.0.36",
       "id": "dict:STAR TREK",
       "enabled": [],
       "disabled": [],
-      "on": true
+      "on": false
     },
     {
-      "about": "STAR TREK off under an old collection id it owns",
+      "about": "STAR TREK on under an old collection id it owns",
       "id": "dict:STAR TREK",
-      "enabled": [],
-      "disabled": [
+      "enabled": [
         "tmdb:151"
       ],
-      "on": false
+      "disabled": [],
+      "on": true
     },
     {
       "about": "an auto-found id inherits nothing",
@@ -2202,6 +2994,508 @@
       ],
       "disabled": [],
       "on": false
+    }
+  ],
+  "defaultsMigration": [
+    {
+      "about": "an install that never touched them: both recorded on",
+      "enabled": [],
+      "disabled": [],
+      "expected": [
+        "dict:FAST & FURIOUS",
+        "dict:STAR TREK"
+      ]
+    },
+    {
+      "about": "STAR TREK switched off stays off; FAST & FURIOUS recorded on",
+      "enabled": [
+        "tmdb:2150"
+      ],
+      "disabled": [
+        "dict:STAR TREK"
+      ],
+      "expected": [
+        "dict:FAST & FURIOUS",
+        "tmdb:2150"
+      ]
+    },
+    {
+      "about": "both switched off: nothing added",
+      "enabled": [],
+      "disabled": [
+        "dict:STAR TREK",
+        "dict:FAST & FURIOUS"
+      ],
+      "expected": []
+    },
+    {
+      "about": "already on by choice: unchanged",
+      "enabled": [
+        "dict:STAR TREK"
+      ],
+      "disabled": [
+        "dict:FAST & FURIOUS"
+      ],
+      "expected": [
+        "dict:STAR TREK"
+      ]
+    }
+  ],
+  "stickyNumbers": [
+    {
+      "name": "migration-freezes-today-a-to-z",
+      "about": "Nothing remembered yet (an install from before 1.0.36): the pool is numbered A to Z from 310, exactly as before, and the map records it.",
+      "entries": [
+        {
+          "key": "f:tmdb:1570",
+          "name": "DIE HARD",
+          "films": 5
+        },
+        {
+          "key": "c:77",
+          "name": "BATMAN",
+          "films": 4
+        },
+        {
+          "key": "f:dict:JOHN WICK",
+          "name": "JOHN WICK",
+          "films": 4
+        }
+      ],
+      "map": {},
+      "base": 310,
+      "capacity": 90,
+      "expected": {
+        "numbers": {
+          "c:77": 310,
+          "f:tmdb:1570": 311,
+          "f:dict:JOHN WICK": 312
+        },
+        "map": {
+          "c:77": 310,
+          "f:dict:JOHN WICK": 312,
+          "f:tmdb:1570": 311
+        },
+        "skipped": 0
+      }
+    },
+    {
+      "name": "add-one-no-shift",
+      "about": "A new franchise switched on takes the lowest free number; nobody moves, even though ALIEN sorts first.",
+      "entries": [
+        {
+          "key": "f:tmdb:1570",
+          "name": "DIE HARD",
+          "films": 5
+        },
+        {
+          "key": "c:77",
+          "name": "BATMAN",
+          "films": 4
+        },
+        {
+          "key": "f:dict:JOHN WICK",
+          "name": "JOHN WICK",
+          "films": 4
+        },
+        {
+          "key": "f:tmdb:8091",
+          "name": "ALIEN",
+          "films": 4
+        }
+      ],
+      "map": {
+        "c:77": 310,
+        "f:tmdb:1570": 311,
+        "f:dict:JOHN WICK": 312
+      },
+      "base": 310,
+      "capacity": 90,
+      "expected": {
+        "numbers": {
+          "c:77": 310,
+          "f:tmdb:1570": 311,
+          "f:dict:JOHN WICK": 312,
+          "f:tmdb:8091": 313
+        },
+        "map": {
+          "c:77": 310,
+          "f:dict:JOHN WICK": 312,
+          "f:tmdb:1570": 311,
+          "f:tmdb:8091": 313
+        },
+        "skipped": 0
+      }
+    },
+    {
+      "name": "remove-one-gap-no-shift",
+      "about": "DIE HARD switched off: 311 stays a gap, held for it; JOHN WICK stays 312. A new one takes 313, not the gap.",
+      "entries": [
+        {
+          "key": "c:77",
+          "name": "BATMAN",
+          "films": 4
+        },
+        {
+          "key": "f:dict:JOHN WICK",
+          "name": "JOHN WICK",
+          "films": 4
+        },
+        {
+          "key": "f:tmdb:8091",
+          "name": "ALIEN",
+          "films": 4
+        }
+      ],
+      "map": {
+        "c:77": 310,
+        "f:tmdb:1570": 311,
+        "f:dict:JOHN WICK": 312
+      },
+      "base": 310,
+      "capacity": 90,
+      "expected": {
+        "numbers": {
+          "c:77": 310,
+          "f:dict:JOHN WICK": 312,
+          "f:tmdb:8091": 313
+        },
+        "map": {
+          "c:77": 310,
+          "f:dict:JOHN WICK": 312,
+          "f:tmdb:1570": 311,
+          "f:tmdb:8091": 313
+        },
+        "skipped": 0
+      }
+    },
+    {
+      "name": "switched-back-on-gets-its-number",
+      "about": "DIE HARD back on: its remembered 311.",
+      "entries": [
+        {
+          "key": "f:tmdb:1570",
+          "name": "DIE HARD",
+          "films": 5
+        },
+        {
+          "key": "c:77",
+          "name": "BATMAN",
+          "films": 4
+        }
+      ],
+      "map": {
+        "c:77": 310,
+        "f:tmdb:1570": 311,
+        "f:dict:JOHN WICK": 312
+      },
+      "base": 310,
+      "capacity": 90,
+      "expected": {
+        "numbers": {
+          "c:77": 310,
+          "f:tmdb:1570": 311
+        },
+        "map": {
+          "c:77": 310,
+          "f:dict:JOHN WICK": 312,
+          "f:tmdb:1570": 311
+        },
+        "skipped": 0
+      }
+    },
+    {
+      "name": "merge-survivor-keeps-its-number",
+      "about": "ROCKY takes over Rocky (tmdb:1575, 312) and Creed (tmdb:553717, 311): it keeps 312, the lowest collection id first; 311 becomes free and the absorbed keys leave the map. SHREK takes Shrek 314 the same way. The others do not move.",
+      "entries": [
+        {
+          "key": "f:dict:ROCKY",
+          "name": "ROCKY",
+          "films": 9,
+          "inherits": [
+            "f:tmdb:1575",
+            "f:tmdb:553717"
+          ]
+        },
+        {
+          "key": "c:77",
+          "name": "BATMAN",
+          "films": 4
+        },
+        {
+          "key": "f:dict:SHREK",
+          "name": "SHREK",
+          "films": 6,
+          "inherits": [
+            "f:tmdb:2150",
+            "f:tmdb:94602"
+          ]
+        },
+        {
+          "key": "f:tmdb:1570",
+          "name": "DIE HARD",
+          "films": 5
+        }
+      ],
+      "map": {
+        "c:77": 310,
+        "f:tmdb:553717": 311,
+        "f:tmdb:1575": 312,
+        "f:tmdb:1570": 313,
+        "f:tmdb:2150": 314,
+        "f:tmdb:94602": 315
+      },
+      "base": 310,
+      "capacity": 90,
+      "expected": {
+        "numbers": {
+          "c:77": 310,
+          "f:tmdb:1570": 313,
+          "f:dict:ROCKY": 312,
+          "f:dict:SHREK": 314
+        },
+        "map": {
+          "c:77": 310,
+          "f:dict:ROCKY": 312,
+          "f:dict:SHREK": 314,
+          "f:tmdb:1570": 313
+        },
+        "skipped": 0
+      }
+    },
+    {
+      "name": "full-block-gives-back-numbers-of-channels-that-are-off",
+      "about": "A three-number block: A and B are on, C (off) still holds 312. A new D takes C's number back, the only way to fit.",
+      "base": 310,
+      "capacity": 3,
+      "entries": [
+        {
+          "key": "f:a",
+          "name": "A",
+          "films": 3
+        },
+        {
+          "key": "f:b",
+          "name": "B",
+          "films": 3
+        },
+        {
+          "key": "f:d",
+          "name": "D",
+          "films": 3
+        }
+      ],
+      "map": {
+        "f:a": 310,
+        "f:b": 311,
+        "f:c": 312
+      },
+      "expected": {
+        "numbers": {
+          "f:a": 310,
+          "f:b": 311,
+          "f:d": 312
+        },
+        "map": {
+          "f:a": 310,
+          "f:b": 311,
+          "f:d": 312
+        },
+        "skipped": 0
+      }
+    },
+    {
+      "name": "over-capacity-most-films-stay",
+      "about": "Two numbers, three new entries: the two with the most films stay, numbered A to Z (the old over-capacity rule).",
+      "base": 310,
+      "capacity": 2,
+      "entries": [
+        {
+          "key": "f:a",
+          "name": "A",
+          "films": 3
+        },
+        {
+          "key": "f:b",
+          "name": "B",
+          "films": 9
+        },
+        {
+          "key": "f:c",
+          "name": "C",
+          "films": 5
+        }
+      ],
+      "map": {},
+      "expected": {
+        "numbers": {
+          "f:b": 310,
+          "f:c": 311
+        },
+        "map": {
+          "f:b": 310,
+          "f:c": 311
+        },
+        "skipped": 1
+      }
+    },
+    {
+      "name": "two-keys-on-one-number-first-a-to-z-keeps-it",
+      "about": "A bad sync left two keys on 310: BATMAN (first A to Z) keeps it, DIE HARD takes the lowest free number. Out-of-range numbers are dropped.",
+      "entries": [
+        {
+          "key": "c:77",
+          "name": "BATMAN",
+          "films": 4
+        },
+        {
+          "key": "f:tmdb:1570",
+          "name": "DIE HARD",
+          "films": 5
+        }
+      ],
+      "map": {
+        "c:77": 310,
+        "f:tmdb:1570": 310,
+        "f:x": 999
+      },
+      "base": 310,
+      "capacity": 90,
+      "expected": {
+        "numbers": {
+          "c:77": 310,
+          "f:tmdb:1570": 311
+        },
+        "map": {
+          "c:77": 310,
+          "f:tmdb:1570": 311
+        },
+        "skipped": 0
+      }
+    }
+  ],
+  "numberMapMerges": [
+    {
+      "about": "incoming wins a key both hold; a local-only key on a free number stays; a local-only key on a taken number goes",
+      "incoming": {
+        "f:a": 310,
+        "f:b": 311
+      },
+      "local": {
+        "f:a": 312,
+        "f:c": 313,
+        "f:d": 311
+      },
+      "expected": {
+        "f:a": 310,
+        "f:b": 311,
+        "f:c": 313
+      }
+    }
+  ],
+  "numberMapStrings": [
+    {
+      "about": "encode sorts key=number; decode splits at the last =",
+      "map": {
+        "f:dict:STAR WARS": 310,
+        "c:12": 311
+      },
+      "strings": [
+        "c:12=311",
+        "f:dict:STAR WARS=310"
+      ]
+    }
+  ],
+  "gateVectors": [
+    {
+      "about": "new: 12 hours of films",
+      "films": 6,
+      "shows": 0,
+      "minutes": 720,
+      "curated": false,
+      "kept": false,
+      "expected": true
+    },
+    {
+      "about": "new: a minute short",
+      "films": 6,
+      "shows": 0,
+      "minutes": 719,
+      "curated": false,
+      "kept": false,
+      "expected": false
+    },
+    {
+      "about": "new curated: two shows, no film, 12 hours",
+      "films": 0,
+      "shows": 2,
+      "minutes": 800,
+      "curated": true,
+      "kept": false,
+      "expected": true
+    },
+    {
+      "about": "new curated: one show alone never builds, however long",
+      "films": 0,
+      "shows": 1,
+      "minutes": 5000,
+      "curated": true,
+      "kept": false,
+      "expected": false
+    },
+    {
+      "about": "new curated: one show plus one film, 12 hours",
+      "films": 1,
+      "shows": 1,
+      "minutes": 900,
+      "curated": true,
+      "kept": false,
+      "expected": true
+    },
+    {
+      "about": "new auto-found: two shows are not enough without a film",
+      "films": 0,
+      "shows": 2,
+      "minutes": 900,
+      "curated": false,
+      "kept": false,
+      "expected": false
+    },
+    {
+      "about": "new: trilogy under 12 hours",
+      "films": 3,
+      "shows": 0,
+      "minutes": 360,
+      "curated": false,
+      "kept": false,
+      "expected": false
+    },
+    {
+      "about": "kept: trilogy under 12 hours stays",
+      "films": 3,
+      "shows": 0,
+      "minutes": 360,
+      "curated": false,
+      "kept": true,
+      "expected": true
+    },
+    {
+      "about": "kept: two films never built before either",
+      "films": 2,
+      "shows": 0,
+      "minutes": 200,
+      "curated": false,
+      "kept": true,
+      "expected": false
+    },
+    {
+      "about": "kept curated: one show plus one film under 12 hours stays",
+      "films": 1,
+      "shows": 1,
+      "minutes": 300,
+      "curated": true,
+      "kept": true,
+      "expected": true
     }
   ]
 }

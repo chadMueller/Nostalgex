@@ -12,10 +12,10 @@
     "tvShowTitles": "Shows that belong but do not name-match. Exact title, case and punctuation ignored.",
     "filmTitles": "Films with no collection on TMDB that do not name-match. Exact title, trailing (YYYY) ignored.",
     "studioRuled": "True when the stock channel's studio rule owns the films. Only TV joins, by exact tvShowTitles.",
-    "defaultOn": "A found dynamic franchise with this flag starts switched on."
+    "defaultOn": "A found dynamic franchise with this flag starts switched on. None does since 1.0.36 (Chad, 2026-12-08); STAR TREK and FAST & FURIOUS were, and installs from before keep them as they were."
   },
   "rules": {
-    "qualifies": "A dynamic franchise is built from 3+ owned films. A curated one (any entry here that is not studio-ruled) is also built from 2+ distinct owned shows, or 1 show plus 1 film. Auto-found collections stay films only.",
+    "qualifies": "A new dynamic franchise channel needs 12 hours of owned films and episodes (the runtime the server reports; an item with none counts as a 100 minute film or a 22 minute episode) and something to build on: a film, or for a curated entry (any entry here that is not studio-ruled) 2+ distinct shows. One show alone never builds. A channel the viewer already has (it holds a static number) keeps the gate it was built under: 3+ owned films, or for a curated entry 2+ shows or 1 show plus 1 film. Stock folds are not gated.",
     "inheritsFound": "An entry that takes over a TMDB collection the app used to find on its own keeps the viewer's switch: an on/off choice saved under tmdb:<id> for any of its tmdbCollectionIDs counts for dict:<canonicalName>. Give such an entry the name the found one had, so its number does not move."
   },
   "franchises": [
@@ -126,7 +126,7 @@
       ],
       "filmTitles": [],
       "studioRuled": false,
-      "defaultOn": true,
+      "defaultOn": false,
       "note": "Three TMDB collections merged: 151 = The Original Series films, 115570 = The Next Generation films (151416 from memory was dead), 115575 = Alternate Reality (the 2009 reboot)."
     },
     {
@@ -137,7 +137,7 @@
       "tvShowTitles": ["Fast & Furious Spy Racers"],
       "filmTitles": [],
       "studioRuled": false,
-      "defaultOn": true,
+      "defaultOn": false,
       "note": "9485 = The Fast and the Furious Collection, all twelve films including Tokyo Drift and Hobbs & Shaw."
     },
     {

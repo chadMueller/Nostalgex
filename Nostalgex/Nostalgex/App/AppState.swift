@@ -25,6 +25,8 @@ class AppState {
         #endif
         self.preferenceSync.applier = self
         self.iCloudSyncEnabled = self.preferenceSync.isEnabled
+        // Unit tests call it themselves with a suite of their own.
+        if !Self.underUnitTests { migrateFranchiseDefaultsIfNeeded() }
 
         // UI tests run in a shared simulator environment; allow a launch argument to reset
         // persisted credentials so tests don't leak state across runs.
@@ -570,8 +572,8 @@ class AppState {
     /// Franchises the builder found in the library, stock folds included. Rebuilt after
     /// every enrichment pass and restored from the snapshot in between.
     var foundFranchises: [FoundFranchise] = []
-    /// Stable franchise ids the viewer switched on. Found franchises default OFF, except
-    /// the few the dictionary marks `defaultOn`. Kept as a plain string array in
+    /// Stable franchise ids the viewer switched on. Found franchises default OFF (since
+    /// 1.0.36 every one; `migrateFranchiseDefaultsIfNeeded` kept the old defaults on). Kept as a plain string array in
     /// UserDefaults so iCloud sync can carry it as-is.
     var enabledFranchiseIDs: Set<String> = Set(
         AppDefaults.standard.stringArray(forKey: AppState.enabledFranchisesKey) ?? []
@@ -581,6 +583,21 @@ class AppState {
     var disabledFranchiseIDs: Set<String> = Set(
         AppDefaults.standard.stringArray(forKey: AppState.disabledFranchisesKey) ?? []
     )
+    /// Franchise pool key -> its static channel number (`FranchiseNumbering`), synced like the switches.
+    /// Unit tests start every AppState with no remembered numbers, so one test's map never numbers another's pool.
+    var franchiseNumberMap: [String: Int] = AppState.underUnitTests ? [:] : FranchiseNumbering.decode(
+        AppDefaults.standard.stringArray(forKey: PreferenceSync.franchiseNumbersKey) ?? []
+    )
+    nonisolated static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    /// An install from before 1.0.36 that has not frozen its franchise numbers yet. Until the first build that
+    /// knows its franchises freezes them, every franchise keeps the old gate (3+ films), so the 12 hour rule never
+    /// takes away a channel the viewer already has. Cleared by `materializeDynamicChannels`.
+    var franchiseNumbersAwaitFreeze: Bool = !AppState.underUnitTests
+        && AppDefaults.standard.object(forKey: PreferenceSync.franchiseNumbersKey) == nil
+        && AppDefaults.standard.object(forKey: PreferenceSync.enabledBundlesKey) != nil
+    /// True once `foundFranchises` holds a real answer (a builder pass or a restored snapshot), so the freeze above
+    /// never happens on a lineup that has not found its franchises yet.
+    var foundFranchisesResolved = false
     /// Enabled items per category that did not get a channel because the category's
     /// display range was full (see `DynamicChannelBlock.displayNumberEnd`). Zero normally.
     var dynamicChannelsOverCap: [DynamicChannelBlock: Int] = [:]

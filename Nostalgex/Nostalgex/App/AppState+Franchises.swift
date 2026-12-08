@@ -200,9 +200,17 @@ extension AppState {
             movies: movies,
             tvItems: tv,
             enrichmentFor: lookup,
-            availableStockChannelIDs: availableStockFranchiseChannelIDs
+            availableStockChannelIDs: availableStockFranchiseChannelIDs,
+            kept: keptFranchiseIDs,
+            keepAll: franchiseNumbersAwaitFreeze
         )
         applyFoundFranchiseGroupings(groupings, lookup: lookup)
+    }
+
+    /// Found franchises the viewer already has a channel for: the ones holding a static number. They keep the
+    /// gate they were built under, so the 12 hour rule (1.0.36) only stops new small channels.
+    var keptFranchiseIDs: Set<String> {
+        Set(franchiseNumberMap.keys.filter { $0.hasPrefix("f:") }.map { String($0.dropFirst(2)) })
     }
 
     /// Music videos live in a movie-typed library; they are never franchise films. Items no
@@ -223,12 +231,16 @@ extension AppState {
             let (movies, tv) = franchiseCandidates()
             let cache = enrichmentService.cache
             let available = availableStockFranchiseChannelIDs
+            let kept = keptFranchiseIDs
+            let keepAll = franchiseNumbersAwaitFreeze
             let groupings = await Task.detached(priority: .userInitiated) { () -> [FranchiseChannelBuilder.FranchiseGrouping] in
                 FranchiseChannelBuilder.build(
                     movies: movies,
                     tvItems: tv,
                     enrichmentFor: { item in item.enrichmentKey.flatMap { cache[$0] } },
-                    availableStockChannelIDs: available
+                    availableStockChannelIDs: available,
+                    kept: kept,
+                    keepAll: keepAll
                 )
             }.value
             guard !Task.isCancelled, session == librarySessionGeneration, !isLoading else { return }
@@ -240,6 +252,7 @@ extension AppState {
 
     private func applyFoundFranchiseGroupings(_ groupings: [FranchiseChannelBuilder.FranchiseGrouping],
                                               lookup: @escaping (PlexMediaItem) -> MediaEnrichment?) {
+        foundFranchisesResolved = true
         foundFranchises = groupings.map { g in
             let covered: Int? = {
                 if case let .stock(channelID) = g.placement { return channelID }
@@ -483,6 +496,23 @@ extension AppState {
             enabledFranchiseIDs.remove(id)
             disabledFranchiseIDs.insert(id)
         }
+    }
+
+    /// Set once the pre-1.0.36 franchise defaults have been written down (`migrateFranchiseDefaultsIfNeeded`).
+    static let franchiseDefaultsFrozenKey = "nostalgex_franchise_defaults_frozen"
+
+    /// 1.0.36 turned STAR TREK and FAST & FURIOUS off by default. Once per install, at launch: an install that has
+    /// built a lineup before (its bundle choices are stored) records the two as switched on unless the viewer switched
+    /// them off, so no channel leaves anyone's guide. A new install only sets the flag and starts with them off.
+    func migrateFranchiseDefaultsIfNeeded(defaults: UserDefaults = AppDefaults.standard) {
+        guard !defaults.bool(forKey: Self.franchiseDefaultsFrozenKey) else { return }
+        defaults.set(true, forKey: Self.franchiseDefaultsFrozenKey)
+        guard defaults.object(forKey: PreferenceSync.enabledBundlesKey) != nil else { return }
+        let frozen = FranchiseDictionary.freezingFormerDefaults(enabled: enabledFranchiseIDs, disabled: disabledFranchiseIDs)
+        guard frozen != enabledFranchiseIDs else { return }
+        enabledFranchiseIDs = frozen
+        saveFranchisePreferences()
+        print("[Plex90] FRANCHISES: kept the former defaults as they were (\(frozen.sorted().joined(separator: ", ")))")
     }
 
     func saveFranchisePreferences() {

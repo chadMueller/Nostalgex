@@ -52,7 +52,8 @@ function toItem(g) {
     title: g.title,
     tmdbID: g.tmdbID ?? g.id,
     genres: g.genres ?? [],
-    duration: isEpisode ? 45 : 120,
+    // Films run 240 minutes so a trilogy passes the 12 hour gate; the gate itself is pinned in franchise-golden.json.
+    duration: isEpisode ? 45 : 240,
     librarySource: isEpisode ? "tv" : "movie",
   };
   if (isEpisode) {

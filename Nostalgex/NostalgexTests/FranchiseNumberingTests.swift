@@ -24,7 +24,7 @@ final class FranchiseNumberingTests: XCTestCase {
     override func setUp() {
         super.setUp()
         let d = UserDefaults.standard
-        for key in [enabledKey, disabledKey, collectionsKey, bundlesKey] {
+        for key in [enabledKey, disabledKey, collectionsKey, bundlesKey, PreferenceSync.franchiseNumbersKey] {
             if let v = d.object(forKey: key) { saved[key] = v }
             d.removeObject(forKey: key)
         }
@@ -32,7 +32,7 @@ final class FranchiseNumberingTests: XCTestCase {
 
     override func tearDown() {
         let d = UserDefaults.standard
-        for key in [enabledKey, disabledKey, collectionsKey, bundlesKey] {
+        for key in [enabledKey, disabledKey, collectionsKey, bundlesKey, PreferenceSync.franchiseNumbersKey] {
             if let v = saved[key] { d.set(v, forKey: key) } else { d.removeObject(forKey: key) }
         }
         super.tearDown()
@@ -40,11 +40,12 @@ final class FranchiseNumberingTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    private func movie(_ id: String, _ title: String) -> PlexMediaItem {
+    private func movie(_ id: String, _ title: String, minutes: Int = 240) -> PlexMediaItem {
         PlexMediaItem(
             id: id, title: title, artist: nil, episodeTitle: nil, seTag: nil,
             summary: "", year: 2000, originallyAvailableAt: nil, contentRating: nil,
-            duration: 120, ratingKey: id, partKey: nil, container: nil,
+            // 240 minute films: a trilogy passes the 12 hour gate (FranchiseChannelBuilder.minimumMinutes).
+            duration: minutes, ratingKey: id, partKey: nil, container: nil,
             videoCodec: nil, audioCodec: nil, videoProfile: nil, bitrate: nil,
             genres: [], rating: 0, userRating: 0, type: .movie, thumb: nil, art: nil,
             viewCount: 0, addedAt: 0, studio: nil, tmdbID: id, imdbID: nil, librarySource: .movie
@@ -181,19 +182,19 @@ final class FranchiseNumberingTests: XCTestCase {
         XCTAssertEqual(baseline["MAD MAX"], [1_010_001, 311])
         XCTAssertEqual(baseline["HANKS"], [1_020_000, 400])
 
-        // 64 found (FRANCHISE 000-063) sort between ALIEN SAGA and MAD MAX. Ids don't move;
-        // only the channels after them by name do.
+        // 64 found (FRANCHISE 000-063) sort between ALIEN SAGA and MAD MAX, but numbers are static
+        // (FranchiseNumbering): the collections keep theirs and the new ones take the next free ones.
         state.foundFranchises = (0..<64).map { franchise($0) }
         state.materializeDynamicChannels()
         XCTAssertEqual(collectionChannels(state)["ALIEN SAGA"], [1_010_000, 310])
-        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 375])
-        XCTAssertEqual(numbers(state, .foundFranchises), Array(311...374))
+        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 311])
+        XCTAssertEqual(numbers(state, .foundFranchises), Array(312...375))
         XCTAssertEqual(collectionChannels(state)["HANKS"], [1_020_000, 400], "other collections never move")
 
-        // One found franchise switched off through the real toggle: MAD MAX moves up one.
+        // One found franchise switched off through the real toggle: a gap, nothing moves.
         state.toggleFranchise(state.foundFranchises[10])
-        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 374])
-        XCTAssertEqual(numbers(state, .foundFranchises), Array(311...373))
+        XCTAssertEqual(collectionChannels(state)["MAD MAX"], [1_010_001, 311])
+        XCTAssertEqual(numbers(state, .foundFranchises), Array(312...375).filter { $0 != 322 })
         XCTAssertEqual(collectionChannels(state)["HANKS"], [1_020_000, 400])
 
         // A full block still leaves the other collections alone.
@@ -203,8 +204,8 @@ final class FranchiseNumberingTests: XCTestCase {
     }
 
     /// Found franchises belong to the stock FRANCHISES package, so with it off they hold
-    /// no number and the franchise collections close up from CH 310.
-    func testWithTheFranchisesPackageOffCollectionsCloseUp() {
+    /// no channel. The franchise collections keep their numbers (static since 1.0.36).
+    func testWithTheFranchisesPackageOffCollectionsKeepTheirNumbers() {
         let state = makeState()
         state.enabledBundleIDs.formUnion([CollectionCategory.franchises.bundleID])
         state.discoveredCollections = [
@@ -216,7 +217,7 @@ final class FranchiseNumberingTests: XCTestCase {
 
         state.enabledBundleIDs.remove(AppState.franchisesBundleID)
         state.rebuildLineupAfterBundleChange(newlyEnabled: [], byViewer: false)
-        XCTAssertEqual(numbers(state, .collectionFranchises), [310, 311])
+        XCTAssertEqual(numbers(state, .collectionFranchises), [310, 314])
         XCTAssertEqual(numbers(state, .foundFranchises), [])
         XCTAssertEqual(state.foundFranchiseChannelIDs, [])
     }
@@ -397,57 +398,119 @@ final class FranchiseNumberingTests: XCTestCase {
         state.listedFoundFranchises.filter(\.enabled).map(\.name).sorted()
     }
 
-    func testDictionaryMarksStarTrekAndFastAndFuriousDefaultOn() {
-        XCTAssertEqual(FranchiseDictionary.defaultOnIDs, ["dict:STAR TREK", "dict:FAST & FURIOUS"])
+    /// Chad, 2026-12-08: "12 hours is good". A new franchise channel needs 12 hours of films and episodes; a
+    /// channel the viewer already has keeps its number and stays, however short.
+    func testTheTwelveHourRuleOnlyStopsNewChannels() {
+        // Two 6 hour trilogies. On an install from before 1.0.36 both were listed and DIE HARD was on.
+        let short = (1...3).map { movie("dh\($0)", "Die Hard \($0)", minutes: 120) }
+            + (1...3).map { movie("al\($0)", "Alien \($0)", minutes: 120) }
+        let lookup: (PlexMediaItem) -> MediaEnrichment? = { [self] item in
+            item.id.hasPrefix("dh") ? enrichment(1570, "Die Hard Collection") : enrichment(8091, "Alien Collection")
+        }
+        let state = makeState()
+        state.enabledFranchiseIDs = ["tmdb:1570"]
+        state.allItems = short
+        state.franchiseNumbersAwaitFreeze = true
+
+        // A build before the franchises are known (a collection scan landing first) freezes nothing.
+        state.materializeDynamicChannels()
+        XCTAssertTrue(state.franchiseNumbersAwaitFreeze)
+        XCTAssertEqual(state.franchiseNumberMap, [:])
+
+        // The first real pass keeps the old gate (3+ films), so the lineup is today's, and freezes its numbers.
+        state.rebuildFoundFranchises(enrichmentFor: lookup)
+        XCTAssertEqual(state.foundFranchises.map(\.name), ["ALIEN", "DIE HARD"])
+        state.materializeDynamicChannels()
+        XCTAssertFalse(state.franchiseNumbersAwaitFreeze)
+        XCTAssertEqual(state.franchiseNumberMap, ["f:tmdb:1570": 310])
+
+        // From then on the 12 hour rule applies: DIE HARD, which the viewer has, stays on CH 310; ALIEN, never
+        // switched on, is not offered.
+        state.rebuildFoundFranchises(enrichmentFor: lookup)
+        state.materializeDynamicChannels()
+        XCTAssertEqual(state.foundFranchises.map(\.name), ["DIE HARD"])
+        XCTAssertEqual(numbers(state, .foundFranchises), [310])
+
+        // A new install never had either: nothing under 12 hours is offered.
+        let fresh = makeState()
+        fresh.allItems = short
+        fresh.rebuildFoundFranchises(enrichmentFor: lookup)
+        XCTAssertEqual(fresh.foundFranchises.map(\.name), [])
     }
 
-    func testStarTrekAndFastAndFuriousStartOnEverythingElseOff() {
+    func testNoFranchiseIsOnByDefault() {
+        // Chad, 2026-12-08: "franchises shouldnt be on by default". STAR TREK and FAST & FURIOUS were.
+        XCTAssertTrue(FranchiseDictionary.defaultOnIDs.isEmpty)
+    }
+
+    func testANewInstallStartsWithEveryFranchiseOff() {
         let state = makeState()
         state.allItems = trek + fast + wick
         state.rebuildFoundFranchises(enrichmentFor: lookup)
         state.materializeDynamicChannels()
         state.applyBundleFilter()
 
-        XCTAssertEqual(onNames(state), ["FAST & FURIOUS", "STAR TREK"])
-        XCTAssertEqual(state.listedFoundFranchises.first { $0.name == "JOHN WICK" }?.enabled, false)
-        XCTAssertTrue(state.channels.contains { $0.name == "STAR TREK" })
-        XCTAssertTrue(state.channels.contains { $0.name == "FAST & FURIOUS" })
-        XCTAssertFalse(state.channels.contains { $0.name == "JOHN WICK" })
-        // A default is not a choice: nothing is written until the viewer acts.
+        XCTAssertEqual(onNames(state), [])
+        XCTAssertFalse(state.channels.contains { $0.name == "STAR TREK" || $0.name == "FAST & FURIOUS" })
         XCTAssertNil(UserDefaults.standard.stringArray(forKey: enabledKey))
     }
 
-    func testStarTrekSwitchedOffStaysOffAcrossRelaunchAndRescan() {
+    /// An install from before 1.0.36 keeps what it saw: the former defaults are written down as on, unless the viewer
+    /// had switched one off. Once; a new install (no stored lineup) only sets the flag.
+    func testAnInstallFromBeforeKeepsTheFormerDefaultsOnce() throws {
+        let suiteName = "FranchiseNumberingTests-\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+        suite.set(["nostalgex"], forKey: PreferenceSync.enabledBundlesKey)
+
         let state = makeState()
+        state.enabledFranchiseIDs = []
+        state.disabledFranchiseIDs = ["dict:STAR TREK"]
+        state.migrateFranchiseDefaultsIfNeeded(defaults: suite)
+        XCTAssertEqual(state.enabledFranchiseIDs, ["dict:FAST & FURIOUS"])
+        XCTAssertTrue(suite.bool(forKey: AppState.franchiseDefaultsFrozenKey))
+
         state.allItems = trek + fast + wick
-        state.rebuildFoundFranchises(enrichmentFor: lookup)
-        let star = state.listedFoundFranchises.first { $0.name == "STAR TREK" }!
-
-        state.toggleFranchise(star)
-
-        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: disabledKey), ["dict:STAR TREK"])
-        XCTAssertFalse(state.channels.contains { $0.name == "STAR TREK" })
-
-        // Rescan on the same TV.
         state.rebuildFoundFranchises(enrichmentFor: lookup)
         XCTAssertEqual(onNames(state), ["FAST & FURIOUS"])
 
-        // Relaunch.
-        let relaunched = makeState()
-        relaunched.allItems = trek + fast + wick
-        relaunched.rebuildFoundFranchises(enrichmentFor: lookup)
-        XCTAssertEqual(onNames(relaunched), ["FAST & FURIOUS"])
+        // Once: switching FAST & FURIOUS off afterwards is not undone by a later launch.
+        state.enabledFranchiseIDs = []
+        state.migrateFranchiseDefaultsIfNeeded(defaults: suite)
+        XCTAssertEqual(state.enabledFranchiseIDs, [])
 
-        // Snapshot restore path agrees.
-        let row = StoredFoundFranchise.from(star)
-        XCTAssertFalse(row.resolve(itemLookup: [:], enabledIDs: relaunched.enabledFranchiseIDs,
-                                   disabledIDs: relaunched.disabledFranchiseIDs).enabled)
-        XCTAssertTrue(row.resolve(itemLookup: [:], enabledIDs: []).enabled, "default on with no choice recorded")
+        // A new install: nothing stored, nothing written.
+        let freshName = "FranchiseNumberingTests-\(UUID().uuidString)"
+        let fresh = try XCTUnwrap(UserDefaults(suiteName: freshName))
+        defer { fresh.removePersistentDomain(forName: freshName) }
+        let newState = makeState()
+        newState.enabledFranchiseIDs = []
+        newState.disabledFranchiseIDs = []
+        newState.migrateFranchiseDefaultsIfNeeded(defaults: fresh)
+        XCTAssertEqual(newState.enabledFranchiseIDs, [])
+        XCTAssertTrue(fresh.bool(forKey: AppState.franchiseDefaultsFrozenKey))
+    }
 
-        // Back on: the off record clears.
-        relaunched.toggleFranchise(relaunched.listedFoundFranchises.first { $0.name == "STAR TREK" }!)
-        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: disabledKey), [])
-        XCTAssertEqual(onNames(relaunched), ["FAST & FURIOUS", "STAR TREK"])
+    /// Static numbers through the real lineup: switching one off leaves a gap and moves nothing; on again, it gets
+    /// its number back; the map is what a relaunch would read.
+    func testFranchiseNumbersStayPutWhenOneIsSwitched() {
+        let state = makeState()
+        state.allItems = trek + fast + wick
+        state.rebuildFoundFranchises(enrichmentFor: lookup)
+        state.setAllFoundFranchises(enabled: true)
+        func numbers() -> [String: Int] {
+            Dictionary(uniqueKeysWithValues: state.channels.filter { $0.rules == nil }.map { ($0.name, $0.number) })
+        }
+        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 310, "JOHN WICK": 311, "STAR TREK": 312])
+
+        state.toggleFranchise(state.listedFoundFranchises.first { $0.name == "JOHN WICK" }!)
+        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 310, "STAR TREK": 312], "311 is a gap, STAR TREK does not move")
+
+        state.toggleFranchise(state.listedFoundFranchises.first { $0.name == "JOHN WICK" }!)
+        XCTAssertEqual(numbers(), ["FAST & FURIOUS": 310, "JOHN WICK": 311, "STAR TREK": 312])
+        XCTAssertEqual(FranchiseNumbering.decode(UserDefaults.standard.stringArray(forKey: PreferenceSync.franchiseNumbersKey) ?? []),
+                       state.franchiseNumberMap)
+        XCTAssertEqual(state.franchiseNumberMap["f:dict:STAR TREK"], 312)
     }
 
     func testAddAllAndRemoveAllStillWorkWithDefaults() {
@@ -462,7 +525,7 @@ final class FranchiseNumberingTests: XCTestCase {
         let relaunched = makeState()
         relaunched.allItems = trek + fast + wick
         relaunched.rebuildFoundFranchises(enrichmentFor: lookup)
-        XCTAssertEqual(onNames(relaunched), [], "REMOVE ALL holds the defaults off too")
+        XCTAssertEqual(onNames(relaunched), [], "REMOVE ALL stays off across a relaunch")
 
         relaunched.setAllFoundFranchises(enabled: true)
         XCTAssertEqual(onNames(relaunched), ["FAST & FURIOUS", "JOHN WICK", "STAR TREK"])

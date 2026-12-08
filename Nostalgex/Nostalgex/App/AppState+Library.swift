@@ -848,6 +848,7 @@ extension AppState {
         foundFranchises = (snap.foundFranchiseRows ?? []).map {
             $0.resolve(itemLookup: lookup, enabledIDs: enabledFranchiseIDs, disabledIDs: disabledFranchiseIDs)
         }
+        foundFranchisesResolved = snap.foundFranchiseRows != nil
 
         scanSectionIndex = 0
         scanTotalSections = 0

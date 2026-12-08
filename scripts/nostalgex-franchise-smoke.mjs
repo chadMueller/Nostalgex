@@ -14,8 +14,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deepStrictEqual } from "node:assert/strict";
 import "./nostalgex-franchise-builder.js";
+import "./nostalgex-collections.js";
 
 const FB = globalThis.NostalgexFranchiseBuilder;
+const CL = globalThis.NostalgexCollections;
 const here = dirname(fileURLToPath(import.meta.url));
 const golden = JSON.parse(readFileSync(resolve(here, "franchise-golden.json"), "utf8"));
 const dictionary = JSON.parse(readFileSync(resolve(here, "..", "franchises.json"), "utf8"));
@@ -53,7 +55,7 @@ check("franchises.json: 36 definitions, unique names, ids verified header", () =
   deepStrictEqual(dictionary.verified, "2026-12-08");
   const ids = defs.flatMap((d) => d.tmdbCollectionIDs);
   deepStrictEqual(new Set(ids).size, ids.length, "a collection id is claimed by two franchises");
-  deepStrictEqual([...FB.defaultOnIDs(dictionary)].sort(), ["dict:FAST & FURIOUS", "dict:STAR TREK"]);
+  deepStrictEqual([...FB.defaultOnIDs(dictionary)], [], "franchises are off by default since 1.0.36");
 });
 
 for (const c of golden.cases) {
@@ -64,10 +66,23 @@ for (const c of golden.cases) {
       definitions: c.definitions ?? dictionary,
       availableStockChannelIDs: c.availableStockChannelIDs,
       minimumFilms: c.minimumFilms,
+      kept: c.kept,
+      keepAll: c.keepAll,
     });
     deepStrictEqual(project(actual), c.expected);
   });
 }
+
+for (const v of golden.gateVectors) {
+  check(`gate ${v.about}`, () => {
+    deepStrictEqual(FB.dynamicQualifies(v), v.expected);
+  });
+}
+
+check("12 hour gate: 720 minutes, 100 / 22 minute fallbacks", () => {
+  deepStrictEqual([FB.DEFAULT_MINIMUM_MINUTES, FB.FALLBACK_FILM_MINUTES, FB.FALLBACK_EPISODE_MINUTES], [720, 100, 22]);
+  deepStrictEqual(FB.runtimeMinutes([{ duration: 120 }, {}, { duration: 0 }], [{ duration: 45 }, {}]), 120 + 100 + 100 + 45 + 22);
+});
 
 for (const v of golden.titleKeys) {
   check(`titleKey ${JSON.stringify(v.title)}`, () => deepStrictEqual(FB.explicitTitleKey(v.title), v.key));
@@ -96,6 +111,27 @@ for (const v of golden.inheritedSwitches) {
     deepStrictEqual(FB.isOn(v.id, new Set(v.enabled), new Set(v.disabled), dictionary), v.on));
 }
 
+for (const v of golden.defaultsMigration) {
+  check(`defaultsMigration ${v.about}`, () =>
+    deepStrictEqual([...FB.freezeFormerDefaults(new Set(v.enabled), new Set(v.disabled))].sort(), v.expected));
+}
+
+for (const c of golden.stickyNumbers) {
+  check(`stickyNumbers ${c.name}`, () =>
+    deepStrictEqual(CL.assignStickyNumbers(c.entries, c.map, c.base, c.capacity), c.expected));
+}
+
+for (const v of golden.numberMapMerges) {
+  check(`numberMapMerge ${v.about}`, () => deepStrictEqual(CL.mergeNumberMaps(v.incoming, v.local), v.expected));
+}
+
+for (const v of golden.numberMapStrings) {
+  check(`numberMapStrings ${v.about}`, () => {
+    deepStrictEqual(CL.encodeNumberMap(v.map), v.strings);
+    deepStrictEqual(CL.decodeNumberMap(v.strings), v.map);
+  });
+}
+
 for (const v of golden.collectionFolds) {
   check(`collectionFold ${v.about}`, () => {
     const got = FB.stockChannelForCollectionItems({
@@ -116,5 +152,6 @@ if (failures.length) {
 console.log(
   `franchise golden: ${total} checks passed (${golden.cases.length} cases, ${golden.titleKeys.length} title keys, ` +
     `${golden.filmMatches.length} film matches, ${golden.mergeKeys.length} merge keys, ${golden.collectionFolds.length} collection folds, ` +
-    `${golden.inheritedSwitches.length} inherited switches)`
+    `${golden.inheritedSwitches.length} inherited switches, ${golden.defaultsMigration.length} default freezes, ` +
+    `${golden.stickyNumbers.length} sticky-number cases, ${golden.gateVectors.length} gate vectors)`
 );
