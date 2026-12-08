@@ -291,7 +291,9 @@ fun WatchScreen(model: AppModel) {
                     (if (model.fullScreen) Modifier.fillMaxSize()
                     else Modifier.offset(x = u(panelWidth)).size(u(videoWidth), u(videoHeight))).clipToBounds(),
                 ) {
-                    Box(Modifier.fillMaxSize().background(Color(0.02f, 0.02f, 0.05f)))
+                    // Black behind the full-screen picture, as the Apple TV's PlayerView: the player leaves its bars transparent, and the
+                    // tuner's navy (VideoAreaView) showed in them, blue on a TV that lifts near-black. The tuner's box keeps the navy.
+                    Box(Modifier.fillMaxSize().background(if (model.fullScreen) Color.Black else Color(0.02f, 0.02f, 0.05f)))
                     // RETRO MODE is on by default on the Apple TV: the picture fills its box
                     // (.resizeAspectFill), which crops a wide film to 4:3 in the tuner. Each mode
                     // has its own surface (see the layouts); the player moves between them
