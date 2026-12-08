@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Text
 import com.muellhaus.nostalgex.AppModel
+import com.muellhaus.nostalgex.ConnectHelp
 import com.muellhaus.nostalgex.ConnectStep
 import com.muellhaus.nostalgex.Discovery
 import com.muellhaus.nostalgex.R
@@ -145,6 +147,7 @@ private fun Step(model: AppModel, s: Screen.Connect) {
         is ConnectStep.SignIn -> SignIn(model, step.server, s.message, s.error)
         is ConnectStep.QuickConnect -> QuickConnect(model, step.server, step.code)
         is ConnectStep.LocalPlex -> LocalPlexAddress(model, step.checking, s.message)
+        is ConnectStep.Help -> UnreachableHelp(model, step.help)
         is ConnectStep.SigningIn -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(u(28))) {
             Waiting("SIGNING IN")
             QuietButton("CANCEL", focusFirst = true) { model.usePassword(step.server) }
@@ -204,6 +207,33 @@ private fun Find(model: AppModel, step: ConnectStep.Find, message: String?) {
             "TYPE AN ADDRESS", primary = false, focusFirst = step.discovery == Discovery.NothingFound, fontSize = 28, fullWidth = true,
         ) { model.typeAddress(step.kind) }
         QuietButton("BACK", modifier = Modifier.padding(top = u(6))) { model.showPicker() }
+    }
+}
+
+/**
+ * The "can't reach your server" screen (SettingsView.connectHelpSection): what happened, numbered
+ * steps, one line on what to press, TRY AGAIN and BACK. The same for every backend; the steps are
+ * ConnectHelp's and differ only where the fix does.
+ */
+@Composable
+private fun UnreachableHelp(model: AppModel, help: ConnectHelp) {
+    Column(Modifier.widthIn(max = u(760)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(u(22))) {
+        StepTitle(help.title)
+        Text(help.lead, style = font(DMMono, 22, Color.White.copy(alpha = 0.6f)), textAlign = TextAlign.Center)
+        if (help.address != null) {
+            Text(help.address, style = font(DMMono, 18, Color.White.copy(alpha = 0.35f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(Modifier.padding(vertical = u(6)), verticalArrangement = Arrangement.spacedBy(u(16))) {
+            for ((i, step) in help.steps.withIndex()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(u(18))) {
+                    Text("${i + 1}", style = font(DMMonoMedium, 24, BrandCyan), textAlign = TextAlign.End, modifier = Modifier.width(u(28)))
+                    Text(step, style = font(DMMono, 20, Color.White.copy(alpha = 0.8f)), modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Text(help.footer, style = font(DMMono, 19, Color.White.copy(alpha = 0.45f)), textAlign = TextAlign.Center)
+        OnboardingButton(ConnectHelp.Copy.TRY_AGAIN, primary = true, focusFirst = true, fontSize = 34, fullWidth = true) { model.retryHelp() }
+        QuietButton("BACK", modifier = Modifier.padding(top = u(6))) { model.connectBack() }
     }
 }
 
