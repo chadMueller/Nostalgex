@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-08 (Web tuner and Docker: the guide stripe beside the collections is named)
+
+**Why.** The Apple TV names the stripe beside CH 400-499 MY COLLECTIONS and CH 310-399 FRANCHISES (branch `appletv/collections-stripe-label`). The web guide drew a plain, unnamed stripe for both.
+
+**Proved first, on origin/main (headless, the franchise smoke's lineup).** CH 400 TOM HANKS sat in no package, and so did the franchise collections CH 310 ALIEN SAGA and CH 314 VOYAGER MIX: `guidePackageEntries` added only the found franchises to FRANCHISES, so the server's franchise collections broke the stripe into unnamed pieces (300-301 FRANCHISES, 310 plain, 311-313 FRANCHISES, 314 and 400 plain). The package list had no MY COLLECTIONS row.
+
+**Changed (branch `web/my-collections-stripe`, not pushed).** `guidePackageEntries` in `plex-tuner.html`: FRANCHISES now also takes the franchise collections (every runtime channel with category franchises), and a MY COLLECTIONS entry takes the viewer's own collections (category custom, CH 400-499). It is a guide entry only; the CHANNELS & BUNDLES rows and the stored bundle ids are unchanged. The Apple TV's second fix, keeping the collection packages during a refresh, has no web counterpart: the web builds its guide entries from the live channels each time.
+
+**Tests.** A new "the guide's stripes" section in `scripts/franchise-channels-browser-smoke.mjs` (`ONLY=stripes` runs just it); it failed 5 checks before the change and passes after, with the full smoke at 61 checks.
+
+**Not changed.** A package of one row (CH 400 alone here) is too short to show its rotated name; the stripe is named and coloured, the label is clipped. The jump list names it.
+
 ## 2026-12-07 (Roku 1.0.16 is live: the go-live sync)
 
 **Shipped.** Roku 1.0.16 (build 16) is on the Roku Channel Store, published 2026-12-07 (Pacific, Dec 8 UTC). It holds OPEN ON WEATHER, the holiday banner at the channel name's size at every GUIDE TEXT SIZE step, and the fix for the 0% loading ring that stayed over a playing picture after CH 299 (the keep-awake Video node's own spinner, hidden by `enableUI="false"`). Tag `roku-v1.0.16` on `1b8e2935` (PR #349), signed package recorded in `roku/releases.tsv` (PR #351).

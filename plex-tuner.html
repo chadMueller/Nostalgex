@@ -14155,15 +14155,21 @@
     const lift = x => Math.round(x + (255 - x) * 0.22);
     return '#' + [lift((v >> 16) & 255), lift((v >> 8) & 255), lift(v & 255)].map(x => x.toString(16).padStart(2, '0')).join('');
   }
+  // The runtime channels belong to a package by what they are, as on the Apple TV (CollectionCategory.displayName):
+  // the found franchises and the franchise collections (CH 310-399) are FRANCHISES, the viewer's own collections
+  // (CH 400-499) are MY COLLECTIONS. They are made at run time, so no bundle in the CHANNELS & BUNDLES rows lists them.
+  const MY_COLLECTIONS_NAME = 'MY COLLECTIONS';
   function guidePackageEntries() {
-    const found = CHANNELS.filter(c => c.foundFranchise).map(c => c.id);
+    const franchiseRuntime = CHANNELS.filter(c => isRuntimeChannel(c) && c.category === 'franchises').map(c => c.id);
     const out = [];
     for (const b of bundles) {
       if (!enabledBundleIDs.has(b.id)) continue;
       let ids = [...(b.channelIDs || [])];
-      if (b.id === FRANCHISES_BUNDLE_ID) ids = ids.concat(found);
+      if (b.id === FRANCHISES_BUNDLE_ID) ids = ids.concat(franchiseRuntime);
       out.push({ id: b.id, name: b.name, ids });
     }
+    const mine = CHANNELS.filter(c => c.collection && c.category === 'custom').map(c => c.id);
+    if (mine.length) out.push({ id: 'collections-custom', name: MY_COLLECTIONS_NAME, ids: mine });
     return out;
   }
   // The runs: consecutive guide rows in the same package (or in none, which draws a plain stripe).
