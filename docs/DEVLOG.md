@@ -20,6 +20,17 @@ Commits carry the detail of *what*; this carries the *why*.
 **Tested.** `SignInFlowTests` gained cases for a boxed `roBoolean` mark (made by hand, since the interpreter doesn't box), the same through a node field, and the tried-server counts. The interpreter passes a plain Boolean through a node field, so the boxed cases are what catch the bug off a TV: on the old BACK code the boxed-false case fails ("signOut", wanted "leave"), on the new one the suite passes.
 
 **State.** On a Streaming Stick Plus (a sideload in its own data space, signed in from a seed whose server has no address, so the load ends on the screen): the app runs through to CAN'T REACH PLEX.TV with no runtime error, BACK prints "keeping the saved sign-in" and shows the old failed-launch screen, and a relaunch comes back to the same screen, not to CONNECT YOUR SERVER. That run is the library-load path with a saved sign-in. The password sign-in's TRY AGAIN, the fresh BACK that signs out, and the switched-off server count are covered by the unit cases only, not run on a TV.
+## 2026-12-08 (Web tuner and Docker: the guide stripe beside the collections is named)
+
+**Why.** The Apple TV names the stripe beside CH 400-499 MY COLLECTIONS and CH 310-399 FRANCHISES (branch `appletv/collections-stripe-label`). The web guide drew a plain, unnamed stripe for both.
+
+**Proved first, on origin/main (headless, the franchise smoke's lineup).** CH 400 TOM HANKS sat in no package, and so did the franchise collections CH 310 ALIEN SAGA and CH 314 VOYAGER MIX: `guidePackageEntries` added only the found franchises to FRANCHISES, so the server's franchise collections broke the stripe into unnamed pieces (300-301 FRANCHISES, 310 plain, 311-313 FRANCHISES, 314 and 400 plain). The package list had no MY COLLECTIONS row.
+
+**Changed (branch `web/my-collections-stripe`, not pushed).** `guidePackageEntries` in `plex-tuner.html`: FRANCHISES now also takes the franchise collections (every runtime channel with category franchises), and a MY COLLECTIONS entry takes the viewer's own collections (category custom, CH 400-499). It is a guide entry only; the CHANNELS & BUNDLES rows and the stored bundle ids are unchanged. The Apple TV's second fix, keeping the collection packages during a refresh, has no web counterpart: the web builds its guide entries from the live channels each time.
+
+**Tests.** A new "the guide's stripes" section in `scripts/franchise-channels-browser-smoke.mjs` (`ONLY=stripes` runs just it); it failed 5 checks before the change and passes after, with the full smoke at 61 checks.
+
+**Not changed.** A package of one row (CH 400 alone here) is too short to show its rotated name; the stripe is named and coloured, the label is clipped. The jump list names it.
 ## 2026-12-08 (Web tuner and Docker: the can't reach your server screen)
 
 **Why.** `no_reachable_server` is the top connect failure on the Apple TV app, and the web tuner showed the same cases as one amber line on the start screen ("couldn't reach your Plex server ... then try again") with no steps and no way to look again without a new code. The Apple TV branch `appletv/unreachable-help` has the screen; this is its port, parity rule: same words.
