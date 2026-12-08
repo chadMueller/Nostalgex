@@ -510,6 +510,29 @@ function NxConnectHelpIsProblem(problem as Dynamic) as Boolean
     return problem.kind <> ""
 end function
 
+' Stamps a Plex problem with whether the viewer signed in just now (fresh) or
+' is a returning one whose saved sign-in failed to load (a server asleep after
+' a TV restart). The screen's BACK reads it: NxConnectHelpBackAction.
+function NxConnectHelpMark(problem as Object, fresh as Boolean) as Object
+    marked = {}
+    for each key in problem
+        marked[key] = problem[key]
+    end for
+    marked.fresh = fresh
+    return marked
+end function
+
+' What BACK does on the "can't reach your Plex server" screen. "signOut" drops
+' the sign-in just made: the first choices again, nothing signed in. "leave"
+' touches nothing saved: a returning viewer's sign-in and saved library are
+' never wiped by BACK, so it goes back to the screen the failed launch showed
+' (OK tries again, * signs out, the remote's Back leaves the app). A problem
+' with no mark (the password screen's own, the sign-in tour's) is fresh.
+function NxConnectHelpBackAction(problem as Dynamic) as String
+    if type(problem) = "roAssociativeArray" and type(problem.fresh) = "Boolean" and problem.fresh = false then return "leave"
+    return "signOut"
+end function
+
 ' Every fixed line the screen can show, as upstream's ConnectHelp.Copy.
 function NxConnectHelpCopy() as Object
     return {

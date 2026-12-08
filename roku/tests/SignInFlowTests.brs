@@ -306,6 +306,20 @@ function NxRunSignInFlowTests() as Integer
     ' What a load that reached nothing reports, as the screen reads it.
     NxCheck(r, "help: a load's counts pick the same problem", NxConnectHelp({ kind: "plexUnreachable", totalServers: 2, ownedServers: 0 }).title, "CAN'T REACH THE SHARED PLEX SERVER")
     NxCheck(r, "help: a load with none on the account", NxConnectHelp({ kind: "plexUnreachable", totalServers: 0, ownedServers: 0 }).title, "NO PLEX SERVER ON THIS ACCOUNT")
+    ' BACK signs out only a sign-in made just now; a returning viewer's saved
+    ' sign-in that failed to load is never signed out (their sign-in and saved
+    ' library would go with it).
+    load = { kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }
+    NxCheck(r, "help back: a fresh sign-in signs out", NxConnectHelpBackAction(NxConnectHelpMark(load, true)), "signOut")
+    NxCheck(r, "help back: a saved sign-in that failed to load leaves it alone", NxConnectHelpBackAction(NxConnectHelpMark(load, false)), "leave")
+    NxCheck(r, "help back: a saved sign-in that found no servers leaves it alone", NxConnectHelpBackAction(NxConnectHelpMark({ kind: "plexNoServer" }, false)), "leave")
+    NxCheck(r, "help back: plex.tv down on a saved sign-in leaves it alone", NxConnectHelpBackAction(NxConnectHelpMark({ kind: "plexTVUnreachable" }, false)), "leave")
+    NxCheck(r, "help back: a problem with no mark is fresh (password screen, tour)", NxConnectHelpBackAction({ kind: "plexNoServer" }), "signOut")
+    NxCheck(r, "help back: nothing to read signs out only as before", NxConnectHelpBackAction(invalid), "signOut")
+    marked = NxConnectHelpMark(load, false)
+    NxCheck(r, "help mark: keeps the problem's own fields", NxToStr(marked.kind) + " " + NxToStr(marked.totalServers) + " " + NxToStr(marked.ownedServers), "plexUnreachable 1 1")
+    NxCheck(r, "help mark: leaves the problem it was given as it was", NxToStr(load.DoesExist("fresh")), "false")
+    NxCheck(r, "help mark: the screen reads the same either way", NxConnectHelp(NxConnectHelpMark(load, false)).title, NxConnectHelp(NxConnectHelpMark(load, true)).title)
     NxCheck(r, "help: a problem needs a kind", NxToStr(NxConnectHelpIsProblem({})) + " " + NxToStr(NxConnectHelpIsProblem(invalid)) + " " + NxToStr(NxConnectHelpIsProblem({ kind: "plexNoServer" })), "false false true")
 
     helps = []

@@ -11,6 +11,9 @@ sub init()
     ' The guide on screen is the cold-boot seed's one channel (#155).
     m.seeded = false
     m.unfinished = false
+    ' True from a sign-in made on this screen until the library first loads: the
+    ' "can't reach" screen's BACK signs out only then (see showHelp).
+    m.freshSignIn = false
     m.prompt = m.top.FindNode("prompt")
     m.hint = m.top.FindNode("hint")
     m.top.SetFocus(true)
@@ -121,13 +124,35 @@ end function
 ' The "can't reach your server" screen (ConnectView's help field) over the
 ' connect screen, for a Plex sign-in or load that found no server it could
 ' use. source is what TRY AGAIN runs again: the sign-in's search for servers,
-' or the library load.
-sub showHelp(problem as Object, source as String)
+' or the library load. message is what the launch showed before this screen
+' (the error line), which a returning viewer's BACK goes back to.
+sub showHelp(problem as Object, source as String, message as String)
     if m.connect = invalid then return
     m.helpSource = source
+    m.helpMessage = message
     m.prompt.text = ""
     m.hint.text = ""
-    m.connect.help = problem
+    ' BACK signs out only a sign-in made just now, never a saved one that
+    ' failed to load (signing out a returning viewer wipes their sign-in and
+    ' saved library).
+    m.connect.help = NxConnectHelpMark(problem, m.freshSignIn)
+end sub
+
+' BACK on the screen, for a returning viewer: nothing is signed out or
+' cleared. The failed launch's own screen is back, as before the help screen
+' existed: OK tries again, * signs out, the remote's Back leaves the app.
+sub leaveHelp()
+    source = m.helpSource
+    message = m.helpMessage
+    print "connect: BACK on the can't-reach screen; keeping the saved sign-in"
+    closeConnect()
+    m.prompt.text = message
+    if source = "library" then
+        m.hint.text = "Press OK to try again, or * to sign out of " + NxKindName(NxSignedInKind()) + " on this TV."
+    else
+        m.hint.text = signOutHint()
+    end if
+    launchComplete()
 end sub
 
 ' TRY AGAIN. The library load runs again with the saved sign-in; the sign-in's
@@ -154,13 +179,18 @@ sub onConnectDone()
         return
     end if
     if done = "helpBack" then
-        ' BACK on the "can't reach" screen drops the Plex sign-in: the first
-        ' choices again, nothing signed in.
+        ' BACK on the "can't reach" screen drops a sign-in made just now: the
+        ' first choices again, nothing signed in.
         print "connect: BACK on the can't-reach screen; signing out"
         signOut()
         return
     end if
+    if done = "helpLeave" then
+        leaveHelp()
+        return
+    end if
     if done = "plex" then
+        m.freshSignIn = true
         ' The code shows on the connect screen; it closes once signed in.
         m.connect.plexCode = ""
         m.connect.plexState = "connecting"
@@ -168,6 +198,7 @@ sub onConnectDone()
         return
     end if
     if done = "plexSignedIn" then
+        m.freshSignIn = true
         ' ConnectView's own PlexSignInTask (mode "password") already saved
         ' the token and the servers; pick up exactly where the link code's
         ' "ready" status does, below.
@@ -225,6 +256,7 @@ sub onSignInState()
         ' The saved sign-in was rejected: nothing saved stays on screen.
         dropGuide()
         m.codeShown = true
+        m.freshSignIn = true
         m.prompt.text = ""
         m.hint.text = ""
         showConnect()
@@ -258,9 +290,12 @@ sub onSignInState()
         ' reach your server" screen, with TRY AGAIN. At a launch (a saved
         ' sign-in with no servers) the connect screen is not up yet.
         problem = m.signIn.problem
-        onPlexCancel()
+        message = m.signIn.message
+        ' A sign-in made just now is done with; a saved one stays as it is, so
+        ' OK on the screen BACK returns to tries it again.
+        if m.freshSignIn then onPlexCancel()
         showConnect()
-        showHelp(problem, "signin")
+        showHelp(problem, "signin", message)
         launchComplete()
     else if state = "error" and m.connect <> invalid then
         ' From the Plex code: back to the first choices with the reason in
@@ -517,7 +552,7 @@ sub onLibraryStatus()
         if hasProblem(m.library.problem) then
             ' No server it could use answered: the "can't reach your server" screen.
             showConnect()
-            showHelp(m.library.problem, "library")
+            showHelp(m.library.problem, "library", m.library.message)
             launchComplete()
             return
         end if
@@ -525,6 +560,8 @@ sub onLibraryStatus()
         m.hint.text = "Press OK to try again, or * to sign out of " + NxKindName(NxSignedInKind()) + " on this TV."
         launchComplete()
     else if status = "ready" then
+        ' The library loaded: a later failure is a returning viewer's.
+        m.freshSignIn = false
         ' Read once: each read copies the whole guide out of the task.
         g = m.library.guide
         seed = NxTruthy(g.seed)
@@ -818,6 +855,7 @@ sub signOut()
     dropGuide()
     closeConnect()
     NxPlexClearAuth()
+    m.freshSignIn = false
     ' The saved library and the caches made from it go with the sign-in.
     NxClearAccountCaches()
     NxLoadEnded(NxLaunchGuardRegistry())

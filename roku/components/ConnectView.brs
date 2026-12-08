@@ -26,7 +26,9 @@
 ' what TRY AGAIN checks again; BACK goes to the address, filled in, to fix it).
 ' A Plex sign-in or load that found no server it could use is MainScene's to
 ' report (the `help` field): TRY AGAIN and BACK go back to it as done =
-' "helpRetry" and "helpBack", since the sign-in and the load are MainScene's.
+' "helpRetry" and "helpBack" ("helpLeave" when the viewer was signed in before
+' and the saved sign-in failed to load: BACK never signs that one out), since
+' the sign-in and the load are MainScene's.
 '
 ' plexCreds is Plex's other way in, on-device email and password straight
 ' to plex.tv (Roku certification rule 2.2), next to the plex.tv/link code:
@@ -84,6 +86,7 @@ sub init()
     m.help = invalid
     m.helpServer = invalid
     m.helpBefore = invalid
+    m.helpBackAction = "signOut"
     m.probeAddress = ""
     m.probeLabel = ""
     renderLeft()
@@ -1250,6 +1253,9 @@ sub showHelp(problem as Object)
         m.screen = "picker"
     end if
     m.help = NxConnectHelp(problem)
+    ' What BACK does for a Plex problem: sign out a sign-in made just now, or
+    ' leave a returning viewer's saved one alone (MainScene).
+    m.helpBackAction = NxConnectHelpBackAction(problem)
     m.focusId = ""
     render()
 end sub
@@ -1267,13 +1273,18 @@ sub helpTryAgain()
 end sub
 
 ' BACK: Jellyfin and Emby go to the address, filled in, to fix it. Plex drops
-' the sign-in (MainScene signs out) and goes back to the first choices.
+' a sign-in made just now (MainScene signs out) and goes back to the first
+' choices. A returning viewer's saved sign-in failing to load is never signed
+' out by BACK: MainScene takes the screen down and the failed launch's own
+' screen is back.
 sub helpBack()
     s = m.helpServer
     if s <> invalid then
         go("type")
         m.address = s.address
         render()
+    else if m.helpBackAction = "leave" then
+        m.top.done = "helpLeave"
     else
         go("picker")
         render()
