@@ -19,6 +19,15 @@ final class FranchiseGoldenTests: XCTestCase {
         let filmMatches: [FilmMatch]
         let mergeKeys: [MergeKey]
         let collectionFolds: [Fold]
+        let inheritedSwitches: [Switch]
+    }
+
+    private struct Switch: Decodable {
+        let about: String
+        let id: String
+        let enabled: [String]
+        let disabled: [String]
+        let on: Bool
     }
 
     private struct MergeKey: Decodable {
@@ -153,7 +162,7 @@ final class FranchiseGoldenTests: XCTestCase {
     func testBundledDictionaryIsTheRepoFile() throws {
         let repoFile = try FranchiseDictionary.decode(
             Data(contentsOf: Self.repoRoot.appendingPathComponent("franchises.json")))
-        XCTAssertEqual(FranchiseDictionary.all.count, 19)
+        XCTAssertEqual(FranchiseDictionary.all.count, 36)
         XCTAssertEqual(FranchiseDictionary.all.map(signature), repoFile.map(signature),
                        "the app bundle carries a stale franchises.json; check the Sync channel config build phase")
     }
@@ -173,7 +182,7 @@ final class FranchiseGoldenTests: XCTestCase {
 
     func testGoldenCases() throws {
         let golden = try loadGolden()
-        XCTAssertGreaterThanOrEqual(golden.cases.count, 15)
+        XCTAssertGreaterThanOrEqual(golden.cases.count, 21)
         for c in golden.cases {
             let groupings = FranchiseChannelBuilder.build(
                 movies: c.movies.map(movie),
@@ -205,6 +214,27 @@ final class FranchiseGoldenTests: XCTestCase {
         XCTAssertFalse(keys.isEmpty)
         for v in keys {
             XCTAssertEqual(FranchiseChannelBuilder.franchiseMergeKey(v.name), v.key, "merge key \(v.name)")
+        }
+    }
+
+    /// A curated entry that took over a found collection keeps the viewer's switch (SHREK was tmdb:2150).
+    func testGoldenInheritedSwitches() throws {
+        let switches = try loadGolden().inheritedSwitches
+        XCTAssertFalse(switches.isEmpty)
+        for v in switches {
+            XCTAssertEqual(FranchiseDictionary.isOn(v.id, enabledIDs: Set(v.enabled), disabledIDs: Set(v.disabled)),
+                           v.on, "inherited switch: \(v.about)")
+        }
+    }
+
+    /// The shows rule, the gate the web port's curatedQualifies shares.
+    func testCuratedShowsRule() {
+        let cases: [(films: Int, shows: Int, builds: Bool)] = [
+            (0, 2, true), (5, 1, true), (1, 1, true), (0, 1, false), (2, 0, false), (3, 0, false),
+        ]
+        for c in cases {
+            XCTAssertEqual(FranchiseChannelBuilder.curatedQualifies(films: c.films, shows: c.shows), c.builds,
+                           "\(c.films) films, \(c.shows) shows")
         }
     }
 

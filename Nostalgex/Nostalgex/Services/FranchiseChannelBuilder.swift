@@ -9,7 +9,8 @@ import Foundation
 ///
 /// Two sources feed a franchise:
 ///   1. Movies grouped by TMDB `franchiseID` (`belongs_to_collection`). 3+ owned films
-///      in a group that has no stock channel make a dynamic channel. This is the
+///      in a group that has no stock channel make a dynamic channel (a curated one also
+///      builds from its shows, see `curatedQualifies`). This is the
 ///      "found in your library" source. For DICTIONARY franchises, films that TMDB
 ///      leaves outside any collection (Rogue One, Bumblebee) also join by title: an
 ///      explicit `filmTitles` entry or a `nameMatchToken`. Auto-found franchises stay
@@ -250,9 +251,12 @@ enum FranchiseChannelBuilder {
                 ))
             } else {
                 // Dynamic channel. Gated on owned films, per "3+ owned films is a
-                // candidate". TV augments the pool but does not by itself create a
-                // channel here (a TV-only franchise has no franchiseID to group on).
-                guard bucket.movies.count >= minimumFilms else { continue }
+                // candidate". A curated franchise also stands on its shows (see
+                // `curatedQualifies`); an auto-found one has only its films.
+                let byShows = bucket.definition.map { !$0.studioRuled } == true
+                    && Self.curatedQualifies(films: bucket.movies.count,
+                                             shows: Self.distinctShowCount(bucket.tvItems))
+                guard bucket.movies.count >= minimumFilms || byShows else { continue }
                 groupings.append(FranchiseGrouping(
                     name: bucket.name,
                     placement: .dynamic,
@@ -312,6 +316,21 @@ enum FranchiseChannelBuilder {
     }
 
     // MARK: - Helpers
+
+    /// The shows rule for a CURATED franchise with no stock channel in the lineup: 2+
+    /// distinct owned shows (BIG BANG THEORY, YELLOWSTONE), or 1 show plus 1 film (THE
+    /// SIMPSONS with The Simpsons Movie). One show alone never builds. Auto-found
+    /// collections and the studio-ruled MARVEL keep the films-only gate. Mirrors
+    /// `curatedQualifies` in the web port.
+    static func curatedQualifies(films: Int, shows: Int) -> Bool {
+        shows >= 2 || (shows >= 1 && films >= 1)
+    }
+
+    /// Distinct shows among TV items (episodes carry their show's title), by the same
+    /// key the explicit lists use, so "Yellowstone (2018)" and "Yellowstone" are one.
+    static func distinctShowCount(_ tvItems: [PlexMediaItem]) -> Int {
+        Set(tvItems.map { explicitTitleKey($0.title) }).count
+    }
 
     /// The dictionary franchise a film title belongs to, or nil. Explicit `filmTitles`
     /// beat `nameMatchTokens`. Never matches a studio-ruled franchise.

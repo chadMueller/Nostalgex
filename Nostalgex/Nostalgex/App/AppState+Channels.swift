@@ -14,6 +14,7 @@ extension AppState {
     /// kept, else the one in the app. A missing or day-old copy is fetched first, with the short timeout the
     /// old server lookup had, so a slow or missing network costs onboarding at most that and falls back.
     func loadChannelConfig() async -> ChannelConfigResult {
+        await loadFranchiseConfig()
         if ChannelConfigStore.isDue() {
             let haveKeptCopy = ChannelConfigStore.cacheURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             if haveKeptCopy {
@@ -33,6 +34,22 @@ extension AppState {
             print("[Plex90] CONFIG: bundled channels.json MISSING from app — channel rules will be empty")
         }
         return active.result
+    }
+
+    /// The franchise dictionary the guide about to be built uses (live franchises, 2026-12-08): nostalgex.app's
+    /// franchises.json when a good copy is kept, else the one in the app. Fetched the way channels.json is: behind
+    /// the build when a copy is kept, one short wait on a first install.
+    func loadFranchiseConfig() async {
+        if FranchiseConfigStore.isDue() {
+            let haveKeptCopy = FranchiseConfigStore.cacheURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            if haveKeptCopy {
+                Task.detached(priority: .utility) { await FranchiseConfigStore.refresh() }
+            } else {
+                await FranchiseConfigStore.refresh(timeout: FranchiseConfigStore.blockingTimeout)
+            }
+        }
+        let active = FranchiseConfigStore.installActive()
+        print("[Plex90] CONFIG: franchises \(active.source) v\(active.version), \(active.definitions.count) entries")
     }
 
     /// Quick sanity check in console: CH122 name and CH74 title-rule count change when config updates land.

@@ -210,10 +210,30 @@
     return new Set(normalizeDefinitions(definitions).filter((d) => d.defaultOn).map(definitionStableID));
   }
 
-  /** Mirrors `FranchiseDictionary.isOn`: an explicit choice wins, else the default. */
+  /**
+   * The found ids a curated franchise took over: tmdb:<id> for each of its collections,
+   * lowest first. A viewer's switch on any of them counts for dict:<name>, so a
+   * collection the app used to find on its own (SHREK, tmdb:2150) keeps its on/off
+   * choice once franchises.json curates it. Mirrors `FranchiseDictionary.inheritedIDs`.
+   */
+  function inheritedIDs(id, definitions) {
+    if (typeof id !== 'string' || !id.startsWith('dict:')) return [];
+    const name = id.slice(5);
+    const def = normalizeDefinitions(definitions).find((d) => d.canonicalName === name);
+    if (!def) return [];
+    return def.tmdbCollectionIDs.slice().sort((a, b) => a - b).map((n) => 'tmdb:' + n);
+  }
+
+  /**
+   * Mirrors `FranchiseDictionary.isOn`: an explicit choice wins; then any found id the
+   * franchise took over (on beats off); then the default.
+   */
   function isOn(id, enabledIDs, disabledIDs, definitions) {
     if (enabledIDs && enabledIDs.has(id)) return true;
     if (disabledIDs && disabledIDs.has(id)) return false;
+    const inherited = inheritedIDs(id, definitions);
+    if (enabledIDs && inherited.some((x) => enabledIDs.has(x))) return true;
+    if (disabledIDs && inherited.some((x) => disabledIDs.has(x))) return false;
     return defaultOnIDs(definitions).has(id);
   }
 
@@ -264,6 +284,22 @@
   /** The dictionary franchise a film title belongs to, or null. Mirrors `dictionaryMatch(forFilmTitle:)`. */
   function dictionaryMatchForFilmTitle(title, definitions) {
     return dictionaryMatchTitle(title, 'filmTitles', normalizeDefinitions(definitions), false);
+  }
+
+  // MARK: - Gates
+
+  /**
+   * The shows rule for a CURATED franchise with no stock channel in the lineup: 2+
+   * distinct owned shows, or 1 show plus 1 film. One show alone never builds. Mirrors
+   * `FranchiseChannelBuilder.curatedQualifies`.
+   */
+  function curatedQualifies(films, shows) {
+    return shows >= 2 || (shows >= 1 && films >= 1);
+  }
+
+  /** Distinct shows by explicit title key. Mirrors `FranchiseChannelBuilder.distinctShowCount`. */
+  function distinctShowCount(tvItems) {
+    return new Set(tvItems.map((tv) => explicitTitleKey(tv.title))).size;
   }
 
   // MARK: - Enrichment
@@ -390,7 +426,8 @@
       else place.found.tvItems.push(tv);
     }
 
-    // 3. Resolve: stock fold (needs one item, not gated on films) or dynamic (gated).
+    // 3. Resolve: stock fold (needs one item, not gated on films) or dynamic (gated on
+    //    3+ films; a curated franchise also on 2+ shows, or 1 show and 1 film).
     const groupings = [];
     for (const b of buckets.values()) {
       const mergedFranchiseIDs = Array.from(b.franchiseIDs).sort((x, y) => x - y);
@@ -400,7 +437,11 @@
         if (b.movies.length + b.tvItems.length < 1) continue;
         groupings.push(grouping(def.canonicalName, { type: 'stock', channelID: def.stockChannelID }, b, mergedFranchiseIDs, fromDictionary));
       } else {
-        if (b.movies.length < minimumFilms) continue;
+        // A curated franchise also stands on its shows; auto-found and studio-ruled
+        // ones on their films only.
+        const byShows = def !== null && !def.studioRuled
+          && curatedQualifies(b.movies.length, distinctShowCount(b.tvItems));
+        if (b.movies.length < minimumFilms && !byShows) continue;
         groupings.push(grouping(b.name, { type: 'dynamic' }, b, mergedFranchiseIDs, fromDictionary));
       }
     }
@@ -459,6 +500,9 @@
     dictionaryMatchForFilmTitle,
     defaultOnIDs,
     isOn,
+    inheritedIDs,
+    curatedQualifies,
+    distinctShowCount,
     cleanFranchiseName,
     stripParentheticalSuffix,
     franchiseMergeKey,

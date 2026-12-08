@@ -46,11 +46,11 @@ function project(groupings) {
 }
 
 // The dictionary file itself.
-check("franchises.json: 19 definitions, unique names, ids verified header", () => {
+check("franchises.json: 36 definitions, unique names, ids verified header", () => {
   const defs = FB.normalizeDefinitions(dictionary);
-  deepStrictEqual(defs.length, 19);
-  deepStrictEqual(new Set(defs.map((d) => d.canonicalName)).size, 19);
-  deepStrictEqual(dictionary.verified, "2026-10-11");
+  deepStrictEqual(defs.length, 36);
+  deepStrictEqual(new Set(defs.map((d) => d.canonicalName)).size, 36);
+  deepStrictEqual(dictionary.verified, "2026-12-08");
   const ids = defs.flatMap((d) => d.tmdbCollectionIDs);
   deepStrictEqual(new Set(ids).size, ids.length, "a collection id is claimed by two franchises");
   deepStrictEqual([...FB.defaultOnIDs(dictionary)].sort(), ["dict:FAST & FURIOUS", "dict:STAR TREK"]);
@@ -84,6 +84,18 @@ for (const v of golden.mergeKeys) {
   check(`mergeKey ${JSON.stringify(v.name)}`, () => deepStrictEqual(FB.franchiseMergeKey(v.name), v.key));
 }
 
+// The shows rule itself, the gate both engines share.
+check("curatedQualifies: 2+ shows, or 1 show and 1 film", () => {
+  deepStrictEqual(
+    [[0, 2], [5, 1], [1, 1], [0, 1], [2, 0], [3, 0]].map(([f, s]) => FB.curatedQualifies(f, s)),
+    [true, true, true, false, false, false]);
+});
+
+for (const v of golden.inheritedSwitches) {
+  check(`inheritedSwitch ${v.about}`, () =>
+    deepStrictEqual(FB.isOn(v.id, new Set(v.enabled), new Set(v.disabled), dictionary), v.on));
+}
+
 for (const v of golden.collectionFolds) {
   check(`collectionFold ${v.about}`, () => {
     const got = FB.stockChannelForCollectionItems({
@@ -103,5 +115,6 @@ if (failures.length) {
 }
 console.log(
   `franchise golden: ${total} checks passed (${golden.cases.length} cases, ${golden.titleKeys.length} title keys, ` +
-    `${golden.filmMatches.length} film matches, ${golden.mergeKeys.length} merge keys, ${golden.collectionFolds.length} collection folds)`
+    `${golden.filmMatches.length} film matches, ${golden.mergeKeys.length} merge keys, ${golden.collectionFolds.length} collection folds, ` +
+    `${golden.inheritedSwitches.length} inherited switches)`
 );

@@ -20,20 +20,34 @@ extension AppState {
     /// newer copy if this is a safe point.
     func checkLiveChannelRules(atLaunch: Bool = false) async {
         if ChannelConfigStore.isDue() { await ChannelConfigStore.refresh() }
+        if FranchiseConfigStore.isDue() { await FranchiseConfigStore.refresh() }
         await applyLiveChannelRulesIfSafe(atLaunch: atLaunch)
     }
 
-    /// Rebuilds the channels from the kept channels.json when it is newer than the one the guide was built from and
-    /// now is a safe point. Playback is not touched: whatever is playing keeps playing, its channel struct is swapped
-    /// for the rebuilt one without reloading, and the next programme comes from the new pools.
+    /// Rebuilds the channels from the kept channels.json or franchises.json when either is newer than the one the guide
+    /// was built from and now is a safe point (the same `LiveChannelRules` moment for both files). Playback is not
+    /// touched: whatever is playing keeps playing, its channel struct is swapped for the rebuilt one without reloading,
+    /// and the next programme comes from the new pools.
     func applyLiveChannelRulesIfSafe(atLaunch: Bool = false) async {
         guard hasCredentials, !isDemoMode, !channels.isEmpty, !allItems.isEmpty else { return }
         let active = ChannelConfigStore.active()
         let applied = ChannelConfigStore.appliedVersion(bundledVersion: ChannelConfigStore.version(of: ChannelConfigStore.bundledData()))
-        let decision = LiveChannelRules.decide(appliedVersion: applied, keptVersion: active.version, moment: liveRulesMoment(atLaunch: atLaunch))
-        guard decision == .applyNow else {
+        let moment = liveRulesMoment(atLaunch: atLaunch)
+        let decision = LiveChannelRules.decide(appliedVersion: applied, keptVersion: active.version, moment: moment)
+        let franchises = FranchiseConfigStore.active()
+        let franchisesApplied = FranchiseConfigStore.appliedVersion(
+            bundledVersion: FranchiseConfigStore.version(of: FranchiseConfigStore.bundledData()))
+        let franchiseDecision = LiveChannelRules.decide(appliedVersion: franchisesApplied, keptVersion: franchises.version, moment: moment)
+        guard decision == .applyNow || franchiseDecision == .applyNow else {
             if decision != .nothing { print("[Plex90] CONFIG: live rules v\(active.version) after v\(applied): \(decision)") }
+            if franchiseDecision != .nothing {
+                print("[Plex90] CONFIG: live franchises v\(franchises.version) after v\(franchisesApplied): \(franchiseDecision)")
+            }
             return
+        }
+        if franchiseDecision == .applyNow {
+            FranchiseConfigStore.installActive(franchises)
+            print("[Plex90] CONFIG: applying live franchises v\(franchises.version), \(franchises.definitions.count) entries")
         }
         await rebuildChannelsFromLoadedLibrary(config: active.result, version: active.version)
     }
