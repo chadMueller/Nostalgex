@@ -467,7 +467,7 @@ final class FranchiseNumberingTests: XCTestCase {
         state.enabledFranchiseIDs = []
         state.disabledFranchiseIDs = ["dict:STAR TREK"]
         state.migrateFranchiseDefaultsIfNeeded(defaults: suite)
-        XCTAssertEqual(state.enabledFranchiseIDs, ["dict:FAST & FURIOUS"])
+        XCTAssertEqual(state.enabledFranchiseIDs, ["dict:FAST & FURIOUS", "dict:JASON BOURNE"])
         XCTAssertTrue(suite.bool(forKey: AppState.franchiseDefaultsFrozenKey))
 
         state.allItems = trek + fast + wick

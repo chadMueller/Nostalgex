@@ -241,8 +241,10 @@ enum FranchiseDictionary {
     static var defaultOnIDs: Set<String> { current.defaultOnIDs }
 
     /// The franchises that started switched on before 1.0.36. An install from before keeps them as it saw them
-    /// (`freezingFormerDefaults`); a new install starts with them off. Mirrors `FORMER_DEFAULT_ON_IDS` in the web port.
-    static let formerDefaultOnIDs: [String] = ["dict:STAR TREK", "dict:FAST & FURIOUS"]
+    /// (`freezingFormerDefaults`); a new install starts with them off. JASON BOURNE is here because it was a stock
+    /// classic, on unless switched off: when channels.json retires its stock channel it builds as a found franchise,
+    /// and a viewer who had it keeps it on. Mirrors `FORMER_DEFAULT_ON_IDS` in the web port.
+    static let formerDefaultOnIDs: [String] = ["dict:STAR TREK", "dict:FAST & FURIOUS", "dict:JASON BOURNE"]
 
     /// Today's effective switches written down, once, so turning the defaults off moves nothing on an existing
     /// install: a former default the viewer did not switch off is recorded as switched on. Mirrors

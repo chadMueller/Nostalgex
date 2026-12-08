@@ -210,7 +210,8 @@
   }
 
   /** The franchises that started switched on before 1.0.36. Mirrors `FranchiseDictionary.formerDefaultOnIDs`. */
-  const FORMER_DEFAULT_ON_IDS = ['dict:STAR TREK', 'dict:FAST & FURIOUS'];
+  // JASON BOURNE was a stock classic (on unless switched off) until channels.json retires CH 306.
+  const FORMER_DEFAULT_ON_IDS = ['dict:STAR TREK', 'dict:FAST & FURIOUS', 'dict:JASON BOURNE'];
 
   /**
    * Today's effective switches written down once, when the defaults went off: a former

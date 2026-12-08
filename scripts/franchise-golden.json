@@ -3486,11 +3486,12 @@
   ],
   "defaultsMigration": [
     {
-      "about": "an install that never touched them: both recorded on",
+      "about": "an install that never touched them: all three recorded on",
       "enabled": [],
       "disabled": [],
       "expected": [
         "dict:FAST & FURIOUS",
+        "dict:JASON BOURNE",
         "dict:STAR TREK"
       ]
     },
@@ -3504,17 +3505,20 @@
       ],
       "expected": [
         "dict:FAST & FURIOUS",
+        "dict:JASON BOURNE",
         "tmdb:2150"
       ]
     },
     {
-      "about": "both switched off: nothing added",
+      "about": "both switched off: only JASON BOURNE (a stock classic, on unless switched off) is added",
       "enabled": [],
       "disabled": [
         "dict:STAR TREK",
         "dict:FAST & FURIOUS"
       ],
-      "expected": []
+      "expected": [
+        "dict:JASON BOURNE"
+      ]
     },
     {
       "about": "already on by choice: unchanged",
@@ -3525,6 +3529,18 @@
         "dict:FAST & FURIOUS"
       ],
       "expected": [
+        "dict:JASON BOURNE",
+        "dict:STAR TREK"
+      ]
+    },
+    {
+      "about": "stock JASON BOURNE switched off stays off when it stops being stock",
+      "enabled": [],
+      "disabled": [
+        "dict:JASON BOURNE"
+      ],
+      "expected": [
+        "dict:FAST & FURIOUS",
         "dict:STAR TREK"
       ]
     }
