@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "platform": "roku",
+      "version": "1.0.16",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "OPEN ON WEATHER, and the loading ring after the weather channel is gone",
+      "bullets": [
+        "OPEN ON WEATHER is a new switch under LOCAL WEATHER in Settings. Turn it on and Nostalgex opens on the weather channel, CH 299, instead of the channel you last watched. It needs SHOW LOCAL WEATHER on and a location set, and it is off until you turn it on."
+      ],
+      "newChannels": [
+        "None in this one."
+      ],
+      "fixes": [
+        "A loading ring showing 0% no longer stays over the picture after you visit the weather channel.",
+        "The holiday banner at the top of the guide uses the same text size as the channel names at every guide text size, and sits on one line."
+      ]
+    },
+    {
       "platform": "appletv",
       "version": "1.0.35",
       "date": "DEC 2026",

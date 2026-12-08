@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-07 (Roku 1.0.16 is live: the go-live sync)
+
+**Shipped.** Roku 1.0.16 (build 16) is on the Roku Channel Store, published 2026-12-07 (Pacific, Dec 8 UTC). It holds OPEN ON WEATHER, the holiday banner at the channel name's size at every GUIDE TEXT SIZE step, and the fix for the 0% loading ring that stayed over a playing picture after CH 299 (the keep-awake Video node's own spinner, hidden by `enableUI="false"`). Tag `roku-v1.0.16` on `1b8e2935` (PR #349), signed package recorded in `roku/releases.tsv` (PR #351).
+
+**Changed.** The site's What's new box and `content/changelog.json` carry a Roku 1.0.16 entry, the README Roku heading says `1.0.16`, and `/roku` lists OPEN ON WEATHER. No generated region was edited by hand.
+
+**State.** Live on the Roku Channel Store since 2026-12-07 (signed from 1b8e2935, tag `roku-v1.0.16`). Not measured on a Roku TV; the ring fix was proven before and after on a Streaming Stick Plus. No release email sent, nothing posted to Discord.
+
 ## 2026-12-04 (Android: black letterbox bars in full screen)
 
 **Changed (branch `android/fullscreen-black-bars`).** Full screen's bars are black now, not navy. The box behind the player was `Color(0.02f, 0.02f, 0.05f)` (RGB 5, 5, 13) in both the tuner and full screen, copied from the Apple TV's tuner box (`VideoAreaView`), and both PlayerView layouts set a transparent shutter, so with Retro mode off (fit, not zoom) the bars were that navy. On a TV that lifts near-black it read as blue. The Apple TV's full screen (`PlayerView.swift`) is `Color.black`; Android now matches it. The tuner's box keeps the navy, as on the Apple TV. Not built here (no Android SDK on this machine) and not seen on a TV.
