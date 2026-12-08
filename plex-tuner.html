@@ -4368,7 +4368,7 @@
       </div>
 
       <div id="channels-page-franchises" data-page="franchises" hidden>
-        <div class="chan-note">The classics on CH 300-306, then the series found in your library and your server's movie-series collections from CH 310. One switch for the lot, one for each.</div>
+        <div class="chan-note">The classics on CH 300-306, then the series found in your library and your server's movie-series collections from CH 311. One switch for the lot, one for each.</div>
         <div id="franchises-status" class="chan-note" style="margin-bottom: 12px;"></div>
         <div id="franchise-list">
           <!-- Rendered by JS -->
@@ -4854,6 +4854,27 @@
   let franchiseRows = [];                                       // the Settings list: classics and found
   let franchiseOverCap = 0;                                     // switched on past CH 399, not on air
 
+  // Static franchise numbers and the 12 hour rule (1.0.36, mirrors AppState+Franchises.swift and FranchiseNumbering.swift).
+  // A franchise keeps the number it was first given (CH 311 up); a removed one leaves a gap. The map is stored as `key=number`
+  // strings, the way the Apple TV stores it. An existing browser (it has built a lineup before, so its bundle choices are
+  // stored) freezes today's numbers once, after the first pass that knows its franchises; until then every franchise keeps the
+  // old gate (3+ films) so the 12 hour rule never takes away a channel the viewer already has.
+  const FRANCHISE_NUMBERS_KEY = 'nostalgex_franchise_numbers';
+  const FRANCHISE_DEFAULTS_FROZEN_KEY = 'nostalgex_franchise_defaults_frozen';
+  function loadFranchiseNumberMap() {
+    try {
+      const v = JSON.parse(localStorage.getItem(FRANCHISE_NUMBERS_KEY) || '[]');
+      return globalThis.NostalgexCollections.decodeNumberMap(Array.isArray(v) ? v : []);
+    } catch (e) {
+      return {};
+    }
+  }
+  let franchiseNumberMap = loadFranchiseNumberMap();
+  let franchiseNumbersAwaitFreeze = localStorage.getItem(FRANCHISE_NUMBERS_KEY) === null
+    && localStorage.getItem('nostalgex_enabled_bundles') !== null;
+  let franchisesResolved = false;                               // the enrichment pass has run: the franchises are known
+  let franchiseShortStock = new Set();                          // stock franchise channels under 12 hours: off the guide
+
   function loadStringSet(key) {
     try {
       const v = JSON.parse(localStorage.getItem(key) || '[]');
@@ -4878,6 +4899,29 @@
       enabledFranchiseIDs.delete(id);
       disabledFranchiseIDs.add(id);
     }
+  }
+
+  /** 1.0.36 turned STAR TREK, FAST & FURIOUS and JASON BOURNE off by default. Once per browser, before the first build: a browser
+   *  that has built a lineup before records them as switched on unless the viewer switched them off, so no channel leaves
+   *  anyone's guide. A new browser only sets the flag and starts with them off. Mirrors migrateFranchiseDefaultsIfNeeded. */
+  function migrateFranchiseDefaultsIfNeeded() {
+    try {
+      if (localStorage.getItem(FRANCHISE_DEFAULTS_FROZEN_KEY) === '1') return;
+      lsSet(FRANCHISE_DEFAULTS_FROZEN_KEY, '1');
+      if (localStorage.getItem('nostalgex_enabled_bundles') === null) return;
+      const FB = globalThis.NostalgexFranchiseBuilder;
+      if (!FB || !FB.freezeFormerDefaults) return;
+      const frozen = FB.freezeFormerDefaults(enabledFranchiseIDs, disabledFranchiseIDs);
+      if (frozen.size === enabledFranchiseIDs.size) return;
+      enabledFranchiseIDs = frozen;
+      saveFranchiseChoices();
+    } catch (e) { /* storage refused: the defaults stay as they are */ }
+  }
+  migrateFranchiseDefaultsIfNeeded();
+
+  function saveFranchiseNumberMap(map) {
+    franchiseNumberMap = map;
+    lsSet(FRANCHISE_NUMBERS_KEY, JSON.stringify(globalThis.NostalgexCollections.encodeNumberMap(map)));
   }
 
   function franchisePackageOn() { return enabledBundleIDs.has(FRANCHISES_BUNDLE_ID); }
@@ -5033,6 +5077,7 @@
       switchedOffStock: FL
         ? FL.switchedOffStockChannelIDs(franchiseDefinitions, enabledFranchiseIDs, disabledFranchiseIDs)
         : new Set(),
+      shortStock: franchiseShortStock,   // a classic the library cannot fill for 12 hours stays off the guide
     };
     CHANNELS.length = 0;
     allChannelsUnfiltered.forEach(ch => {
@@ -10311,7 +10356,7 @@
       status = 'FRANCHISES YOU OWN SHOW UP HERE ONCE YOUR LIBRARY HAS BEEN ENRICHED';
     }
     if (on && franchiseOverCap > 0) {
-      status += ` · UP TO 90 FIT IN THE GUIDE, ${franchiseOverCap} MORE ARE ON BUT NOT SHOWN`;
+      status += ` · UP TO ${globalThis.NostalgexCollections.FRANCHISE_CAPACITY} FIT IN THE GUIDE, ${franchiseOverCap} MORE ARE ON BUT NOT SHOWN`;
     }
     statusEl.textContent = status;
 
@@ -12315,7 +12360,7 @@
       }
       // Enrichment is what says which films share a TMDB collection, so the franchises are
       // found again after it even when no rule's pool moved.
-      refreshDynamicChannels();
+      refreshDynamicChannels({ enriched: true });
       renderConfig();
       if (guideVisible) renderActiveGuide();
       if (configVisible && configTab === 'bundles') renderBundleList();
@@ -12450,10 +12495,11 @@
    *   - while the FRANCHISES package is on, what a classic covers joins that classic's pool;
    *   - each server collection is classified, FRANCHISES or OTHER COLLECTIONS, and folded away
    *     when it is the same as a classic or a found franchise;
-   *   - found franchises and franchise collections share CH 310-399, the other collections
+   *   - found franchises and franchise collections share CH 311-399 with static numbers, the other collections
    *     take CH 400-499.
    */
-  function refreshDynamicChannels() {
+  function refreshDynamicChannels(opts) {
+    if (opts && opts.enriched) franchisesResolved = true;
     const CL = globalThis.NostalgexCollections;
     const FL = globalThis.NostalgexFranchiseLineup;
     if (!CL || !FL || !allItemsCache.length) return;
@@ -12485,6 +12531,8 @@
       itemKey: franchiseItemKey,
       manifest: channelMembershipManifest,
       exclusiveRules,
+      numberMap: franchiseNumberMap,
+      keepAll: franchiseNumbersAwaitFreeze,
       collections: {
         raw: rawCollections || [],
         indexByServer: CL.indexLibrary(eligible, collectionServerKeyForItem),
@@ -12506,6 +12554,18 @@
       if (ch.enabled) buildChannelSchedule(ch);
     }
 
+    franchiseShortStock = result.shortStock || new Set();
+    if (franchiseNumbersAwaitFreeze) {
+      // First build after the update: freeze today's numbers, but only once the franchises are known (the enrichment pass
+      // has run), so a pass from the dictionary alone cannot freeze a lineup without the TMDB franchises.
+      if (franchisesResolved) {
+        franchiseNumbersAwaitFreeze = false;
+        saveFranchiseNumberMap(result.numberMap);
+        console.log(`[Franchises] froze ${Object.keys(result.numberMap).length} static numbers`);
+      }
+    } else if (JSON.stringify(result.numberMap) !== JSON.stringify(franchiseNumberMap)) {
+      saveFranchiseNumberMap(result.numberMap);
+    }
     foundFranchises = result.found;
     franchiseRows = result.rows;
     collectionCandidates = result.candidates;
