@@ -289,6 +289,159 @@ function NxRunSignInFlowTests() as Integer
         NxCheck(r, "focus " + auth, NxSignInDefaultFocus(f), "cancel")
     end for
 
+    f.auth = ""
+    f.help = true
+    NxCheck(r, "focus the can't-reach screen: TRY AGAIN first", NxSignInDefaultFocus(f), "tryAgain")
+    f.auth = "checking"
+    NxCheck(r, "focus a retry that is checking: CANCEL", NxSignInDefaultFocus(f), "cancel")
+
+    ' ── The "can't reach your server" screen (upstream's ConnectHelpTests) ──
+    NxCheck(r, "help: no server on the account", NxConnectHelpPlexProblem(0, 0).kind, "plexNoServer")
+    p = NxConnectHelpPlexProblem(2, 0)
+    NxCheck(r, "help: shared servers only", p.kind + " " + p.found.ToStr(), "plexSharedUnreachable 2")
+    p = NxConnectHelpPlexProblem(1, 1)
+    NxCheck(r, "help: your own server", p.kind + " " + p.found.ToStr(), "plexServerUnreachable 1")
+    p = NxConnectHelpPlexProblem(3, 1)
+    NxCheck(r, "help: yours and shared ones is still yours", p.kind + " " + p.found.ToStr(), "plexServerUnreachable 3")
+    ' What a load that reached nothing reports, as the screen reads it.
+    NxCheck(r, "help: a load's counts pick the same problem", NxConnectHelp({ kind: "plexUnreachable", totalServers: 2, ownedServers: 0 }).title, "CAN'T REACH THE SHARED PLEX SERVER")
+    NxCheck(r, "help: a load with none on the account", NxConnectHelp({ kind: "plexUnreachable", totalServers: 0, ownedServers: 0 }).title, "NO PLEX SERVER ON THIS ACCOUNT")
+    ' BACK signs out only a sign-in made just now; a returning viewer's saved
+    ' sign-in that failed to load is never signed out (their sign-in and saved
+    ' library would go with it).
+    load = { kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }
+    NxCheck(r, "help back: a fresh sign-in signs out", NxConnectHelpBackAction(NxConnectHelpMark(load, true)), "signOut")
+    NxCheck(r, "help back: a saved sign-in that failed to load leaves it alone", NxConnectHelpBackAction(NxConnectHelpMark(load, false)), "leave")
+    NxCheck(r, "help back: a saved sign-in that found no servers leaves it alone", NxConnectHelpBackAction(NxConnectHelpMark({ kind: "plexNoServer" }, false)), "leave")
+    NxCheck(r, "help back: plex.tv down on a saved sign-in leaves it alone", NxConnectHelpBackAction(NxConnectHelpMark({ kind: "plexTVUnreachable" }, false)), "leave")
+    NxCheck(r, "help back: a problem with no mark is fresh (password screen, tour)", NxConnectHelpBackAction({ kind: "plexNoServer" }), "signOut")
+    NxCheck(r, "help back: nothing to read signs out only as before", NxConnectHelpBackAction(invalid), "signOut")
+    ' The screen reads the problem back out of a node field (ConnectView's `help`),
+    ' and a node field hands a Boolean back boxed: type() says "roBoolean", not
+    ' "Boolean" (a Roku TV, 2026-12-08; the cases above call the functions
+    ' directly, which is how a type() test on the plain word got through). The
+    ' boxed value is made by hand here, so it is read the same off the TV.
+    boxed = NxConnectHelpMark(load, false)
+    boxed.fresh = CreateObject("roBoolean")
+    boxed.fresh.SetBoolean(false)
+    NxCheck(r, "help back: a boxed false (what a node field returns) leaves a saved sign-in alone", type(boxed.fresh) + " " + NxConnectHelpBackAction(boxed), "roBoolean leave")
+    boxed.fresh = CreateObject("roBoolean")
+    boxed.fresh.SetBoolean(true)
+    NxCheck(r, "help back: a boxed true signs out", type(boxed.fresh) + " " + NxConnectHelpBackAction(boxed), "roBoolean signOut")
+    ' And through a real node field, as ConnectView gets it: on a TV the value
+    ' comes back boxed, here (the interpreter doesn't box) it comes back plain.
+    node = CreateObject("roSGNode", "Node")
+    if type(node) = "roSGNode" then
+        node.addField("help", "assocarray", false)
+        node.help = NxConnectHelpMark(load, false)
+        NxCheck(r, "help back: through a node field, a saved sign-in is left alone", NxConnectHelpBackAction(node.help), "leave")
+        node.help = NxConnectHelpMark(load, true)
+        NxCheck(r, "help back: through a node field, a fresh sign-in signs out", NxConnectHelpBackAction(node.help), "signOut")
+        node.help = NxConnectHelpMark({ kind: "plexNoServer" }, false)
+        NxCheck(r, "help back: through a node field, no server on a saved sign-in", NxConnectHelpBackAction(node.help), "leave")
+    end if
+    ' What a load that reached nothing reports: the servers it tried, not every
+    ' one on the account, as the Apple TV counts the servers it probed.
+    three = [{ owned: true }, { owned: false }, { owned: false }]
+    tried = NxServersTried(three, [true, true, true])
+    NxCheck(r, "help tried: every server on", tried.total.ToStr() + " " + tried.owned.ToStr(), "3 1")
+    tried = NxServersTried(three, [false, true, true])
+    NxCheck(r, "help tried: own server switched off", tried.total.ToStr() + " " + tried.owned.ToStr(), "2 0")
+    tried = NxServersTried(three, [true, false, false])
+    NxCheck(r, "help tried: only the own server on", tried.total.ToStr() + " " + tried.owned.ToStr(), "1 1")
+    tried = NxServersTried(three, [false, false, false])
+    NxCheck(r, "help tried: none on", tried.total.ToStr() + " " + tried.owned.ToStr(), "0 0")
+    tried = NxServersTried(three, [false, true, true])
+    NxCheck(r, "help tried: a shared server that is on reads as shared, not as the viewer's own", NxConnectHelp({ kind: "plexUnreachable", totalServers: tried.total, ownedServers: tried.owned }).title, "CAN'T REACH THE SHARED PLEX SERVER")
+    marked = NxConnectHelpMark(load, false)
+    NxCheck(r, "help mark: keeps the problem's own fields", NxToStr(marked.kind) + " " + NxToStr(marked.totalServers) + " " + NxToStr(marked.ownedServers), "plexUnreachable 1 1")
+    NxCheck(r, "help mark: leaves the problem it was given as it was", NxToStr(load.DoesExist("fresh")), "false")
+    NxCheck(r, "help mark: the screen reads the same either way", NxConnectHelp(NxConnectHelpMark(load, false)).title, NxConnectHelp(NxConnectHelpMark(load, true)).title)
+    NxCheck(r, "help: a problem needs a kind", NxToStr(NxConnectHelpIsProblem({})) + " " + NxToStr(NxConnectHelpIsProblem(invalid)) + " " + NxToStr(NxConnectHelpIsProblem({ kind: "plexNoServer" })), "false false true")
+
+    helps = []
+    for each p in [
+        { kind: "plexUnreachable", totalServers: 1, ownedServers: 1 },
+        { kind: "plexUnreachable", totalServers: 3, ownedServers: 1 },
+        { kind: "plexUnreachable", totalServers: 1, ownedServers: 0 },
+        { kind: "plexUnreachable", totalServers: 2, ownedServers: 0 },
+        { kind: "plexNoServer" },
+        { kind: "plexTVUnreachable" },
+        { kind: "serverUnreachable", backend: "jellyfin", reason: "Nothing answered.", address: "192.168.1.10:8096" },
+        { kind: "serverUnreachable", backend: "emby", reason: "Nothing answered.", address: "http://192.0.2.10:8096" }
+    ]
+        helps.Push(NxConnectHelp(p))
+    end for
+    ' The same shape for every backend: a capitalised title, a lead, two to four
+    ' steps, and a footer that names TRY AGAIN.
+    shape = []
+    for each h in helps
+        if h.title <> UCase(h.title) then shape.Push("title " + h.title)
+        if h.lead = "" then shape.Push("lead " + h.title)
+        if h.steps.Count() < 2 or h.steps.Count() > 4 then shape.Push("steps " + h.title)
+        if Instr(1, h.footer, "TRY AGAIN") = 0 then shape.Push("footer " + h.title)
+    end for
+    NxCheck(r, "help: every case has the same shape", shape.Join(" | "), "")
+    ' Plex's fix is Remote Access and the network, never Jellyfin's port.
+    plexText = NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }).steps.Join(" ")
+    NxCheck(r, "help: Plex steps say Remote Access and the same network", NxToStr(Instr(1, plexText, "Remote Access") > 0 and Instr(1, plexText, "same network") > 0) + " " + NxToStr(Instr(1, plexText, "8096") > 0), "true false")
+    NxCheck(r, "help: a shared server's steps ask the owner", NxToStr(Instr(1, NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 0 }).steps.Join(" "), "Ask") > 0), "true")
+    NxCheck(r, "help: one Plex server", NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }).lead, "Plex found your server, but it didn't answer.")
+    NxCheck(r, "help: several Plex servers", NxConnectHelp({ kind: "plexUnreachable", totalServers: 3, ownedServers: 1 }).lead, "Plex found 3 servers, but none answered.")
+    NxCheck(r, "help: one shared server", NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 0 }).lead, "The server shared with you didn't answer.")
+    NxCheck(r, "help: several shared servers", NxConnectHelp({ kind: "plexUnreachable", totalServers: 3, ownedServers: 0 }).lead, "None of the 3 servers shared with you answered.")
+    NxCheck(r, "help: Plex steps, in order", NxConnectHelp({ kind: "plexUnreachable", totalServers: 1, ownedServers: 1 }).steps.Join(" | "), "Check that Plex Media Server is running. | Put this Roku on the same network as the server. | Not at home? Turn on Remote Access in Plex settings. | Still stuck? In Plex settings, set Network, then Secure connections, to Preferred.")
+    ' The Secure connections step is the Roku's own, for the viewer's own server only.
+    for each p in [{ kind: "plexUnreachable", totalServers: 1, ownedServers: 0 }, { kind: "plexNoServer" }, { kind: "plexTVUnreachable" }]
+        NxCheck(r, "help: no Secure connections step on " + p.kind + " " + NxToStr(p.ownedServers), NxToStr(Instr(1, NxConnectHelp(p).steps.Join(" "), "Secure connections") > 0), "false")
+    end for
+    NxCheck(r, "help: no server steps", NxConnectHelp({ kind: "plexNoServer" }).steps.Join(" | "), "Wrong account? Press BACK and sign in with the one your server uses. | New server? Check it's running and signed in to this account.")
+    NxCheck(r, "help: plex.tv steps", NxConnectHelp({ kind: "plexTVUnreachable" }).steps.Join(" | "), "Check that this Roku is online. | Wait a minute. plex.tv may be busy.")
+    NxCheck(r, "help: Plex footer", NxConnectHelp({ kind: "plexTVUnreachable" }).footer, "Then press TRY AGAIN.")
+    ' Jellyfin and Emby: the address, the port, http or https. They name their
+    ' own server, never Plex, and keep the reason and the address that was tried.
+    for each backend in ["jellyfin", "emby"]
+        h = NxConnectHelp({ kind: "serverUnreachable", backend: backend, reason: "Timed out.", address: "10.0.0.5:8096" })
+        text = [h.title, h.lead, h.footer].Join(" ") + " " + h.steps.Join(" ")
+        NxCheck(r, "help: " + backend + " title", h.title, "CAN'T REACH YOUR " + UCase(NxKindName(backend)) + " SERVER")
+        NxCheck(r, "help: " + backend + " is about the address", NxToStr(Instr(1, text, "8096") > 0 and Instr(1, text, "http://") > 0 and Instr(1, text, "same network") > 0) + " " + NxToStr(Instr(1, text, "Plex") > 0), "true false")
+        NxCheck(r, "help: " + backend + " keeps the reason and the address", h.lead + " / " + h.address, "Timed out. / 10.0.0.5:8096")
+        NxCheck(r, "help: " + backend + " footer", h.footer, "Then press TRY AGAIN, or BACK to fix the address.")
+        NxCheck(r, "help: " + backend + " first step names it", h.steps[0], "Check that " + NxKindName(backend) + " is running.")
+    end for
+    NxCheck(r, "help: Plex shows no address", NxConnectHelp({ kind: "plexNoServer" }).address, "")
+    ' The tour's made-up problems all read as problems.
+    names = []
+    for each name in ["owned", "owned3", "shared", "shared3", "none", "plextv", "jellyfin", "emby"]
+        if not NxConnectHelpIsProblem(NxConnectHelpFixture(name)) then names.Push(name)
+    end for
+    NxCheck(r, "help: every tour fixture is a problem", names.Join(" "), "")
+    NxCheck(r, "help: no fixture unless asked", NxToStr(NxConnectHelpFixture("") = invalid), "true")
+    ' Plain words, as the rest of the copy: no em dash, no emoji, no "tap", no
+    ' "URL" (a viewer's word is address), no promise about the future.
+    lines = [NxConnectHelpCopy().tryAgain]
+    for each h in helps
+        lines.Push(h.title)
+        lines.Push(h.lead)
+        lines.Push(h.footer)
+        lines.Append(h.steps)
+    end for
+    lines.Push(NxConnectHelp({ kind: "plexUnreachable", totalServers: 3, ownedServers: 0 }).lead)
+    lines.Push(NxConnectHelp({ kind: "plexUnreachable", totalServers: 3, ownedServers: 0 }).title)
+    bad = []
+    promise = CreateObject("roRegex", "\b(soon|forever|always|guarantee|tap|url)\b", "i")
+    for each text in lines
+        if text = "" then bad.Push("(empty)")
+        for i = 1 to Len(text)
+            if Asc(Mid(text, i, 1)) > 126 then
+                bad.Push(text)
+                exit for
+            end if
+        end for
+        if promise.IsMatch(text) then bad.Push(text)
+    end for
+    NxCheck(r, "help: copy is plain (" + lines.Count().ToStr() + " lines)", bad.Join(" | "), "")
+
     ' ── Copy ──
     c = NxSignInCopy()
     NxCheck(r, "FIND MY SERVER is the button's name", c.findButton, "FIND MY SERVER")

@@ -25,6 +25,11 @@
     <field id="server" type="assocarray" />
     <field id="code" type="string" />
     <field id="message" type="string" />
+    <!-- probe, with status "error": true when the address didn't answer (a
+         reach problem, which gets the "can't reach" screen), false when
+         something answered that isn't a usable server (the message says what
+         to fix). -->
+    <field id="unreachable" type="boolean" value="false" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/util/Values.brs" />
   <script type="text/brightscript" uri="pkg:/source/plex/PlexApi.brs" />

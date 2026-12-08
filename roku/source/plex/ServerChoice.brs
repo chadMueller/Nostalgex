@@ -43,6 +43,22 @@ function NxSavedServerChoices() as Dynamic
     return ParseJson(raw)
 end function
 
+' How many servers a load tried and how many of those are the viewer's own:
+' only the ones switched on, as the Apple TV counts the servers it probed.
+' servers is the saved list, serversOn the matching booleans (NxServersOn). The
+' "can't reach your server" screen's counts (NxConnectHelp), from LibraryTask.
+function NxServersTried(servers as Object, serversOn as Object) as Object
+    total = 0
+    owned = 0
+    for i = 0 to servers.Count() - 1
+        if serversOn[i] then
+            total = total + 1
+            if NxTruthy(servers[i].owned) then owned = owned + 1
+        end if
+    end for
+    return { total: total, owned: owned }
+end function
+
 ' What the saved guide and pools are keyed on: the servers that are on.
 function NxServersOnKey(servers as Object, choices as Dynamic) as String
     on = NxServersOn(servers, choices)

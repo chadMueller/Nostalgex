@@ -73,6 +73,10 @@ sub runLinkSignIn()
         m.top.status = "checking"
         account = NxPlexAccount(token)
         if account = invalid then
+            ' TRY AGAIN on the "can't reach" screen with plex.tv still down: the
+            ' same screen, its plex.tv case, not CONNECT TO PLEX. A plain launch
+            ' keeps its one error line (a saved guide stays up through a blip).
+            if m.top.afterHelp then m.top.problem = { kind: "plexTVUnreachable" }
             fail("Can't reach plex.tv. Check the TV's internet connection, then press OK to try again.")
             return
         end if
@@ -160,10 +164,12 @@ sub finishSignIn(token as String, account as Dynamic, fresh as Boolean)
     m.top.status = "discovering"
     servers = NxPlexServers(token)
     if servers = invalid then
+        m.top.problem = { kind: "plexTVUnreachable" }
         fail(NxSignInCopy().plexCantList)
         return
     end if
     if servers.Count() = 0 then
+        m.top.problem = { kind: "plexNoServer" }
         fail(NxSignInCopy().plexNoServers)
         return
     end if

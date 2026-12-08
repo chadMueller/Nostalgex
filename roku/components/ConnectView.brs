@@ -19,6 +19,17 @@
 ' the screen's BACK or CANCEL; on the picker it is MainScene's, which
 ' leaves the app.
 '
+' Over any screen, m.help is the "can't reach your server" screen, after
+' upstream's Views/ConnectHelp.swift: what happened, numbered steps, TRY AGAIN
+' (focused first) and BACK. It is the same screen for every backend. A Jellyfin
+' or Emby address that doesn't answer puts it up from here (m.helpServer holds
+' what TRY AGAIN checks again; BACK goes to the address, filled in, to fix it).
+' A Plex sign-in or load that found no server it could use is MainScene's to
+' report (the `help` field): TRY AGAIN and BACK go back to it as done =
+' "helpRetry" and "helpBack" ("helpLeave" when the viewer was signed in before
+' and the saved sign-in failed to load: BACK never signs that one out), since
+' the sign-in and the load are MainScene's.
+'
 ' plexCreds is Plex's other way in, on-device email and password straight
 ' to plex.tv (Roku certification rule 2.2), next to the plex.tv/link code:
 ' this view runs its own PlexSignInTask (mode "password") for it, the same
@@ -72,6 +83,12 @@ sub init()
     m.fixtureTimer = invalid
     m.rfiStore = invalid
     m.rfiEmail = ""
+    m.help = invalid
+    m.helpServer = invalid
+    m.helpBefore = invalid
+    m.helpBackAction = "signOut"
+    m.probeAddress = ""
+    m.probeLabel = ""
     renderLeft()
     render()
     m.top.SetFocus(true)
@@ -396,7 +413,7 @@ end sub
 function focusState() as Object
     users = 0
     if m.server <> invalid then users = m.server.users.Count()
-    return { screen: m.screen, auth: m.auth, discovery: m.discovery, picked: m.picked <> invalid, users: users, typingName: m.typingName }
+    return { screen: m.screen, auth: m.auth, discovery: m.discovery, picked: m.picked <> invalid, users: users, typingName: m.typingName, help: m.help <> invalid }
 end function
 
 function focusValid() as Boolean
@@ -422,6 +439,8 @@ sub build()
     width = 720
     if m.auth = "quick" then
         width = 760
+    else if m.auth = "" and m.help <> invalid then
+        width = 760
     else if m.auth = "" and m.screen = "picker" then
         width = 600
     end if
@@ -434,6 +453,8 @@ sub build()
         h = buildPlex(col)
     else if m.auth = "checking" then
         h = buildWaiting(col, NxSignInConnecting(m.checkingLabel))
+    else if m.help <> invalid then
+        h = buildHelp(col)
     else if m.screen = "find" then
         h = buildFind(col)
     else if m.screen = "type" then
@@ -520,6 +541,39 @@ function buildType(col as Object) as Float
     y = y + addField(col, "address", m.copy.addressTitle, m.copy.addressPlaceholder, m.address, false, y) + 24
     y = y + heightOf(addText(col, m.copy.addressHint, "DMMono-Regular", 19, "0xFFFFFF66", y, m.colInner)) + 24
     y = y + addButton(col, "connect", m.copy.connect, "primary", y, { enabled: m.address.Trim() <> "" }) + 24 + 6
+    y = y + addButton(col, "back", m.copy.back, "quiet", y, {})
+    return y
+end function
+
+' The "can't reach your server" screen, as upstream's connectHelpSection: the
+' title, one lead line (and under it, small, the address that was tried), the
+' steps with their numbers in cyan, the footer line that names the buttons,
+' then TRY AGAIN and BACK.
+function buildHelp(col as Object) as Float
+    help = m.help
+    y = stepTitle(col, help.title, 0) + 22
+    y = y + heightOf(addText(col, help.lead, "DMMono-Regular", 22, "0xFFFFFF99", y, m.colInner)) + 22
+    if help.address <> "" then
+        a = addText(col, help.address, "DMMono-Regular", 18, "0xFFFFFF59", y, m.colInner)
+        a.wrap = false
+        y = y + heightOf(a) + 22
+    end if
+    y = y + 6
+    numW = 28
+    gap = 18
+    for i = 0 to help.steps.Count() - 1
+        n = newLabel((i + 1).ToStr(), "DMMono-Medium", 24, m.cyan + "FF")
+        n.width = numW
+        n.horizAlign = "right"
+        n.translation = [0, y - 2]
+        col.AppendChild(n)
+        text = addText(col, help.steps[i], "DMMono-Regular", 20, "0xFFFFFFCC", y, m.colInner - numW - gap, "left")
+        text.translation = [numW + gap, y]
+        y = y + heightOf(text) + 16
+    end for
+    y = y + 6
+    y = y + heightOf(addText(col, help.footer, "DMMono-Regular", 19, "0xFFFFFF73", y, m.colInner)) + 26
+    y = y + addButton(col, "tryAgain", NxConnectHelpCopy().tryAgain, "primary", y, {}) + 22 + 6
     y = y + addButton(col, "back", m.copy.back, "quiet", y, {})
     return y
 end function
@@ -616,6 +670,9 @@ end function
 ' right (pinDisplaySection). MainScene's PlexSignInTask drives it.
 function buildPlex(col as Object) as Float
     state = m.top.plexState
+    ' TRY AGAIN on the "can't reach" screen looks for servers again with the
+    ' sign-in already made: no code this time, so no code on screen.
+    if state = "finding" and m.top.plexCode = "" then return buildWaiting(col, m.copy.plexFinding)
     code = m.top.plexCode
     if code = "" then code = "----"
     waiting = m.copy.plexWaiting
@@ -715,7 +772,10 @@ sub activate(id as String)
         if c.id = id and not c.enabled then return
     end for
     if id = "plex" then
+        m.helpBefore = invalid
         m.top.done = "plex"
+    else if id = "tryAgain" then
+        helpTryAgain()
     else if id = "plexCreds" then
         m.kind = "plex"
         go("plexCreds")
@@ -768,7 +828,9 @@ end sub
 
 ' BACK and CANCEL, and the remote's Back: one step back, as upstream's buttons.
 function goBack() as Boolean
-    if m.auth = "checking" then
+    if m.auth = "" and m.help <> invalid then
+        helpBack()
+    else if m.auth = "checking" then
         stopTask()
         stopPlexTask()
         m.auth = ""
@@ -788,6 +850,11 @@ function goBack() as Boolean
         m.auth = ""
         m.top.plexCancel = true
         go("picker")
+        ' CANCEL on a TRY AGAIN's search is back on the screen it left.
+        if m.helpBefore <> invalid then
+            m.help = m.helpBefore
+            m.helpBefore = invalid
+        end if
         render()
     else if m.screen = "find" then
         go("picker")
@@ -814,6 +881,8 @@ sub go(nextScreen as String)
     if m.fixtureTimer <> invalid then m.fixtureTimer.control = "stop"
     m.auth = ""
     m.checkingLabel = ""
+    m.help = invalid
+    m.helpServer = invalid
     m.discovery = "idle"
     m.flowMessage = ""
     m.authError = ""
@@ -887,6 +956,9 @@ end sub
 sub checkServer(address as String, label as String)
     m.flowMessage = ""
     m.authError = ""
+    m.help = invalid
+    m.probeAddress = address
+    m.probeLabel = label
     m.checkingLabel = label
     m.auth = "checking"
     m.focusId = ""
@@ -1080,7 +1152,17 @@ sub onTaskStatus()
         m.top.done = m.kind
     else if status = "error" then
         message = t.message
+        unreachable = t.unreachable
         stopTask()
+        if m.auth = "checking" and unreachable then
+            ' Nothing answered at the address: the "can't reach" screen, with the
+            ' reason and the address that was tried.
+            m.auth = ""
+            m.checkingLabel = ""
+            m.focusId = ""
+            showHelp({ kind: "serverUnreachable", backend: m.kind, reason: message, address: m.probeAddress })
+            return
+        end if
         if m.auth = "quick" or m.auth = "signing" then
             m.authError = message
         else
@@ -1136,11 +1218,77 @@ sub onPlexTaskStatus()
         m.top.done = "plexSignedIn"
     else if status = "error" then
         message = t.message
+        problem = t.problem
         stopPlexTask()
-        m.authError = message
         m.auth = ""
         m.focusId = ""
+        if NxConnectHelpIsProblem(problem) then
+            ' Signed in, but plex.tv listed no server or didn't answer.
+            showHelp(problem)
+            return
+        end if
+        m.authError = message
         render()
+    end if
+end sub
+
+' ── The "can't reach your server" screen ────────────────────────────────────
+
+' Puts it up for a problem (SignInFlow.brs, NxConnectHelp). A Jellyfin or Emby
+' address keeps what TRY AGAIN checks again; a Plex problem is MainScene's to
+' retry.
+sub showHelp(problem as Object)
+    stopTask()
+    m.auth = ""
+    m.checkingLabel = ""
+    m.helpServer = invalid
+    if problem.kind = "serverUnreachable" then
+        m.kind = NxToStr(problem.backend)
+        ' The address screens are where the viewer was; anywhere else (the sign-in
+        ' tour's made-up problem) BACK and a failed TRY AGAIN need one.
+        if m.screen <> "find" and m.screen <> "type" then m.screen = "type"
+        m.helpServer = { address: NxToStr(problem.address), label: m.probeLabel }
+        if m.helpServer.label = "" then m.helpServer.label = m.helpServer.address
+    else if m.screen <> "picker" and m.screen <> "plexCreds" then
+        m.screen = "picker"
+    end if
+    m.help = NxConnectHelp(problem)
+    ' What BACK does for a Plex problem: sign out a sign-in made just now, or
+    ' leave a returning viewer's saved one alone (MainScene).
+    m.helpBackAction = NxConnectHelpBackAction(problem)
+    m.focusId = ""
+    render()
+end sub
+
+' TRY AGAIN: a Jellyfin or Emby address is checked again; for Plex, MainScene
+' looks for the servers again with the sign-in it already has, no new code.
+sub helpTryAgain()
+    s = m.helpServer
+    if s <> invalid then
+        checkServer(s.address, s.label)
+    else
+        m.helpBefore = m.help
+        m.top.done = "helpRetry"
+    end if
+end sub
+
+' BACK: Jellyfin and Emby go to the address, filled in, to fix it. Plex drops
+' a sign-in made just now (MainScene signs out) and goes back to the first
+' choices. A returning viewer's saved sign-in failing to load is never signed
+' out by BACK: MainScene takes the screen down and the failed launch's own
+' screen is back.
+sub helpBack()
+    s = m.helpServer
+    if s <> invalid then
+        go("type")
+        m.address = s.address
+        render()
+    else if m.helpBackAction = "leave" then
+        m.top.done = "helpLeave"
+    else
+        go("picker")
+        render()
+        m.top.done = "helpBack"
     end if
 end sub
 
@@ -1198,6 +1346,12 @@ end sub
 sub onNotice()
     m.authError = m.top.notice
     if m.screen = "picker" and m.auth = "" then render()
+end sub
+
+sub onHelp()
+    problem = m.top.help
+    if not NxConnectHelpIsProblem(problem) then return
+    showHelp(problem)
 end sub
 
 ' Plex's code, as MainScene's PlexSignInTask reports it.

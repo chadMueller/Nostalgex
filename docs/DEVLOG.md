@@ -15,6 +15,50 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Open.** Android freezes at the first guide build after the update, Apple TV waits for the found-franchise pass. The iCloud style merge of number maps is not wired on Android (the map rides Auto Backup with the other settings).
 
+## 2026-12-08 (Roku: the "can't reach your server" screen, review fixes)
+
+**Why.** The Apple TV's ConnectHelp screen (what failed, numbered steps, TRY AGAIN, BACK) was ported to the Roku on branch `roku/unreachable-help` (PR #355). A review found the port crashed and BACK did the wrong thing in four places.
+
+**Changed.**
+- `MainScene.xml` now includes `SignInFlow.brs` and `MediaBrowserApi.brs`. `MainScene.brs` called `NxConnectHelpMark` without them, which stops the app with runtime error &he0 on a link-code sign-in that finds no server, at a launch with an unreachable saved server, and after TRY AGAIN on the email and password sign-in. It is also what turned the Roku CI job red.
+- BACK read the sign-in's mark with `type(...) = "Boolean"`. After the problem goes through the `help` node field the value comes back as `roBoolean`, so BACK always signed out, saved sign-in included. It reads `NxSignInIsBool` now.
+- TRY AGAIN with plex.tv still down left the screen for CONNECT TO PLEX. `PlexSignInTask` has an `afterHelp` field, set by TRY AGAIN, and a plex.tv that doesn't answer then reports the plex.tv case, so the screen stays. A plain launch keeps its one error line.
+- A password sign-in counted as saved after one TRY AGAIN, so BACK on NO PLEX SERVER kept the account. TRY AGAIN on the screen ConnectView put up itself now keeps the sign-in fresh.
+- The cold-boot seed's `ready` no longer clears the fresh mark (found by the PR's bot review): TRY AGAIN on a library load shows the seed first, and BACK on the next failure signed out nothing.
+- The library load counts only the servers switched on (`NxServersTried`), as the Apple TV counts the servers it probed. A switched-off own server no longer makes the screen talk about the viewer's server.
+
+**Corrected.** The third commit's message says a server asleep after a TV restart shows this screen. It does not: a server that has been reached before is not probed again, and the viewer gets "Couldn't read the library on ..." instead. The screen comes up for a saved sign-in whose server was never reached, or whose plex.tv server list didn't load. The code comment and the PR text say so now; the pushed commit is as it was.
+
+**Tested.** `SignInFlowTests` gained cases for a boxed `roBoolean` mark (made by hand, since the interpreter doesn't box), the same through a node field, and the tried-server counts. The interpreter passes a plain Boolean through a node field, so the boxed cases are what catch the bug off a TV: on the old BACK code the boxed-false case fails ("signOut", wanted "leave"), on the new one the suite passes.
+
+**State.** On a Streaming Stick Plus (a sideload in its own data space, signed in from a seed whose server has no address, so the load ends on the screen): the app runs through to CAN'T REACH PLEX.TV with no runtime error, BACK prints "keeping the saved sign-in" and shows the old failed-launch screen, and a relaunch comes back to the same screen, not to CONNECT YOUR SERVER. That run is the library-load path with a saved sign-in. The password sign-in's TRY AGAIN, the fresh BACK that signs out, and the switched-off server count are covered by the unit cases only, not run on a TV.
+## 2026-12-08 (Web tuner and Docker: the guide stripe beside the collections is named)
+
+**Why.** The Apple TV names the stripe beside CH 400-499 MY COLLECTIONS and CH 310-399 FRANCHISES (branch `appletv/collections-stripe-label`). The web guide drew a plain, unnamed stripe for both.
+
+**Proved first, on origin/main (headless, the franchise smoke's lineup).** CH 400 TOM HANKS sat in no package, and so did the franchise collections CH 310 ALIEN SAGA and CH 314 VOYAGER MIX: `guidePackageEntries` added only the found franchises to FRANCHISES, so the server's franchise collections broke the stripe into unnamed pieces (300-301 FRANCHISES, 310 plain, 311-313 FRANCHISES, 314 and 400 plain). The package list had no MY COLLECTIONS row.
+
+**Changed (branch `web/my-collections-stripe`, not pushed).** `guidePackageEntries` in `plex-tuner.html`: FRANCHISES now also takes the franchise collections (every runtime channel with category franchises), and a MY COLLECTIONS entry takes the viewer's own collections (category custom, CH 400-499). It is a guide entry only; the CHANNELS & BUNDLES rows and the stored bundle ids are unchanged. The Apple TV's second fix, keeping the collection packages during a refresh, has no web counterpart: the web builds its guide entries from the live channels each time.
+
+**Tests.** A new "the guide's stripes" section in `scripts/franchise-channels-browser-smoke.mjs` (`ONLY=stripes` runs just it); it failed 5 checks before the change and passes after, with the full smoke at 61 checks.
+
+**Not changed.** A package of one row (CH 400 alone here) is too short to show its rotated name; the stripe is named and coloured, the label is clipped. The jump list names it.
+## 2026-12-08 (Web tuner and Docker: the can't reach your server screen)
+
+**Why.** `no_reachable_server` is the top connect failure on the Apple TV app, and the web tuner showed the same cases as one amber line on the start screen ("couldn't reach your Plex server ... then try again") with no steps and no way to look again without a new code. The Apple TV branch `appletv/unreachable-help` has the screen; this is its port, parity rule: same words.
+
+**Changed (branch `web/unreachable-help`, not pushed).** `web-tuner.html` has a new connect screen, `help`: title, one lead line, numbered steps, one footer line, TRY AGAIN (focused first) and BACK. It is shown for a Plex sign-in that was approved but found no server it could reach (your own server didn't answer, only a shared one, nothing on the account, plex.tv's list failed) and for a Jellyfin or Emby address that didn't answer (nothing answered, too slow, offline), with the address as typed. The words and the decisions are in `scripts/nostalgex-signin.js` (`HELP`, `plexProblem`, `connectHelp`, `checkFailure`), the numbered list is in `tuner/signin.css`.
+- **TRY AGAIN** on a Plex screen runs the same discovery again from the account token, held in memory only (a script variable, never in either storage, dropped by BACK, CANCEL or any way back to the start screen). It makes no new code. On an address it checks the same address again. BACK on an address is the address screen with the address kept.
+- **Words** are the Apple TV's, with "this Apple TV" as "this device" and "press" as "click" (the web's existing words for both).
+- **One step is the web's own.** On a page served over https (the hosted tuner) the third address step, "Use http:// unless you set up HTTPS.", is "This page only reaches https addresses.", because an https page can't reach plain http. A page served over http (the Docker tuner) says the Apple TV's step.
+- **Two failures keep their one amber line** and don't get the screen: a server that answered but isn't Jellyfin or Emby, and the browser's own block on an http or private address from the hosted page. Neither is changed by TRY AGAIN, and their line already says the fix.
+- The four old Plex lines in `COPY` (`plexNoServer`, `plexOwnUnreachable`, `plexSharedUnreachable`, `plexFindFailed`) are gone.
+- No telemetry: the web tuner sends no connect events, so there are no reason codes to keep and nothing about servers or addresses leaves the page.
+
+**Tests.** `npm run test:signin` (the words, which failures are the screen's, and, with `CONNECT_HELP_SWIFT=<ConnectHelp.swift>`, word for word against the Apple TV file) and `npm run test:unreachable-help:browser` (headless, hosted and over http, 390x844, 768x1024, 1280x800 and 960x540 at DPR 2; needs `PLAYWRIGHT=`).
+
+**Half-done.** A Plex account with two or more servers still goes straight to the tuner page's own server picker, as before, without testing them first; the Apple TV tests all of them and shows "Plex found 3 servers, but none answered." That case is not ported. Roku has its own copy of the old Plex lines (`roku/components/PlexSignInTask.brs`) and needs the port.
+
 ## 2026-12-07 (Roku 1.0.16 is live: the go-live sync)
 
 **Shipped.** Roku 1.0.16 (build 16) is on the Roku Channel Store, published 2026-12-07 (Pacific, Dec 8 UTC). It holds OPEN ON WEATHER, the holiday banner at the channel name's size at every GUIDE TEXT SIZE step, and the fix for the 0% loading ring that stayed over a playing picture after CH 299 (the keep-awake Video node's own spinner, hidden by `enableUI="false"`). Tag `roku-v1.0.16` on `1b8e2935` (PR #349), signed package recorded in `roku/releases.tsv` (PR #351).

@@ -181,6 +181,22 @@ sealed interface ConnectStep {
     data class SigningIn(val server: CheckedServer) : ConnectStep
     /** I-057: the address of a Plex server that needs no plex.tv sign-in; `checking` while its /identity and libraries are asked. */
     data class LocalPlex(val checking: Boolean = false) : ConnectStep
+    /** The "can't reach your server" screen (ConnectHelp). `kind` and `label` are what TRY AGAIN checks again on Jellyfin and Emby; Plex has neither. */
+    data class Help(val help: ConnectHelp, val kind: String? = null, val label: String = "") : ConnectStep
+
+    companion object {
+        /**
+         * Where an address that answered, but isn't a Jellyfin or Emby server, shows its line: the address
+         * screen, from the one it was typed on or from the help screen's TRY AGAIN (Apple TV's
+         * SettingsView.checkServer drops the help and shows the line on the address). Anything else
+         * (the find screen's own pick) goes back to find.
+         */
+        fun afterNotAServer(from: ConnectStep?, kind: String): ConnectStep = when {
+            from is TypeAddress -> from
+            from is Help && from.help.problem is ConnectHelp.Problem.ServerUnreachable -> TypeAddress(kind)
+            else -> Find(kind)
+        }
+    }
 }
 
 /** LAN discovery on the find screen. */
@@ -1080,6 +1096,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun showPicker(error: String? = null) {
         signInJob?.cancel()
         connectJob?.cancel()
+        plexHelpToken = null
         screen = Screen.Connect(ConnectStep.Picker, error = error)
     }
 
@@ -1089,6 +1106,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** CONNECT TO PLEX: the plex.tv/link code. */
     fun signIn() {
         signInJob?.cancel()
+        plexHelpToken = null
         track(AnalyticsEvent.ConnectStarted(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN))
         screen = Screen.SignIn(null)
         signInJob = scope.launch {
@@ -1103,41 +1121,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     delay(PlexPinWait.POLL_MS)
                     val token = runCatching { plex.pollPin(pin) }.getOrNull()
                     if (token != null) {
-                        endBackgroundWork()
-                        mbServer = null
-                        screen = Screen.Loading("FINDING YOUR SERVERS")
-                        // Every reachable server, shared ones too, as the Apple TV finds them: with
-                        // more than one, the viewer picks (ServerPickerView).
-                        val servers = try {
-                            plex.discoverServers(token, includeShared = true)
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Server discovery failed", e)
-                            nudgeLaunch = nudgeLaunch.copy(hadConnectError = true)
-                            track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, "server_discovery"))
-                            screen = Screen.Failed("Signed in, but couldn't reach plex.tv to find your servers. Check your connection and Retry.")
-                            return@launch
-                        }
-                        // AppState.recoverPlexServersIfNeeded's words.
-                        if (servers.isEmpty()) {
-                            track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, if (plex.lastServerCount == 0) "no_server" else "unreachable"))
-                            screen = Screen.Failed(
-                                if (plex.lastServerCount == 0) "Signed in, but no Plex Media Server was found on your account."
-                                else "Signed in, but couldn't reach your Plex server from this network (${plex.lastServerCount} found, none reachable). Make sure it's running, then Retry.",
-                            )
-                            return@launch
-                        }
-                        Log.i(TAG, "SERVERS ${servers.size} reachable (${servers.count { it.owned }} owned)")
-                        track(AnalyticsEvent.ConnectCompleted(AnalyticsBackend.PLEX, servers.size))
-                        if (servers.size > 1) {
-                            // Held until the picker confirms, as the Apple TV does: the token is
-                            // saved together with the chosen servers.
-                            pendingPlexToken = token
-                            screen = Screen.ChooseServers(servers)
-                        } else {
-                            forgetFailuresUnlessShared(servers.map { ServerSharing.Ref(it.machineIdentifier, it.url) })
-                            prefs.saveAccountSignIn(token, servers)
-                            chooseLibrariesOrScan()
-                        }
+                        runPlexDiscovery(token)
                         return@launch
                     }
                     // An approval on the last poll still counts; after it, a new code.
@@ -1152,6 +1136,83 @@ class AppModel(private val context: Context) : Playback.Listener {
                 screen = Screen.SignIn(null, "COULD NOT REACH PLEX.TV. CHECK YOUR CONNECTION")
             }
         }
+    }
+
+    /**
+     * The servers the account reaches once the code is approved, or again from TRY AGAIN on the
+     * "can't reach" screen. Nothing reachable keeps the token in memory and puts that screen up
+     * (ConnectHelp); the analytics reasons are the same ones as before it.
+     */
+    private suspend fun runPlexDiscovery(token: String) {
+        endBackgroundWork()
+        mbServer = null
+        screen = Screen.Loading("FINDING YOUR SERVERS")
+        // Every reachable server, shared ones too, as the Apple TV finds them: with
+        // more than one, the viewer picks (ServerPickerView).
+        val servers = try {
+            plex.discoverServers(token, includeShared = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Server discovery failed", e)
+            nudgeLaunch = nudgeLaunch.copy(hadConnectError = true)
+            plexDiscoveryFailed(token, ConnectHelp.Problem.PlexTVUnreachable, "server_discovery")
+            return
+        }
+        // AppState.recoverPlexServersIfNeeded's words, now the screen's steps.
+        if (servers.isEmpty()) {
+            plexDiscoveryFailed(
+                token,
+                ConnectHelp.plexProblem(plex.lastServerCount, plex.lastOwnedCount),
+                if (plex.lastServerCount == 0) "no_server" else "unreachable",
+            )
+            return
+        }
+        plexHelpToken = null
+        Log.i(TAG, "SERVERS ${servers.size} reachable (${servers.count { it.owned }} owned)")
+        track(AnalyticsEvent.ConnectCompleted(AnalyticsBackend.PLEX, servers.size))
+        if (servers.size > 1) {
+            // Held until the picker confirms, as the Apple TV does: the token is
+            // saved together with the chosen servers.
+            pendingPlexToken = token
+            screen = Screen.ChooseServers(servers)
+        } else {
+            forgetFailuresUnlessShared(servers.map { ServerSharing.Ref(it.machineIdentifier, it.url) })
+            prefs.saveAccountSignIn(token, servers)
+            chooseLibrariesOrScan()
+        }
+    }
+
+    private fun plexDiscoveryFailed(token: String, problem: ConnectHelp.Problem, reason: String) {
+        track(AnalyticsEvent.ConnectFailed(AnalyticsBackend.PLEX, reason))
+        plexHelpToken = token
+        go(ConnectStep.Help(ConnectHelp.of(problem)))
+    }
+
+    /** The plex.tv token from a sign-in whose servers didn't answer, so TRY AGAIN needs no new code. Memory only; BACK and sign-out drop it. */
+    private var plexHelpToken: String? = null
+
+    /** TRY AGAIN on the "can't reach" screen: Plex looks for the servers again; Jellyfin and Emby check the address again. A new connect attempt, counted as before. */
+    fun retryHelp() {
+        val help = connect?.step as? ConnectStep.Help ?: return
+        val problem = help.help.problem
+        if (problem is ConnectHelp.Problem.ServerUnreachable) {
+            checkServer(help.kind ?: return, problem.address, help.label)
+            return
+        }
+        val token = plexHelpToken ?: return
+        signInJob?.cancel()
+        track(AnalyticsEvent.ConnectStarted(AnalyticsBackend.PLEX, AnalyticsConnectMethod.PIN))
+        signInJob = scope.launch { runPlexDiscovery(token) }
+    }
+
+    /** BACK on that screen: Plex to the picker, Jellyfin and Emby to the address, filled in, to fix it. */
+    private fun helpBack(help: ConnectStep.Help) {
+        val problem = help.help.problem
+        if (problem is ConnectHelp.Problem.ServerUnreachable && help.kind != null) {
+            lastAddress = problem.address
+            typeAddress(help.kind)
+        } else showPicker()
     }
 
     // ── LOCAL SERVER (NO PLEX.TV), I-057 ─────────────────────────────────
@@ -1227,6 +1288,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     fun enterDemoMode() {
         signInJob?.cancel()
         connectJob?.cancel()
+        plexHelpToken = null
         Log.i(TAG, "DEMO MODE")
         demoMode = true
         Analytics.setDemoMode(true)
@@ -1313,6 +1375,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             is ConnectStep.SigningIn -> usePassword(step.server)
             // Back from the local address goes to the Plex code again.
             is ConnectStep.LocalPlex -> signIn()
+            is ConnectStep.Help -> helpBack(step)
         }
     }
 
@@ -1353,13 +1416,17 @@ class AppModel(private val context: Context) : Playback.Listener {
         val trimmed = address.trim()
         if (trimmed.isEmpty()) return
         connectJob?.cancel()
-        val from = (connect?.step as? ConnectStep.TypeAddress) ?: ConnectStep.Find(kind)
+        val from = ConnectStep.afterNotAServer(connect?.step, kind)
+        // TRY AGAIN checks the address again: the address screen shows it filled in, to fix.
+        if (connect?.step is ConnectStep.Help) lastAddress = trimmed
         go(ConnectStep.Checking(kind, label))
         connectJob = scope.launch {
             val server = try {
                 mediaBrowser.check(trimmed)
             } catch (e: java.io.IOException) {
-                go(from, message = unreachableMessage(e, MediaBrowserClient.displayName(kind)))
+                // Nothing answered: the steps to check, not one line (a wrong kind of answer, below, stays a line).
+                val backend = MediaBrowserClient.displayName(kind)
+                go(ConnectStep.Help(ConnectHelp.of(ConnectHelp.Problem.ServerUnreachable(backend, unreachableMessage(e, backend), trimmed)), kind, label))
                 return@launch
             }
             if (server == null) {

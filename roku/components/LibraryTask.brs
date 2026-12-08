@@ -404,8 +404,15 @@ sub loadLibrary()
             return
         end if
         if missing = invalid then
+            m.top.problem = { kind: "plexTVUnreachable" }
             fail("Can't reach plex.tv to find your servers. Check the TV's internet connection, then press OK to try again.")
         else
+            ' How many servers it tried and how many of those are the viewer's own decide
+            ' which steps the screen gives (NxConnectHelp). Only the servers that are on:
+            ' one switched off in Settings was never tried, as the Apple TV counts the
+            ' servers it probed.
+            tried = NxServersTried(servers, serversOn)
+            m.top.problem = { kind: "plexUnreachable", totalServers: tried.total, ownedServers: tried.owned }
             fail("None of your Plex servers answered over a secure (HTTPS) connection. In Plex, set Settings > Network > Secure connections to Preferred. Press OK to try again.")
         end if
         return
@@ -916,7 +923,7 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     end for
     ' Entries no package switch owns: collection channels ride on no package.
     jumps = []
-    if customCollectionIDs.Count() > 0 then jumps.Push({ name: "OTHER COLLECTIONS", ids: customCollectionIDs })
+    if customCollectionIDs.Count() > 0 then jumps.Push({ name: "MY COLLECTIONS", ids: customCollectionIDs })
     guide = {
         channels: out, builtAt: builtAt&, watershed: builtWatershed, episodeOrder: NxEpisodeOrder(), poolsFingerprint: fingerprint, items: items.Count(), bundles: bundleList, enabledBundles: bundles, jumps: jumps,
         franchises: franchiseRows, franchiseOverCap: franchiseOverCap, franchiseCapacity: NxFranchiseCapacity(),

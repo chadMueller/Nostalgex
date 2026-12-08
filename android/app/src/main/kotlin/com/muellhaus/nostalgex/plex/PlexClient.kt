@@ -51,6 +51,9 @@ class PlexClient(private val clientId: String, versionName: String) {
     /** How many servers the last discovery found, reachable or not, for the error that says so. */
     var lastServerCount = 0
         private set
+    /** How many of those the account owns, so the error can tell your server from a shared one. */
+    var lastOwnedCount = 0
+        private set
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -126,6 +129,7 @@ class PlexClient(private val clientId: String, versionName: String) {
             .filter { r -> (r["provides"] as? JsonPrimitive)?.content?.split(',')?.contains("server") == true }
             .also { lastServerCount = it.size }
         val owned = resources.filter { (it["owned"] as? JsonPrimitive)?.booleanOrNull == true }
+        lastOwnedCount = owned.size
         (if (includeShared) resources else owned.ifEmpty { resources }).map { r ->
             async {
                 val token = (r["accessToken"] as? JsonPrimitive)?.content ?: accountToken
