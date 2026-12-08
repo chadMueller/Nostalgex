@@ -15,7 +15,7 @@
  * choices; checks the section at phone, tablet, desktop and 960x540 (clicks only, as a TV
  * browser has no keys); and times a rebuild on a 10,000-episode library.
  *
- * Negative control: NX_TUNER_HTML=/path serves another copy of the page (origin/main's) in
+ * ONLY=<words> runs only the sections whose name has them (ONLY=stripes). Negative control: NX_TUNER_HTML=/path serves another copy of the page (origin/main's) in
  * place of plex-tuner.html; it must fail. SHOTS=/dir saves screenshots.
  *
  * Needs Playwright (not a dependency): PLAYWRIGHT=/path/to/playwright/index.mjs, or a
@@ -250,6 +250,7 @@ const guideFranchiseNumbers = (page) => page.evaluate(() => CHANNELS.filter((c) 
 
 /** One section of the test. A page that cannot do the thing at all is a failure with a name, not a stack trace. */
 async function block(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;   // ONLY=stripes runs just that section
   try {
     await fn();
   } catch (err) {
@@ -279,6 +280,56 @@ await block("the page against the Apple TV", async () => {
   check("the guide shows the classics at CH 300 and 301 and the rest from 310", nums[0] === 300 && nums[1] === 301 && nums[2] === 310, JSON.stringify(nums));
   if (shots) await page.screenshot({ path: join(shots, "franchises-guide-desktop.png") });
   await ctx.close();
+});
+
+// 1b. The guide's stripes: the franchise block is FRANCHISES, the viewer's own collections are MY COLLECTIONS.
+// The Apple TV names every stripe beside CH 310-399 and CH 400-499 (CollectionCategory.displayName); a channel in
+// no package draws a plain, unnamed stripe (Discord, 2026-12-08).
+await block("the guide's stripes", async () => {
+  const { ctx, page, errors } = await openPage("desktop");
+  await settled(page);
+  const read = () => page.evaluate(() => {
+    const channels = getEnabledChannels();
+    return {
+      stripes: guideStripeGroups().map((g) => ({ pkg: g.pkg ? g.pkg.name : null, from: channels[g.first].number, to: channels[g.first + g.count - 1].number })),
+      list: packageListTargets().map((t) => `${t.name}@${t.ch.number}`),
+    };
+  });
+  const got = await read();
+  const stripeOf = (n) => got.stripes.find((g) => g.from <= n && n <= g.to);
+  const wantFranchises = scenario.expected.channels.filter((c) => c.kind !== "otherCollection").map((c) => c.number);
+  const wantOthers = scenario.expected.channels.filter((c) => c.kind === "otherCollection").map((c) => c.number);
+  for (const n of wantFranchises) check(`CH ${n} (a franchise channel) is in the FRANCHISES stripe`, (stripeOf(n) || {}).pkg === "FRANCHISES", JSON.stringify(stripeOf(n)));
+  for (const n of wantOthers) check(`CH ${n} (a viewer's own collection) is in the MY COLLECTIONS stripe`, (stripeOf(n) || {}).pkg === "MY COLLECTIONS", JSON.stringify(stripeOf(n)));
+  check("no stripe from CH 300 up is unnamed (CH 299, LOCAL WEATHER, is in no package, as before)", got.stripes.every((g) => g.pkg || g.to < 300), JSON.stringify(got.stripes.filter((g) => !g.pkg)));
+  check("the package list names MY COLLECTIONS, at the first of the viewer's collections",
+    got.list.some((t) => t === `MY COLLECTIONS@${Math.min(...wantOthers)}`), JSON.stringify(got.list));
+  check("the package list names FRANCHISES once", got.list.filter((t) => t.startsWith("FRANCHISES@")).length === 1, JSON.stringify(got.list));
+  // A look: CH 310 to 400, the four stripes' edges in one screen.
+  await page.evaluate(() => {
+    const ch = getEnabledChannels().find((c) => c.number === 312);
+    const row = ch && document.querySelector('#grid-body > .grid-row[data-channel-id="' + ch.id + '"]');
+    if (row) row.scrollIntoView({ block: "center" });
+  });
+  await page.waitForTimeout(300);
+  if (shots) await page.screenshot({ path: join(shots, "guide-stripes-desktop.png") });
+  await page.evaluate(() => openPackageList());
+  await page.waitForTimeout(200);
+  if (shots) await page.screenshot({ path: join(shots, "package-list-desktop.png") });
+  check("no page errors", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+  for (const [name, w, h] of [["phone", 390, 844], ["tv960", 960, 540]]) {
+    const o = await openPage(name);
+    await settled(o.page);
+    await o.page.evaluate(() => {
+      const ch = getEnabledChannels().find((c) => c.number === 312);
+      const row = ch && document.querySelector('#grid-body > .grid-row[data-channel-id="' + ch.id + '"]');
+      if (row) row.scrollIntoView({ block: "center" });
+    });
+    await o.page.waitForTimeout(300);
+    if (shots) await o.page.screenshot({ path: join(shots, `guide-stripes-${name}.png`) });
+    await o.ctx.close();
+  }
 });
 
 // 2. Settings, by click.
