@@ -3,6 +3,23 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-08 (Roku: the "can't reach your server" screen, review fixes)
+
+**Why.** The Apple TV's ConnectHelp screen (what failed, numbered steps, TRY AGAIN, BACK) was ported to the Roku on branch `roku/unreachable-help` (PR #355). A review found the port crashed and BACK did the wrong thing in four places.
+
+**Changed.**
+- `MainScene.xml` now includes `SignInFlow.brs` and `MediaBrowserApi.brs`. `MainScene.brs` called `NxConnectHelpMark` without them, which stops the app with runtime error &he0 on a link-code sign-in that finds no server, at a launch with an unreachable saved server, and after TRY AGAIN on the email and password sign-in. It is also what turned the Roku CI job red.
+- BACK read the sign-in's mark with `type(...) = "Boolean"`. After the problem goes through the `help` node field the value comes back as `roBoolean`, so BACK always signed out, saved sign-in included. It reads `NxSignInIsBool` now.
+- TRY AGAIN with plex.tv still down left the screen for CONNECT TO PLEX. `PlexSignInTask` has an `afterHelp` field, set by TRY AGAIN, and a plex.tv that doesn't answer then reports the plex.tv case, so the screen stays. A plain launch keeps its one error line.
+- A password sign-in counted as saved after one TRY AGAIN, so BACK on NO PLEX SERVER kept the account. TRY AGAIN on the screen ConnectView put up itself now keeps the sign-in fresh.
+- The cold-boot seed's `ready` no longer clears the fresh mark (found by the PR's bot review): TRY AGAIN on a library load shows the seed first, and BACK on the next failure signed out nothing.
+- The library load counts only the servers switched on (`NxServersTried`), as the Apple TV counts the servers it probed. A switched-off own server no longer makes the screen talk about the viewer's server.
+
+**Corrected.** The third commit's message says a server asleep after a TV restart shows this screen. It does not: a server that has been reached before is not probed again, and the viewer gets "Couldn't read the library on ..." instead. The screen comes up for a saved sign-in whose server was never reached, or whose plex.tv server list didn't load. The code comment and the PR text say so now; the pushed commit is as it was.
+
+**Tested.** `SignInFlowTests` gained cases for a boxed `roBoolean` mark (made by hand, since the interpreter doesn't box), the same through a node field, and the tried-server counts. The interpreter passes a plain Boolean through a node field, so the boxed cases are what catch the bug off a TV: on the old BACK code the boxed-false case fails ("signOut", wanted "leave"), on the new one the suite passes.
+
+**State.** On a Streaming Stick Plus (a sideload in its own data space, signed in from a seed whose server has no address, so the load ends on the screen): the app runs through to CAN'T REACH PLEX.TV with no runtime error, BACK prints "keeping the saved sign-in" and shows the old failed-launch screen, and a relaunch comes back to the same screen, not to CONNECT YOUR SERVER. That run is the library-load path with a saved sign-in. The password sign-in's TRY AGAIN, the fresh BACK that signs out, and the switched-off server count are covered by the unit cases only, not run on a TV.
 ## 2026-12-08 (Web tuner and Docker: the guide stripe beside the collections is named)
 
 **Why.** The Apple TV names the stripe beside CH 400-499 MY COLLECTIONS and CH 310-399 FRANCHISES (branch `appletv/collections-stripe-label`). The web guide drew a plain, unnamed stripe for both.

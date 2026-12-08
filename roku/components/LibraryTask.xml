@@ -30,6 +30,10 @@
     <!-- firstRun after a library was saved before: the OS cleared it. -->
     <field id="savedBefore" type="boolean" value="false" />
     <field id="message" type="string" value="" />
+    <!-- With status "error" on a first load that reached no Plex server: the
+         "can't reach your server" screen's problem (SignInFlow.brs,
+         NxConnectHelp). Empty for any other error, which `message` explains. -->
+    <field id="problem" type="assocarray" />
     <!-- The stall watch (source/util/LoadStall.brs), as upstream's
          withLibraryLoadStallWatch: scanning is true while a server's library
          is read, scanAnswers counts its answers, and stopWaiting set to

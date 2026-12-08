@@ -18,6 +18,12 @@
     <field id="plexCode" type="string" onChange="onPlex" />
     <!-- Set when the viewer cancels the Plex code: MainScene stops its task. -->
     <field id="plexCancel" type="boolean" alwaysNotify="true" />
+    <!-- The "can't reach your server" screen (SignInFlow.brs, NxConnectHelp),
+         set by MainScene for a Plex sign-in or load that found no server it
+         could use: a problem as NxConnectHelp takes it. TRY AGAIN and BACK
+         come back through done as "helpRetry" and "helpBack". A Jellyfin or
+         Emby address that doesn't answer puts the same screen up from inside. -->
+    <field id="help" type="assocarray" alwaysNotify="true" onChange="onHelp" />
     <!-- tests/signin only: "none" or "several" stands in for the network
          search, as upstream's -uiTestDiscovery. -->
     <field id="discoveryFixture" type="string" />

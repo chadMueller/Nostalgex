@@ -8,6 +8,8 @@
 ' Launch arguments (ECP: POST /launch/dev?discovery=none):
 '   discovery=none|several   stands in for the network search
 '                            (upstream's -uiTestDiscovery)
+'   help=owned|owned3|shared|shared3|none|plextv|jellyfin|emby
+'                            the "can't reach your server" screen
 '   picker=1                 the Plex library picker over made-up servers
 '   plexerror=1              the made-up Plex code expires after 3 s
 ' CONNECT TO PLEX shows a made-up plex.tv/link code: the tour runs no Plex
