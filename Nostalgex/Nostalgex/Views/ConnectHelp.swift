@@ -141,12 +141,18 @@ struct ConnectHelp: Equatable {
         static let serverFooter = "Then press TRY AGAIN, or BACK to change the address."
 
         static var all: [String] {
-            let kinds: [MediaBackendKind] = [.jellyfin, .emby]
-            return [tryAgain, plexTitle, plexLead(found: 1), plexLead(found: 2), plexFooter,
-                    sharedTitle, sharedLead(found: 1), sharedLead(found: 3),
-                    noServerTitle, noServerLead, plexTVTitle, plexTVLead, serverFooter]
-                + plexSteps + sharedSteps + noServerSteps + plexTVSteps
-                + kinds.flatMap { [serverTitle($0)] + serverSteps($0) }
+            var lines: [String] = [tryAgain, plexTitle, plexLead(found: 1), plexLead(found: 2), plexFooter]
+            lines += [sharedTitle, sharedLead(found: 1), sharedLead(found: 3)]
+            lines += [noServerTitle, noServerLead, plexTVTitle, plexTVLead, serverFooter]
+            lines += plexSteps
+            lines += sharedSteps
+            lines += noServerSteps
+            lines += plexTVSteps
+            for kind in [MediaBackendKind.jellyfin, .emby] {
+                lines.append(serverTitle(kind))
+                lines += serverSteps(kind)
+            }
+            return lines
         }
     }
 }

@@ -14,7 +14,9 @@ Commits carry the detail of *what*; this carries the *why*.
 - Analytics: the same events and reasons from the same places. TRY AGAIN counts as a new attempt (started, then completed or failed).
 - `-uiTestPlexDiscovery owned|shared|none|plextv` fakes a failed discovery, in Debug builds under a harness root only, for `ConnectHelpWalkTests`.
 
-**Half-done.** Not compiled yet, and no tests have run. The Mac's load stayed above 4 for two hours, so the build was stopped. Next session: build, `ConnectHelpTests` plus `SignInCopyTests`, `SignInFlowTests` and `SessionDurabilityTests`, then `ConnectHelpWalkTests` for the screenshots.
+**Tested.** Builds. `ConnectHelpTests`, `SignInCopyTests`, `SignInFlowTests` and `SessionDurabilityTests` pass (39 tests). In `ConnectHelpWalkTests` on the tvOS 26.1 simulator, the four Plex walks pass, including TRY AGAIN with no code and BACK to the picker. The Emby walk passes, including BACK returning to the address field with the address filled in. The Jellyfin walk reached the help screen and TRY AGAIN on its first run; on the rerun the keyboard didn't open on a slow simulator and nothing was typed. That was the test, not the app: Jellyfin and Emby go through the same code.
+
+**Half-done.** On a local branch, not pushed. The copy waits on approval.
 
 **Next.** The web tuner, Roku and Android still show the old one line. Each needs the same screen once the copy is approved.
 

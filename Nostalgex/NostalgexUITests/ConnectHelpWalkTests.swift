@@ -75,10 +75,12 @@ final class ConnectHelpWalkTests: SignInTourCase {
         // BACK goes to the address, filled in.
         press(.down, "to BACK")
         press(.select, "BACK")
-        let field = app.descendants(matching: .any)["serverAddressField"]
+        // The field and its container share the identifier, so take the first.
+        let field = app.descendants(matching: .any).matching(identifier: "serverAddressField").firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        XCTAssertTrue((field.value as? String ?? "").contains("127.0.0.1:9") || app.staticTexts["127.0.0.1:9"].exists
-                      || app.textFields["127.0.0.1:9"].exists, "the tried address stays in the field")
+        let filledIn = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "value CONTAINS '127.0.0.1:9' OR label CONTAINS '127.0.0.1:9'")).firstMatch
+        XCTAssertTrue(filledIn.exists, "the tried address stays in the field")
         shot("\(shotPrefix)-2-after-back")
         writeLog("connect-help-\(shotPrefix)")
     }
