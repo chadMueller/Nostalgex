@@ -295,6 +295,12 @@ enum DemoData {
         TestLaunchFlags.isOn("-uiTestFranchiseFixture")
     }
 
+    /// `-uiTestMyCollections`, with the franchise fixture: four of the viewer's own collections switched on
+    /// (CH 400-403), for the guide's MY COLLECTIONS stripe. Never set in a shipping run.
+    static var myCollectionsFixtureRequested: Bool {
+        ProcessInfo.processInfo.arguments.contains("-uiTestMyCollections")
+    }
+
     /// `-uiTestShortPackage`, with the franchise fixture: the DEMO package also lists a
     /// channel the sample library can't fill, so a UI test sees the amber count on its row.
     static var shortPackageFixtureRequested: Bool {
@@ -476,6 +482,10 @@ enum DemoData {
         for c in cornetto { rows.append(row(tmdb: c.tmdbID ?? "", franchiseID: nil, franchiseName: nil)) }
 
         let wick = items.filter { $0.id.hasPrefix("fx-jw-") }
+        // `-uiTestMyCollections`: the viewer's own sets switched on, four of them at CH 400-403, so the guide has
+        // a MY COLLECTIONS package to show in its stripe and jump list (Discord, 2026-12-08: the stripe beside
+        // a viewer's own collections had no name). Off by default, so the other fixture tests see what they did.
+        let myCollectionsOn = DemoData.myCollectionsFixtureRequested
         let collections = [
             DiscoveredCollection(
                 id: "fx-col-wick", title: "JOHN WICK COLLECTION", movieCount: wick.count,
@@ -489,10 +499,23 @@ enum DemoData {
             ),
             DiscoveredCollection(
                 id: "fx-col-hanks", title: "TOM HANKS", movieCount: hanks.count,
-                items: hanks, enabled: false, matchedChannel: nil, contentOverlap: nil,
+                items: hanks, enabled: myCollectionsOn, matchedChannel: nil, contentOverlap: nil,
                 category: .custom
             )
-        ]
+        ] + (myCollectionsOn ? [
+            DiscoveredCollection(
+                id: "fx-col-oscars", title: "2026 OSCAR NOMS", movieCount: hanks.count,
+                items: hanks, enabled: true, matchedChannel: nil, contentOverlap: nil, category: .custom
+            ),
+            DiscoveredCollection(
+                id: "fx-col-recs", title: "FRIDAY RECS", movieCount: cornetto.count,
+                items: cornetto, enabled: true, matchedChannel: nil, contentOverlap: nil, category: .custom
+            ),
+            DiscoveredCollection(
+                id: "fx-col-picks", title: "MY PICKS - 2026", movieCount: cornetto.count,
+                items: cornetto, enabled: true, matchedChannel: nil, contentOverlap: nil, category: .custom
+            )
+        ] : [])
 
         return FranchiseFixture(items: items, enrichment: rows, collections: collections)
     }
