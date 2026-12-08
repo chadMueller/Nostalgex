@@ -3,6 +3,24 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-08 (Roku: the Apple TV franchise rules, sticky numbers, 12 hour gate)
+
+**Why.** Apple TV 1.0.36 changed the franchise engine (branch `appletv/1.0.36-next`) and Roku has to catch up (Chad, 2026-10-21: Roku follows the Apple TV). The engine change and its Roku port ship together, or the `roku` CI job goes red on the shared golden files.
+
+**Changed (branch `roku/franchise-12h-sticky`).** A port of Apple TV 287dc27a, 95790feb, 1059455a, e4450edd, cbe792ee and e08430f1, with the shared engine, `franchises.json` (36 definitions, 17 new) and the two golden files from e1a4f910. Not channels.json v51 (2891d5f0 and 9abd3efb); that is its own change.
+- A curated franchise qualifies with 2 or more shows, or 1 show and 1 film. A found franchise needs 12 hours of films and episodes (missing runtime counts as 100 minutes a film, 22 an episode); one already kept stays under 12 hours.
+- Numbers are sticky (`franchiseNumbers` in the "guide" registry section): found franchises start at CH 311, a channel keeps its number when another comes or goes, a new one takes the next free number. ROCKY stock is CH 310.
+- Off by default: a new install starts with every franchise off. An install from before writes its former defaults (STAR TREK, FAST & FURIOUS, JASON BOURNE) down once and freezes its current numbers at the first build that has its franchises (`franchiseAwait`, `franchiseMigrated`). The existing-install signal is the registry's `librarySaved` flag, read before the build writes it.
+- Stock franchise channels hide when the library is under 12 hours; a stock fold applies only while the stock id is in the lineup.
+- Live `franchises.json`: Roku already fetches `channels.json` live (LiveChannelsTask), so `franchises.json` rides the same task (own ETag, own saved copy `nostalgex-franchises.json`, bundled version as the floor, the build key carries its version).
+- e08430f1 (franchises catch up when enrichment lands after the franchise pass) needs no code on Roku: Roku saves no franchise answer. Every build runs the franchise step over the enrichment it holds, and the load builds again when the remote enrichment step adds rows. A test holds the part that can go wrong, the sticky number: JAMES BOND appears at CH 313 with FAST & FURIOUS 311 and JOHN WICK 312 unmoved (FranchiseGuideTests).
+
+**Known shift.** The old Roku block started at CH 310 and the numbers were A to Z each build. An install's first build after this freezes the numbers from 311, so every found franchise moves up by one, once. Apple TV does the same.
+
+**Tested.** `roku/tests/run.sh` (JS smokes, golden vectors regenerated from the JS engine, every suite). Stick: see the PR.
+
+**State.** On the branch, not merged. No manifest bump (1.0.16 build 16 is the store build); the next release picks it up.
+
 ## 2026-12-08 (Roku: the "can't reach your server" screen, review fixes)
 
 **Why.** The Apple TV's ConnectHelp screen (what failed, numbered steps, TRY AGAIN, BACK) was ported to the Roku on branch `roku/unreachable-help` (PR #355). A review found the port crashed and BACK did the wrong thing in four places.

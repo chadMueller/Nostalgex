@@ -1,16 +1,22 @@
 {
-  "version": 1,
-  "verified": "2026-10-11",
-  "about": "Franchise dictionary shared by the Apple TV app (FranchiseDictionary.swift) and the web tuner (scripts/nostalgex-franchise-builder.js). Every tmdbCollectionIDs entry was verified against the live TMDB API on 2026-10-11 (collection exists and holds the films named in its note). Edit this file only; both engines read it, and scripts/franchise-golden.json pins the grouping both must produce.",
+  "version": 2,
+  "verified": "2026-12-08",
+  "about": "Franchise dictionary shared by the Apple TV app (FranchiseDictionary.swift) and the web tuner (scripts/nostalgex-franchise-builder.js). Every tmdbCollectionIDs entry was verified against the live TMDB API (collection exists and holds the films named in its note): the first nineteen on 2026-10-11, the rest on 2026-12-08, along with every show title they list. Edit this file only; both engines read it, and scripts/franchise-golden.json pins the grouping both must produce. The Apple TV also fetches it live from nostalgex.app/franchises.json: raise version on every change (a copy older than the one in the app is ignored), and ship a new entry with defaultOn false so it takes no channel number until a viewer switches it on.",
   "fields": {
+    "version": "Content version, raised on every change. An app keeps a live copy only when it is at least as new as the one it carries.",
+    "formatVersion": "Optional, missing means 1. Raised only when a change would break the builds already out there; an app ignores a copy newer than it reads.",
     "canonicalName": "Channel-ready display name, upper-cased. Also the stable id: dict:<canonicalName>.",
-    "stockChannelID": "The channels.json channel this franchise folds into, or null to build a dynamic channel.",
+    "stockChannelID": "The channels.json channel this franchise folds into, or null to build a dynamic channel. A fold happens only while that channel is in the lineup, so an id the live channels.json does not have yet (STAR TREK 107 to ROCKY 111, 1.0.36) builds a dynamic channel until it does, and JASON BOURNE keeps 106 so it folds into the stock BOURNE channel until channels.json drops it. Never reuse a retired channel id for another franchise. A stock franchise channel airs only when the library fills 12 hours of it.",
     "tmdbCollectionIDs": "TMDB belongs_to_collection ids that roll up into this franchise. Empty for a studio-ruled franchise.",
     "nameMatchTokens": "Word-boundary, case-insensitive substrings. Join TV shows, and films TMDB leaves outside any collection.",
     "tvShowTitles": "Shows that belong but do not name-match. Exact title, case and punctuation ignored.",
     "filmTitles": "Films with no collection on TMDB that do not name-match. Exact title, trailing (YYYY) ignored.",
     "studioRuled": "True when the stock channel's studio rule owns the films. Only TV joins, by exact tvShowTitles.",
-    "defaultOn": "A found dynamic franchise with this flag starts switched on."
+    "defaultOn": "A found dynamic franchise with this flag starts switched on. None does since 1.0.36 (Chad, 2026-12-08); STAR TREK and FAST & FURIOUS were, and installs from before keep them as they were."
+  },
+  "rules": {
+    "qualifies": "A new dynamic franchise channel needs 12 hours of owned films and episodes (the runtime the server reports; an item with none counts as a 100 minute film or a 22 minute episode) and something to build on: a film, or for a curated entry (any entry here that is not studio-ruled) 2+ distinct shows. One show alone never builds. A channel the viewer already has (it holds a static number) keeps the gate it was built under: 3+ owned films, or for a curated entry 2+ shows or 1 show plus 1 film. Stock folds are not gated.",
+    "inheritsFound": "An entry that takes over a TMDB collection the app used to find on its own keeps the viewer's switch: an on/off choice saved under tmdb:<id> for any of its tmdbCollectionIDs counts for dict:<canonicalName>. Give such an entry the name the found one had, so its number does not move."
   },
   "franchises": [
     {
@@ -44,12 +50,13 @@
         "Marvel's Daredevil", "Marvel's Jessica Jones", "Marvel's Luke Cage",
         "Marvel's Iron Fist", "Marvel's The Defenders", "Marvel's The Punisher",
         "Agents of S.H.I.E.L.D.", "Agent Carter", "Inhumans",
-        "Marvel's Agents of S.H.I.E.L.D.", "Marvel's Agent Carter", "Marvel's Inhumans"
+        "Marvel's Agents of S.H.I.E.L.D.", "Marvel's Agent Carter", "Marvel's Inhumans",
+        "I Am Groot"
       ],
       "filmTitles": [],
       "studioRuled": true,
       "defaultOn": false,
-      "note": "Studio-ruled: CH101 carries studios: [Marvel Studios]. MCU films scatter across dozens of tiny TMDB collections, so collection grouping is the wrong tool. Shows join by EXACT title only, so Echo cannot pull in Echo Park. List order: Disney+ MCU, Netflix era, ABC era; the Marvel's spellings are how TVDB and older Plex agents title them."
+      "note": "Studio-ruled: CH101 carries studios: [Marvel Studios]. MCU films scatter across dozens of tiny TMDB collections, so collection grouping is the wrong tool. Shows join by EXACT title only, so Echo cannot pull in Echo Park. List order: Disney+ MCU, Netflix era, ABC era, then later additions (I Am Groot, TMDB tv 232125, 2026-12-08); the Marvel's spellings are how TVDB and older Plex agents title them."
     },
     {
       "canonicalName": "HARRY POTTER",
@@ -108,7 +115,7 @@
     },
     {
       "canonicalName": "STAR TREK",
-      "stockChannelID": null,
+      "stockChannelID": 107,
       "tmdbCollectionIDs": [151, 115570, 115575],
       "nameMatchTokens": ["star trek"],
       "tvShowTitles": [
@@ -119,23 +126,23 @@
       ],
       "filmTitles": [],
       "studioRuled": false,
-      "defaultOn": true,
+      "defaultOn": false,
       "note": "Three TMDB collections merged: 151 = The Original Series films, 115570 = The Next Generation films (151416 from memory was dead), 115575 = Alternate Reality (the 2009 reboot)."
     },
     {
       "canonicalName": "FAST & FURIOUS",
-      "stockChannelID": null,
+      "stockChannelID": 109,
       "tmdbCollectionIDs": [9485],
       "nameMatchTokens": ["fast & furious", "fast and furious", "fast saga"],
       "tvShowTitles": ["Fast & Furious Spy Racers"],
       "filmTitles": [],
       "studioRuled": false,
-      "defaultOn": true,
+      "defaultOn": false,
       "note": "9485 = The Fast and the Furious Collection, all twelve films including Tokyo Drift and Hobbs & Shaw."
     },
     {
       "canonicalName": "JAMES BOND",
-      "stockChannelID": null,
+      "stockChannelID": 108,
       "tmdbCollectionIDs": [645],
       "nameMatchTokens": ["james bond", "007"],
       "tvShowTitles": [],
@@ -179,7 +186,7 @@
     },
     {
       "canonicalName": "TRANSFORMERS",
-      "stockChannelID": null,
+      "stockChannelID": 110,
       "tmdbCollectionIDs": [8650],
       "nameMatchTokens": ["transformers"],
       "tvShowTitles": [],
@@ -242,6 +249,193 @@
       "studioRuled": false,
       "defaultOn": false,
       "note": "Five TMDB collections merged, verified live 2026-10-13 via search/collection: 556 = Spider-Man (Raimi trilogy), 125574 = The Amazing Spider-Man, 531241 = Spider-Man (MCU), 573436 = Spider-Man: Spider-Verse, 225941 = Spider-Man (TV), the 1977-80 TV films. Its own channel, not folded into MARVEL CH101; the MCU films also pass CH101's Marvel Studios rule, and Settings counts them under SPIDER-MAN only. The token joins shows (The Amazing Spider-Man, Spider-Man: The Animated Series)."
+    },
+    {
+      "canonicalName": "BIG BANG THEORY",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [],
+      "nameMatchTokens": [],
+      "tvShowTitles": ["The Big Bang Theory", "Young Sheldon", "Georgie & Mandy's First Marriage"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "TV only, verified on TMDB 2026-12-08: tv 1418, 71728, 243875. Builds from 2+ owned shows."
+    },
+    {
+      "canonicalName": "YELLOWSTONE",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [],
+      "nameMatchTokens": [],
+      "tvShowTitles": ["Yellowstone", "1883", "1923", "Marshals", "Dutton Ranch", "The Madison"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "TV only, verified on TMDB 2026-12-08: Yellowstone tv 73586, 1883 tv 118357, 1923 tv 157744, Marshals tv 290856 (CBS, Kayce Dutton), Dutton Ranch tv 299167 (Beth and Rip), The Madison tv 225891. Exact titles; Yellowstone (2018) matches with its year dropped."
+    },
+    {
+      "canonicalName": "GAME OF THRONES",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [],
+      "nameMatchTokens": [],
+      "tvShowTitles": ["Game of Thrones", "House of the Dragon", "A Knight of the Seven Kingdoms"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "TV only, verified on TMDB 2026-12-08: tv 1399, 94997, 224372."
+    },
+    {
+      "canonicalName": "FRIENDS",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [],
+      "nameMatchTokens": [],
+      "tvShowTitles": ["Friends", "Joey"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "TV only, verified on TMDB 2026-12-08: tv 1668, 1466. Exact titles, so Thomas & Friends stays out."
+    },
+    {
+      "canonicalName": "FULL HOUSE",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [],
+      "nameMatchTokens": [],
+      "tvShowTitles": ["Full House", "Fuller House"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "TV only, verified on TMDB 2026-12-08: tv 4313, 63623."
+    },
+    {
+      "canonicalName": "FRESH PRINCE",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [],
+      "nameMatchTokens": [],
+      "tvShowTitles": ["The Fresh Prince of Bel-Air", "Bel-Air"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "TV only, verified on TMDB 2026-12-08: tv 1892, 107365."
+    },
+    {
+      "canonicalName": "SAVED BY THE BELL",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [],
+      "nameMatchTokens": ["saved by the bell"],
+      "tvShowTitles": ["Good Morning, Miss Bliss"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "No TMDB collection. The token joins the shows (tv 4345, 2014 The College Years, 531 The New Class, 93825 the 2020 revival) and both TV films, which TMDB leaves outside any collection: Hawaiian Style (movie 37022) and Wedding in Las Vegas (movie 37020). Good Morning, Miss Bliss (tv 4683) is listed."
+    },
+    {
+      "canonicalName": "SPONGEBOB",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [275402],
+      "nameMatchTokens": ["spongebob"],
+      "tvShowTitles": ["The Patrick Star Show"],
+      "filmTitles": ["Plankton: The Movie", "Saving Bikini Bottom: The Sandy Cheeks Movie"],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "275402 = SpongeBob Collection, the four SpongeBob films. The token joins SpongeBob SquarePants (tv 387) and Kamp Koral (tv 99588); The Patrick Star Show (tv 126824) is listed. Plankton (movie 1104845) and The Sandy Cheeks Movie (movie 831815) have no collection on TMDB and are listed. Same name as the auto-found SpongeBob Collection."
+    },
+    {
+      "canonicalName": "ROCKY",
+      "stockChannelID": 111,
+      "tmdbCollectionIDs": [1575, 553717],
+      "nameMatchTokens": [],
+      "tvShowTitles": [],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "1575 = Rocky Collection (six films, Rocky Balboa included), 553717 = Creed Collection (three films). One channel. No token: rocky alone would catch The Rocky Horror Picture Show. Same name as the auto-found Rocky; a viewer's switch on either collection carries over."
+    },
+    {
+      "canonicalName": "GARFIELD",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [86115, 373918, 1346407, 1510620],
+      "nameMatchTokens": ["garfield"],
+      "tvShowTitles": [],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "86115 = Garfield Collection (the 2004 and 2006 films), 373918 = Garfield Direct-to-Video Features, 1346407 = Garfield TV Specials (twelve specials TMDB files as films), 1510620 = The Garfield Movie Collection. The token joins Garfield and Friends (tv 4606) and The Garfield Show (tv 18352)."
+    },
+    {
+      "canonicalName": "LOONEY TUNES",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [722961],
+      "nameMatchTokens": ["looney tunes"],
+      "tvShowTitles": ["The Bugs Bunny Show", "The Bugs Bunny and Tweety Show", "Bugs Bunny Builders", "Duck Dodgers"],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "722961 = Space Jam Collection. TMDB has no Looney Tunes collection: Back in Action (movie 10715) and The Day the Earth Blew Up (movie 870360) join by the token, as do Looney Tunes Cartoons and The Bugs Bunny/Looney Tunes Comedy Hour. Listed shows verified on TMDB 2026-12-08: tv 320066, 26927, 203687, 216."
+    },
+    {
+      "canonicalName": "ALVIN AND THE CHIPMUNKS",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [167613],
+      "nameMatchTokens": ["alvin and the chipmunks"],
+      "tvShowTitles": ["Alvinnn!!! and The Chipmunks", "The Alvin Show"],
+      "filmTitles": ["The Chipmunk Adventure"],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "167613 = Alvin and the Chipmunks Collection, the four live-action films. The token joins the 1983 show (tv 2160) and the Meet Frankenstein / Meet the Wolfman films (no collection). Alvinnn!!! (tv 64572), The Alvin Show (tv 1842) and The Chipmunk Adventure (movie 21793) are listed. Same name as the auto-found collection."
+    },
+    {
+      "canonicalName": "SHREK",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [2150, 94602],
+      "nameMatchTokens": ["shrek", "puss in boots"],
+      "tvShowTitles": [],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "2150 = Shrek Collection, 94602 = Puss in Boots Collection (Puss in Boots, The Last Wish). The token joins The Adventures of Puss in Boots (tv 61886). Same name as the auto-found Shrek; a switch on either collection carries over."
+    },
+    {
+      "canonicalName": "DESPICABLE ME",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [86066, 544669, 1704573],
+      "nameMatchTokens": ["despicable me", "minions"],
+      "tvShowTitles": [],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "86066 = Despicable Me Collection, 544669 = Minions Collection, 1704573 = Minions & More (the shorts volumes). The token joins Saturday Morning Minions (tv 128315). Same name as the auto-found Despicable Me; a switch on any of the three carries over."
+    },
+    {
+      "canonicalName": "THE MIGHTY DUCKS",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [10709],
+      "nameMatchTokens": ["mighty ducks"],
+      "tvShowTitles": [],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "10709 = The Mighty Ducks Collection (D2 and D3 included). The token joins Mighty Ducks: The Animated Series (tv 1334) and Game Changers. Same name as the auto-found collection."
+    },
+    {
+      "canonicalName": "THE SIMPSONS",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [1554359],
+      "nameMatchTokens": ["simpsons"],
+      "tvShowTitles": [],
+      "filmTitles": [],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "1554359 = The Simpsons Movie Collection. The token joins The Simpsons (tv 456) and Fortnite x The Simpsons (tv 304530). Builds from the show plus The Simpsons Movie, or two Simpsons shows; the show alone does not."
+    },
+    {
+      "canonicalName": "FAMILY GUY",
+      "stockChannelID": null,
+      "tmdbCollectionIDs": [701402],
+      "nameMatchTokens": ["family guy"],
+      "tvShowTitles": [],
+      "filmTitles": ["Stewie Griffin: The Untold Story"],
+      "studioRuled": false,
+      "defaultOn": false,
+      "note": "701402 = Family Guy Trilogy Collection: Blue Harvest, Something Something Something Dark Side, It's a Trap (as films, 653528, 625651, 278427). In a TV library those three are Family Guy episodes (S06E01, S08E20, S09E18), not separate items, so Family Guy builds only when one of them, or Stewie Griffin: The Untold Story (movie 65215, no collection), is in a movie library."
     }
   ]
 }

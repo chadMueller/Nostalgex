@@ -29,8 +29,8 @@ end function
 ' the version, and its channel data and filter may still have changed.
 function NxBuildKey() as String
     info = CreateObject("roAppInfo")
-    ' And the live channels.json in use, so a new copy rebuilds the saved guide and pools.
-    return info.GetVersion() + "+" + info.GetValue("nx_build") + NxLiveChannelsKeyPart(NxRegSection("livechannels"))
+    ' And the live channels.json and franchises.json in use, so a new copy rebuilds the saved guide and pools.
+    return info.GetVersion() + "+" + info.GetValue("nx_build") + NxLiveChannelsKeyPart(NxRegSection("livechannels")) + NxLiveFranchisesKeyPart(NxRegSection("livefranchises"))
 end function
 
 '' The viewer's franchise, collection and server switches, as part of a cache key.
@@ -803,18 +803,24 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     for each bdl in NxList(config.bundles)
         if bdl.id = NxFranchisesBundleID() then franchiseBundleIDs = NxList(bdl.channelIDs)
     end for
+    ' The 1.0.36 defaults and the static numbers: an install from before has its former
+    ' defaults written down once, and keeps every franchise channel it has until the
+    ' numbers are frozen below (source/guide/FranchiseChoices.brs).
+    NxMigrateFranchiseDefaults(NxPlexRegistry().Read("librarySaved") = "1")
+    numberMap = NxSavedFranchiseNumbers()
+    awaitFreeze = NxFranchiseAwaitFreeze()
     if NxHasValue(bundles, NxFranchisesBundleID()) then
         timer.Mark()
         m.top.progress = "Finding franchises…"
-        defs = NxFranchiseDefinitions(ParseJson(ReadAsciiFile("pkg:/data/franchises.json")))
+        defs = NxFranchiseDefinitions(NxFranchisesConfig(NxCacheRoot(), "pkg:/data/franchises.json").config)
         fr = NxFranchiseStep({
             channels: channels, items: onChannels, defs: defs,
             choices: NxSavedFranchiseChoices(), bundleChannelIDs: franchiseBundleIDs,
-            manifest: manifest, exclusiveRules: exclusive
+            manifest: manifest, exclusiveRules: exclusive, numberMap: numberMap, keepAll: awaitFreeze
         })
         franchiseRows = fr.rows
         franchiseOverCap = fr.overCap
-        print "library: franchises: "; fr.found.Count(); " found, "; fr.channels.Count(); " switched on, in "; timer.TotalMilliseconds(); " ms"
+        print "library: franchises: "; fr.found.Count(); " found, "; fr.channels.Count(); " switched on, "; fr.shortStock.Count(); " classics under 12 hours, in "; timer.TotalMilliseconds(); " ms"
     end if
 
     ' MY COLLECTIONS, read as the web tuner reads them and split as the Apple
@@ -825,9 +831,23 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     timer.Mark()
     cl = NxCollectionsStep({
         channels: channels, raw: collections.raw, items: onChannels, serverKeys: collections.serverKeys,
-        manifest: manifest, enabledKeys: NxSavedCollectionKeys(),
+        manifest: manifest, enabledKeys: NxSavedCollectionKeys(), numberMap: numberMap,
         franchise: fr, franchiseBundleIDs: franchiseBundleIDs, defs: defs
     })
+    ' The numbers the pool now holds are remembered: a channel keeps its number when another
+    ' comes or goes. An install from before 1.0.36 freezes today's numbers once, at the first
+    ' build that has its franchises (the package on), never from a build that is dropped.
+    if not loadStale() then
+        if awaitFreeze then
+            if fr <> invalid and items.Count() > 0 then
+                NxSaveFranchiseNumbers(cl.numberMap)
+                NxFranchiseFreezeDone()
+                print "library: froze "; cl.numberMap.Count(); " franchise numbers"
+            end if
+        else if FormatJson(NxFranchiseEncodeNumberMap(cl.numberMap)) <> FormatJson(NxFranchiseEncodeNumberMap(numberMap)) then
+            NxSaveFranchiseNumbers(cl.numberMap)
+        end if
+    end if
     for each ch in cl.found
         channels.Push(ch)
         foundIDs.Push(ch.id)
