@@ -44,7 +44,7 @@ only name the channel's own defining genre.
 
 **`rewatched` means `viewCount >= 3`** in both implementations.
 
-**Config version:** 50 · **142 channels** across **14 bundles** · 123 channels whose `id` differs from their `number`.
+**Config version:** 51 · **146 channels** across **14 bundles** · 127 channels whose `id` differs from their `number`.
 
 ---
 
@@ -64,10 +64,10 @@ only name the channel's own defining genre.
 | NETWORKS | `streamers` | 12 | CH 160-171 | Channels by streaming service and studio |
 | SCREAM | `seasonal` | 8 | CH 180-187 | Horror, all year's worth, front and centre every October. Spotlighted Oct. Off until switched on, then on in any month. |
 | TIS THE SEASON | `tis-the-season` | 8 | CH 190-197 | Christmas, Thanksgiving and holiday channels. Spotlighted from 7 days before US Thanksgiving (the fourth Thursday of November) through Dec. Off until switched on, then on in any month. |
-| FRANCHISES | `franchises` | 7 | CH 300-306 | Movie franchise marathons |
+| FRANCHISES | `franchises` | 11 | CH 300-310 | Movie franchise marathons |
 | HIGH ROTATION | `high-rotation` | 14 | CH 500-513 | Music videos by genre |
 
-Bundled channels: 142 of 142.
+Bundled channels: 146 of 146.
 
 ---
 
@@ -307,7 +307,7 @@ Spotlighted from 7 days before US Thanksgiving (the fourth Thursday of November)
 | 196 | **`414`** ⚠︎ | KIDS CHRISTMAS TV | `#58D68D` | Any | 5 | episode title words (38), seasonal title words (16) if aired 11-25 to 01-07, summary words (17), episode title blocklist (18), rated TV-Y/TV-Y7/TV-G/G/unrated, ≤ 65 min |
 | 197 | **`422`** ⚠︎ | TURKEY DAY | `#B9770E` | Any | 5 | episode title words (5), seasonal title words (7) if aired 11-01 to 11-30, summary words (2), ≤ 65 min |
 
-### FRANCHISES · CH 300-306
+### FRANCHISES · CH 300-310
 
 _Movie franchise marathons_
 
@@ -319,7 +319,11 @@ _Movie franchise marathons_
 | 303 | **`103`** ⚠︎ | JURASSIC PARK | `#2ECC71` | Any | 3 | title allowlist (4) |
 | 304 | **`104`** ⚠︎ | LORD OF THE RINGS | `#D4A017` | Movies | 3 | title allowlist (2) |
 | 305 | **`105`** ⚠︎ | MISSION IMPOSSIBLE | `#C0392B` | Movies | 3 | title allowlist (2) |
-| 306 | **`106`** ⚠︎ | JASON BOURNE | `#566573` | Movies | 3 | title allowlist (1) |
+| 306 | **`107`** ⚠︎ | STAR TREK | `#3498DB` | Movies | 3 | title allowlist (1) |
+| 307 | **`108`** ⚠︎ | JAMES BOND | `#BDC3C7` | Movies | 3 | title allowlist (28) |
+| 308 | **`109`** ⚠︎ | FAST & FURIOUS | `#E67E22` | Movies | 3 | title allowlist (9) |
+| 309 | **`110`** ⚠︎ | TRANSFORMERS | `#8E44AD` | Movies | 3 | title allowlist (2) |
+| 310 | **`111`** ⚠︎ | ROCKY | `#A93226` | Movies | 3 | title allowlist (2), title blocklist (4) |
 
 ### HIGH ROTATION · CH 500-513
 
@@ -346,7 +350,7 @@ _Music videos by genre_
 
 ## `id` ≠ `number`
 
-123 channels whose manifest/exclusivity key (`id`) is not their on-screen number. Marked ⚠︎ in the tables above.
+127 channels whose manifest/exclusivity key (`id`) is not their on-screen number. Marked ⚠︎ in the tables above.
 
 | `id` | Airs as | Name |
 |---|---|---|
@@ -458,7 +462,11 @@ _Music videos by genre_
 | `103` | CH303 | JURASSIC PARK |
 | `104` | CH304 | LORD OF THE RINGS |
 | `105` | CH305 | MISSION IMPOSSIBLE |
-| `106` | CH306 | JASON BOURNE |
+| `107` | CH306 | STAR TREK |
+| `108` | CH307 | JAMES BOND |
+| `109` | CH308 | FAST & FURIOUS |
+| `110` | CH309 | TRANSFORMERS |
+| `111` | CH310 | ROCKY |
 | `150` | CH500 | HIGH ROTATION |
 | `151` | CH501 | POP |
 | `152` | CH502 | ROCK'N |
@@ -476,4 +484,4 @@ _Music videos by genre_
 
 ---
 
-_Generated from `channels.json` v50 by `scripts/render-channels-doc.mjs`. Do not edit by hand._
+_Generated from `channels.json` v51 by `scripts/render-channels-doc.mjs`. Do not edit by hand._

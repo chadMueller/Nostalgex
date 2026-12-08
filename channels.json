@@ -1,5 +1,5 @@
 {
-  "version": 50,
+  "version": 51,
   "exclusiveRules": [
     {
       "channelIDs": [
@@ -294,7 +294,11 @@
         103,
         104,
         105,
-        106
+        107,
+        108,
+        109,
+        110,
+        111
       ]
     },
     {
@@ -3364,18 +3368,117 @@
       "number": 305
     },
     {
-      "id": 106,
-      "name": "JASON BOURNE",
-      "colorHex": "#566573",
+      "id": 107,
+      "name": "STAR TREK",
+      "colorHex": "#3498DB",
       "category": "franchise",
       "minItems": 3,
       "rules": {
         "type": "movie",
         "titleContains": [
-          "Bourne"
+          "Star Trek"
         ]
       },
       "number": 306
+    },
+    {
+      "id": 108,
+      "name": "JAMES BOND",
+      "colorHex": "#BDC3C7",
+      "category": "franchise",
+      "minItems": 3,
+      "rules": {
+        "type": "movie",
+        "titleContains": [
+          "James Bond",
+          "007",
+          "Dr. No",
+          "From Russia with Love",
+          "Goldfinger",
+          "Thunderball",
+          "You Only Live Twice",
+          "On Her Majesty's Secret Service",
+          "Diamonds Are Forever",
+          "Live and Let Die",
+          "The Man with the Golden Gun",
+          "The Spy Who Loved Me",
+          "Moonraker",
+          "For Your Eyes Only",
+          "Octopussy",
+          "A View to a Kill",
+          "The Living Daylights",
+          "Licence to Kill",
+          "GoldenEye",
+          "Tomorrow Never Dies",
+          "The World Is Not Enough",
+          "Die Another Day",
+          "Casino Royale",
+          "Quantum of Solace",
+          "Skyfall",
+          "Spectre",
+          "No Time to Die",
+          "Never Say Never Again"
+        ]
+      },
+      "number": 307
+    },
+    {
+      "id": 109,
+      "name": "FAST & FURIOUS",
+      "colorHex": "#E67E22",
+      "category": "franchise",
+      "minItems": 3,
+      "rules": {
+        "type": "movie",
+        "titleContains": [
+          "Fast & Furious",
+          "Fast and the Furious",
+          "Fast and Furious",
+          "2 Fast 2 Furious",
+          "Fast Five",
+          "Furious 7",
+          "The Fate of the Furious",
+          "Fast X",
+          "Hobbs & Shaw"
+        ]
+      },
+      "number": 308
+    },
+    {
+      "id": 110,
+      "name": "TRANSFORMERS",
+      "colorHex": "#8E44AD",
+      "category": "franchise",
+      "minItems": 3,
+      "rules": {
+        "type": "movie",
+        "titleContains": [
+          "Transformers",
+          "Bumblebee"
+        ]
+      },
+      "number": 309
+    },
+    {
+      "id": 111,
+      "name": "ROCKY",
+      "colorHex": "#A93226",
+      "category": "franchise",
+      "minItems": 3,
+      "rules": {
+        "type": "movie",
+        "titleContains": [
+          "Rocky",
+          "Creed"
+        ],
+        "titleExcludes": [
+          "Rocky Horror",
+          "Assassin's Creed",
+          "Rocky Mountain",
+          "Rocky Road"
+        ]
+      },
+      "number": 310
     },
     {
       "id": 120,
