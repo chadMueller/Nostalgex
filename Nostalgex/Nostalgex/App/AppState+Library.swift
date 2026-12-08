@@ -258,10 +258,11 @@ extension AppState {
         await pulseLibraryPhase(.preparing, detail: "Loading channel rules")
         let config = await loadChannelConfig()
 
-        // Store bundles, applying persisted enabled/disabled state
-        bundles = config.bundles.map { def in
-            def.toChannelBundle(enabled: enabledBundleIDs.contains(def.id))
-        }
+        // Store bundles, applying persisted enabled/disabled state. The collection packages are kept until
+        // `materializeDynamicChannels` rebuilds them: a background refresh runs for minutes with the guide on screen,
+        // and their channels are still in it.
+        bundles = Self.stockBundlesKeepingCollections(
+            config.bundles.map { $0.toChannelBundle(enabled: enabledBundleIDs.contains($0.id)) }, current: bundles)
 
         // Store exclusive rules for channel ownership
         exclusiveRules = config.exclusiveRules

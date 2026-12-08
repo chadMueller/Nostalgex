@@ -31,10 +31,13 @@ enum ChannelIDSpace {
 enum CollectionCategory: String, CaseIterable {
     case franchises, custom
 
+    /// The package name the viewer sees, in the guide's stripe and package list. `.custom` reads MY COLLECTIONS,
+    /// as Settings calls them (Chad, 2026-12-08); it was OTHER COLLECTIONS, the category's internal name. The case,
+    /// the bundle id (`collections-custom`) and every stored id are unchanged, so nothing migrates.
     var displayName: String {
         switch self {
         case .franchises: return "FRANCHISES"
-        case .custom:     return "OTHER COLLECTIONS"
+        case .custom:     return "MY COLLECTIONS"
         }
     }
 

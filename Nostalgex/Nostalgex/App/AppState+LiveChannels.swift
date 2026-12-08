@@ -54,7 +54,8 @@ extension AppState {
         }
         print("[Plex90] CONFIG: applying live rules v\(version) to \(allItems.count) loaded titles, no rescan")
 
-        bundles = config.bundles.map { $0.toChannelBundle(enabled: enabledBundleIDs.contains($0.id)) }
+        bundles = Self.stockBundlesKeepingCollections(
+            config.bundles.map { $0.toChannelBundle(enabled: enabledBundleIDs.contains($0.id)) }, current: bundles)
         exclusiveRules = config.exclusiveRules
         channelConfigChannels = config.channels
         let poolChannelIDs = staticChannelIDsForPoolBuild(buildAllConfigChannels: false)

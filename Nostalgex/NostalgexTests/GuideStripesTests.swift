@@ -333,6 +333,43 @@ final class GuideStripesTests: XCTestCase {
         }
         XCTAssertEqual((headerWidth - (8 + channelColumn + 1 + programs)) / 2, 29.5, accuracy: 0.01)
     }
+
+    // MARK: The viewer's own collections (Discord, 2026-12-08)
+
+    /// A library load (or a live-rules apply) puts channels.json's packages back before it builds anything, and the
+    /// collection packages only come back at `materializeDynamicChannels`, minutes later on a big library, or never
+    /// when the refresh is abandoned. The guide still listed CH 400-403 meanwhile, and their stripe had no name.
+    func testMyCollectionsKeepTheirNameWhileTheStockPackagesAreReloaded() {
+        let custom = CollectionCategory.custom
+        let ids = (0..<4).map { DynamicChannelBlock.otherCollections.idBase + $0 }
+        let current = [
+            bundle("nostalgex", "NOSTALGEX", [1, 2]),
+            bundle(custom.bundleID, custom.displayName, ids),
+        ]
+        let stock = [bundle("nostalgex", "NOSTALGEX", [1, 2]), bundle("kidz", "KIDZ ZONE", [30])]
+        let on = ["nostalgex", "kidz", custom.bundleID]
+
+        // What the reload used to leave: the collection channels in no package.
+        for id in ids { XCTAssertNil(membership(stock, on: on)[id], "the bug: channel \(id) had no package") }
+
+        let reloaded = AppState.stockBundlesKeepingCollections(stock, current: current)
+        XCTAssertEqual(reloaded.map(\.id), ["nostalgex", "kidz", custom.bundleID], "stock order, collections after")
+        let m = membership(reloaded, on: on)
+        for id in ids { XCTAssertEqual(m[id]?.name, "MY COLLECTIONS", "channel \(id)") }
+
+        let channels = [channel(1), channel(2)] + ids.map(channel)
+        let groups = GuideStripes.groups(channels: channels, membership: m)
+        XCTAssertEqual(groups.last?.name, "MY COLLECTIONS")
+        XCTAssertEqual(groups.last?.rowCount, 4)
+    }
+
+    /// A package of the same id in channels.json wins over a kept one; nothing is listed twice.
+    func testAKeptCollectionPackageNeverDoublesOneFromTheConfig() {
+        let id = CollectionCategory.custom.bundleID
+        let reloaded = AppState.stockBundlesKeepingCollections(
+            [bundle(id, "FROM CONFIG", [7])], current: [bundle(id, "KEPT", [8]), bundle("collections", "LEGACY", [9])])
+        XCTAssertEqual(reloaded.map(\.name), ["FROM CONFIG"], "the legacy id has no collections- prefix and is not kept")
+    }
 }
 
 // MARK: - Select on the stripe

@@ -638,6 +638,19 @@ extension AppState {
         }
     }
 
+    /// The packages from channels.json, followed by the collection packages (`collections-*`) already in `current`.
+    ///
+    /// A load or a live-rules apply replaces the packages with channels.json's before it builds anything, and only
+    /// `materializeDynamicChannels` puts the collection packages back, after the scan, enrichment and the pool
+    /// build. In between, the guide still lists the collection channels, and a refresh that is abandoned or fails
+    /// never gets there. With the packages gone the stripe beside CH 400-499 had no name (Discord, 2026-12-08) and
+    /// any re-filter would have dropped those channels. Kept as they were, `materializeDynamicChannels` drops and
+    /// rebuilds them as it always did.
+    static func stockBundlesKeepingCollections(_ stock: [ChannelBundle], current: [ChannelBundle]) -> [ChannelBundle] {
+        let stockIDs = Set(stock.map(\.id))
+        return stock + current.filter { $0.id.hasPrefix("collections-") && !stockIDs.contains($0.id) }
+    }
+
     /// Rebuilds every runtime channel: the switched-on found franchises and franchise
     /// collections in one pool (CH 310-399), then the other collections (CH 400-499). Ids
     /// stay per kind (`idBase` + the channel's place among its own kind); numbers come from

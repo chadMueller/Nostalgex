@@ -604,7 +604,9 @@ private struct ChannelsCollectionsPage: View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 12) {
-                    SettingsSubheader(text: category.displayName)
+                    // The plain line, not the name: the page is already titled MY COLLECTIONS, which the
+                    // category is now called too (the guide's stripe and package list keep the name).
+                    SettingsSubheader(text: category.bundleDescription)
                     Text("\(rows.filter(\.enabled).count)/\(rows.count) ON")
                         .font(.custom("VT323-Regular", size: 22))
                         .foregroundStyle(.white.opacity(0.4))

@@ -246,7 +246,8 @@ final class FranchiseSettingsTests: XCTestCase {
         for category in CollectionCategory.allCases {
             XCTAssertNotEqual(category.displayName, "NOTABLE STARS")
         }
-        XCTAssertEqual(CollectionCategory.custom.displayName, "OTHER COLLECTIONS")
+        XCTAssertEqual(CollectionCategory.custom.displayName, "MY COLLECTIONS")
+        XCTAssertEqual(CollectionCategory.custom.bundleID, "collections-custom", "the stored id never changes")
     }
 
     // MARK: - Fold
