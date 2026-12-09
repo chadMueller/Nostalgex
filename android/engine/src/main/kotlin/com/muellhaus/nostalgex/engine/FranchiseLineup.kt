@@ -48,10 +48,20 @@ object FranchiseLineup {
         val countLabel: String,
         /** The stock channel this row switches, null for a found franchise. */
         val stockChannelID: Int?,
-        /** The number Settings shows for a stock row ("CH 300"). */
+        /** The number Settings shows for a stock row ("CH 300"), except on a short one that is off (see [detail]). */
         val channelNumber: Int?,
         val enabled: Boolean,
-    )
+        /**
+         * A classic whose pool in this library runs under 12 hours. It stays listed, off unless the viewer switched it on,
+         * and Settings shows [subtitle] in place of a channel number.
+         */
+        val underTwelveHours: Boolean = false,
+        /** The line under the name: the count, then " · under 12 hours" on a short classic that has anything in it. */
+        val subtitle: String = countLabel,
+    ) {
+        /** What Settings shows at the row's right edge: the channel number, but not on a short classic while it is off the guide. */
+        val detail: String? get() = if (underTwelveHours && !enabled) null else channelNumber?.let { "CH $it" }
+    }
 
     /** A stock classic in the lineup, with the pool its rule built. */
     data class Stock(val id: Int, val number: Int, val name: String, val itemPool: List<MediaItem>)
@@ -71,7 +81,10 @@ object FranchiseLineup {
         val stockAdditions: Map<Int, List<MediaItem>>,
         /** The classics the viewer switched off in the franchise list. */
         val switchedOffStock: Set<Int>,
-        /** The classics whose pool, folds included, runs under 12 hours: they stay off the guide (stockChannelOnAir). */
+        /**
+         * The classics whose pool, folds included, runs under 12 hours and that the viewer has not explicitly
+         * switched on: they stay off the guide (stockChannelOnAir). An explicit ON airs a short classic at its stock number.
+         */
         val shortStock: Set<Int>,
         val rows: List<Row>,
         val candidates: List<Collections.Candidate>,
@@ -93,8 +106,12 @@ object FranchiseLineup {
         else -> defaultOn
     }
 
-    /** A stock classic is on unless the viewer switched it off. */
-    fun stockFranchiseOn(id: String, enabledIDs: Set<String>, disabledIDs: Set<String>) = isOn(id, enabledIDs, disabledIDs, true)
+    /**
+     * A stock classic is on unless the viewer switched it off, except one whose pool runs under 12 hours (`short`):
+     * that is on only by an explicit choice, so no stored value reads as off.
+     */
+    fun stockFranchiseOn(id: String, enabledIDs: Set<String>, disabledIDs: Set<String>, short: Boolean = false) =
+        isOn(id, enabledIDs, disabledIDs, !short)
 
     private fun stockDefinitions(definitions: List<FranchiseDefinition>): Map<Int, FranchiseDefinition> {
         val out = LinkedHashMap<Int, FranchiseDefinition>()
@@ -170,6 +187,10 @@ object FranchiseLineup {
     fun listRows(
         definitions: List<FranchiseDefinition>, bundleChannelIDs: List<Int>, stockChannels: List<Stock>, found: List<Found>,
         enabledIDs: Set<String>, disabledIDs: Set<String>, itemKey: (MediaItem) -> String,
+        /** The classics whose pool runs under 12 hours: listed, off by default, no channel number shown (see [shortStockIDs]). */
+        shortIDs: Set<Int> = emptySet(),
+        /** Ids the one-time former-defaults freeze wrote: not a viewer's choice, so they never switch a short classic on. */
+        frozenIDs: Set<String> = emptySet(),
     ): List<Row> {
         val claimed = HashSet<String>()
         for (f in found) if (f.fromDictionary && !f.isCovered) f.items.forEach { claimed += itemKey(it) }
@@ -181,10 +202,12 @@ object FranchiseLineup {
             val channel = stockChannels.firstOrNull { it.id == channelID }
             val pool = (channel?.itemPool ?: emptyList()).filter { itemKey(it) !in claimed }
             val id = "dict:" + def.canonicalName
+            val short = channelID in shortIDs
+            val count = countLabel(pool.count { it.type == "movie" }, showCount(pool.filter { it.type == "episode" }), "None in your library yet")
             rows += Row(
-                id, def.canonicalName,
-                countLabel(pool.count { it.type == "movie" }, showCount(pool.filter { it.type == "episode" }), "None in your library yet"),
-                channelID, channel?.number ?: channelID, stockFranchiseOn(id, enabledIDs, disabledIDs),
+                id, def.canonicalName, count, channelID, channel?.number ?: channelID,
+                stockFranchiseOn(id, if (short) enabledIDs - frozenIDs else enabledIDs, disabledIDs, short), short,
+                if (short && pool.isNotEmpty()) "$count · $UNDER_TWELVE_HOURS" else count,
             )
             seen += id
         }
@@ -193,6 +216,18 @@ object FranchiseLineup {
             rows += Row(f.id, f.name, countLabel(f.movies.size, showCount(f.tvItems), ""), null, null, f.enabled)
         }
         return rows.sortedWith { a, b -> naturalCompare(a.name, b.name).takeIf { it != 0 } ?: a.id.compareTo(b.id).coerceIn(-1, 1) }
+    }
+
+    /** The tail of a short classic's subtitle: "3 movies · under 12 hours". */
+    const val UNDER_TWELVE_HOURS = "under 12 hours"
+
+    /**
+     * The classics whose pool in this library runs under 12 hours (FranchiseBuilder.stockChannelOnAir), folds included.
+     * A classic the lineup holds no pool for (under its minItems) is not here: it keeps its row as it was.
+     */
+    fun shortStockIDs(bundleChannelIDs: List<Int>, stockChannels: List<Stock>): Set<Int> {
+        val byID = stockChannels.associateBy { it.id }
+        return bundleChannelIDs.filterTo(java.util.TreeSet()) { id -> byID[id]?.let { !FranchiseBuilder.stockChannelOnAir(it.itemPool) } ?: false }
     }
 
     // ── Stock pools ──────────────────────────────────────────────────────
@@ -340,7 +375,7 @@ object FranchiseLineup {
     /**
      * Whether a channel is in the guide, as far as the FRANCHISES package decides it
      * (applyBundleFilter). A classic switched off in the franchise list leaves on its own, as does one the
-     * library cannot fill for 12 hours (`shortStock`, 1.0.36); runtime franchise channels all go with the
+     * library cannot fill for 12 hours unless the viewer switched it on (`shortStock`, 1.0.36); runtime franchise channels all go with the
      * package; anything else isn't its to decide.
      */
     fun stockVisible(channelID: Int, packageOn: Boolean, bundleChannelIDs: List<Int>, switchedOffStock: Set<Int>, shortStock: Set<Int> = emptySet()) =
@@ -374,6 +409,8 @@ object FranchiseLineup {
         numberMap: Map<String, Int> = emptyMap(),
         /** True until an install from before 1.0.36 has frozen its numbers: every franchise keeps the old gate. */
         keepAll: Boolean = false,
+        /** The ids the one-time former-defaults freeze wrote into `enabledIDs`: they do not count as a viewer's explicit ON for a short classic. */
+        frozenIDs: Set<String> = emptySet(),
     ): Result {
         // Music videos live in a movie-typed library and are never franchise films.
         val movies = items.filter { it.type == "movie" && it.librarySource.ifEmpty { "movie" } == "movie" }
@@ -391,10 +428,14 @@ object FranchiseLineup {
         val unioned = stockChannels.map { c -> stockAdditions[c.id]?.let { c.copy(itemPool = c.itemPool + it) } ?: c }
         val franchiseStock = unioned.filter { it.id in bundleChannelIDs }
 
-        val rows = listRows(definitions, bundleChannelIDs, unioned, found, enabledIDs, disabledIDs, itemKey)
+        // A stock franchise channel whose pool (folds included) runs under 12 hours is listed but off by default, and
+        // stays off the guide unless the viewer switched it on (1.0.36; the 12 hours is the default, not a block).
+        val shortIDs = shortStockIDs(bundleChannelIDs, franchiseStock)
+        val rows = listRows(definitions, bundleChannelIDs, unioned, found, enabledIDs, disabledIDs, itemKey, shortIDs, frozenIDs)
         val switchedOffStock = switchedOffStockChannelIDs(definitions, enabledIDs, disabledIDs)
-        // A stock franchise channel whose pool (folds included) runs under 12 hours stays off the guide (1.0.36).
-        val shortStock = franchiseStock.filter { !FranchiseBuilder.stockChannelOnAir(it.itemPool) }.mapTo(java.util.TreeSet()) { it.id }
+        val shortStock = stockDefinitions(definitions).filter { (id, def) ->
+            id in shortIDs && !stockFranchiseOn("dict:" + def.canonicalName, enabledIDs - frozenIDs, disabledIDs, short = true)
+        }.keys.toSortedSet()
 
         val candidates = collections?.let { col ->
             val targets = foldTargets(definitions, franchiseStock, found, itemKey)

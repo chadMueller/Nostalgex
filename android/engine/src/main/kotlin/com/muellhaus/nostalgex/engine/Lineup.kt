@@ -38,6 +38,8 @@ class Lineup(
         val enabledFranchises: Set<String> = emptySet(),
         val disabledFranchises: Set<String> = emptySet(),
         val enabledCollections: Set<String> = emptySet(),
+        /** Ids in [enabledFranchises] that the one-time former-defaults freeze wrote, not the viewer: they never switch a short classic on. */
+        val frozenFranchises: Set<String> = emptySet(),
     )
 
     @Volatile var franchiseChoices = FranchiseChoices()
@@ -183,7 +185,7 @@ class Lineup(
             franchiseDefinitions, FRANCHISES_BUNDLE in bundles, c.enabledFranchises, c.disabledFranchises,
             eligible, stock, classicIds, memberships, config.exclusiveRules,
             FranchiseLineup.CollectionInput(collections, Collections.indexLibrary(eligible) { it.serverUrl ?: "" }, staticChannels, c.enabledCollections),
-            numberMap = numberMap, keepAll = keepAll,
+            numberMap = numberMap, keepAll = keepAll, frozenIDs = c.frozenFranchises,
         )
         franchises = result
         // The first build after the update freezes today's numbers; later ones remember a new franchise's number.

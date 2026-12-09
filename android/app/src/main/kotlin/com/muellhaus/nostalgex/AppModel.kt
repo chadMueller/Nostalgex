@@ -1807,6 +1807,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val on = !row.enabled
         prefs.enabledFranchises = if (on) prefs.enabledFranchises + row.id else prefs.enabledFranchises - row.id
         prefs.disabledFranchises = if (on) prefs.disabledFranchises - row.id else prefs.disabledFranchises + row.id
+        prefs.frozenFranchises = prefs.frozenFranchises - row.id
         applyFranchiseChoices()
     }
 
@@ -1820,6 +1821,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val collectionIds = f.candidates.filter { it.category == CollectionCategory.FRANCHISES && it.foldedInto == null }.map { it.id }.toSet()
         prefs.enabledFranchises = if (on) prefs.enabledFranchises + rowIds else prefs.enabledFranchises - rowIds
         prefs.disabledFranchises = if (on) prefs.disabledFranchises - rowIds else prefs.disabledFranchises + rowIds
+        prefs.frozenFranchises = prefs.frozenFranchises - rowIds
         prefs.enabledCollections = if (on) prefs.enabledCollections + collectionIds else prefs.enabledCollections - collectionIds
         applyFranchiseChoices()
     }
@@ -1898,7 +1900,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private var serverCollections: List<ServerCollection> = emptyList()
 
     /** The franchise and collection switches, as Prefs keeps them. */
-    private fun franchiseChoices() = Lineup.FranchiseChoices(prefs.enabledFranchises, prefs.disabledFranchises, prefs.enabledCollections)
+    private fun franchiseChoices() = Lineup.FranchiseChoices(prefs.enabledFranchises, prefs.disabledFranchises, prefs.enabledCollections, prefs.frozenFranchises)
 
     /**
      * Each server's collections (scanCollections): Plex's from its movie and TV sections, a

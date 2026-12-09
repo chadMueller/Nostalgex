@@ -810,7 +810,7 @@ private fun FranchisesPage(model: AppModel) {
                 val c = e.collection
                 if (row != null) {
                     ToggleRow(
-                        title = row.name, subtitle = row.countLabel.ifEmpty { null }, detail = row.channelNumber?.let { "CH $it" },
+                        title = row.name, subtitle = row.subtitle.ifEmpty { null }, detail = row.detail,
                         on = row.enabled, modifier = Modifier.paneRow(model, e.key),
                     ) { model.toggleFranchiseRow(row) }
                 } else if (c != null) {

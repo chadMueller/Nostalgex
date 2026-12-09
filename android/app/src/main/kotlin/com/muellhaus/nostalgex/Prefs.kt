@@ -149,6 +149,15 @@ class Prefs(private val prefs: SharedPreferences) {
         set(value) = prefs.edit().putStringSet("nostalgex_disabled_franchises", value).apply()
 
     /**
+     * The ids the one-time former-defaults freeze wrote into [enabledFranchises]. A write by the freeze is not the viewer's
+     * choice, so it never switches a short stock classic on (under 12 hours); the viewer's own toggle (or ADD ALL) takes the id out of
+     * here. The Apple TV's key name.
+     */
+    var frozenFranchises: Set<String>
+        get() = prefs.getStringSet("nostalgex_franchise_freeze_on", null) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("nostalgex_franchise_freeze_on", value).apply()
+
+    /**
      * Static franchise channel numbers, `key=number` strings (FranchiseNumbering.encode), under the Apple TV's key. Synced
      * with the rest of the settings; the key's presence, even holding nothing, says today's numbers were frozen.
      */
@@ -178,6 +187,7 @@ class Prefs(private val prefs: SharedPreferences) {
         if (!prefs.contains("enabledBundles")) return emptySet()
         val frozen = FranchiseBuilder.freezeFormerDefaults(enabledFranchises, disabledFranchises)
         if (frozen == enabledFranchises) return emptySet()
+        frozenFranchises = frozenFranchises + (frozen - enabledFranchises)
         enabledFranchises = frozen
         return frozen
     }
