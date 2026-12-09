@@ -507,6 +507,16 @@ await block("12 hours for a new franchise, kept for one the viewer has", async (
   check("switching it off takes it out of the guide again", !(await guideOn(fresh.page, 300)), "CH 300 is on");
   await fresh.ctx.close();
 
+  // A frozen ON (the update's, not the viewer's) never turns a short classic on; the viewer's own ON does.
+  const frozenOn = await openPage("desktop", { extra: { nostalgex_enabled_franchises: JSON.stringify(["dict:STAR WARS"]), nostalgex_frozen_franchise_choices: JSON.stringify(["dict:STAR WARS"]) } });
+  await settled(frozenOn.page, { found: "dict:SPIDER-MAN" }).catch(async () => { await frozenOn.page.waitForTimeout(3000); });
+  check("a freeze-written ON does not air a short classic (CH 300)", !(await guideOn(frozenOn.page, 300)), "CH 300 is on");
+  check("and its row is off", await frozenOn.page.evaluate(() => franchiseRows.find((r) => r.id === "dict:STAR WARS").enabled === false));
+  await frozenOn.page.evaluate(() => toggleFranchiseRow(franchiseRows.find((r) => r.id === "dict:STAR WARS")));
+  check("the viewer's own toggle then airs it", await guideOn(frozenOn.page, 300), "CH 300 is off");
+  check("and takes it out of the frozen record", !JSON.parse(await stored(frozenOn.page, "nostalgex_frozen_franchise_choices")).includes("dict:STAR WARS"));
+  await frozenOn.ctx.close();
+
   // A browser from before: it keeps everything it has until its numbers are frozen, then keeps what it froze.
   const old = await openPage("desktop", OLD_BROWSER);
   await old.page.waitForFunction(() => localStorage.getItem("nostalgex_franchise_numbers") !== null, null, { timeout: 30000 });
@@ -533,6 +543,9 @@ await block("the former defaults", async () => {
   const en = JSON.parse(await stored(old.page, "nostalgex_enabled_franchises"));
   check("an existing browser keeps STAR TREK and FAST & FURIOUS on", en.includes("dict:STAR TREK") && en.includes("dict:FAST & FURIOUS"), JSON.stringify(en));
   check("one it switched off stays off", !en.includes("dict:JASON BOURNE"), JSON.stringify(en));
+  const frozenRecord = JSON.parse(await stored(old.page, "nostalgex_frozen_franchise_choices") || "[]");
+  check("the update's own ONs are recorded as the freeze's, so a short classic ignores them",
+    frozenRecord.includes("dict:STAR TREK") && frozenRecord.includes("dict:FAST & FURIOUS") && !frozenRecord.includes("dict:JASON BOURNE"), JSON.stringify(frozenRecord));
   check("the migration is marked done", (await stored(old.page, "nostalgex_franchise_defaults_frozen")) === "1");
   await old.ctx.close();
 

@@ -42,6 +42,15 @@
     return defaultOn === true;
   }
 
+  /**
+   * A short classic (under 12 hours) is on only by the viewer's own toggle. An ON the 1.0.36
+   * update wrote when it froze the former defaults (`frozenIDs`) is not that: it keeps the
+   * old guide for a long franchise and does nothing for a short one.
+   */
+  function viewerSwitchedOn(id, enabledIDs, frozenIDs) {
+    return !!(enabledIDs && enabledIDs.has(id)) && !(frozenIDs && frozenIDs.has(id));
+  }
+
   /** A stock classic (ids 100-106, CH 300-306) is on unless the viewer switched it off. */
   function stockFranchiseOn(id, enabledIDs, disabledIDs) {
     return isOn(id, enabledIDs, disabledIDs, true);
@@ -146,14 +155,15 @@
    * MCU films also pass MARVEL's studio rule): they are counted once, on their own row.
    *
    * A classic whose pool in this library runs under 12 hours (`shortStock`, 1.0.36) stays in
-   * the list but starts OFF: only an explicit stored ON turns it on, and an old default-on
-   * (no stored value) does not. Its subtitle ends " · under 12 hours".
+   * the list but starts OFF: only the viewer's own stored ON turns it on. An old default-on
+   * (no stored value) does not, and neither does an ON the update's freeze wrote
+   * (`frozenIDs`). Its subtitle ends " · under 12 hours".
    *
    * stockChannels: [{ id, number, itemPool }] the classics in the lineup.
    * shortStock: Set of classic channel ids under 12 hours (optional: none are short).
    * Rows: { id, name, countLabel, stockChannelID, channelNumber, enabled }.
    */
-  function listRows({ definitions, bundleChannelIDs, stockChannels, found, enabledIDs, disabledIDs, itemKey, shortStock }) {
+  function listRows({ definitions, bundleChannelIDs, stockChannels, found, enabledIDs, disabledIDs, itemKey, shortStock, frozenIDs }) {
     const claimed = new Set();
     for (const f of found) {
       if (f.fromDictionary && !isCovered(f)) {
@@ -181,7 +191,7 @@
         stockChannelID: channelID,
         channelNumber: channel && channel.number != null ? channel.number : channelID,
         // Short: off unless the viewer explicitly switched it on. The 12 hours is the default, not a block.
-        enabled: short ? !!(enabledIDs && enabledIDs.has(id)) : stockFranchiseOn(id, enabledIDs, disabledIDs),
+        enabled: short ? viewerSwitchedOn(id, enabledIDs, frozenIDs) : stockFranchiseOn(id, enabledIDs, disabledIDs),
       });
       seen.add(id);
     }
@@ -401,6 +411,8 @@
    *   definitions       franchises.json (document or array)
    *   packageOn         the FRANCHISES package switch
    *   enabledIDs, disabledIDs   Sets of the viewer's franchise choices (stable ids)
+   *   frozenIDs         the ids in enabledIDs that the 1.0.36 freeze wrote, not the viewer (optional);
+   *                     they never turn a short classic on
    *   items             the library's channel-eligible items, enrichment attached
    *   stockChannels     the classics in the lineup: [{ id, number, name, itemPool }]
    *   bundleChannelIDs  the package's channel ids (channels.json: 100-106)
@@ -429,6 +441,7 @@
     const enrichmentFor = typeof opts.enrichmentFor === 'function' ? opts.enrichmentFor : undefined;
     const enabledIDs = opts.enabledIDs || new Set();
     const disabledIDs = opts.disabledIDs || new Set();
+    const frozenIDs = opts.frozenIDs || new Set();
     const stockChannels = opts.stockChannels || [];
     const bundleChannelIDs = opts.bundleChannelIDs || [];
     const definitions = opts.definitions;
@@ -465,13 +478,13 @@
     // off and it stays off the guide unless the viewer explicitly switched it on.
     const shortStock = new Set(franchiseStock.filter((c) => !fb.stockChannelOnAir(c.itemPool)).map((c) => c.id));
     const rows = listRows({
-      definitions, bundleChannelIDs, stockChannels: unioned, found, enabledIDs, disabledIDs, itemKey, shortStock,
+      definitions, bundleChannelIDs, stockChannels: unioned, found, enabledIDs, disabledIDs, itemKey, shortStock, frozenIDs,
     });
     const switchedOffStock = switchedOffStockChannelIDs(definitions, enabledIDs, disabledIDs);
     const defByStock = stockDefinitions(definitions);
     const offTheGuide = new Set([...shortStock].filter((id) => {
       const def = defByStock.get(id);
-      return !(def && enabledIDs.has('dict:' + def.canonicalName));
+      return !(def && viewerSwitchedOn('dict:' + def.canonicalName, enabledIDs, frozenIDs));
     }));
 
     let candidates = [];
@@ -516,6 +529,7 @@
     isOn,
     stockFranchiseOn,
     switchedOffStockChannelIDs,
+    viewerSwitchedOn,
     foundFromGroupings,
     listRows,
     countLabel,

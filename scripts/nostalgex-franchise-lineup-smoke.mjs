@@ -229,7 +229,7 @@ check("classify: music videos and the like are films, episodes are not", () => {
 // ── A short classic: listed, off by default, on only by the viewer's explicit choice (1.0.36) ──
 
 /** One lineup with STAR WARS (stock 100) holding `films` films of `minutes` each, and the guide numbers it gives. */
-function shortStockLineup({ films, minutes, enabled = [], disabled = [] }) {
+function shortStockLineup({ films, minutes, enabled = [], disabled = [], frozen = [] }) {
   const items = Array.from({ length: films }, (_, i) => ({
     id: `sw${i}`, ratingKey: `sw${i}`, serverID: "srv", type: "movie", title: `Star Wars ${i}`,
     tmdbID: 900 + i, genres: [], duration: minutes, librarySource: "movie",
@@ -237,7 +237,7 @@ function shortStockLineup({ films, minutes, enabled = [], disabled = [] }) {
   const def = channelsJson.channels.find((c) => c.id === 100);
   const stockChannels = [{ id: 100, number: def.number, name: def.name, stock: true, category: def.category, itemPool: items }];
   const result = FL.build({
-    definitions: dictionary, packageOn: true, enabledIDs: new Set(enabled), disabledIDs: new Set(disabled),
+    definitions: dictionary, packageOn: true, enabledIDs: new Set(enabled), disabledIDs: new Set(disabled), frozenIDs: new Set(frozen),
     items, stockChannels, bundleChannelIDs: BUNDLE_CHANNEL_IDS, itemKey: (it) => it.ratingKey,
   });
   const guide = stockChannels
@@ -269,6 +269,16 @@ check("short classic: an explicit ON airs it at its usual stock number", () => {
 check("short classic: an explicit OFF stays off", () => {
   const { row, guide } = shortStockLineup({ films: 3, minutes: 100, disabled: ["dict:STAR WARS"] });
   deepStrictEqual([row.enabled, guide], [false, []]);
+});
+
+check("short classic: an ON the update's freeze wrote does not turn it on", () => {
+  const { row, guide } = shortStockLineup({ films: 3, minutes: 100, enabled: ["dict:STAR WARS"], frozen: ["dict:STAR WARS"] });
+  deepStrictEqual([row.enabled, row.countLabel, guide], [false, "3 movies · under 12 hours", []]);
+});
+
+check("a frozen ON still keeps a classic at 12 hours on", () => {
+  const { row, guide, number } = shortStockLineup({ films: 3, minutes: 240, enabled: ["dict:STAR WARS"], frozen: ["dict:STAR WARS"] });
+  deepStrictEqual([row.enabled, guide], [true, [number]]);
 });
 
 check("a classic at 12 hours is unchanged: on by default, plain count, in the guide", () => {

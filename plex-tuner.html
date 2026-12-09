@@ -4847,9 +4847,12 @@
   const FRANCHISES_BUNDLE_ID = 'franchises';
   const ENABLED_FRANCHISES_KEY = 'nostalgex_enabled_franchises';
   const DISABLED_FRANCHISES_KEY = 'nostalgex_disabled_franchises';
+  // The ids in the enabled set that the 1.0.36 freeze wrote, not the viewer: they never turn a short classic on.
+  const FROZEN_FRANCHISES_KEY = 'nostalgex_frozen_franchise_choices';
   let franchiseDefinitions = [];                                // franchises.json
   let enabledFranchiseIDs = loadStringSet(ENABLED_FRANCHISES_KEY);
   let disabledFranchiseIDs = loadStringSet(DISABLED_FRANCHISES_KEY);
+  let frozenFranchiseIDs = loadStringSet(FROZEN_FRANCHISES_KEY);
   let foundFranchises = [];                                     // what the builder found, covered or not
   let franchiseRows = [];                                       // the Settings list: classics and found
   let franchiseOverCap = 0;                                     // switched on past CH 399, not on air
@@ -4892,6 +4895,8 @@
   /** An explicit on or off. Both sets are kept so a franchise that starts on by default and
    *  was switched off is not switched back on by the next rebuild. */
   function recordFranchiseChoice(id, on) {
+    // The viewer's own toggle: from here the choice is theirs, not the update's freeze.
+    if (frozenFranchiseIDs.delete(id)) lsSet(FROZEN_FRANCHISES_KEY, JSON.stringify([...frozenFranchiseIDs].sort()));
     if (on) {
       enabledFranchiseIDs.add(id);
       disabledFranchiseIDs.delete(id);
@@ -4913,6 +4918,9 @@
       if (!FB || !FB.freezeFormerDefaults) return;
       const frozen = FB.freezeFormerDefaults(enabledFranchiseIDs, disabledFranchiseIDs);
       if (frozen.size === enabledFranchiseIDs.size) return;
+      // Remember which ONs are the freeze's: a classic under 12 hours is off until the viewer switches it on.
+      frozenFranchiseIDs = new Set([...frozen].filter(id => !enabledFranchiseIDs.has(id)));
+      lsSet(FROZEN_FRANCHISES_KEY, JSON.stringify([...frozenFranchiseIDs].sort()));
       enabledFranchiseIDs = frozen;
       saveFranchiseChoices();
     } catch (e) { /* storage refused: the defaults stay as they are */ }
@@ -12527,6 +12535,7 @@
       packageOn: franchisePackageOn(),
       enabledIDs: enabledFranchiseIDs,
       disabledIDs: disabledFranchiseIDs,
+      frozenIDs: frozenFranchiseIDs,
       items: eligible,
       stockChannels: classics.map(({ ch, pool }) => ({ id: ch.id, number: ch.number, name: ch.name, itemPool: pool })),
       bundleChannelIDs: bundleIDs,
