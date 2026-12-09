@@ -31,10 +31,11 @@ const lineup = () => ({
   nostalgex_disabled_franchises: JSON.stringify([]),
   nostalgex_franchise_numbers: JSON.stringify(["f:tmdb-1=311"]),
   nostalgex_franchise_defaults_frozen: "1",
+  nostalgex_frozen_franchise_choices: JSON.stringify(["dict:STAR TREK"]),
 });
 
 // ---- what is shared ----
-eq(S.KEYS, ["nostalgex_enabled_bundles", "plex90_channel_config", "plex90_config_version", "nostalgex_enabled_collections", "nostalgex_enabled_franchises", "nostalgex_disabled_franchises", "nostalgex_franchise_numbers", "nostalgex_franchise_defaults_frozen"], "the shared keys");
+eq(S.KEYS, ["nostalgex_enabled_bundles", "plex90_channel_config", "plex90_config_version", "nostalgex_enabled_collections", "nostalgex_enabled_franchises", "nostalgex_disabled_franchises", "nostalgex_franchise_numbers", "nostalgex_franchise_defaults_frozen", "nostalgex_frozen_franchise_choices"], "the shared keys");
 for (const never of ["plex90_saved_auth", "plex90_token", "plex90_user_token", "plex90_server_url", "plex90_client_id", "plex90_guide_layout", "plex90_retro_mode", "plex90_subtitle_language", "nostalgex_last_channel", "plex90_library_cache_id"]) {
   ok(!S.KEYS.includes(never), `${never} is not shared`);
 }
@@ -45,7 +46,7 @@ for (const never of ["plex90_saved_auth", "plex90_token", "plex90_user_token", "
   const text = S.buildBlob(local, S.secretsOf(local, store()));
   const blob = JSON.parse(text);
   eq(blob.v, 1, "format 1");
-  eq(Object.keys(blob.keys).sort(), [...S.KEYS].sort(), "all eight, nothing else");
+  eq(Object.keys(blob.keys).sort(), [...S.KEYS].sort(), "all nine, nothing else");
   ok(!text.includes(TOKEN) && !text.includes("ACCOUNT-token") && !text.includes("bottom") && !text.includes("abc"), "no token, no display preference, no install id in the text");
   eq(S.buildBlob(store(), []), null, "nothing to share: null");
   // A shared value that carries this browser's token is left out, whichever store the token is in.
@@ -55,7 +56,7 @@ for (const never of ["plex90_saved_auth", "plex90_token", "plex90_user_token", "
   ok(t2 && !t2.includes(TOKEN) && !JSON.parse(t2).keys.plex90_channel_config, "a value holding the session token is dropped, the rest kept");
   // A value the page would not have written is not sent.
   const bad = store({ ...lineup(), nostalgex_enabled_bundles: "not json", plex90_config_version: "abc" });
-  eq(Object.keys(JSON.parse(S.buildBlob(bad, [])).keys).sort(), ["nostalgex_disabled_franchises", "nostalgex_enabled_collections", "nostalgex_enabled_franchises", "nostalgex_franchise_defaults_frozen", "nostalgex_franchise_numbers", "plex90_channel_config"].sort(), "invalid values are skipped");
+  eq(Object.keys(JSON.parse(S.buildBlob(bad, [])).keys).sort(), ["nostalgex_disabled_franchises", "nostalgex_enabled_collections", "nostalgex_enabled_franchises", "nostalgex_franchise_defaults_frozen", "nostalgex_franchise_numbers", "nostalgex_frozen_franchise_choices", "plex90_channel_config"].sort(), "invalid values are skipped");
   const huge = store({ plex90_channel_config: JSON.stringify([{ id: 1, name: "x".repeat(250000) }]) });
   eq(S.buildBlob(huge, []), null, "over 200,000 characters: not sent");
 }

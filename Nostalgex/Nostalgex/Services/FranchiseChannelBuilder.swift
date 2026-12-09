@@ -353,7 +353,7 @@ enum FranchiseChannelBuilder {
 
     /// A stock franchise channel (the FRANCHISES package in channels.json) airs only when its pool in this library,
     /// folds included, runs 12 hours (Chad, 2026-12-08: "the 12 hour rule - this is only for franchises"). Genre,
-    /// decade and other stock channels, MY COLLECTIONS and custom channels are not gated. Mirrors
+    /// decade and other stock channels, and MY COLLECTIONS are not gated. Mirrors
     /// `stockChannelOnAir` in the web port.
     static func stockChannelOnAir(pool: [PlexMediaItem]) -> Bool {
         poolMinutes(pool) >= minimumMinutes

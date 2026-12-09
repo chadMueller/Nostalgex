@@ -4913,7 +4913,12 @@
     try {
       if (localStorage.getItem(FRANCHISE_DEFAULTS_FROZEN_KEY) === '1') return;
       lsSet(FRANCHISE_DEFAULTS_FROZEN_KEY, '1');
-      if (localStorage.getItem('nostalgex_enabled_bundles') === null) return;
+      if (localStorage.getItem('nostalgex_enabled_bundles') === null) {
+        // A new browser has no old numbers to freeze. Say so now: its bundle choices are stored soon, and the next load
+        // would otherwise take it for one from before 1.0.36 and skip the 12 hour rule.
+        if (localStorage.getItem(FRANCHISE_NUMBERS_KEY) === null) lsSet(FRANCHISE_NUMBERS_KEY, '[]');
+        return;
+      }
       const FB = globalThis.NostalgexFranchiseBuilder;
       if (!FB || !FB.freezeFormerDefaults) return;
       const frozen = FB.freezeFormerDefaults(enabledFranchiseIDs, disabledFranchiseIDs);
@@ -12573,6 +12578,9 @@
         franchiseNumbersAwaitFreeze = false;
         saveFranchiseNumberMap(result.numberMap);
         console.log(`[Franchises] froze ${Object.keys(result.numberMap).length} static numbers`);
+        // Build again under the 12 hour rule: this pass also listed short franchises that were off and got no number, and
+        // their rows would vanish when clicked.
+        return refreshDynamicChannels();
       }
     } else if (JSON.stringify(result.numberMap) !== JSON.stringify(franchiseNumberMap)) {
       saveFranchiseNumberMap(result.numberMap);

@@ -3,6 +3,21 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-09 (franchises: all four apps on main together)
+
+**Why.** Chad: "i think it makes sense to merge all of this". The apps share the franchise golden files, so each branch on its own turned the other apps' CI red. They land as one merge: Apple TV (`appletv/1.0.36-next`), web (#359), Roku (#360) and Android (#361).
+
+**Not in it.** The channels.json v51 commit (stock STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS, ROCKY). channels.json stays at v50 until every app has shipped these rules, because the live apps read it.
+
+**Fixed on the web on the way (the PR's bot review).**
+- A new browser stores an empty number map at once. Before, its second load took it for a browser from before 1.0.36 and skipped the 12 hour rule.
+- The build that freezes the old numbers is followed by a normal one. Before, Settings kept rows for short franchises that were off, and they vanished when clicked.
+- Docker shares `nostalgex_frozen_franchise_choices` between browsers. Before, a second browser took the update's own ONs for the viewer's.
+
+**Half-done, before the next store builds.** Roku freezes its numbers at the first build, which can run before the TMDB data arrives on an updated install (#360 review). Android writes the migration flag before the choices, and a restored backup can switch the former defaults on (#361 review). Neither is in a shipped app.
+
+**State.** The hosted web tuner has this when main deploys. Apple TV, Roku, Android and the Docker image get it with their next releases.
+
 ## 2026-12-09 (blog: refresh Tunarr vs ErsatzTV)
 
 **Why.** Chad approved the Dec 7 refresh draft (R1) on Dec 7 2026. Same slug, same URL. The post is retitled to "Tunarr vs ErsatzTV vs Nostalgex: Which One for Apple TV?" so the comparison includes Nostalgex, and the facts were rechecked December 7, 2026.
@@ -182,7 +197,7 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed (branch `appletv/1.0.36-next`).**
 - Shows rule: a curated franchise also qualifies with 2 or more shows, or 1 show and 1 film. 17 new curated entries in `franchises.json` (DC held).
 - 12 hour rule: a found or curated franchise with no stock channel builds only when its films and episodes reach 12 hours. It replaces the 3 film gate. An item with no duration counts as a 100 minute film or a 22 minute episode. A channel a viewer already has keeps its number when it falls under 12 hours; the rule only stops new ones.
-- Stock franchise channels (STAR WARS to ROCKY) air only when the library fills 12 hours of them, folds included. Genre, decade and other stock channels, MY COLLECTIONS and Pro custom channels are untouched.
+- Stock franchise channels (STAR WARS to ROCKY) air only when the library fills 12 hours of them, folds included. Genre, decade and other stock channels and MY COLLECTIONS are untouched.
 - Sticky numbers: a new franchise takes the next free number from CH 311 (ROCKY takes CH 310); removing one leaves a gap; a merge keeps the survivor's number. Existing installs freeze today's numbers once, after the first franchise pass. The map syncs through iCloud with a union merge.
 - Off by default: a new franchise is off until the viewer turns it on. STAR TREK, FAST & FURIOUS and JASON BOURNE are no longer on by default; a viewer who had them on keeps them on (a one-time migration).
 - Stock folds: `franchises.json` v2 points STAR TREK (107), JAMES BOND (108), FAST & FURIOUS (109), TRANSFORMERS (110) and ROCKY (111) at new stock channel ids. A fold happens only while that channel is in the lineup, so the same build works with today's `channels.json` and with v51. JASON BOURNE keeps 106 and folds into stock BOURNE until v51 drops it.

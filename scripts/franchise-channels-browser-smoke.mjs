@@ -581,6 +581,23 @@ await block("12 hours for a new franchise, kept for one the viewer has", async (
   const again = await guideRuntime(old.page);
   check("and it still has it after a reload, under the same number", same(rows, again), `${rows.join()} -> ${again.join()}`);
   await old.ctx.close();
+
+  // The same, with John Wick switched off: it gets no number, so the freeze must not leave a row that vanishes when clicked.
+  const off = await openPage("desktop", { fresh: false, extra: { nostalgex_enabled_franchises: "[]", nostalgex_disabled_franchises: JSON.stringify(["dict:JOHN WICK"]) } });
+  await off.page.waitForFunction(() => localStorage.getItem("nostalgex_franchise_numbers") !== null, null, { timeout: 30000 });
+  await off.page.waitForTimeout(500);
+  const rowIDs = (page) => page.evaluate(() => franchiseRows.map((r) => r.id).sort());
+  // The freeze build on its own, read before any later build can tidy up after it.
+  const afterFreeze = await off.page.evaluate(() => {
+    franchiseNumbersAwaitFreeze = true;
+    franchiseNumberMap = {};
+    refreshDynamicChannels({ enriched: true });
+    return franchiseRows.map((r) => r.id).sort();
+  });
+  check("after the freeze a short franchise that was off is not listed", !afterFreeze.includes("dict:JOHN WICK"), afterFreeze.join());
+  await off.page.evaluate(() => refreshDynamicChannels());
+  check("and the next build lists the same franchises", same(afterFreeze, await rowIDs(off.page)), `${afterFreeze.join()} -> ${(await rowIDs(off.page)).join()}`);
+  await off.ctx.close();
 });
 
 await block("the former defaults", async () => {
@@ -614,6 +631,9 @@ await block("the former defaults", async () => {
   await page.waitForTimeout(1500);
   check("a new browser starts with them off", (await stored(page, "nostalgex_enabled_franchises")) === null || !JSON.parse(await stored(page, "nostalgex_enabled_franchises")).includes("dict:STAR TREK"));
   check("and the migration is marked done, so a later franchise is never frozen on", (await stored(page, "nostalgex_franchise_defaults_frozen")) === "1");
+  await page.evaluate(() => localStorage.setItem("nostalgex_enabled_bundles", JSON.stringify(["nostalgex", "franchises"])));
+  await page.reload();
+  check("on its next load, bundles stored, it is not taken for a browser from before 1.0.36", await page.evaluate(() => franchiseNumbersAwaitFreeze === false));
   await ctx.close();
 });
 

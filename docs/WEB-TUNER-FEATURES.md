@@ -160,7 +160,7 @@ nostalgex.app does not: it keeps settings in each browser.
 
 - **Shared:** the bundles that are on (`nostalgex_enabled_bundles`), the channel settings
   (`plex90_channel_config`, `plex90_config_version`), the collections (`nostalgex_enabled_collections`) and the
-  franchises (`nostalgex_enabled_franchises`, `nostalgex_disabled_franchises`, `nostalgex_franchise_numbers`, `nostalgex_franchise_defaults_frozen`). Nothing else.
+  franchises (`nostalgex_enabled_franchises`, `nostalgex_disabled_franchises`, `nostalgex_franchise_numbers`, `nostalgex_franchise_defaults_frozen`, `nostalgex_frozen_franchise_choices`). Nothing else.
 - **Per browser, as before:** the sign-in, guide layout, retro mode, language, guide text size, sound, last
   channel, watch reporting.
 - **How:** the page asks for `nostalgex-settings.json` once before its own script runs and writes the keys above
