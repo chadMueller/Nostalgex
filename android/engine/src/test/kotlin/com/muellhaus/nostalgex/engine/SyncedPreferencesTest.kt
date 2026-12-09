@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncedPreferencesTest {
-    @Test fun thirteenDistinctKeys() {
-        assertEquals(13, SyncedPreferences.keys.size)
-        assertEquals(13, SyncedPreferences.keys.map { it.name }.toSet().size)
+    @Test fun fourteenDistinctKeys() {
+        assertEquals(14, SyncedPreferences.keys.size)
+        assertEquals(14, SyncedPreferences.keys.map { it.name }.toSet().size)
     }
 
     /** The list is settings only: nothing that holds a token, a server, an address, an id or a cache. */

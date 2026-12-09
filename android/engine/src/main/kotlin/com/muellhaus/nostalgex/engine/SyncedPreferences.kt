@@ -17,6 +17,7 @@ object SyncedPreferences {
         Key("nostalgex_enabled_collections", Kind.STRING_SET),
         Key("nostalgex_enabled_franchises", Kind.STRING_SET),
         Key("nostalgex_disabled_franchises", Kind.STRING_SET),
+        Key(FranchiseNumbering.STORAGE_KEY, Kind.STRING_SET),       // static franchise channel numbers
         Key("retroMode", Kind.BOOL),
         Key(GuideTextSize.STORAGE_KEY, Kind.STRING),
         Key("subtitlesInFullScreen", Kind.BOOL),

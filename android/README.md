@@ -87,11 +87,23 @@ invited testers.
   carries the shows the dictionary puts on it (The Mandalorian on STAR WARS),
   and a server collection that is a franchise already on offer folds away. MY
   COLLECTIONS lists the other collections, saying when one is mostly on another
-  channel already. Found franchises and franchise collections share CH 310-399,
+  channel already. Found franchises and franchise collections share CH 311-399,
   other collections CH 400-499; every collection starts off. Collections are
   Plex's from its movie and TV sections, and a Jellyfin or Emby server's
   BoxSets, read with every library load and rescan. Without enrichment no film
   has a TMDB collection id, so only the dictionary's titles find a franchise.
+- Franchise rules, as on the Apple TV 1.0.36 build: a curated franchise needs
+  2 or more shows, or 1 show plus 1 film, and at least 12 hours (720 minutes,
+  films plus episodes; a missing running time counts as 100 minutes for a film
+  and 22 for an episode). A found franchise keeps its number (stable id to
+  number, saved with the other settings), new ones start at CH 311, and a
+  franchise already on the guide stays when it falls under 12 hours. STAR TREK,
+  FAST & FURIOUS and JASON BOURNE start off on a new install; an install that
+  already had them freezes its current lineup at the first guide build after
+  the update. A stock franchise channel hides when the library is under 12
+  hours. `franchises.json` is fetched live from nostalgex.app like
+  `channels.json` (bundled copy as the fallback), applied at the next guide
+  rebuild.
 - Library selection: after sign-in, a server with more than one library offers
   CHOOSE YOUR LIBRARIES; a library left off (there or later in Settings) is
   never scanned. A Plex music library adds nothing on either app (Plex lists

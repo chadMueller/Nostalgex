@@ -786,9 +786,9 @@ private fun FranchisesPage(model: AppModel) {
                     style = font(DMMono, DesignTokens.Size.CAPTION, Tokens.Text2), modifier = Modifier.padding(bottom = u(8)),
                 )
             }
-            // Only when the franchise block (CH 310-399) is full. Found franchises and franchise collections share it.
+            // Only when the franchise block (CH 311-399) is full. Found franchises and franchise collections share it.
             val over = if (on) (f?.overCapFound ?: 0) + (f?.overCapFranchises ?: 0) else 0
-            if (over > 0) CapNote("Up to 90 franchise channels fit in the guide. $over more are on but not shown.")
+            if (over > 0) CapNote("Up to ${Collections.FRANCHISE_CAPACITY} franchise channels fit in the guide. $over more are on but not shown.")
             if (on) {
                 val allOn = entries.all { it.isOn }
                 val allOff = entries.none { it.isOn }
@@ -810,7 +810,7 @@ private fun FranchisesPage(model: AppModel) {
                 val c = e.collection
                 if (row != null) {
                     ToggleRow(
-                        title = row.name, subtitle = row.countLabel.ifEmpty { null }, detail = row.channelNumber?.let { "CH $it" },
+                        title = row.name, subtitle = row.subtitle.ifEmpty { null }, detail = row.detail,
                         on = row.enabled, modifier = Modifier.paneRow(model, e.key),
                     ) { model.toggleFranchiseRow(row) }
                 } else if (c != null) {
