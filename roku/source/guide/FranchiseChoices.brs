@@ -11,11 +11,13 @@ function NxFranchisesBundleID() as String
     return "franchises"
 end function
 
-' The viewer's explicit choices: { enabled, disabled }, each a case-sensitive
-' set of stable ids. Kept as two lists, as upstream keeps
+' The viewer's explicit choices: { enabled, disabled, frozen }, each a
+' case-sensitive set of stable ids. Kept as two lists, as upstream keeps
 ' nostalgex_enabled_franchises and nostalgex_disabled_franchises, so a
-' default-on franchise switched off stays off.
-function NxFranchiseChoices(enabledList as Dynamic, disabledList as Dynamic) as Object
+' default-on franchise switched off stays off. `frozen` holds the ids in
+' `enabled` that only the one-time former-defaults freeze wrote: a viewer's
+' own toggle takes an id out of it.
+function NxFranchiseChoices(enabledList as Dynamic, disabledList as Dynamic, frozenList = invalid as Dynamic) as Object
     en = {}
     en.SetModeCaseSensitive()
     for each id in NxList(enabledList)
@@ -26,11 +28,17 @@ function NxFranchiseChoices(enabledList as Dynamic, disabledList as Dynamic) as 
     for each id in NxList(disabledList)
         if NxIsString(id) then dis[id] = true
     end for
-    return { enabled: en, disabled: dis }
+    fz = {}
+    fz.SetModeCaseSensitive()
+    for each id in NxList(frozenList)
+        if NxIsString(id) then fz[id] = true
+    end for
+    return { enabled: en, disabled: dis, frozen: fz }
 end function
 
 ' recordFranchiseChoice: an explicit on or off.
 sub NxFranchiseRecordChoice(choices as Object, id as String, isOn as Boolean)
+    choices.frozen.Delete(id)
     if isOn then
         choices.enabled[id] = true
         choices.disabled.Delete(id)
@@ -52,7 +60,12 @@ function NxFranchiseChoiceLists(choices as Object) as Object
         dis.Push(k)
     end for
     dis.Sort()
-    return { enabled: en, disabled: dis }
+    fz = []
+    for each k in choices.frozen
+        fz.Push(k)
+    end for
+    fz.Sort()
+    return { enabled: en, disabled: dis, frozen: fz }
 end function
 
 ' isStockFranchiseOn: a stock classic is on unless the viewer switched it off.
@@ -60,6 +73,18 @@ function NxStockFranchiseOn(id as String, choices as Object) as Boolean
     if choices.enabled.DoesExist(id) then return true
     if choices.disabled.DoesExist(id) then return false
     return true
+end function
+
+' A stock classic's switch as the guide and Settings read it. `short`: the
+' library cannot fill 12 hours of it. Then the rule is the default and only
+' the viewer's own choice to switch it on airs it (Chad, 2026-12-09): one the
+' viewer never touched, or that only the old default or the one-time freeze had
+' on (`frozen`), is off. A long classic is as it was.
+function NxStockFranchiseSwitchedOn(id as String, choices as Object, short as Boolean) as Boolean
+    if not short then return NxStockFranchiseOn(id, choices)
+    if choices.disabled.DoesExist(id) then return false
+    if choices.frozen.DoesExist(id) then return false
+    return choices.enabled.DoesExist(id)
 end function
 
 ' The switches saved on the TV (Settings writes them, the library load reads
@@ -72,13 +97,13 @@ end function
 ' The same from any store with Read (a registry section, or a test's).
 function NxFranchiseChoicesIn(reg as Object) as Object
     lists = []
-    for each key in ["franchisesOn", "franchisesOff"]
+    for each key in ["franchisesOn", "franchisesOff", "franchisesFrozen"]
         raw = reg.Read(key)
         parsed = invalid
         if raw <> "" then parsed = ParseJson(raw)
         lists.Push(parsed)
     end for
-    return NxFranchiseChoices(lists[0], lists[1])
+    return NxFranchiseChoices(lists[0], lists[1], lists[2])
 end function
 
 ' ── Static numbers and the 1.0.36 defaults ──────────────────────────────────
@@ -127,8 +152,10 @@ end sub
 ' (migrateFranchiseDefaultsIfNeeded). 1.0.36 turned STAR TREK, FAST & FURIOUS
 ' and JASON BOURNE off by default. An install that has built a lineup before
 ' (`existing`) records the three as switched on unless the viewer switched them
-' off, and awaits the number freeze, so no channel leaves anyone's guide. A
-' new install only sets the flag and starts with them off.
+' off, and awaits the number freeze, so the found franchise channels it has
+' keep the old gate. It also records which ids this wrote (`frozen`): a long
+' classic stays on as before, but a stock classic the library cannot fill for
+' 12 hours leaves the guide unless the viewer switches it on themselves.
 sub NxMigrateFranchiseDefaults(existing as Boolean)
     NxMigrateFranchiseDefaultsIn(NxRegSection("guide"), existing)
 end sub
@@ -138,10 +165,15 @@ sub NxMigrateFranchiseDefaultsIn(reg as Object, existing as Boolean)
     reg.Write("franchiseMigrated", "1")
     if existing then
         choices = NxFranchiseChoicesIn(reg)
-        choices.enabled = NxFranchiseFreezeFormerDefaults(choices.enabled, choices.disabled)
+        before = choices.enabled
+        choices.enabled = NxFranchiseFreezeFormerDefaults(before, choices.disabled)
+        for each id in choices.enabled
+            if not before.DoesExist(id) then choices.frozen[id] = true
+        end for
         lists = NxFranchiseChoiceLists(choices)
         reg.Write("franchisesOn", FormatJson(lists.enabled))
         reg.Write("franchisesOff", FormatJson(lists.disabled))
+        reg.Write("franchisesFrozen", FormatJson(lists.frozen))
         reg.Write("franchiseAwait", "1")
     end if
     reg.Flush()

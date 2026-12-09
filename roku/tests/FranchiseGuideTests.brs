@@ -150,6 +150,89 @@ function NxRunFranchiseGuideTests(configPath as String, dictionaryPath as String
     NxCheck(r, "stock back on", NxFgBool(NxFgChannel(s, 100).enabled), "true")
     NxCheck(r, "stock back on: disabled list empties", NxFranchiseChoiceLists(choices).disabled.Join(","), "")
 
+    ' Chad, 2026-12-09: a stock classic the library cannot fill for 12 hours stays in the list, switched
+    ' off, "N movies · under 12 hours" and no number; it airs, at its stock number, only when the viewer
+    ' switched it on. The old default is not a choice.
+    shortItems = NxFgFilms(NxFgStarWars())
+    for each it in shortItems
+        it.duration = 90
+    end for
+    s = NxFgStep(t, shortItems, NxFranchiseChoices([], []))
+    row = NxFgRow(s, "STAR WARS")
+    NxCheck(r, "short stock: listed, off", NxFgBool(row.enabled), "false")
+    NxCheck(r, "short stock: count and the 12 hours", row.countLabel, "3 movies · under 12 hours")
+    NxCheck(r, "short stock: the row says it is short, with its channel's number", NxFgBool(row.short) + " " + NxToStr(row.channelNumber), "true " + NxFgLiveNumber(t.config, 100))
+    NxCheck(r, "short stock: not in the guide", NxFgBool(NxFgChannel(s, 100).enabled), "false")
+    NxCheck(r, "short stock: kept off the guide", NxFgShortIDs(s), "100")
+    mixed = NxFgFilms(NxFgStarWars())
+    for each it in mixed
+        it.duration = 90
+    end for
+    mixed.Push(NxFgEpisode("mando1", "The Mandalorian"))
+    NxCheck(r, "short stock: a mixed pool reads the count label then the 12 hours", NxFgRow(NxFgStep(t, mixed, NxFranchiseChoices([], [])), "STAR WARS").countLabel, "3 movies, 1 show · under 12 hours")
+    NxCheck(r, "short stock: a classic cut for too few films reads as it always did", NxFgRow(s, "HARRY POTTER").countLabel + "|" + NxFgBool(NxFgRow(s, "HARRY POTTER").enabled) + "|" + NxFgBool(NxFgRow(s, "HARRY POTTER").short), "None in your library yet|true|false")
+    choices = NxFranchiseChoices([], [])
+    NxFranchiseRecordChoice(choices, "dict:STAR WARS", true)
+    s = NxFgStep(t, shortItems, choices)
+    NxCheck(r, "short stock switched on: airs", NxFgBool(NxFgChannel(s, 100).enabled), "true")
+    NxCheck(r, "short stock switched on: its number is its channel's", NxFgLiveNumber(t.config, 100), NxToStr(NxFgChannel(s, 100).number))
+    NxCheck(r, "short stock switched on: the row reads on", NxFgBool(NxFgRow(s, "STAR WARS").enabled), "true")
+    NxCheck(r, "short stock switched on: no longer kept off the guide", "[" + NxFgShortIDs(s) + "]", "[]")
+    NxFranchiseRecordChoice(choices, "dict:STAR WARS", false)
+    s = NxFgStep(t, shortItems, choices)
+    NxCheck(r, "short stock switched on, then off: off", NxFgBool(NxFgChannel(s, 100).enabled) + NxFgBool(NxFgRow(s, "STAR WARS").enabled), "falsefalse")
+    ' Only the stored choice counts: the 12 hour library is on without one, as before.
+    s = NxFgStep(t, NxFgFilms(NxFgStarWars()), NxFranchiseChoices([], []))
+    NxCheck(r, "12 hours of it: not short", NxFgBool(NxFgRow(s, "STAR WARS").short) + "|" + NxFgRow(s, "STAR WARS").countLabel, "false|3 movies")
+    NxCheck(r, "12 hours of it: on without a stored choice", NxFgBool(NxFgChannel(s, 100).enabled) + NxFgBool(NxFgRow(s, "STAR WARS").enabled), "truetrue")
+    ' The one-time freeze writes the three old defaults as on and records that it wrote them.
+    reg = NxFgFakeReg()
+    NxMigrateFranchiseDefaultsIn(reg, true)
+    frozenChoices = NxFranchiseChoicesIn(reg)
+    NxCheck(r, "freeze: the three are written as on", NxFranchiseChoiceLists(frozenChoices).enabled.Join(","), "dict:FAST & FURIOUS,dict:JASON BOURNE,dict:STAR TREK")
+    NxCheck(r, "freeze: and recorded as the freeze's", NxFranchiseChoiceLists(frozenChoices).frozen.Join(","), "dict:FAST & FURIOUS,dict:JASON BOURNE,dict:STAR TREK")
+    reg = NxFgFakeReg()
+    reg.data["franchisesOn"] = FormatJson(["dict:JASON BOURNE"])
+    NxMigrateFranchiseDefaultsIn(reg, true)
+    NxCheck(r, "freeze: a classic the viewer already had on is not the freeze's", NxFranchiseChoiceLists(NxFranchiseChoicesIn(reg)).frozen.Join(","), "dict:FAST & FURIOUS,dict:STAR TREK")
+    reg = NxFgFakeReg()
+    reg.data["franchisesOff"] = FormatJson(["dict:STAR TREK"])
+    NxMigrateFranchiseDefaultsIn(reg, true)
+    NxCheck(r, "freeze: one the viewer switched off stays off and unrecorded", NxFranchiseChoiceLists(NxFranchiseChoicesIn(reg)).enabled.Join(",") + "|" + NxFranchiseChoiceLists(NxFranchiseChoicesIn(reg)).frozen.Join(","), "dict:FAST & FURIOUS,dict:JASON BOURNE|dict:FAST & FURIOUS,dict:JASON BOURNE")
+    reg = NxFgFakeReg()
+    NxMigrateFranchiseDefaultsIn(reg, false)
+    NxCheck(r, "freeze: a new install writes nothing", NxFranchiseChoiceLists(NxFranchiseChoicesIn(reg)).enabled.Join(",") + "|" + reg.Read("franchiseMigrated"), "|1")
+    ' After the update, a long JASON BOURNE (stock, CH 106) stays on as before; a short one is off until the viewer toggles it.
+    bourne = []
+    for each title in ["The Bourne Identity", "The Bourne Supremacy", "The Bourne Ultimatum"]
+        bourne.Push(NxFgMovie("b" + bourne.Count().ToStr(), title))
+    end for
+    s = NxFgStep(t, bourne, frozenChoices)
+    NxCheck(r, "after the freeze, a long JASON BOURNE (12 hours) stays on", NxFgBool(NxFgChannel(s, 106).enabled) + NxFgBool(NxFgRow(s, "JASON BOURNE").enabled) + NxFgBool(NxFgRow(s, "JASON BOURNE").short), "truetruefalse")
+    for each it in bourne
+        it.duration = 90
+    end for
+    s = NxFgStep(t, bourne, frozenChoices)
+    NxCheck(r, "after the freeze, a short JASON BOURNE is off", NxFgBool(NxFgChannel(s, 106).enabled) + NxFgBool(NxFgRow(s, "JASON BOURNE").enabled) + NxFgBool(NxFgRow(s, "JASON BOURNE").short), "falsefalsetrue")
+    reg = NxFgFakeReg()
+    NxMigrateFranchiseDefaultsIn(reg, true)
+    toggled = NxFranchiseChoicesIn(reg)
+    NxFranchiseRecordChoice(toggled, "dict:JASON BOURNE", true)
+    NxCheck(r, "a viewer toggle takes it out of the freeze's record", NxFranchiseChoiceLists(toggled).frozen.Join(","), "dict:FAST & FURIOUS,dict:STAR TREK")
+    s = NxFgStep(t, bourne, toggled)
+    NxCheck(r, "...and the short JASON BOURNE then airs", NxFgBool(NxFgChannel(s, 106).enabled) + NxFgBool(NxFgRow(s, "JASON BOURNE").enabled), "truetrue")
+    ' A long STAR TREK (a found franchise on this channels.json) stays on after the update, through the saved choices.
+    trek = []
+    for each title in ["Star Trek: The Motion Picture", "Star Trek II: The Wrath of Khan", "Star Trek III: The Search for Spock"]
+        it = NxFgMovie("e" + trek.Count().ToStr(), title)
+        it.enrichment = { franchiseID: 151, franchiseName: "Star Trek: The Original Series Collection" }
+        trek.Push(it)
+    end for
+    reg = NxFgFakeReg()
+    NxMigrateFranchiseDefaultsIn(reg, true)
+    s = NxFgStep(t, trek, NxFranchiseChoicesIn(reg))
+    NxCheck(r, "after the update, a long STAR TREK stays on", NxFgChannelNames(s), "STAR TREK")
+
     ' testAddAllAndRemoveAllCoverTheWholeList
     s = NxFgListState(t, NxFranchiseChoices([], []))
     choices = NxFranchiseChoices([], [])
@@ -464,4 +547,35 @@ function NxFgCatchLine(mz as Object) as String
         out.Push(ch.name + " " + ch.number.ToStr())
     end for
     return out.Join(",")
+end function
+
+' The stock channel ids under 12 hours the step reported, as the check wants them.
+function NxFgShortIDs(s as Object) as String
+    out = []
+    for each id in s.shortStock
+        out.Push(id.ToStr())
+    end for
+    return out.Join(",")
+end function
+
+' A registry section stand-in: Read, Write, Delete and Flush over an AA.
+function NxFgFakeReg() as Object
+    return {
+        data: {}
+        Read: function(key as String) as String
+            if m.data.DoesExist(key) then return m.data[key]
+            return ""
+        end function
+        Write: function(key as String, value as String) as Boolean
+            m.data[key] = value
+            return true
+        end function
+        Delete: function(key as String) as Boolean
+            m.data.Delete(key)
+            return true
+        end function
+        Flush: function() as Boolean
+            return true
+        end function
+    }
 end function

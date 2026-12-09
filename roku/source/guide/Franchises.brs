@@ -71,10 +71,10 @@ end function
 ' (true until the numbers are frozen on an install from before 1.0.36).
 '
 ' Unions covered franchises into their stock pools, switches off the
-' classics the viewer turned off and the ones the library cannot fill for 12
-' hours (shortStock), and returns { found, channels (the found franchise
+' classics the viewer turned off and, unless the viewer switched them on, the
+' ones the library cannot fill for 12 hours (shortStock), and returns { found, channels (the found franchise
 ' channels to add), overCap (switched on past CH 399), rows (Settings),
-' shortStock (the stock channel ids kept off the guide) }. Call it only while
+' shortStock (the short stock channel ids the viewer has not switched on: off the guide) }. Call it only while
 ' the package is on: upstream unions and shows found channels only then.
 function NxFranchiseStep(opts as Object) as Object
     available = []
@@ -109,21 +109,25 @@ function NxFranchiseStep(opts as Object) as Object
     end for
     NxFranchiseUnionStockPools(kept, found, opts.manifest, opts.exclusiveRules)
 
-    ' Rows count the kept pools, switched off or not.
-    rows = NxFranchiseListRows(opts.bundleChannelIDs, kept, opts.channels, found, opts.defs, opts.choices)
-    off = NxSwitchedOffStockFranchises(opts.defs, opts.choices)
     ' A stock franchise channel whose pool, folds included, runs under 12 hours
-    ' stays off the guide (1.0.36); a found franchise folded into it goes with it.
+    ' is off by default (Chad, 2026-12-09): it stays in Settings, switched off,
+    ' and airs only if the viewer switched it on; a found franchise folded into
+    ' it goes with it. `short` is the set of those channels, on or off.
     short = NxShortStockFranchises(kept, opts.bundleChannelIDs)
+    ' Rows count the kept pools, switched off or not.
+    rows = NxFranchiseListRows(opts.bundleChannelIDs, kept, opts.channels, found, opts.defs, opts.choices, short)
+    off = NxSwitchedOffStockFranchises(opts.defs, opts.choices, short)
     for each ch in opts.channels
-        if off.DoesExist(ch.id.ToStr()) or short.DoesExist(ch.id.ToStr()) then ch.enabled = false
+        if off.DoesExist(ch.id.ToStr()) then ch.enabled = false
     end for
     block = NxFranchiseBlock(found)
     ' kept: the found franchise behind each channel, for the shared franchise
     ' pool the collections step numbers (NxCollectionsMaterialize).
+    ' shortStock: the short classics the viewer has not switched on, the ones kept
+    ' off the guide (the web port's shortStock).
     shortIDs = []
     for each k in short
-        shortIDs.Push(k.ToInt())
+        if off.DoesExist(k) then shortIDs.Push(k.ToInt())
     end for
     shortIDs.Sort()
     return { found: found, channels: block.channels, kept: block.kept, overCap: block.skipped, rows: rows, shortStock: shortIDs }
@@ -156,12 +160,14 @@ end function
 
 ' ── Stock switches ──────────────────────────────────────────────────────────
 
-' switchedOffStockFranchiseChannelIDs, as a set keyed by channel id.
-function NxSwitchedOffStockFranchises(defs as Object, choices as Object) as Object
+' switchedOffStockFranchiseChannelIDs, as a set keyed by channel id. A
+' classic the library cannot fill for 12 hours (`short`, keyed by channel id)
+' is off unless the viewer switched it on.
+function NxSwitchedOffStockFranchises(defs as Object, choices as Object, short = {} as Object) as Object
     out = {}
     for each d in defs
         if d.stockChannelID <> invalid then
-            if not NxStockFranchiseOn("dict:" + d.canonicalName, choices) then out[d.stockChannelID.ToStr()] = true
+            if not NxStockFranchiseSwitchedOn("dict:" + d.canonicalName, choices, short.DoesExist(d.stockChannelID.ToStr())) then out[d.stockChannelID.ToStr()] = true
         end if
     end for
     return out
@@ -411,7 +417,7 @@ end function
 ' films has no kept channel, and its number is still its channel's, not its
 ' id (STAR WARS is id 100 and CH 103), as the Apple TV reads allChannels.
 ' Rows: { id, name, countLabel, stockChannelID, channelNumber, enabled }.
-function NxFranchiseListRows(bundleChannelIDs as Object, channels as Object, allChannels as Object, found as Object, defs as Object, choices as Object) as Object
+function NxFranchiseListRows(bundleChannelIDs as Object, channels as Object, allChannels as Object, found as Object, defs as Object, choices as Object, short = invalid as Dynamic) as Object
     claimed = {}
     claimed.SetModeCaseSensitive()
     for each f in found
@@ -454,11 +460,19 @@ function NxFranchiseListRows(bundleChannelIDs as Object, channels as Object, all
                 end for
             end if
             id = "dict:" + def.canonicalName
+            ' A classic under 12 hours in this library (`short`: kept channels only, so a
+            ' classic cut for too few films reads as it always did): switched off unless
+            ' the viewer switched it on, and "... · under 12 hours". Its number stays on
+            ' the row; Settings shows it once the row is on.
+            isShort = false
+            if short <> invalid then isShort = short.DoesExist(channelId.ToStr())
+            countLabel = NxFranchiseCountLabel(movies, NxFranchiseShowCount(tv))
+            if isShort and movies + tv.Count() > 0 then countLabel = countLabel + " · under 12 hours"
             rows.Push({
                 id: id, name: def.canonicalName,
-                countLabel: NxFranchiseCountLabel(movies, NxFranchiseShowCount(tv)),
+                countLabel: countLabel,
                 stockChannelID: channelId, channelNumber: number,
-                enabled: NxStockFranchiseOn(id, choices)
+                enabled: NxStockFranchiseSwitchedOn(id, choices, isShort), short: isShort
             })
             seen[id] = true
         end if

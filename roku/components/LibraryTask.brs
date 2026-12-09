@@ -697,6 +697,10 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     ' rebuildLineupAfterBundleChange does: a channel whose pool is unchanged
     ' keeps today's schedule instead of being packed again.
     if reuse = invalid then NxClearManifests()
+    ' The 1.0.36 defaults, once per install: an install from before has its former
+    ' defaults written down here, before this build records the choices it reads,
+    ' so the first load after the update does not see them change and build again.
+    NxMigrateFranchiseDefaults(NxPlexRegistry().Read("librarySaved") = "1")
     ' The choices this build reads, for keepScheduling to compare.
     m.builtChoices = NxChoicesKey()
     exclusive = NxFilterExclusiveRules(config.exclusiveRules)
@@ -803,10 +807,9 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     for each bdl in NxList(config.bundles)
         if bdl.id = NxFranchisesBundleID() then franchiseBundleIDs = NxList(bdl.channelIDs)
     end for
-    ' The 1.0.36 defaults and the static numbers: an install from before has its former
-    ' defaults written down once, and keeps every franchise channel it has until the
-    ' numbers are frozen below (source/guide/FranchiseChoices.brs).
-    NxMigrateFranchiseDefaults(NxPlexRegistry().Read("librarySaved") = "1")
+    ' The static numbers: an install from before keeps every franchise channel it has
+    ' until the numbers are frozen below (the defaults were written at the top of this
+    ' build; source/guide/FranchiseChoices.brs).
     numberMap = NxSavedFranchiseNumbers()
     awaitFreeze = NxFranchiseAwaitFreeze()
     if NxHasValue(bundles, NxFranchisesBundleID()) then
