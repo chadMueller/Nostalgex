@@ -199,7 +199,8 @@ function page(backend, server) {
     // refreshDynamicChannels
     allItemsCache: [], allChannelsUnfiltered: [], rawCollections: null, collectionCandidates: [],
     collectionsOverCap: 0, enabledCollectionKeys: new Set(), currentChannel: null,
-    franchiseDefinitions: [], enabledFranchiseIDs: new Set(), disabledFranchiseIDs: new Set(), foundFranchises: [], franchiseRows: [], franchiseOverCap: 0, FRANCHISES_BUNDLE_ID: "franchises",
+    franchiseDefinitions: [], enabledFranchiseIDs: new Set(), disabledFranchiseIDs: new Set(), frozenFranchiseIDs: new Set(), foundFranchises: [], franchiseRows: [], franchiseOverCap: 0, FRANCHISES_BUNDLE_ID: "franchises",
+    franchiseNumberMap: {}, franchiseNumbersAwaitFreeze: false, franchisesResolved: false, franchiseShortStock: new Set(), saveFranchiseNumberMap() {},
     guideVisible: false, configVisible: false, configTab: "",
     applyBundleFilter() {}, renderConfig() {}, renderActiveGuide() {}, renderBundleList() {}, buildChannelSchedule() {},
   };
