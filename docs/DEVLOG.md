@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-09 (blog: refresh Tunarr vs ErsatzTV)
+
+**Why.** Chad approved the Dec 7 refresh draft (R1) on Dec 7 2026. Same slug, same URL. The post is retitled to "Tunarr vs ErsatzTV vs Nostalgex: Which One for Apple TV?" so the comparison includes Nostalgex, and the facts were rechecked December 7, 2026.
+
+**Changed.**
+- `content/blog/tunarr-ersatztv-alternative-apple-tv.md` replaced with the approved draft. New title, seo_title and description. Answer box rewritten as a three way answer. Old two column table is now a three way table (Tunarr, ErsatzTV, Nostalgex). Three "Pick X if" paragraphs. New FAQ. ErsatzTV described as actively released (Legacy v26.15.0, December 5, 2026). `date` stays 2026-10-13; `updated: 2026-12-09`. Existing R2 images kept; none added.
+- `npm run blog:render` set `/blog/tunarr-ersatztv-alternative-apple-tv` lastmod to 2026-12-09 and `/blog` lastmod to 2026-12-09. The channels sitemap block moved above the blog block, which is how the script re-inserts it.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for Chad's OK.
+
+**Next.** Do not merge until Chad OKs this PR.
+
 ## 2026-12-08 (Roku: the "can't reach your server" screen, review fixes)
 
 **Why.** The Apple TV's ConnectHelp screen (what failed, numbered steps, TRY AGAIN, BACK) was ported to the Roku on branch `roku/unreachable-help` (PR #355). A review found the port crashed and BACK did the wrong thing in four places.
