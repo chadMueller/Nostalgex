@@ -91,6 +91,9 @@
     });
   }
 
+  /** The end of a short classic's subtitle in Settings. */
+  const SHORT_LABEL = 'under 12 hours';
+
   function showCount(items) {
     return new Set(items.map((it) => String(it.title))).size;
   }
@@ -142,10 +145,15 @@
    * channel's pool, less the films a non-stock dictionary franchise owns (Spider-Man's
    * MCU films also pass MARVEL's studio rule): they are counted once, on their own row.
    *
+   * A classic whose pool in this library runs under 12 hours (`shortStock`, 1.0.36) stays in
+   * the list but starts OFF: only an explicit stored ON turns it on, and an old default-on
+   * (no stored value) does not. Its subtitle ends " · under 12 hours".
+   *
    * stockChannels: [{ id, number, itemPool }] the classics in the lineup.
+   * shortStock: Set of classic channel ids under 12 hours (optional: none are short).
    * Rows: { id, name, countLabel, stockChannelID, channelNumber, enabled }.
    */
-  function listRows({ definitions, bundleChannelIDs, stockChannels, found, enabledIDs, disabledIDs, itemKey }) {
+  function listRows({ definitions, bundleChannelIDs, stockChannels, found, enabledIDs, disabledIDs, itemKey, shortStock }) {
     const claimed = new Set();
     for (const f of found) {
       if (f.fromDictionary && !isCovered(f)) {
@@ -164,13 +172,16 @@
       const movies = pool.filter((it) => it.type === 'movie').length;
       const shows = showCount(pool.filter((it) => it.type === 'episode'));
       const id = 'dict:' + def.canonicalName;
+      const short = !!(shortStock && shortStock.has(channelID));
+      const base = countLabel(movies, shows, 'None in your library yet');
       rows.push({
         id,
         name: def.canonicalName,
-        countLabel: countLabel(movies, shows, 'None in your library yet'),
+        countLabel: short && movies + shows > 0 ? `${base} · ${SHORT_LABEL}` : base,
         stockChannelID: channelID,
         channelNumber: channel && channel.number != null ? channel.number : channelID,
-        enabled: stockFranchiseOn(id, enabledIDs, disabledIDs),
+        // Short: off unless the viewer explicitly switched it on. The 12 hours is the default, not a block.
+        enabled: short ? !!(enabledIDs && enabledIDs.has(id)) : stockFranchiseOn(id, enabledIDs, disabledIDs),
       });
       seen.add(id);
     }
@@ -367,9 +378,10 @@
    * `applyBundleFilter`: found franchises and the server's franchise collections are
    * runtime channels that belong to the stock package, so they show while it is on and all
    * go with it when it is off, and a classic switched off in the franchise list leaves
-   * the guide on its own, as does one the library cannot fill for 12 hours (`shortStock`,
-   * 1.0.36; optional so a page that does not pass it yet keeps today's guide). Anything
-   * else is not this package's to decide.
+   * the guide on its own, as does one the library cannot fill for 12 hours and the viewer has
+   * not switched on (`shortStock`, 1.0.36: `build` leaves a classic the viewer explicitly
+   * switched on out of it; optional so a page that does not pass it yet keeps today's guide).
+   * Anything else is not this package's to decide.
    */
   function franchiseChannelVisible(channel, { packageOn, bundleChannelIDs, switchedOffStock, shortStock }) {
     if (channel.stock) {
@@ -404,7 +416,8 @@
    *                     the numbers on an install from before 1.0.36
    *
    * Returns { found, stockAdditions (Map), switchedOffStock (Set), shortStock (Set, stock franchise
-   * channels under 12 hours: keep them off the guide), rows, candidates,
+   * channels under 12 hours that the viewer has not explicitly switched on: keep them off the
+   * guide; one switched on airs at its usual number), rows, candidates,
    * channels, overCap, overCapFranchises, overCapCustom, overCapFound }. `rows` are the
    * Settings franchise list; `channels` every runtime channel in number order. The
    * caller appends `stockAdditions` to the classics' pools when `packageOn`.
@@ -448,12 +461,18 @@
     }));
     const franchiseStock = unioned.filter((c) => bundleChannelIDs.includes(c.id));
 
+    // A stock franchise channel whose pool (folds included) runs under 12 hours is short (1.0.36): its row starts
+    // off and it stays off the guide unless the viewer explicitly switched it on.
+    const shortStock = new Set(franchiseStock.filter((c) => !fb.stockChannelOnAir(c.itemPool)).map((c) => c.id));
     const rows = listRows({
-      definitions, bundleChannelIDs, stockChannels: unioned, found, enabledIDs, disabledIDs, itemKey,
+      definitions, bundleChannelIDs, stockChannels: unioned, found, enabledIDs, disabledIDs, itemKey, shortStock,
     });
     const switchedOffStock = switchedOffStockChannelIDs(definitions, enabledIDs, disabledIDs);
-    // A stock franchise channel whose pool (folds included) runs under 12 hours stays off the guide (1.0.36).
-    const shortStock = new Set(franchiseStock.filter((c) => !fb.stockChannelOnAir(c.itemPool)).map((c) => c.id));
+    const defByStock = stockDefinitions(definitions);
+    const offTheGuide = new Set([...shortStock].filter((id) => {
+      const def = defByStock.get(id);
+      return !(def && enabledIDs.has('dict:' + def.canonicalName));
+    }));
 
     let candidates = [];
     const col = opts.collections;
@@ -480,7 +499,7 @@
       found,
       stockAdditions,
       switchedOffStock,
-      shortStock,
+      shortStock: offTheGuide,
       rows,
       candidates,
       channels: materialized.channels,

@@ -226,6 +226,58 @@ check("classify: music videos and the like are films, episodes are not", () => {
   deepStrictEqual(C.classify("Reality TV", [{ type: "episode", title: "Alpha Island" }, { type: "episode", title: "Bravo" }]), "custom");
 });
 
+// ── A short classic: listed, off by default, on only by the viewer's explicit choice (1.0.36) ──
+
+/** One lineup with STAR WARS (stock 100) holding `films` films of `minutes` each, and the guide numbers it gives. */
+function shortStockLineup({ films, minutes, enabled = [], disabled = [] }) {
+  const items = Array.from({ length: films }, (_, i) => ({
+    id: `sw${i}`, ratingKey: `sw${i}`, serverID: "srv", type: "movie", title: `Star Wars ${i}`,
+    tmdbID: 900 + i, genres: [], duration: minutes, librarySource: "movie",
+  }));
+  const def = channelsJson.channels.find((c) => c.id === 100);
+  const stockChannels = [{ id: 100, number: def.number, name: def.name, stock: true, category: def.category, itemPool: items }];
+  const result = FL.build({
+    definitions: dictionary, packageOn: true, enabledIDs: new Set(enabled), disabledIDs: new Set(disabled),
+    items, stockChannels, bundleChannelIDs: BUNDLE_CHANNEL_IDS, itemKey: (it) => it.ratingKey,
+  });
+  const guide = stockChannels
+    .filter((ch) => FL.franchiseChannelVisible(ch, {
+      packageOn: true, bundleChannelIDs: BUNDLE_CHANNEL_IDS, switchedOffStock: result.switchedOffStock, shortStock: result.shortStock,
+    }))
+    .map((ch) => ch.number);
+  const row = result.rows.find((r) => r.id === "dict:STAR WARS");
+  return { row, guide, number: def.number };
+}
+
+check("short classic: listed with its count, switch off, and out of the guide when nothing is stored", () => {
+  const { row, guide } = shortStockLineup({ films: 3, minutes: 100 });
+  deepStrictEqual([row.countLabel, row.enabled, row.stockChannelID], ["3 movies · under 12 hours", false, 100]);
+  deepStrictEqual(guide, []);
+});
+
+check("short classic: one film reads singular", () => {
+  const { row } = shortStockLineup({ films: 1, minutes: 100 });
+  deepStrictEqual(row.countLabel, "1 movie · under 12 hours");
+});
+
+check("short classic: an explicit ON airs it at its usual stock number", () => {
+  const { row, guide, number } = shortStockLineup({ films: 3, minutes: 100, enabled: ["dict:STAR WARS"] });
+  deepStrictEqual([row.enabled, row.channelNumber, row.countLabel], [true, number, "3 movies · under 12 hours"]);
+  deepStrictEqual(guide, [number]);
+});
+
+check("short classic: an explicit OFF stays off", () => {
+  const { row, guide } = shortStockLineup({ films: 3, minutes: 100, disabled: ["dict:STAR WARS"] });
+  deepStrictEqual([row.enabled, guide], [false, []]);
+});
+
+check("a classic at 12 hours is unchanged: on by default, plain count, in the guide", () => {
+  const { row, guide, number } = shortStockLineup({ films: 3, minutes: 240 });
+  deepStrictEqual([row.countLabel, row.enabled, guide], ["3 movies", true, [number]]);
+  const off = shortStockLineup({ films: 3, minutes: 240, disabled: ["dict:STAR WARS"] });
+  deepStrictEqual([off.row.enabled, off.guide], [false, []]);
+});
+
 const total = passed + failures.length;
 if (failures.length) {
   console.error(`franchise lineup golden: ${failures.length} of ${total} FAILED`);

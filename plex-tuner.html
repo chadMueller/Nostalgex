@@ -4873,7 +4873,7 @@
   let franchiseNumbersAwaitFreeze = localStorage.getItem(FRANCHISE_NUMBERS_KEY) === null
     && localStorage.getItem('nostalgex_enabled_bundles') !== null;
   let franchisesResolved = false;                               // the enrichment pass has run: the franchises are known
-  let franchiseShortStock = new Set();                          // stock franchise channels under 12 hours: off the guide
+  let franchiseShortStock = new Set();                          // stock franchise channels under 12 hours that the viewer has not switched on: off the guide
 
   function loadStringSet(key) {
     try {
@@ -10396,7 +10396,9 @@
         const ch = row.stockChannelID != null
           ? allChannelsUnfiltered.find(c => c.id === row.stockChannelID)
           : channelByFranchise.get(row.id);
-        const number = ch ? ch.number : (row.stockChannelID != null ? row.channelNumber : null);
+        // A classic under 12 hours that the viewer has not switched on has no number to show: it is not on the guide.
+        const offShort = row.stockChannelID != null && !row.enabled && franchiseShortStock.has(row.stockChannelID);
+        const number = offShort ? null : ch ? ch.number : (row.stockChannelID != null ? row.channelNumber : null);
         container.appendChild(franchiseRowElement({
           idx, on: row.enabled, title: row.name, subtitle: row.countLabel,
           rightTop: number != null ? { text: `CH ${number}`, cyan: row.enabled } : { text: '', cyan: false },

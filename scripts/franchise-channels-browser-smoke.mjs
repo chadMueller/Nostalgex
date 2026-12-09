@@ -476,6 +476,35 @@ await block("12 hours for a new franchise, kept for one the viewer has", async (
   check("a new franchise under 12 hours does not get a channel", !(await guideRuntime(fresh.page)).some((c) => / JOHN WICK$/.test(c)), (await guideRuntime(fresh.page)).join());
   check("a stock classic under 12 hours is off the guide (CH 300)", !(await guideOn(fresh.page, 300)), "CH 300 is on");
   check("the other classics are still on (CH 301)", await guideOn(fresh.page, 301));
+
+  // Settings: the short classic stays listed, off, with its count and no number; the viewer's click airs it at CH 300.
+  await fresh.page.evaluate(() => showConfig());
+  await fresh.page.locator(".chan-link", { hasText: "FRANCHISES" }).click();
+  const list = fresh.page.locator("#franchise-list");
+  const sw = list.locator(".bundle-row", { hasText: "STAR WARS" }).first();
+  const swState = () => fresh.page.evaluate(() => { const r = franchiseRows.find((x) => x.id === "dict:STAR WARS"); return { on: r.enabled, label: r.countLabel }; });
+  check("a short classic is still listed in Settings", (await sw.count()) === 1);
+  const before = await swState();
+  check("its row says how many movies and that it is under 12 hours", /^\d+ movies?(, \d+ shows?)? · under 12 hours$/.test(before.label) && /under 12 hours/.test(await sw.innerText()), `${before.label} | ${await sw.innerText()}`);
+  check("its switch is off by default", before.on === false);
+  check("and it shows no channel number while off", !/CH \d/.test(await sw.innerText()), await sw.innerText());
+  if (shots) {
+    await sw.scrollIntoViewIfNeeded();
+    await fresh.page.screenshot({ path: join(shots, "franchises-short-stock-off-desktop.png") });
+  }
+  await sw.click();
+  check("switching it on airs it at its usual number (CH 300)", await guideOn(fresh.page, 300), "CH 300 is off");
+  check("the row is on and shows CH 300", (await swState()).on === true && /CH 300/.test(await sw.innerText()), await sw.innerText());
+  const savedOn = await fresh.page.evaluate(() => JSON.parse(localStorage.getItem("nostalgex_enabled_franchises")));
+  check("the explicit choice is stored", savedOn.includes("dict:STAR WARS"), JSON.stringify(savedOn));
+  if (shots) { await sw.scrollIntoViewIfNeeded(); await fresh.page.screenshot({ path: join(shots, "franchises-short-stock-on-desktop.png") }); }
+  await fresh.page.reload();
+  await fresh.page.waitForTimeout(2500);
+  check("it is still on after a reload", await guideOn(fresh.page, 300));
+  await fresh.page.evaluate(() => showConfig());
+  await fresh.page.locator(".chan-link", { hasText: "FRANCHISES" }).click();
+  await fresh.page.locator("#franchise-list .bundle-row", { hasText: "STAR WARS" }).first().click();
+  check("switching it off takes it out of the guide again", !(await guideOn(fresh.page, 300)), "CH 300 is on");
   await fresh.ctx.close();
 
   // A browser from before: it keeps everything it has until its numbers are frozen, then keeps what it froze.
