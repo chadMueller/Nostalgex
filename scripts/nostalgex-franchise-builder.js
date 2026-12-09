@@ -21,7 +21,10 @@
 //     tvItems,                      // shows or episodes; `title` is the SHOW title
 //     definitions: dict,            // the franchises.json document or its array
 //     availableStockChannelIDs: [100, 101, 102],   // stock channels in the lineup
-//     minimumFilms: 3,              // optional, the dynamic-channel gate
+//     minimumFilms: 3,              // optional, the old gate, still used for a kept channel
+//     minimumMinutes: 720,          // optional, the runtime a new dynamic channel needs
+//     kept: ['dict:ROCKY'],         // stable ids of franchise channels the viewer already has
+//     keepAll: false,               // true: everyone keeps the old gate (before the freeze)
 //     enrichmentFor: item => ...,   // optional, defaults to item.enrichment
 //   });
 //   // -> [{ name, stableID, placement: { type: 'stock', channelID } | { type: 'dynamic' },
@@ -41,6 +44,11 @@
   'use strict';
 
   const DEFAULT_MINIMUM_FILMS = 3;
+  // 12 hours (Chad, 2026-12-08). Items with no runtime count as a 100 minute film or a
+  // 22 minute episode. Mirrors FranchiseChannelBuilder.minimumMinutes and the fallbacks.
+  const DEFAULT_MINIMUM_MINUTES = 720;
+  const FALLBACK_FILM_MINUTES = 100;
+  const FALLBACK_EPISODE_MINUTES = 22;
 
   // MARK: - Unicode helpers
 
@@ -201,6 +209,21 @@
       }));
   }
 
+  /** The franchises that started switched on before 1.0.36. Mirrors `FranchiseDictionary.formerDefaultOnIDs`. */
+  // JASON BOURNE was a stock classic (on unless switched off) until channels.json retires CH 306.
+  const FORMER_DEFAULT_ON_IDS = ['dict:STAR TREK', 'dict:FAST & FURIOUS', 'dict:JASON BOURNE'];
+
+  /**
+   * Today's effective switches written down once, when the defaults went off: a former
+   * default the viewer did not switch off is recorded as on. Returns the new enabled set.
+   * Mirrors `FranchiseDictionary.freezingFormerDefaults`.
+   */
+  function freezeFormerDefaults(enabledIDs, disabledIDs) {
+    const out = new Set(enabledIDs || []);
+    for (const id of FORMER_DEFAULT_ON_IDS) if (!(disabledIDs && disabledIDs.has(id))) out.add(id);
+    return out;
+  }
+
   function definitionStableID(def) {
     return 'dict:' + def.canonicalName;
   }
@@ -210,10 +233,30 @@
     return new Set(normalizeDefinitions(definitions).filter((d) => d.defaultOn).map(definitionStableID));
   }
 
-  /** Mirrors `FranchiseDictionary.isOn`: an explicit choice wins, else the default. */
+  /**
+   * The found ids a curated franchise took over: tmdb:<id> for each of its collections,
+   * lowest first. A viewer's switch on any of them counts for dict:<name>, so a
+   * collection the app used to find on its own (SHREK, tmdb:2150) keeps its on/off
+   * choice once franchises.json curates it. Mirrors `FranchiseDictionary.inheritedIDs`.
+   */
+  function inheritedIDs(id, definitions) {
+    if (typeof id !== 'string' || !id.startsWith('dict:')) return [];
+    const name = id.slice(5);
+    const def = normalizeDefinitions(definitions).find((d) => d.canonicalName === name);
+    if (!def) return [];
+    return def.tmdbCollectionIDs.slice().sort((a, b) => a - b).map((n) => 'tmdb:' + n);
+  }
+
+  /**
+   * Mirrors `FranchiseDictionary.isOn`: an explicit choice wins; then any found id the
+   * franchise took over (on beats off); then the default.
+   */
   function isOn(id, enabledIDs, disabledIDs, definitions) {
     if (enabledIDs && enabledIDs.has(id)) return true;
     if (disabledIDs && disabledIDs.has(id)) return false;
+    const inherited = inheritedIDs(id, definitions);
+    if (enabledIDs && inherited.some((x) => enabledIDs.has(x))) return true;
+    if (disabledIDs && inherited.some((x) => disabledIDs.has(x))) return false;
     return defaultOnIDs(definitions).has(id);
   }
 
@@ -266,6 +309,63 @@
     return dictionaryMatchTitle(title, 'filmTitles', normalizeDefinitions(definitions), false);
   }
 
+  // MARK: - Gates
+
+  /**
+   * The shows rule for a CURATED franchise with no stock channel in the lineup: 2+
+   * distinct owned shows, or 1 show plus 1 film. One show alone never builds. Mirrors
+   * `FranchiseChannelBuilder.curatedQualifies`.
+   */
+  function curatedQualifies(films, shows) {
+    return shows >= 2 || (shows >= 1 && films >= 1);
+  }
+
+  /** Films plus episodes in minutes, from `duration`. Mirrors `FranchiseChannelBuilder.runtimeMinutes`. */
+  function runtimeMinutes(movies, tvItems) {
+    const mins = (it, fallback) => {
+      const d = Number(it && it.duration);
+      return Number.isFinite(d) && d > 0 ? Math.trunc(d) : fallback;
+    };
+    return movies.reduce((n, it) => n + mins(it, FALLBACK_FILM_MINUTES), 0)
+      + tvItems.reduce((n, it) => n + mins(it, FALLBACK_EPISODE_MINUTES), 0);
+  }
+
+  /** A pool's runtime, films and episodes mixed by `type`. Mirrors `FranchiseChannelBuilder.poolMinutes`. */
+  function poolMinutes(items) {
+    return (items || []).reduce((n, it) => {
+      const d = Number(it && it.duration);
+      if (Number.isFinite(d) && d > 0) return n + Math.trunc(d);
+      return n + (it && it.type === 'episode' ? FALLBACK_EPISODE_MINUTES : FALLBACK_FILM_MINUTES);
+    }, 0);
+  }
+
+  /**
+   * A stock franchise channel (FRANCHISES package) airs only when its pool, folds included, runs 12 hours.
+   * Franchise channels only. Mirrors `FranchiseChannelBuilder.stockChannelOnAir`.
+   */
+  function stockChannelOnAir(pool) {
+    return poolMinutes(pool) >= DEFAULT_MINIMUM_MINUTES;
+  }
+
+  /**
+   * The gate for a franchise with no stock channel in the lineup (1.0.36). New: 12 hours
+   * and a film, or 2+ shows for a curated one. Kept (the viewer already has it): the old
+   * gate, 3+ films or the shows rule. Mirrors `FranchiseChannelBuilder.dynamicQualifies`.
+   */
+  function dynamicQualifies(o) {
+    const minimumFilms = Number.isInteger(o.minimumFilms) ? o.minimumFilms : DEFAULT_MINIMUM_FILMS;
+    const minimumMinutes = Number.isInteger(o.minimumMinutes) ? o.minimumMinutes : DEFAULT_MINIMUM_MINUTES;
+    const showsRule = !!o.curated && curatedQualifies(o.films, o.shows);
+    const content = o.films >= 1 || showsRule;
+    if (content && o.minutes >= minimumMinutes) return true;
+    return !!o.kept && (o.films >= minimumFilms || showsRule);
+  }
+
+  /** Distinct shows by explicit title key. Mirrors `FranchiseChannelBuilder.distinctShowCount`. */
+  function distinctShowCount(tvItems) {
+    return new Set(tvItems.map((tv) => explicitTitleKey(tv.title))).size;
+  }
+
   // MARK: - Enrichment
 
   /** Default lookup: `item.enrichment`, the shape the tuner's TMDB layer attaches. */
@@ -290,6 +390,9 @@
     const enrichmentFor = typeof o.enrichmentFor === 'function' ? o.enrichmentFor : defaultEnrichmentFor;
     const available = new Set((o.availableStockChannelIDs || []).map(intOrNull).filter((n) => n !== null));
     const minimumFilms = Number.isInteger(o.minimumFilms) ? o.minimumFilms : DEFAULT_MINIMUM_FILMS;
+    const minimumMinutes = Number.isInteger(o.minimumMinutes) ? o.minimumMinutes : DEFAULT_MINIMUM_MINUTES;
+    const kept = new Set(o.kept || []);
+    const keepAll = o.keepAll === true;
 
     const byCollectionID = collectionMap(definitions);
     const buckets = new Map();
@@ -390,7 +493,9 @@
       else place.found.tvItems.push(tv);
     }
 
-    // 3. Resolve: stock fold (needs one item, not gated on films) or dynamic (gated).
+    // 3. Resolve: stock fold (needs one item, not gated on films) or dynamic (12 hours, see
+    //    dynamicQualifies; a kept channel keeps the old gate of 3+ films, or for a
+    //    curated franchise 2+ shows, or 1 show and 1 film).
     const groupings = [];
     for (const b of buckets.values()) {
       const mergedFranchiseIDs = Array.from(b.franchiseIDs).sort((x, y) => x - y);
@@ -400,8 +505,21 @@
         if (b.movies.length + b.tvItems.length < 1) continue;
         groupings.push(grouping(def.canonicalName, { type: 'stock', channelID: def.stockChannelID }, b, mergedFranchiseIDs, fromDictionary));
       } else {
-        if (b.movies.length < minimumFilms) continue;
-        groupings.push(grouping(b.name, { type: 'dynamic' }, b, mergedFranchiseIDs, fromDictionary));
+        // 12 hours of films and episodes; a channel the viewer already has keeps the
+        // old gate, also when a dictionary entry took over its auto-found collection.
+        const g = grouping(b.name, { type: 'dynamic' }, b, mergedFranchiseIDs, fromDictionary);
+        const isKept = keepAll || kept.has(g.stableID)
+          || (def !== null && def.tmdbCollectionIDs.some((id) => kept.has('tmdb:' + id)));
+        if (!dynamicQualifies({
+          films: b.movies.length,
+          shows: distinctShowCount(b.tvItems),
+          minutes: runtimeMinutes(b.movies, b.tvItems),
+          curated: def !== null && !def.studioRuled,
+          kept: isKept,
+          minimumFilms,
+          minimumMinutes,
+        })) continue;
+        groupings.push(g);
       }
     }
 
@@ -459,6 +577,15 @@
     dictionaryMatchForFilmTitle,
     defaultOnIDs,
     isOn,
+    inheritedIDs,
+    freezeFormerDefaults,
+    FORMER_DEFAULT_ON_IDS,
+    curatedQualifies,
+    dynamicQualifies,
+    runtimeMinutes,
+    poolMinutes,
+    stockChannelOnAir,
+    distinctShowCount,
     cleanFranchiseName,
     stripParentheticalSuffix,
     franchiseMergeKey,
@@ -466,6 +593,9 @@
     normalizedTitle,
     titleContainsToken,
     DEFAULT_MINIMUM_FILMS,
+    DEFAULT_MINIMUM_MINUTES,
+    FALLBACK_FILM_MINUTES,
+    FALLBACK_EPISODE_MINUTES,
   };
 
   global.NostalgexFranchiseBuilder = api;

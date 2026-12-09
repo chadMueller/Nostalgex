@@ -2,6 +2,7 @@ package com.muellhaus.nostalgex
 
 import android.content.Context
 import com.muellhaus.nostalgex.engine.LiveChannels
+import com.muellhaus.nostalgex.engine.LiveFranchises
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -15,6 +16,13 @@ object LiveChannelsSetup {
     fun create(context: Context): LiveChannels = LiveChannels(
         bundledText = { context.assets.open("channels.json").bufferedReader().use { it.readText() } },
         cache = FileCache(File(context.filesDir, "channels-live.json")),
+        fetch = Fetch::get,
+    )
+
+    /** The same for franchises.json (LiveFranchises): its own file, the same fetch. */
+    fun createFranchises(context: Context): LiveFranchises = LiveFranchises(
+        bundledText = { context.assets.open("franchises.json").bufferedReader().use { it.readText() } },
+        cache = FileCache(File(context.filesDir, "franchises-live.json")),
         fetch = Fetch::get,
     )
 

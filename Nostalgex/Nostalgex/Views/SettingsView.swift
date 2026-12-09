@@ -45,6 +45,10 @@ struct SettingsView: View {
     @State private var flowToken = 0
     /// A line about the flow itself (address check failed, kind switched).
     @State private var flowMessage: String?
+    /// A Jellyfin or Emby address that didn't answer: the "can't reach" screen, and what
+    /// TRY AGAIN checks again. Plex's lives on AppState (`plexConnectHelp`), because its
+    /// failure comes from the sign-in, not from this screen.
+    @State private var serverHelp: (help: ConnectHelp, kind: MediaBackendKind, address: String, label: String)?
 
     @State private var address = ""
     @State private var username = ""
@@ -114,11 +118,25 @@ struct SettingsView: View {
                             quickConnectSection
                         } else if case .signIn = screen {
                             signingInSection
+                        } else if appState.isDiscoveringServers && appState.pinCode.isEmpty {
+                            // TRY AGAIN after a Plex server didn't answer: no code this time.
+                            findingPlexServersSection
                         } else {
                             pinDisplaySection
                         }
                     } else if let checkingLabel {
                         checkingSection(checkingLabel)
+                    } else if let serverHelp {
+                        connectHelpSection(serverHelp.help, retry: {
+                            checkServer(serverHelp.kind, address: serverHelp.address, label: serverHelp.label)
+                        }, back: {
+                            // Back to the address, filled in, to fix it.
+                            address = serverHelp.address
+                            go(to: .typeAddress(serverHelp.kind))
+                        })
+                    } else if screen == .picker, let help = appState.plexConnectHelp {
+                        connectHelpSection(help, retry: { appState.retryPlexDiscovery() },
+                                           back: { appState.dismissPlexConnectHelp() })
                     } else {
                         switch screen {
                         case .picker: backendPickerSection
@@ -211,6 +229,8 @@ struct SettingsView: View {
     private var focusKey: String {
         if appState.isAuthInProgress { return usingQuickConnect ? "qc" : "auth" }
         if checkingLabel != nil { return "checking" }
+        if serverHelp != nil { return "help-server" }
+        if screen == .picker, appState.plexConnectHelp != nil { return "help-plex" }
         switch screen {
         case .picker: return "picker"
         case .find(let kind):
@@ -228,6 +248,8 @@ struct SettingsView: View {
     private var defaultFocusID: String {
         if appState.isAuthInProgress { return usingQuickConnect ? "usePassword" : "cancel" }
         if checkingLabel != nil { return "cancel" }
+        if serverHelp != nil { return "tryAgain" }
+        if screen == .picker, appState.plexConnectHelp != nil { return "tryAgain" }
         switch screen {
         case .picker: return "plex"
         case .find:
@@ -282,7 +304,9 @@ struct SettingsView: View {
         checkingLabel = nil
         discovery = .idle
         flowMessage = nil
+        serverHelp = nil
         appState.authError = nil
+        appState.dismissPlexConnectHelp()
         usingQuickConnect = false
         username = ""
         password = ""
@@ -351,9 +375,14 @@ struct SettingsView: View {
             } catch {
                 guard !Task.isCancelled, token == flowToken else { return }
                 checkingLabel = nil
-                flowMessage = (error as? SignInFlow.CheckError) == .notAServer
-                    ? SignInFlow.Copy.notAServer
-                    : AppState.serverUnreachableMessage(error, backend: kind.displayName)
+                if (error as? SignInFlow.CheckError) == .notAServer {
+                    // Something answered, so it isn't a reach problem: the line says what to fix.
+                    serverHelp = nil
+                    flowMessage = SignInFlow.Copy.notAServer
+                } else {
+                    let reason = AppState.serverUnreachableMessage(error, backend: kind.displayName)
+                    serverHelp = (ConnectHelp(.serverUnreachable(kind, reason: reason, address: address)), kind, address, label)
+                }
             }
         }
     }
@@ -752,6 +781,66 @@ struct SettingsView: View {
             WaitingIndicatorView(message: "SIGNING IN")
             cancelButton { appState.cancelPINAuth() }
         }
+    }
+
+    private var findingPlexServersSection: some View {
+        VStack(spacing: 28) {
+            WaitingIndicatorView(message: "FINDING YOUR SERVERS")
+            cancelButton { appState.cancelPINAuth() }
+        }
+    }
+
+    // MARK: - Can't reach the server
+
+    /// The same screen for every backend: what happened, numbered steps, TRY AGAIN, BACK.
+    /// The steps are `ConnectHelp`'s, and differ only where the fix does.
+    private func connectHelpSection(_ help: ConnectHelp, retry: @escaping () -> Void,
+                                    back: @escaping () -> Void) -> some View {
+        VStack(spacing: 22) {
+            stepTitle(help.title)
+                .accessibilityIdentifier("connectHelpTitle")
+            Text(help.lead)
+                .font(.custom("DMMono-Regular", size: 22))
+                .foregroundStyle(.white.opacity(0.6))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let address = help.address {
+                Text(address)
+                    .font(.custom("DMMono-Regular", size: 18))
+                    .foregroundStyle(.white.opacity(0.35))
+                    .lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(Array(help.steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .firstTextBaseline, spacing: 18) {
+                        Text("\(index + 1)")
+                            .font(.custom("DMMono-Medium", size: 24))
+                            .foregroundStyle(OnboardingPalette.cyan)
+                            .frame(width: 28, alignment: .trailing)
+                        Text(step)
+                            .font(.custom("DMMono-Regular", size: 20))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+            Text(help.footer)
+                .font(.custom("DMMono-Regular", size: 19))
+                .foregroundStyle(.white.opacity(0.45))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(ConnectHelp.Copy.tryAgain, action: retry)
+                .buttonStyle(OnboardingButtonStyle(role: .primary))
+                .focused($focusedControl, equals: "tryAgain")
+                .accessibilityIdentifier("connectHelpTryAgain")
+            backButton(back)
+                .accessibilityIdentifier("connectHelpBack")
+        }
+        .frame(maxWidth: 760)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("connectHelp")
     }
 
     private func checkingSection(_ label: String) -> some View {

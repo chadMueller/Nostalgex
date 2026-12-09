@@ -66,6 +66,11 @@
     nostalgex_enabled_collections: isJSON(isStringArray),
     nostalgex_enabled_franchises: isJSON(isStringArray),
     nostalgex_disabled_franchises: isJSON(isStringArray),
+    nostalgex_franchise_numbers: isJSON(isStringArray),
+    // Set once the former franchise defaults are frozen (1.0.36): a browser that gets this lineup must not freeze them again.
+    nostalgex_franchise_defaults_frozen: (text) => text === '1',
+    // Which ONs that freeze wrote. Without it a second browser takes them for the viewer's and airs a franchise under 12 hours.
+    nostalgex_frozen_franchise_choices: isJSON(isStringArray),
   };
   const KEYS = Object.keys(KEY_RULES);
 

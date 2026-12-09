@@ -29,8 +29,8 @@ end function
 ' the version, and its channel data and filter may still have changed.
 function NxBuildKey() as String
     info = CreateObject("roAppInfo")
-    ' And the live channels.json in use, so a new copy rebuilds the saved guide and pools.
-    return info.GetVersion() + "+" + info.GetValue("nx_build") + NxLiveChannelsKeyPart(NxRegSection("livechannels"))
+    ' And the live channels.json and franchises.json in use, so a new copy rebuilds the saved guide and pools.
+    return info.GetVersion() + "+" + info.GetValue("nx_build") + NxLiveChannelsKeyPart(NxRegSection("livechannels")) + NxLiveFranchisesKeyPart(NxRegSection("livefranchises"))
 end function
 
 '' The viewer's franchise, collection and server switches, as part of a cache key.
@@ -593,6 +593,13 @@ sub loadLibrary()
         return
     end if
     built = invalid
+    ' Whether the builds below hold the enrichment the franchises are found from. An install that
+    ' awaits its franchise number freeze takes it only from such a build: one that ran before the
+    ' TMDB collection rows arrived lacks the franchises found through them, and freezing then would
+    ' hold the short ones to the 12 hour gate on the rebuild and take them from the viewer. With
+    ' nothing to fetch (caches complete, no relay) the one build has it all and freezes.
+    ' (Read back through NxTruthy: a Boolean kept in m comes back boxed on a TV, as roBoolean.)
+    m.guideLacksRows = NxEnrichHasTMDBWork(state)
     if NxEnrichHasRemoteWork(state, opts) then
         if not shown then
             built = buildGuide(items, config, manifest, collections, false, reuse)
@@ -601,7 +608,10 @@ sub loadLibrary()
         timer.Mark()
         added = NxEnrichFromRemote(state, items, opts)
         print "library: enrichment remote step added "; added; " in "; timer.TotalMilliseconds(); " ms"
-        if added > 0 then
+        m.guideLacksRows = not NxEnrichTMDBAnswered(state)
+        ' The guide that went up first is the final one unless the step added rows, or it owes the
+        ' number freeze and every request was answered: then the rows it lacked are known to be none.
+        if added > 0 or (built <> invalid and NxTruthy(built.freezeWaits) and not NxTruthy(m.guideLacksRows)) then
             built = invalid
             reuse = invalid
         end if
@@ -697,6 +707,10 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     ' rebuildLineupAfterBundleChange does: a channel whose pool is unchanged
     ' keeps today's schedule instead of being packed again.
     if reuse = invalid then NxClearManifests()
+    ' The 1.0.36 defaults, once per install: an install from before has its former
+    ' defaults written down here, before this build records the choices it reads,
+    ' so the first load after the update does not see them change and build again.
+    NxMigrateFranchiseDefaults(NxPlexRegistry().Read("librarySaved") = "1")
     ' The choices this build reads, for keepScheduling to compare.
     m.builtChoices = NxChoicesKey()
     exclusive = NxFilterExclusiveRules(config.exclusiveRules)
@@ -803,18 +817,24 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     for each bdl in NxList(config.bundles)
         if bdl.id = NxFranchisesBundleID() then franchiseBundleIDs = NxList(bdl.channelIDs)
     end for
+    ' The static numbers: an install from before keeps every franchise channel it has
+    ' until the numbers are frozen below (the defaults were written at the top of this
+    ' build; source/guide/FranchiseChoices.brs).
+    numberMap = NxSavedFranchiseNumbers()
+    awaitFreeze = NxFranchiseAwaitFreeze()
+    freezeWaits = false
     if NxHasValue(bundles, NxFranchisesBundleID()) then
         timer.Mark()
         m.top.progress = "Finding franchises…"
-        defs = NxFranchiseDefinitions(ParseJson(ReadAsciiFile("pkg:/data/franchises.json")))
+        defs = NxFranchiseDefinitions(NxFranchisesConfig(NxCacheRoot(), "pkg:/data/franchises.json").config)
         fr = NxFranchiseStep({
             channels: channels, items: onChannels, defs: defs,
             choices: NxSavedFranchiseChoices(), bundleChannelIDs: franchiseBundleIDs,
-            manifest: manifest, exclusiveRules: exclusive
+            manifest: manifest, exclusiveRules: exclusive, numberMap: numberMap, keepAll: awaitFreeze
         })
         franchiseRows = fr.rows
         franchiseOverCap = fr.overCap
-        print "library: franchises: "; fr.found.Count(); " found, "; fr.channels.Count(); " switched on, in "; timer.TotalMilliseconds(); " ms"
+        print "library: franchises: "; fr.found.Count(); " found, "; fr.channels.Count(); " switched on, "; fr.shortStock.Count(); " classics under 12 hours, in "; timer.TotalMilliseconds(); " ms"
     end if
 
     ' MY COLLECTIONS, read as the web tuner reads them and split as the Apple
@@ -825,9 +845,27 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
     timer.Mark()
     cl = NxCollectionsStep({
         channels: channels, raw: collections.raw, items: onChannels, serverKeys: collections.serverKeys,
-        manifest: manifest, enabledKeys: NxSavedCollectionKeys(),
+        manifest: manifest, enabledKeys: NxSavedCollectionKeys(), numberMap: numberMap,
         franchise: fr, franchiseBundleIDs: franchiseBundleIDs, defs: defs
     })
+    ' The numbers the pool now holds are remembered: a channel keeps its number when another
+    ' comes or goes. An install from before 1.0.36 freezes today's numbers once, at the first
+    ' build that has its franchises (the package on), never from a build that is dropped.
+    if not loadStale() then
+        enriched = not NxTruthy(m.guideLacksRows)
+        action = NxFranchiseNumbersAction(awaitFreeze, fr <> invalid, items.Count(), enriched, FormatJson(NxFranchiseEncodeNumberMap(cl.numberMap)) <> FormatJson(NxFranchiseEncodeNumberMap(numberMap)))
+        if awaitFreeze then print "library: the franchise numbers await their freeze; this build has its TMDB rows: "; enriched; ", so "; action
+        if action = "freeze" then
+            NxSaveFranchiseNumbers(cl.numberMap)
+            NxFranchiseFreezeDone()
+            print "library: froze "; cl.numberMap.Count(); " franchise numbers"
+        else if action = "save" then
+            NxSaveFranchiseNumbers(cl.numberMap)
+        else if action = "wait" then
+            freezeWaits = true
+            print "library: the franchise numbers wait for the TMDB rows"
+        end if
+    end if
     for each ch in cl.found
         channels.Push(ch)
         foundIDs.Push(ch.id)
@@ -984,7 +1022,7 @@ function buildGuide(items as Object, config as Object, manifest as Object, colle
         m.savedPoolsFingerprint = fingerprint
         print "library: saved the pools in "; timer.TotalMilliseconds(); " ms; memory "; CreateObject("roAppMemoryMonitor").GetMemoryLimitPercent(); "% of the app's limit; "; NxFileKB(NxPoolCachePath()); " KB"
     end if
-    return { ordered: ordered, guide: guide, channels: channels }
+    return { ordered: ordered, guide: guide, channels: channels, freezeWaits: freezeWaits }
 end function
 
 ' Stay up with the pools, re-checking schedules whenever asked (MainScene asks

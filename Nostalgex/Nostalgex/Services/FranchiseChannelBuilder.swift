@@ -8,8 +8,9 @@ import Foundation
 /// decides WHAT the franchise channels are, never renders or schedules them.
 ///
 /// Two sources feed a franchise:
-///   1. Movies grouped by TMDB `franchiseID` (`belongs_to_collection`). 3+ owned films
-///      in a group that has no stock channel make a dynamic channel. This is the
+///   1. Movies grouped by TMDB `franchiseID` (`belongs_to_collection`). A group with no
+///      stock channel makes a dynamic channel once its films and episodes run 12 hours
+///      (a curated one also builds from its shows, see `dynamicQualifies`). This is the
 ///      "found in your library" source. For DICTIONARY franchises, films that TMDB
 ///      leaves outside any collection (Rogue One, Bumblebee) also join by title: an
 ///      explicit `filmTitles` entry or a `nameMatchToken`. Auto-found franchises stay
@@ -81,14 +82,24 @@ enum FranchiseChannelBuilder {
     ///   - availableStockChannelIDs: which stock channels actually exist in the current
     ///     lineup. A franchise only folds into a stock channel that is present.
     ///   - definitions: the stock dictionary (overridable for tests).
-    ///   - minimumFilms: films required for a dynamic channel. Stock folds are not gated.
+    ///   - minimumFilms: the films gate up to 1.0.35, still the gate for a kept channel.
+    ///   - minimumMinutes: the runtime a dynamic channel needs (12 hours since 1.0.36).
+    ///     Stock folds are not gated.
+    ///   - kept: stable ids of franchise channels the viewer already has (they hold a
+    ///     static number). These keep the old gate, so the 12 hour rule never takes a
+    ///     channel away; it only stops new small ones.
+    ///   - keepAll: every franchise keeps the old gate (the first build after the update,
+    ///     before the numbers are frozen).
     static func build(
         movies: [PlexMediaItem],
         tvItems: [PlexMediaItem] = [],
         enrichmentFor: (PlexMediaItem) -> MediaEnrichment?,
         availableStockChannelIDs: Set<Int> = [],
         definitions: [FranchiseDefinition] = FranchiseDictionary.all,
-        minimumFilms: Int = 3
+        minimumFilms: Int = 3,
+        minimumMinutes: Int = FranchiseChannelBuilder.minimumMinutes,
+        kept: Set<String> = [],
+        keepAll: Bool = false
     ) -> [FranchiseGrouping] {
 
         let byCollectionID: [Int: FranchiseDefinition] = {
@@ -249,18 +260,27 @@ enum FranchiseChannelBuilder {
                     fromDictionary: fromDict
                 ))
             } else {
-                // Dynamic channel. Gated on owned films, per "3+ owned films is a
-                // candidate". TV augments the pool but does not by itself create a
-                // channel here (a TV-only franchise has no franchiseID to group on).
-                guard bucket.movies.count >= minimumFilms else { continue }
-                groupings.append(FranchiseGrouping(
+                // Dynamic channel: 12 hours of films and episodes (`dynamicQualifies`). A
+                // channel the viewer already has keeps the old gate. A dictionary entry
+                // that took over an auto-found collection counts as kept when that one was.
+                let grouping = FranchiseGrouping(
                     name: bucket.name,
                     placement: .dynamic,
                     movies: bucket.movies,
                     tvItems: bucket.tvItems,
                     mergedFranchiseIDs: mergedIDs,
                     fromDictionary: fromDict
-                ))
+                )
+                let curated = bucket.definition.map { !$0.studioRuled } == true
+                let isKept = keepAll || kept.contains(grouping.stableID)
+                    || (bucket.definition?.tmdbCollectionIDs ?? []).contains { kept.contains("tmdb:\($0)") }
+                guard Self.dynamicQualifies(
+                    films: bucket.movies.count,
+                    shows: Self.distinctShowCount(bucket.tvItems),
+                    minutes: Self.runtimeMinutes(movies: bucket.movies, tvItems: bucket.tvItems),
+                    curated: curated, kept: isKept,
+                    minimumFilms: minimumFilms, minimumMinutes: minimumMinutes) else { continue }
+                groupings.append(grouping)
             }
         }
 
@@ -312,6 +332,62 @@ enum FranchiseChannelBuilder {
     }
 
     // MARK: - Helpers
+
+    /// The runtime a new franchise channel needs: 12 hours (Chad, 2026-12-08).
+    static let minimumMinutes = 720
+    /// Counted for an item the server gave no runtime.
+    static let fallbackFilmMinutes = 100
+    static let fallbackEpisodeMinutes = 22
+
+    /// Films plus episodes, in minutes, from the runtime the library reports (`duration`).
+    /// An item with none counts as a 100 minute film or a 22 minute episode.
+    static func runtimeMinutes(movies: [PlexMediaItem], tvItems: [PlexMediaItem]) -> Int {
+        movies.reduce(0) { $0 + ($1.duration > 0 ? $1.duration : fallbackFilmMinutes) }
+            + tvItems.reduce(0) { $0 + ($1.duration > 0 ? $1.duration : fallbackEpisodeMinutes) }
+    }
+
+    /// A channel pool's runtime in minutes, films and episodes mixed (by `type`), with the same fallbacks.
+    static func poolMinutes(_ items: [PlexMediaItem]) -> Int {
+        items.reduce(0) { $0 + ($1.duration > 0 ? $1.duration : ($1.type == .episode ? fallbackEpisodeMinutes : fallbackFilmMinutes)) }
+    }
+
+    /// A stock franchise channel (the FRANCHISES package in channels.json) airs only when its pool in this library,
+    /// folds included, runs 12 hours (Chad, 2026-12-08: "the 12 hour rule - this is only for franchises"). Genre,
+    /// decade and other stock channels, and MY COLLECTIONS are not gated. Mirrors
+    /// `stockChannelOnAir` in the web port.
+    static func stockChannelOnAir(pool: [PlexMediaItem]) -> Bool {
+        poolMinutes(pool) >= minimumMinutes
+    }
+
+    /// The gate for a franchise with no stock channel in the lineup (1.0.36).
+    ///
+    /// New channel: 12 hours of films and episodes, and something to build on: a film, or
+    /// for a curated franchise 2+ shows (one show alone never builds; see
+    /// `curatedQualifies`). A channel the viewer already has (`kept`) keeps the gate it
+    /// was built under: 3+ films, or for a curated franchise the shows rule. Mirrors
+    /// `dynamicQualifies` in the web port.
+    static func dynamicQualifies(films: Int, shows: Int, minutes: Int, curated: Bool, kept: Bool,
+                                 minimumFilms: Int = 3, minimumMinutes: Int = minimumMinutes) -> Bool {
+        let showsRule = curated && curatedQualifies(films: films, shows: shows)
+        let content = films >= 1 || showsRule
+        if content && minutes >= minimumMinutes { return true }
+        return kept && (films >= minimumFilms || showsRule)
+    }
+
+    /// The shows rule for a CURATED franchise with no stock channel in the lineup: 2+
+    /// distinct owned shows (BIG BANG THEORY, YELLOWSTONE), or 1 show plus 1 film (THE
+    /// SIMPSONS with The Simpsons Movie). One show alone never builds. Auto-found
+    /// collections and the studio-ruled MARVEL keep the films-only gate. Mirrors
+    /// `curatedQualifies` in the web port.
+    static func curatedQualifies(films: Int, shows: Int) -> Bool {
+        shows >= 2 || (shows >= 1 && films >= 1)
+    }
+
+    /// Distinct shows among TV items (episodes carry their show's title), by the same
+    /// key the explicit lists use, so "Yellowstone (2018)" and "Yellowstone" are one.
+    static func distinctShowCount(_ tvItems: [PlexMediaItem]) -> Int {
+        Set(tvItems.map { explicitTitleKey($0.title) }).count
+    }
 
     /// The dictionary franchise a film title belongs to, or nil. Explicit `filmTitles`
     /// beat `nameMatchTokens`. Never matches a studio-ruled franchise.

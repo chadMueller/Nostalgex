@@ -258,10 +258,11 @@ extension AppState {
         await pulseLibraryPhase(.preparing, detail: "Loading channel rules")
         let config = await loadChannelConfig()
 
-        // Store bundles, applying persisted enabled/disabled state
-        bundles = config.bundles.map { def in
-            def.toChannelBundle(enabled: enabledBundleIDs.contains(def.id))
-        }
+        // Store bundles, applying persisted enabled/disabled state. The collection packages are kept until
+        // `materializeDynamicChannels` rebuilds them: a background refresh runs for minutes with the guide on screen,
+        // and their channels are still in it.
+        bundles = Self.stockBundlesKeepingCollections(
+            config.bundles.map { $0.toChannelBundle(enabled: enabledBundleIDs.contains($0.id)) }, current: bundles)
 
         // Store exclusive rules for channel ownership
         exclusiveRules = config.exclusiveRules
@@ -775,7 +776,9 @@ extension AppState {
         }
         isLibraryStale = isStale
         InstallDiagnostics.note("snapshot: restored, stale=\(isStale), enrichment rows=\(enrichmentService.cache.count)")
-        refillEnrichmentAfterRestoreIfNeeded()
+        if refillEnrichmentAfterRestoreIfNeeded() == nil {
+            catchUpFranchisesWithEnrichmentIfNeeded()
+        }
         if fromLegacyFile {
             // One-time migration: write it back in the chunked format, which removes the
             // legacy file on commit, so the next launch never decodes the big file again.
@@ -847,6 +850,8 @@ extension AppState {
         foundFranchises = (snap.foundFranchiseRows ?? []).map {
             $0.resolve(itemLookup: lookup, enabledIDs: enabledFranchiseIDs, disabledIDs: disabledFranchiseIDs)
         }
+        foundFranchisesResolved = snap.foundFranchiseRows != nil
+        foundFranchisesEnrichmentRows = snap.foundFranchiseEnrichmentRows
 
         scanSectionIndex = 0
         scanTotalSections = 0
@@ -921,6 +926,34 @@ extension AppState {
         return task
     }
 
+    /// True when the enrichment in memory puts more titles in TMDB collections than the found franchises were
+    /// built with: the rows arrived after that pass (a refill that never re-saved the snapshot, a full scan whose
+    /// cache check failed), so a collection-only franchise (JAMES BOND, ROCKY) or a stock fold is missing.
+    var franchisesBehindEnrichment: Bool {
+        let rows = enrichmentService.franchiseRowCount
+        return rows > 0 && rows > (foundFranchisesEnrichmentRows ?? -1)
+    }
+
+    /// After a restore whose enrichment came from disk: rebuild the franchises from it when they were built with
+    /// less, off the main actor, then the runtime channels and the snapshot. Numbers are sticky, so a franchise
+    /// that appears takes the next free number and every channel already on keeps its own.
+    @discardableResult
+    func catchUpFranchisesWithEnrichmentIfNeeded() -> Task<Void, Never>? {
+        guard franchisesBehindEnrichment, !isUITestStubLibrarySuccess else { return nil }
+        let session = librarySessionGeneration
+        print("[Plex90] FRANCHISES: enrichment has \(enrichmentService.franchiseRowCount) collection rows, built with \(foundFranchisesEnrichmentRows.map(String.init) ?? "unknown"); rebuilding")
+        let task = Task { [weak self] in
+            guard let self else { return }
+            guard await self.rebuildFoundFranchisesOffMain() else { return }
+            guard !Task.isCancelled, session == self.librarySessionGeneration, !self.isLoading else { return }
+            self.materializeDynamicChannels()
+            self.applyBundleFilter()
+            self.saveLibrarySnapshotIfNeeded()
+        }
+        enrichmentRefillTask = task
+        return task
+    }
+
     /// Stable, PII-free label for an unexpected library-load failure.
     ///
     /// This exists because the analytics reason used to be `error.localizedDescription`,
@@ -956,7 +989,8 @@ extension AppState {
             discoveredCollections: discoveredCollections,
             foundFranchises: foundFranchises,
             scanFieldsVersion: libraryScanFieldsVersion,
-            skippedNoRuntime: skippedNoRuntimeCount
+            skippedNoRuntime: skippedNoRuntimeCount,
+            franchiseEnrichmentRows: foundFranchisesEnrichmentRows
         )
         LibraryLoadProbe.mark("snapshot.capture")
         if clearsScanProgress {

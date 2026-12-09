@@ -89,8 +89,8 @@ final class SettingsChannelsDrilldownTests: XCTestCase {
         openChannelsTab()
         press(.right, 1.2)
 
-        // The list: three link rows and the WATERSHED switch, nothing else.
-        let list = ["CHANNEL BUNDLES", "FRANCHISES", "MY COLLECTIONS", "WATERSHED"]
+        // The list: four link rows (LOCAL WEATHER since I-016), EPISODE ORDER (I-103) and the WATERSHED switch.
+        let list = ["CHANNEL BUNDLES", "FRANCHISES", "MY COLLECTIONS", "LOCAL WEATHER", "EPISODE ORDER", "WATERSHED"]
         XCTAssertTrue(focusedLabel().hasPrefix(list[0]), focusedLabel())
         shot("after-1-channels-list")
         for title in list.dropFirst() {
@@ -99,7 +99,7 @@ final class SettingsChannelsDrilldownTests: XCTestCase {
         }
         press(.down, 0.6)
         XCTAssertTrue(focusedLabel().hasPrefix("WATERSHED"), "list should end at WATERSHED: \(focusedLabel())")
-        for _ in 0..<3 { press(.up, 0.6) }
+        for _ in 0..<(list.count - 1) { press(.up, 0.6) }
 
         visit("CHANNEL BUNDLES", shotName: "after-2-packages", expectFirst: "DEMO") {
             // The amber count on a package short of content, read out in full.

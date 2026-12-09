@@ -73,6 +73,14 @@ data class FranchiseGrouping(
 object FranchiseBuilder {
     const val DEFAULT_MINIMUM_FILMS = 3
 
+    /**
+     * 12 hours (Chad, 2026-12-08). Items with no runtime count as a 100 minute film or a 22 minute
+     * episode. Mirrors FranchiseChannelBuilder.minimumMinutes and the fallbacks.
+     */
+    const val DEFAULT_MINIMUM_MINUTES = 720
+    const val FALLBACK_FILM_MINUTES = 100
+    const val FALLBACK_EPISODE_MINUTES = 22
+
     // MARK: - Unicode helpers
 
     /** Grapheme clusters, the stand-in for Swift's Character iteration. Mirrors `graphemes`. */
@@ -278,12 +286,84 @@ object FranchiseBuilder {
     fun defaultOnIDs(definitions: List<FranchiseDefinition>): Set<String> =
         definitions.filter { it.defaultOn }.mapTo(LinkedHashSet()) { it.stableID }
 
-    /** Mirrors `FranchiseDictionary.isOn`: an explicit choice wins, else the default. */
+    /** The franchises that started switched on before 1.0.36. Mirrors `FranchiseDictionary.formerDefaultOnIDs`. JASON BOURNE was a stock classic (on unless switched off) until channels.json retires CH 306. */
+    val FORMER_DEFAULT_ON_IDS: List<String> = listOf("dict:STAR TREK", "dict:FAST & FURIOUS", "dict:JASON BOURNE")
+
+    /**
+     * Today's effective switches written down once, when the defaults went off: a former default the
+     * viewer did not switch off is recorded as on. Returns the new enabled set. Mirrors
+     * `freezeFormerDefaults`.
+     */
+    fun freezeFormerDefaults(enabledIDs: Set<String>, disabledIDs: Set<String>): Set<String> {
+        val out = LinkedHashSet(enabledIDs)
+        for (id in FORMER_DEFAULT_ON_IDS) if (id !in disabledIDs) out.add(id)
+        return out
+    }
+
+    /**
+     * The found ids a curated franchise took over: tmdb:<id> for each of its collections, lowest
+     * first. A viewer's switch on any of them counts for dict:<name>, so a collection the app used to
+     * find on its own (SHREK, tmdb:2150) keeps its on/off choice once franchises.json curates it.
+     * Mirrors `inheritedIDs`.
+     */
+    fun inheritedIDs(id: String, definitions: List<FranchiseDefinition>): List<String> {
+        if (!id.startsWith("dict:")) return emptyList()
+        val name = id.substring(5)
+        val def = definitions.firstOrNull { it.canonicalName == name } ?: return emptyList()
+        return def.tmdbCollectionIDs.sorted().map { "tmdb:$it" }
+    }
+
+    /**
+     * Mirrors `FranchiseDictionary.isOn`: an explicit choice wins; then any found id the franchise took
+     * over (on beats off); then the default.
+     */
     fun isOn(id: String, enabledIDs: Set<String>?, disabledIDs: Set<String>?, definitions: List<FranchiseDefinition>): Boolean {
         if (enabledIDs != null && id in enabledIDs) return true
         if (disabledIDs != null && id in disabledIDs) return false
+        val inherited = inheritedIDs(id, definitions)
+        if (enabledIDs != null && inherited.any { it in enabledIDs }) return true
+        if (disabledIDs != null && inherited.any { it in disabledIDs }) return false
         return id in defaultOnIDs(definitions)
     }
+
+    // MARK: - Gates
+
+    /**
+     * The shows rule for a CURATED franchise with no stock channel in the lineup: 2+ distinct owned
+     * shows, or 1 show plus 1 film. One show alone never builds. Mirrors `curatedQualifies`.
+     */
+    fun curatedQualifies(films: Int, shows: Int): Boolean = shows >= 2 || (shows >= 1 && films >= 1)
+
+    private fun minutes(item: MediaItem, fallback: Int) = if (item.duration > 0) item.duration else fallback
+
+    /** Films plus episodes in minutes, from `duration`. Mirrors `runtimeMinutes`. */
+    fun runtimeMinutes(movies: List<MediaItem>, tvItems: List<MediaItem>): Int =
+        movies.sumOf { minutes(it, FALLBACK_FILM_MINUTES) } + tvItems.sumOf { minutes(it, FALLBACK_EPISODE_MINUTES) }
+
+    /** A pool's runtime, films and episodes mixed by `type`. Mirrors `poolMinutes`. */
+    fun poolMinutes(items: List<MediaItem>): Int =
+        items.sumOf { minutes(it, if (it.type == "episode") FALLBACK_EPISODE_MINUTES else FALLBACK_FILM_MINUTES) }
+
+    /** A stock franchise channel (FRANCHISES package) airs only when its pool, folds included, runs 12 hours. Mirrors `stockChannelOnAir`. */
+    fun stockChannelOnAir(pool: List<MediaItem>): Boolean = poolMinutes(pool) >= DEFAULT_MINIMUM_MINUTES
+
+    /**
+     * The gate for a franchise with no stock channel in the lineup (1.0.36). New: 12 hours and a film,
+     * or 2+ shows for a curated one. Kept (the viewer already has it): the old gate, 3+ films or the
+     * shows rule. Mirrors `dynamicQualifies`.
+     */
+    fun dynamicQualifies(
+        films: Int, shows: Int, minutes: Int, curated: Boolean, kept: Boolean,
+        minimumFilms: Int = DEFAULT_MINIMUM_FILMS, minimumMinutes: Int = DEFAULT_MINIMUM_MINUTES,
+    ): Boolean {
+        val showsRule = curated && curatedQualifies(films, shows)
+        val content = films >= 1 || showsRule
+        if (content && minutes >= minimumMinutes) return true
+        return kept && (films >= minimumFilms || showsRule)
+    }
+
+    /** Distinct shows by explicit title key. Mirrors `distinctShowCount`. */
+    fun distinctShowCount(tvItems: List<MediaItem>): Int = tvItems.mapTo(HashSet()) { explicitTitleKey(it.title) }.size
 
     private fun collectionMap(definitions: List<FranchiseDefinition>): Map<Long, FranchiseDefinition> {
         val map = HashMap<Long, FranchiseDefinition>()
@@ -350,6 +430,11 @@ object FranchiseBuilder {
         availableStockChannelIDs: Collection<Int>,
         minimumFilms: Int = DEFAULT_MINIMUM_FILMS,
         enrichmentFor: (MediaItem) -> Enrichment? = { it.enrichment },
+        minimumMinutes: Int = DEFAULT_MINIMUM_MINUTES,
+        /** Stable ids of franchise channels the viewer already has (they hold a static number): they keep the old gate. */
+        kept: Set<String> = emptySet(),
+        /** True before an install from before 1.0.36 has frozen its numbers: everyone keeps the old gate. */
+        keepAll: Boolean = false,
     ): List<FranchiseGrouping> {
         val available = availableStockChannelIDs.toHashSet()
         val byCollectionID = collectionMap(definitions)
@@ -439,7 +524,9 @@ object FranchiseBuilder {
             else place.found!!.tvItems.add(tv)
         }
 
-        // 3. Resolve: stock fold (needs one item, not gated on films) or dynamic (gated).
+        // 3. Resolve: stock fold (needs one item, not gated on films) or dynamic (12 hours, see
+        //    dynamicQualifies; a kept channel keeps the old gate of 3+ films, or for a curated
+        //    franchise 2+ shows, or 1 show and 1 film).
         val groupings = ArrayList<FranchiseGrouping>()
         for (b in buckets.values) {
             val merged = b.franchiseIDs.sorted()
@@ -450,8 +537,20 @@ object FranchiseBuilder {
                 if (b.movies.size + b.tvItems.size < 1) continue
                 groupings.add(grouping(def.canonicalName, FranchisePlacement.Stock(stockID), b, merged, fromDictionary))
             } else {
-                if (b.movies.size < minimumFilms) continue
-                groupings.add(grouping(b.name, FranchisePlacement.Dynamic, b, merged, fromDictionary))
+                // 12 hours of films and episodes; a channel the viewer already has keeps the old gate,
+                // also when a dictionary entry took over its auto-found collection.
+                val g = grouping(b.name, FranchisePlacement.Dynamic, b, merged, fromDictionary)
+                val isKept = keepAll || g.stableID in kept || (def != null && def.tmdbCollectionIDs.any { "tmdb:$it" in kept })
+                if (!dynamicQualifies(
+                        films = b.movies.size,
+                        shows = distinctShowCount(b.tvItems),
+                        minutes = runtimeMinutes(b.movies, b.tvItems),
+                        curated = def != null && !def.studioRuled,
+                        kept = isKept,
+                        minimumFilms = minimumFilms,
+                        minimumMinutes = minimumMinutes,
+                    )) continue
+                groupings.add(g)
             }
         }
 

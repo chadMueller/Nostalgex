@@ -44,6 +44,12 @@ class EnrichmentService {
     // shared table keeps a row for each (its key is tmdb_id + media_type).
     private(set) var cache: [String: MediaEnrichment] = [:]
 
+    /// Rows that put a title in a TMDB collection: what a collection-only franchise (JAMES BOND, ROCKY) is found by.
+    var franchiseRowCount: Int { Self.franchiseRowCount(cache) }
+    nonisolated static func franchiseRowCount(_ cache: [String: MediaEnrichment]) -> Int {
+        cache.values.reduce(0) { $0 + ($1.franchiseID == nil ? 0 : 1) }
+    }
+
     // Progress tracking
     var isEnriching: Bool = false
     var statusMessage: String = ""

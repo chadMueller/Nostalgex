@@ -41,7 +41,8 @@ class FranchiseLineupGoldenTest {
             ratingKey = g.s("id")!!,
             title = g.s("title") ?: "",
             type = g.s("type") ?: "movie",
-            duration = if (episode) 45 else 120,
+            // Films run 240 minutes so a trilogy passes the 12 hour gate; the gate itself is pinned in franchise-golden.json.
+            duration = if (episode) 45 else 240,
             genres = g["genres"].strings(),
             librarySource = if (episode) "tv" else "movie",
             tmdbID = ((g["tmdbID"] as? JsonPrimitive)?.content ?: g.s("id"))?.toLongOrNull(),
@@ -93,7 +94,7 @@ class FranchiseLineupGoldenTest {
             else -> "found"
         }
         // The guide, as the page filters it: the classics and the runtime channels, CH 300-499.
-        val guide = (stock.filter { FranchiseLineup.stockVisible(it.id, packageOn, bundleChannelIDs, result.switchedOffStock) }.map { it.number } +
+        val guide = (stock.filter { FranchiseLineup.stockVisible(it.id, packageOn, bundleChannelIDs, result.switchedOffStock, result.shortStock) }.map { it.number } +
             result.channels.filter { FranchiseLineup.runtimeVisible(it, packageOn) }.map { it.number })
             .filter { it in 300..499 }.sorted()
 
@@ -178,8 +179,15 @@ class FranchiseLineupGoldenTest {
         assertEquals(failures.joinToString("\n"), 0, failures.size)
     }
 
-    @Test fun theClassicsAreCh300To306AndNothingNumberedReaches310To499() {
-        assertEquals(listOf(300, 301, 302, 303, 304, 305, 306), bundleChannelIDs.map { id -> config.channels.first { it.id == id }.number })
-        assertEquals(emptyList<Int>(), config.channels.map { it.number }.filter { it in 310..499 })
+    /**
+     * The classics run from CH 300 with no gap, below the franchise block, and nothing else the file numbers reaches 311-499.
+     * Read from channels.json, so it holds for today's file (CH 300-306) and the one with the stock additions (CH 300-310).
+     */
+    @Test fun theClassicsRunFromCh300BelowTheFranchiseBlock() {
+        val numbers = bundleChannelIDs.map { id -> config.channels.first { it.id == id }.number }
+        assertEquals(numbers.indices.map { 300 + it }, numbers)
+        assertTrue("the classics reach CH ${numbers.last()}", numbers.last() < Collections.FRANCHISE_NUMBER_BASE)
+        assertEquals(emptyList<Int>(), config.channels.map { it.number }.filter { it in Collections.FRANCHISE_NUMBER_BASE..499 })
+        assertEquals(listOf(311, 399, 89), listOf(Collections.FRANCHISE_NUMBER_BASE, Collections.FRANCHISE_NUMBER_END, Collections.FRANCHISE_CAPACITY))
     }
 }

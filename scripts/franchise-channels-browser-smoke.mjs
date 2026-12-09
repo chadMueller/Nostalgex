@@ -46,6 +46,8 @@ const tmdb = (key) => {
   if (!tmdbOf.has(key)) tmdbOf.set(key, nextTmdb++);
   return tmdbOf.get(key);
 };
+// Films run 240 minutes so a trilogy passes the 12 hour gate, as in nostalgex-franchise-lineup-smoke.mjs.
+const FILM_MINUTES = 240;
 const MARVEL = new Set(["mv1", "mv2", "mv3", "sm1", "sm2", "sm3"]);
 
 function media(id, minutes) {
@@ -64,9 +66,9 @@ function jellyfinFor(items, boxSets) {
   }
   const movieJSON = movies.map((m) => ({
     Id: m.id, Name: m.title, Type: "Movie", ProductionYear: 2001, Genres: [], OfficialRating: null,
-    RunTimeTicks: TICKS(120), ProviderIds: { Tmdb: String(tmdb(m.id)) },
+    RunTimeTicks: TICKS(m.minutes || FILM_MINUTES), ProviderIds: { Tmdb: String(tmdb(m.id)) },
     Studios: MARVEL.has(m.id) ? [{ Name: "Marvel Studios" }] : [],
-    DateCreated: "2020-01-01T00:00:00.0000000Z", MediaSources: media(m.id, 120),
+    DateCreated: "2020-01-01T00:00:00.0000000Z", MediaSources: media(m.id, m.minutes || FILM_MINUTES),
   }));
   const seriesJSON = [...shows].map(([key, name]) => ({
     Id: key, Name: name, Type: "Series", ProductionYear: 2019, Genres: [], Studios: [], ProviderIds: { Tmdb: String(tmdb(`show:${key}`)) },
@@ -192,8 +194,12 @@ const norm = (v) => JSON.parse(JSON.stringify(v, (_, x) => (x === undefined ? nu
 const browser = await chromium.launch({ headless: true });
 const VIEWPORTS = { desktop: [1440, 900], tablet: [820, 1180], phone: [390, 844], tv960: [960, 540] };
 
+/** What a browser that has already been through the 1.0.36 update stores: the former defaults frozen, the numbers (none yet)
+ *  stored. Without these a seeded browser looks like one from before the update, which keeps every franchise (see section 7). */
+const FRESH = { nostalgex_franchise_defaults_frozen: "1", nostalgex_franchise_numbers: "[]" };
+
 /** A fresh browser context with the viewer's saved choices, signed in to the fake server. */
-async function openPage(viewport = "desktop", { seed = true, extra = {} } = {}) {
+async function openPage(viewport = "desktop", { seed = true, extra = {}, fresh = true } = {}) {
   const [w, h] = VIEWPORTS[viewport];
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
   await ctx.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (route) => route.abort());
@@ -208,10 +214,11 @@ async function openPage(viewport = "desktop", { seed = true, extra = {} } = {}) 
       localStorage.setItem("nostalgex_enabled_collections", JSON.stringify(s.enabledCollectionIDs.map((id) => `jellyfin:${id}`)));
     }
     for (const [k, v] of Object.entries(more)) localStorage.setItem(k, v);
-  }, [api, seed ? scenario : null, extra]);
+  }, [api, seed ? scenario : null, { ...(fresh ? FRESH : {}), ...extra }]);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  if (process.env.DEBUG_PAGE) { page.on("pageerror", (e) => console.log("PAGEERROR", String(e).slice(0, 300))); page.on("console", (m) => { if (/Franchise|froze|error/i.test(m.text())) console.log("CONSOLE", m.text().slice(0, 200)); }); }
   await page.goto(`${base}/plex-tuner.html`);
   return { ctx, page, errors };
 }
@@ -272,12 +279,18 @@ await block("the page against the Apple TV", async () => {
     return g && g.title === w.title && g.category === w.category && g.foldedInto === w.foldedInto;
   });
   check("every collection's category and fold match the Apple TV", collectionsOK, JSON.stringify(got.collections).slice(0, 500));
-  check("every runtime channel has the Apple TV's number, id, name and members", same(got.channels, want.channels),
-    firstDiff(got.channels, want.channels));
+  // Which franchise holds which number depends on the order the passes landed in (a number, once given, is kept, here
+  // and on the Apple TV); the golden file's A to Z is the answer for a single pass. So the id, name and members are held
+  // to the golden, and the numbers are held to the same block: CH 311 up, no gap, no repeat.
+  const noNumber = (list) => list.map(({ number, ...rest }) => rest).sort((a, b) => a.id - b.id);
+  check("every runtime channel has the Apple TV's id, name and members", same(noNumber(got.channels), noNumber(want.channels)),
+    firstDiff(noNumber(got.channels), noNumber(want.channels)));
+  const numbersOf = (list) => list.map((c) => c.number).sort((a, b) => a - b);
+  check("the franchise numbers are the Apple TV's block, from CH 311", same(numbersOf(got.channels), numbersOf(want.channels)), JSON.stringify(numbersOf(got.channels)));
   check("the guide's franchise numbers match the Apple TV", same(got.guide, want.guide), firstDiff(got.guide, want.guide));
   check("no page errors on load", errors.length === 0, errors.join(" | "));
   const nums = await guideFranchiseNumbers(page);
-  check("the guide shows the classics at CH 300 and 301 and the rest from 310", nums[0] === 300 && nums[1] === 301 && nums[2] === 310, JSON.stringify(nums));
+  check("the guide shows the classics at CH 300 and 301 and the rest from 311", nums[0] === 300 && nums[1] === 301 && nums[2] === 311, JSON.stringify(nums));
   if (shots) await page.screenshot({ path: join(shots, "franchises-guide-desktop.png") });
   await ctx.close();
 });
@@ -359,10 +372,12 @@ await block("Settings, by click", async () => {
   await page.locator("#chan-back").click();
   await page.locator(".chan-link", { hasText: "FRANCHISES" }).click();
 
+  const initial = await guideRuntime(page);
+  const numberOf = (list, name) => { const hit = list.find((c) => c.slice(c.indexOf(" ") + 1) === name); return hit ? Number(hit.split(" ")[0]) : null; };
   await row("JOHN WICK").click();
   let nums = await guideRuntime(page);
-  check("clicking a found franchise takes its channel out and closes the numbers up",
-    same(nums, ["310 ALIEN SAGA", "311 SPY KIDS", "312 STAR TREK", "313 VOYAGER MIX", "400 TOM HANKS"]), JSON.stringify(nums));
+  check("clicking a found franchise takes its channel out and nothing else moves",
+    same(nums, initial.filter((c) => !/ JOHN WICK$/.test(c))), `${initial.join()} -> ${nums.join()}`);
   const saved = await page.evaluate(() => [localStorage.getItem("nostalgex_enabled_franchises"), localStorage.getItem("nostalgex_disabled_franchises")]);
   check("the choice is saved by stable id", JSON.parse(saved[1]).includes("dict:JOHN WICK") && !JSON.parse(saved[0]).includes("dict:JOHN WICK"), JSON.stringify(saved));
 
@@ -375,7 +390,12 @@ await block("Settings, by click", async () => {
   await page.locator("#franchise-list .franchise-all", { hasText: "ADD ALL" }).click();
   nums = await guideRuntime(page);
   check("ADD ALL puts the lot on air, SPIDER-MAN included",
-    same(nums, ["310 ALIEN SAGA", "311 JOHN WICK", "312 SPIDER-MAN", "313 SPY KIDS", "314 STAR TREK", "315 VOYAGER MIX", "400 TOM HANKS"]), JSON.stringify(nums));
+    ["JOHN WICK", "SPIDER-MAN", "SPY KIDS", "STAR TREK", "ALIEN SAGA", "VOYAGER MIX", "TOM HANKS"].every((n) => numberOf(nums, n) !== null), JSON.stringify(nums));
+  check("after REMOVE ALL and ADD ALL every channel from the start has its number back", initial.every((c) => nums.includes(c)),
+    `${initial.join()} -> ${nums.join()}`);
+  const allNumbers = nums.map((c) => Number(c.split(" ")[0]));
+  check("the new ones took free numbers: all different, the franchises inside CH 311-399",
+    new Set(allNumbers).size === allNumbers.length && allNumbers.filter((n) => n < 400).every((n) => n >= 311 && n <= 399), JSON.stringify(allNumbers));
   const afterAddAll = await guideFranchiseNumbers(page);
   check("ADD ALL brings the classics back", afterAddAll.slice(0, 3).join() === "300,301,302", JSON.stringify(afterAddAll));
 
@@ -428,6 +448,9 @@ await block("a reload", async () => {
   await settled(page);
   const after = await guideRuntime(page);
   check("a reload keeps what the viewer switched", same(before, after) && !after.some((c) => /SPY KIDS/.test(c)), `${before.join()} -> ${after.join()}`);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("nostalgex_franchise_numbers") || "null"));
+  check("the numbers are stored as key=number, SPY KIDS keeping its place while it is off",
+    Array.isArray(stored) && stored.every((e) => /^[fc]:.+=\d+$/.test(e)) && stored.some((e) => /^f:tmdb:99999=\d+$/.test(e)), JSON.stringify(stored));
   await ctx.close();
 });
 
@@ -456,8 +479,8 @@ for (const name of Object.keys(VIEWPORTS)) await block(`the section at ${name}`,
   check(`${name}: no row overflows`, !m.overflow && !m.docOverflow, JSON.stringify(m));
   check(`${name}: not in browser full screen`, m.fullscreen === false);
   // A pointer click on a row works at this size (a TV browser has no keys).
-  await page.locator("#franchise-list .bundle-row", { hasText: "STAR TREK" }).first().click();
-  check(`${name}: a click switches a franchise`, !(await guideRuntime(page)).some((c) => /STAR TREK/.test(c)), (await guideRuntime(page)).join());
+  await page.locator("#franchise-list .bundle-row", { hasText: "JOHN WICK" }).first().click();
+  check(`${name}: a click switches a franchise`, !(await guideRuntime(page)).some((c) => /JOHN WICK/.test(c)), (await guideRuntime(page)).join());
   check(`${name}: no page errors`, errors.length === 0, errors.join(" | "));
   if (shots) await page.screenshot({ path: join(shots, `franchises-settings-${name}.png`) });
   await ctx.close();
@@ -481,6 +504,136 @@ await block("a big library", async () => {
   });
   console.log(`rebuild on ${ms.items} items: ${ms.times.join(", ")} ms`);
   check(`rebuilding the franchises on ${ms.items} items takes under 1.5 s`, Math.max(...ms.times) < 1500, ms.times.join(", "));
+  await ctx.close();
+});
+
+// 7. An update from before 1.0.36: the former defaults and the numbers are frozen once; new browsers start clean.
+const OLD_BROWSER = { fresh: false };
+/** The same library with the three John Wick films at 90 minutes (270 in all, under the 12 hours) and Star Wars cut short too. */
+function shortLibrary() {
+  const items = JSON.parse(JSON.stringify(scenario.items));
+  for (const it of items) if (["w1", "w2", "w3"].includes(it.id) || ["sw1", "sw2", "sw3"].includes(it.id)) it.minutes = 90;
+  libraryAnswer = jellyfinFor(items, scenario.collections.map((c) => ({ id: c.id, title: c.title, members: c.members })));
+  enrichment = enrichmentRows(items);
+}
+const guideOn = (page, n) => page.evaluate((num) => CHANNELS.some((c) => c.number === num && c.enabled), n);
+const stored = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
+
+await block("12 hours for a new franchise, kept for one the viewer has", async () => {
+  shortLibrary();
+  // A browser that has been through the update: John Wick has no 12 hours but is new, so it never builds.
+  const fresh = await openPage("desktop");
+  await settled(fresh.page, { found: "dict:SPIDER-MAN" }).catch(async () => { await fresh.page.waitForTimeout(3000); });
+  check("a new franchise under 12 hours does not get a channel", !(await guideRuntime(fresh.page)).some((c) => / JOHN WICK$/.test(c)), (await guideRuntime(fresh.page)).join());
+  check("a stock classic under 12 hours is off the guide (CH 300)", !(await guideOn(fresh.page, 300)), "CH 300 is on");
+  check("the other classics are still on (CH 301)", await guideOn(fresh.page, 301));
+
+  // Settings: the short classic stays listed, off, with its count and no number; the viewer's click airs it at CH 300.
+  await fresh.page.evaluate(() => showConfig());
+  await fresh.page.locator(".chan-link", { hasText: "FRANCHISES" }).click();
+  const list = fresh.page.locator("#franchise-list");
+  const sw = list.locator(".bundle-row", { hasText: "STAR WARS" }).first();
+  const swState = () => fresh.page.evaluate(() => { const r = franchiseRows.find((x) => x.id === "dict:STAR WARS"); return { on: r.enabled, label: r.countLabel }; });
+  check("a short classic is still listed in Settings", (await sw.count()) === 1);
+  const before = await swState();
+  check("its row says how many movies and that it is under 12 hours", /^\d+ movies?(, \d+ shows?)? · under 12 hours$/.test(before.label) && /under 12 hours/.test(await sw.innerText()), `${before.label} | ${await sw.innerText()}`);
+  check("its switch is off by default", before.on === false);
+  check("and it shows no channel number while off", !/CH \d/.test(await sw.innerText()), await sw.innerText());
+  if (shots) {
+    await sw.scrollIntoViewIfNeeded();
+    await fresh.page.screenshot({ path: join(shots, "franchises-short-stock-off-desktop.png") });
+  }
+  await sw.click();
+  check("switching it on airs it at its usual number (CH 300)", await guideOn(fresh.page, 300), "CH 300 is off");
+  check("the row is on and shows CH 300", (await swState()).on === true && /CH 300/.test(await sw.innerText()), await sw.innerText());
+  const savedOn = await fresh.page.evaluate(() => JSON.parse(localStorage.getItem("nostalgex_enabled_franchises")));
+  check("the explicit choice is stored", savedOn.includes("dict:STAR WARS"), JSON.stringify(savedOn));
+  if (shots) { await sw.scrollIntoViewIfNeeded(); await fresh.page.screenshot({ path: join(shots, "franchises-short-stock-on-desktop.png") }); }
+  await fresh.page.reload();
+  await fresh.page.waitForTimeout(2500);
+  check("it is still on after a reload", await guideOn(fresh.page, 300));
+  await fresh.page.evaluate(() => showConfig());
+  await fresh.page.locator(".chan-link", { hasText: "FRANCHISES" }).click();
+  await fresh.page.locator("#franchise-list .bundle-row", { hasText: "STAR WARS" }).first().click();
+  check("switching it off takes it out of the guide again", !(await guideOn(fresh.page, 300)), "CH 300 is on");
+  await fresh.ctx.close();
+
+  // A frozen ON (the update's, not the viewer's) never turns a short classic on; the viewer's own ON does.
+  const frozenOn = await openPage("desktop", { extra: { nostalgex_enabled_franchises: JSON.stringify(["dict:STAR WARS"]), nostalgex_frozen_franchise_choices: JSON.stringify(["dict:STAR WARS"]) } });
+  await settled(frozenOn.page, { found: "dict:SPIDER-MAN" }).catch(async () => { await frozenOn.page.waitForTimeout(3000); });
+  check("a freeze-written ON does not air a short classic (CH 300)", !(await guideOn(frozenOn.page, 300)), "CH 300 is on");
+  check("and its row is off", await frozenOn.page.evaluate(() => franchiseRows.find((r) => r.id === "dict:STAR WARS").enabled === false));
+  await frozenOn.page.evaluate(() => toggleFranchiseRow(franchiseRows.find((r) => r.id === "dict:STAR WARS")));
+  check("the viewer's own toggle then airs it", await guideOn(frozenOn.page, 300), "CH 300 is off");
+  check("and takes it out of the frozen record", !JSON.parse(await stored(frozenOn.page, "nostalgex_frozen_franchise_choices")).includes("dict:STAR WARS"));
+  await frozenOn.ctx.close();
+
+  // A browser from before: it keeps everything it has until its numbers are frozen, then keeps what it froze.
+  const old = await openPage("desktop", OLD_BROWSER);
+  await old.page.waitForFunction(() => localStorage.getItem("nostalgex_franchise_numbers") !== null, null, { timeout: 30000 });
+  await old.page.waitForTimeout(500);
+  const rows = await guideRuntime(old.page);
+  check("an existing browser keeps the franchise it has, whatever its length", rows.some((c) => / JOHN WICK$/.test(c)), rows.join());
+  const map = JSON.parse(await stored(old.page, "nostalgex_franchise_numbers"));
+  check("its numbers are frozen once, with the franchises it has", map.some((e) => /^f:dict:JOHN WICK=311$|^f:dict:JOHN WICK=\d+$/.test(e)) && map.length >= 3, JSON.stringify(map));
+  await old.page.reload();
+  await old.page.waitForTimeout(2500);
+  const again = await guideRuntime(old.page);
+  check("and it still has it after a reload, under the same number", same(rows, again), `${rows.join()} -> ${again.join()}`);
+  await old.ctx.close();
+
+  // The same, with John Wick switched off: it gets no number, so the freeze must not leave a row that vanishes when clicked.
+  const off = await openPage("desktop", { fresh: false, extra: { nostalgex_enabled_franchises: "[]", nostalgex_disabled_franchises: JSON.stringify(["dict:JOHN WICK"]) } });
+  await off.page.waitForFunction(() => localStorage.getItem("nostalgex_franchise_numbers") !== null, null, { timeout: 30000 });
+  await off.page.waitForTimeout(500);
+  const rowIDs = (page) => page.evaluate(() => franchiseRows.map((r) => r.id).sort());
+  // The freeze build on its own, read before any later build can tidy up after it.
+  const afterFreeze = await off.page.evaluate(() => {
+    franchiseNumbersAwaitFreeze = true;
+    franchiseNumberMap = {};
+    refreshDynamicChannels({ enriched: true });
+    return franchiseRows.map((r) => r.id).sort();
+  });
+  check("after the freeze a short franchise that was off is not listed", !afterFreeze.includes("dict:JOHN WICK"), afterFreeze.join());
+  await off.page.evaluate(() => refreshDynamicChannels());
+  check("and the next build lists the same franchises", same(afterFreeze, await rowIDs(off.page)), `${afterFreeze.join()} -> ${(await rowIDs(off.page)).join()}`);
+  await off.ctx.close();
+});
+
+await block("the former defaults", async () => {
+  libraryAnswer = jellyfinFor(scenario.items, scenario.collections.map((c) => ({ id: c.id, title: c.title, members: c.members })));
+  enrichment = enrichmentRows(scenario.items);
+  const FORMER = ["dict:STAR TREK", "dict:FAST & FURIOUS", "dict:JASON BOURNE"];
+  const noChoices = { nostalgex_enabled_franchises: "[]", nostalgex_disabled_franchises: JSON.stringify(["dict:JASON BOURNE"]) };
+  // Before: choices are stored (the bundles key is there). After the update the three that were on stay on, unless switched off.
+  const old = await openPage("desktop", { fresh: false, extra: noChoices });
+  await settled(old.page);
+  const en = JSON.parse(await stored(old.page, "nostalgex_enabled_franchises"));
+  check("an existing browser keeps STAR TREK and FAST & FURIOUS on", en.includes("dict:STAR TREK") && en.includes("dict:FAST & FURIOUS"), JSON.stringify(en));
+  check("one it switched off stays off", !en.includes("dict:JASON BOURNE"), JSON.stringify(en));
+  const frozenRecord = JSON.parse(await stored(old.page, "nostalgex_frozen_franchise_choices") || "[]");
+  check("the update's own ONs are recorded as the freeze's, so a short classic ignores them",
+    frozenRecord.includes("dict:STAR TREK") && frozenRecord.includes("dict:FAST & FURIOUS") && !frozenRecord.includes("dict:JASON BOURNE"), JSON.stringify(frozenRecord));
+  check("the migration is marked done", (await stored(old.page, "nostalgex_franchise_defaults_frozen")) === "1");
+  await old.ctx.close();
+
+  // A new browser: nothing stored yet. The three start off.
+  const [w, h] = VIEWPORTS.desktop;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  await ctx.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (route) => route.abort());
+  await ctx.addInitScript((url) => {
+    if (!location.pathname.endsWith("plex-tuner.html") || sessionStorage.getItem("nx-seeded")) return;
+    sessionStorage.setItem("nx-seeded", "1");
+    localStorage.setItem("plex90_saved_auth", JSON.stringify({ token: "t", serverUrl: url, serverName: "lab", backend: "jellyfin", jellyfinUserId: "u" }));
+  }, api);
+  const page = await ctx.newPage();
+  await page.goto(`${base}/plex-tuner.html`);
+  await page.waitForTimeout(1500);
+  check("a new browser starts with them off", (await stored(page, "nostalgex_enabled_franchises")) === null || !JSON.parse(await stored(page, "nostalgex_enabled_franchises")).includes("dict:STAR TREK"));
+  check("and the migration is marked done, so a later franchise is never frozen on", (await stored(page, "nostalgex_franchise_defaults_frozen")) === "1");
+  await page.evaluate(() => localStorage.setItem("nostalgex_enabled_bundles", JSON.stringify(["nostalgex", "franchises"])));
+  await page.reload();
+  check("on its next load, bundles stored, it is not taken for a browser from before 1.0.36", await page.evaluate(() => franchiseNumbersAwaitFreeze === false));
   await ctx.close();
 });
 

@@ -160,7 +160,7 @@ nostalgex.app does not: it keeps settings in each browser.
 
 - **Shared:** the bundles that are on (`nostalgex_enabled_bundles`), the channel settings
   (`plex90_channel_config`, `plex90_config_version`), the collections (`nostalgex_enabled_collections`) and the
-  franchises (`nostalgex_enabled_franchises`, `nostalgex_disabled_franchises`). Nothing else.
+  franchises (`nostalgex_enabled_franchises`, `nostalgex_disabled_franchises`, `nostalgex_franchise_numbers`, `nostalgex_franchise_defaults_frozen`, `nostalgex_frozen_franchise_choices`). Nothing else.
 - **Per browser, as before:** the sign-in, guide layout, retro mode, language, guide text size, sound, last
   channel, watch reporting.
 - **How:** the page asks for `nostalgex-settings.json` once before its own script runs and writes the keys above
@@ -212,14 +212,15 @@ The same franchise channels and the same FRANCHISES / OTHER COLLECTIONS split as
 | What | Where it airs |
 |------|---------------|
 | The seven classics (Star Wars, Marvel, Harry Potter, Jurassic Park, Lord of the Rings, Mission: Impossible, Jason Bourne), from `channels.json` | CH 300-306 |
-| Franchises found in the library, and the server's movie-series collections | CH 310-399, one pool of 90, numbered A to Z by name |
+| Franchises found in the library, and the server's movie-series collections | CH 311-399, one pool of 89, each keeps the number it was first given |
 | Every other server collection (actors, directors, your own sets) | CH 400-499, the first 100 switched on |
 | HIGH ROTATION | CH 500 and up |
 
-- **One switch for the lot, one for each.** The FRANCHISES bundle switch heads the section: off, no classic, found franchise or franchise collection airs. Under it ADD ALL and REMOVE ALL (real buttons, since a TV browser has no keys) and one alphabetical list. A classic starts on, a found franchise starts off except STAR TREK and FAST & FURIOUS (`defaultOn` in `franchises.json`). Choices are kept by stable id (`dict:STAR WARS`, `tmdb:99999`) in `nostalgex_enabled_franchises` and `nostalgex_disabled_franchises`, never by channel number. A choice is kept for a franchise whether or not the library has it.
-- **Found franchises** come from TMDB's own collections (a film's `franchiseID`, which needs enrichment) and the dictionary, `franchises.json`. Three films make a channel. What a classic covers joins that classic's pool, so The Mandalorian airs on CH 300; it does not join a pool another channel owns (a manifest lock or an exclusive rule).
+- **One switch for the lot, one for each.** The FRANCHISES bundle switch heads the section: off, no classic, found franchise or franchise collection airs. Under it ADD ALL and REMOVE ALL (real buttons, since a TV browser has no keys) and one alphabetical list. A classic starts on and every found franchise starts off (1.0.36). A browser that already had a lineup keeps STAR TREK, FAST & FURIOUS and JASON BOURNE on through a one-time migration (`nostalgex_franchise_defaults_frozen`) unless it switched them off. Choices are kept by stable id (`dict:STAR WARS`, `tmdb:99999`) in `nostalgex_enabled_franchises` and `nostalgex_disabled_franchises`, never by channel number. A choice is kept for a franchise whether or not the library has it.
+- **Found franchises** come from TMDB's own collections (a film's `franchiseID`, which needs enrichment) and the dictionary, `franchises.json`. A new franchise needs 12 hours of runtime and a film (a curated one: 2 shows, or a show and a film); one the viewer already has keeps the old three-film gate, so the update takes no channel away. A classic that the library cannot fill for 12 hours leaves the guide. What a classic covers joins that classic's pool, so The Mandalorian airs on CH 300; it does not join a pool another channel owns (a manifest lock or an exclusive rule).
 - **Server collections** are classified FRANCHISES (movie series: a shared TMDB collection, a known name, a keyword like "saga", a repeated word or title prefix) or OTHER COLLECTIONS. A collection that is the same franchise as a classic or a found one is folded into it and listed nowhere else. A collection holding shows folds only into a franchise that airs those shows.
-- **When more are on than fit** in CH 310-399, the ones with the most films stay, then the kept ones are numbered by name. Settings says how many are on but not shown.
+- **Static numbers.** A franchise keeps its number (`nostalgex_franchise_numbers`, `key=number` strings, as on the Apple TV); switching one off leaves a gap and it gets the same number back. The first build after the update freezes today's numbers once the franchises are known.
+- **When more are on than fit** in CH 311-399, the ones with the most films stay and the rest wait. Settings says how many are on but not shown.
 - **One engine.** `scripts/nostalgex-franchise-builder.js` groups the library, `scripts/nostalgex-collections.js` classifies and numbers, `scripts/nostalgex-franchise-lineup.js` puts them together in the Apple TV's order. `scripts/franchise-lineup-golden.json` holds them to the Apple TV's answers; the Swift test (`FranchiseLineupGoldenTests`) wrote those answers from the app's own code, and the Roku tests read a copy. `npm run test:franchise-lineup` checks this engine, `npm run test:franchise-channels:browser` drives the page.
 
 ---

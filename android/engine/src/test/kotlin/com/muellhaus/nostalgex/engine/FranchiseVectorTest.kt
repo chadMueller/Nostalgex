@@ -58,8 +58,9 @@ class FranchiseVectorTest {
 
     @Test fun theSameFranchisesStartSwitchedOn() {
         assertEquals(vectors["defaultOn"]!!.jsonArray.map { it.jsonPrimitive.content }, FranchiseBuilder.defaultOnIDs(dictionary).toList())
-        // isOn: an explicit choice wins, else the default.
-        assertTrue(FranchiseBuilder.isOn("dict:STAR TREK", null, null, dictionary))
+        // isOn: an explicit choice wins, else the default (every franchise starts off since 1.0.36).
+        assertEquals(false, FranchiseBuilder.isOn("dict:STAR TREK", null, null, dictionary))
+        assertTrue(FranchiseBuilder.isOn("dict:STAR TREK", setOf("dict:STAR TREK"), null, dictionary))
         assertEquals(false, FranchiseBuilder.isOn("dict:STAR TREK", null, setOf("dict:STAR TREK"), dictionary))
         assertTrue(FranchiseBuilder.isOn("dict:JOHN WICK", setOf("dict:JOHN WICK"), setOf("dict:JOHN WICK"), dictionary))
     }
@@ -72,6 +73,8 @@ class FranchiseVectorTest {
                 tvItems = Franchises.items(c["tvItems"]),
                 definitions = dictionary,
                 availableStockChannelIDs = Franchises.ints(c["availableStockChannelIDs"]),
+                // The generator builds these under the old 3 film gate: they are about names and order.
+                keepAll = c["keepAll"]?.jsonPrimitive?.boolean ?: false,
             )
             val want = c["expected"]!!
             val have = Franchises.project(got)
@@ -87,7 +90,8 @@ class FranchiseVectorTest {
      */
     @Test fun decomposedNamesSortAsComposed() {
         fun film(id: String, fid: Long, name: String) =
-            MediaItem(ratingKey = id, title = id, enrichment = Enrichment(franchiseID = fid.toDouble(), franchiseName = name))
+            // 240 minutes each: three films pass the 12 hour gate (a missing running time counts 100).
+            MediaItem(ratingKey = id, title = id, duration = 240, enrichment = Enrichment(franchiseID = fid.toDouble(), franchiseName = name))
         val movies = (1..3).map { film("a$it", 8001, "Émile Collection") } +
             (1..3).map { film("b$it", 8000, "Émila Collection") } +
             (1..3).map { film("c$it", 8002, "Zed Collection") }

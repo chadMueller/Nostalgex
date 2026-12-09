@@ -43,6 +43,22 @@ function NxFranchiseDefaultMinimumFilms() as Integer
     return 3
 end function
 
+' 12 hours (Chad, 2026-12-08): the runtime a new franchise channel needs, in
+' minutes. An item with no runtime counts as a 100 minute film or a 22 minute
+' episode (upstream's DEFAULT_MINIMUM_MINUTES, FALLBACK_FILM_MINUTES and
+' FALLBACK_EPISODE_MINUTES).
+function NxFranchiseDefaultMinimumMinutes() as Integer
+    return 720
+end function
+
+function NxFranchiseFallbackFilmMinutes() as Integer
+    return 100
+end function
+
+function NxFranchiseFallbackEpisodeMinutes() as Integer
+    return 22
+end function
+
 ' ── Unicode helpers ─────────────────────────────────────────────────────────
 
 ' 0 for anything else, 1 for a letter (\p{Alphabetic}), 2 for a number (\p{N}).
@@ -553,8 +569,31 @@ function NxFranchiseDefaultOnIDs(defs as Object) as Object
     return out
 end function
 
-' Upstream's isOn: an explicit choice wins, else the default. enabledIDs and
-' disabledIDs are sets (case-sensitive AAs) or invalid.
+' The found ids a curated franchise took over: tmdb:<id> for each of its
+' collections, lowest first (upstream's inheritedIDs). A switch on any of them
+' counts for dict:<name>, so a collection the app used to find on its own
+' keeps its choice once franchises.json curates it.
+function NxFranchiseInheritedIDs(id as String, defs as Object) as Object
+    out = []
+    if Left(id, 5) <> "dict:" then return out
+    name = Mid(id, 6)
+    for each d in defs
+        if d.canonicalName = name then
+            ids = []
+            ids.Append(d.tmdbCollectionIDs)
+            ids.Sort()
+            for each n in ids
+                out.Push("tmdb:" + n.ToStr())
+            end for
+            return out
+        end if
+    end for
+    return out
+end function
+
+' Upstream's isOn: an explicit choice wins; then any found id the franchise
+' took over (on beats off); then the default. enabledIDs and disabledIDs are
+' sets (case-sensitive AAs) or invalid.
 function NxFranchiseIsOn(id as String, enabledIDs as Dynamic, disabledIDs as Dynamic, defs as Object) as Boolean
     if enabledIDs <> invalid then
         if enabledIDs.DoesExist(id) then return true
@@ -562,7 +601,107 @@ function NxFranchiseIsOn(id as String, enabledIDs as Dynamic, disabledIDs as Dyn
     if disabledIDs <> invalid then
         if disabledIDs.DoesExist(id) then return false
     end if
+    inherited = NxFranchiseInheritedIDs(id, defs)
+    if enabledIDs <> invalid then
+        for each x in inherited
+            if enabledIDs.DoesExist(x) then return true
+        end for
+    end if
+    if disabledIDs <> invalid then
+        for each x in inherited
+            if disabledIDs.DoesExist(x) then return false
+        end for
+    end if
     return NxHasValue(NxFranchiseDefaultOnIDs(defs), id)
+end function
+
+' ── Gates ───────────────────────────────────────────────────────────────────
+
+' The shows rule for a CURATED franchise with no stock channel in the lineup:
+' 2+ distinct owned shows, or 1 show plus 1 film. One show alone never builds
+' (upstream's curatedQualifies).
+function NxFranchiseCuratedQualifies(films as Integer, shows as Integer) as Boolean
+    return shows >= 2 or (shows >= 1 and films >= 1)
+end function
+
+' One item's minutes: its `duration` when it is a positive number, else the
+' fallback (upstream's runtimeMinutes inner function).
+function NxFranchiseItemMinutes(it as Object, fallback as Integer) as Integer
+    d = it.duration
+    if NxIsNumber(d) then
+        if d > 0 then return Int(d)
+    end if
+    return fallback
+end function
+
+' Films plus episodes in minutes (upstream's runtimeMinutes).
+function NxFranchiseRuntimeMinutes(movies as Object, tvItems as Object) as Integer
+    n = 0
+    for each it in movies
+        n = n + NxFranchiseItemMinutes(it, NxFranchiseFallbackFilmMinutes())
+    end for
+    for each it in tvItems
+        n = n + NxFranchiseItemMinutes(it, NxFranchiseFallbackEpisodeMinutes())
+    end for
+    return n
+end function
+
+' A pool's runtime, films and episodes mixed by `type` (upstream's
+' poolMinutes).
+function NxFranchisePoolMinutes(items as Object) as Integer
+    n = 0
+    for each it in NxList(items)
+        fallback = NxFranchiseFallbackFilmMinutes()
+        if it.type = "episode" then fallback = NxFranchiseFallbackEpisodeMinutes()
+        n = n + NxFranchiseItemMinutes(it, fallback)
+    end for
+    return n
+end function
+
+' A stock franchise channel (FRANCHISES package) airs only when its pool,
+' folds included, runs 12 hours (upstream's stockChannelOnAir).
+function NxFranchiseStockChannelOnAir(pool as Object) as Boolean
+    return NxFranchisePoolMinutes(pool) >= NxFranchiseDefaultMinimumMinutes()
+end function
+
+' The gate for a franchise with no stock channel in the lineup. New: 12 hours
+' and a film, or 2+ shows for a curated one. Kept (the viewer already has it):
+' the old gate, 3+ films or the shows rule. o: films, shows, minutes, curated,
+' kept, minimumFilms (optional), minimumMinutes (optional). Upstream's
+' dynamicQualifies.
+function NxFranchiseDynamicQualifies(o as Object) as Boolean
+    minimumFilms = NxFranchiseDefaultMinimumFilms()
+    if NxIsNumber(o.minimumFilms) then
+        if o.minimumFilms = Int(o.minimumFilms) then minimumFilms = Int(o.minimumFilms)
+    end if
+    minimumMinutes = NxFranchiseDefaultMinimumMinutes()
+    if NxIsNumber(o.minimumMinutes) then
+        if o.minimumMinutes = Int(o.minimumMinutes) then minimumMinutes = Int(o.minimumMinutes)
+    end if
+    showsRule = false
+    if o.curated = true then showsRule = NxFranchiseCuratedQualifies(o.films, o.shows)
+    content = o.films >= 1 or showsRule
+    if content and o.minutes >= minimumMinutes then return true
+    if o.kept = true then return o.films >= minimumFilms or showsRule
+    return false
+end function
+
+' Distinct shows by explicit title key (upstream's distinctShowCount). Each
+' distinct title is keyed once; a Roku holds thousands of episodes of a few
+' shows.
+function NxFranchiseDistinctShowCount(tvItems as Object) as Integer
+    titles = {}
+    titles.SetModeCaseSensitive()
+    keys = {}
+    keys.SetModeCaseSensitive()
+    for each tv in tvItems
+        t = NxToStr(tv.title)
+        if not titles.DoesExist(t) then
+            titles[t] = true
+            keys[NxFranchiseTitleKey(tv.title)] = true
+        end if
+    end for
+    return keys.Count()
 end function
 
 function NxFranchiseCollectionMap(defs as Object) as Object
@@ -625,7 +764,11 @@ end function
 ' ── Build ───────────────────────────────────────────────────────────────────
 
 ' Upstream's build. opts: movies, tvItems (titles are SHOW titles), defs (from
-' NxFranchiseDefinitions), availableStockChannelIDs, minimumFilms (optional).
+' NxFranchiseDefinitions), availableStockChannelIDs, minimumFilms (optional,
+' the old gate, still used for a kept channel), minimumMinutes (optional, the
+' runtime a new dynamic channel needs), kept (optional: stable ids of the
+' franchise channels the viewer already has, as an array) and keepAll
+' (optional: true before the freeze, everyone keeps the old gate).
 ' Returns groupings { name, stableID, placement: { type: "stock", channelID }
 ' or { type: "dynamic" }, movies, tvItems, mergedFranchiseIDs, fromDictionary },
 ' holding the caller's own items in input order.
@@ -638,6 +781,17 @@ function NxFranchiseBuild(opts as Object) as Object
     if NxIsNumber(opts.minimumFilms) then
         if opts.minimumFilms = Int(opts.minimumFilms) then minimumFilms = Int(opts.minimumFilms)
     end if
+    minimumMinutes = NxFranchiseDefaultMinimumMinutes()
+    if NxIsNumber(opts.minimumMinutes) then
+        if opts.minimumMinutes = Int(opts.minimumMinutes) then minimumMinutes = Int(opts.minimumMinutes)
+    end if
+
+    keptSet = {}
+    keptSet.SetModeCaseSensitive()
+    for each k in NxList(opts.kept)
+        if NxIsString(k) then keptSet[k] = true
+    end for
+    keepAll = opts.keepAll = true
 
     byCollectionID = NxFranchiseCollectionMap(defs)
     ' Buckets in creation order: upstream's Map keeps insertion order.
@@ -747,8 +901,10 @@ function NxFranchiseBuild(opts as Object) as Object
         end if
     end for
 
-    ' 3. Resolve: a stock fold needs one item and no films; a dynamic channel
-    '    needs minimumFilms films.
+    ' 3. Resolve: a stock fold needs one item, not gated on films; a dynamic
+    '    channel needs 12 hours (NxFranchiseDynamicQualifies). A channel the
+    '    viewer already has keeps the old gate of 3+ films, or for a curated
+    '    franchise 2+ shows, or 1 show and 1 film.
     groupings = []
     for each key in order
         b = buckets[key]
@@ -764,8 +920,22 @@ function NxFranchiseBuild(opts as Object) as Object
             if b.movies.Count() + b.tvItems.Count() >= 1 then
                 g = NxFranchiseGrouping(def.canonicalName, { type: "stock", channelID: def.stockChannelID }, b, ids, true)
             end if
-        else if b.movies.Count() >= minimumFilms then
-            g = NxFranchiseGrouping(b.name, { type: "dynamic" }, b, ids, fromDictionary)
+        else
+            cand = NxFranchiseGrouping(b.name, { type: "dynamic" }, b, ids, fromDictionary)
+            ' Kept also when a dictionary entry took over its auto-found collection.
+            isKept = keepAll or keptSet.DoesExist(cand.stableID)
+            if not isKept and fromDictionary then
+                for each cid in def.tmdbCollectionIDs
+                    if keptSet.DoesExist("tmdb:" + cid.ToStr()) then isKept = true
+                end for
+            end if
+            curated = fromDictionary and not def.studioRuled
+            if NxFranchiseDynamicQualifies({
+                films: b.movies.Count(), shows: NxFranchiseDistinctShowCount(b.tvItems),
+                minutes: NxFranchiseRuntimeMinutes(b.movies, b.tvItems),
+                curated: curated, kept: isKept,
+                minimumFilms: minimumFilms, minimumMinutes: minimumMinutes
+            }) then g = cand
         end if
         if g <> invalid then
             ' Stable insertion: stock folds by channel, then dynamic by name,

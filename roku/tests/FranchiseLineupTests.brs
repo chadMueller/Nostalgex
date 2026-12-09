@@ -58,10 +58,12 @@ end function
 ' The Roku item for a golden item.
 function NxFlItem(g as Object) as Object
     isEpisode = (g.type = "episode")
-    it = { ratingKey: g.id, serverIndex: 0, title: g.title, year: 2000, duration: 7200000, type: g.type, librarySource: "movie", genres: [], tmdbID: g.id }
+    ' Minutes, as the library holds them. Films run 240 so a trilogy passes the 12 hour gate
+    ' (the Apple TV and web tests do the same); the gate itself is in franchise-golden.json.
+    it = { ratingKey: g.id, serverIndex: 0, title: g.title, year: 2000, duration: 240, type: g.type, librarySource: "movie", genres: [], tmdbID: g.id }
     if isEpisode then
         it.librarySource = "tv"
-        it.duration = 2700000
+        it.duration = 45
         it.episodeTitle = "Pilot"
     end if
     if g.episodeTitle <> invalid then it.episodeTitle = g.episodeTitle
@@ -277,9 +279,42 @@ sub NxFlCheckLineup(r as Object, s as Object, config as Object, defs as Object)
     wantChannels.Sort()
     NxFlCheck(r, label + "runtime channels", gotChannels.Join(" / "), wantChannels.Join(" / "))
 
-    ' Found franchises past CH 399 are counted twice over: the franchise step keeps 90
-    ' of them, and the collections step trims again when collections share the block.
-    ' LibraryTask adds the two, so this does.
+    ' The guide's franchise numbers (CH 300-499), as the Apple TV filters them: the classics
+    ' while the package is on, less the ones switched off and the ones the library cannot
+    ' fill for 12 hours; the found franchises and franchise collections with the package;
+    ' the other collections always.
+    gotGuide = []
+    if s.packageOn and fr <> invalid then
+        off = NxSwitchedOffStockFranchises(defs, choices)
+        shortSet = {}
+        for each id in fr.shortStock
+            shortSet[id.ToStr()] = true
+        end for
+        for each ch in channels
+            if not off.DoesExist(ch.id.ToStr()) and not shortSet.DoesExist(ch.id.ToStr()) then gotGuide.Push(ch.number)
+        end for
+        for each ch in cs.found
+            gotGuide.Push(ch.number)
+        end for
+    end if
+    for each ch in cs.channels
+        if NxToStr(ch.category) <> "franchises" or s.packageOn then gotGuide.Push(ch.number)
+    end for
+    guideText = []
+    for each n in gotGuide
+        if n >= 300 and n <= 499 then guideText.Push(NxFlLeftPad(n.ToStr()))
+    end for
+    guideText.Sort()
+    wantGuide = []
+    for each n in want.guide
+        wantGuide.Push(NxFlLeftPad(n.ToStr()))
+    end for
+    wantGuide.Sort()
+    NxFlCheck(r, label + "guide numbers", guideText.Join(","), wantGuide.Join(","))
+
+    ' Found franchises past CH 399: the collections step numbers them with the franchise
+    ' collections and drops the ones that do not fit (the franchise step makes a channel
+    ' for every one that is on). LibraryTask adds the two counts, so this does.
     foundPast = cs.overCapFound
     if fr <> invalid then foundPast = foundPast + fr.overCap
     gotCap = "found " + foundPast.ToStr() + " collections " + cs.overCapFranchises.ToStr() + " other " + cs.overCapCustom.ToStr()

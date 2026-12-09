@@ -75,6 +75,9 @@ struct LibrarySnapshotV1: Codable {
     /// Movies and episodes the scan dropped for having no runtime. Optional so older
     /// snapshots decode; absent reads as none.
     var skippedNoRuntime: Int? = nil
+    /// Enrichment rows carrying a TMDB collection when `foundFranchiseRows` were built. A restore whose disk
+    /// cache holds more rebuilds the franchises (a collection-only franchise needs those rows). Absent: unknown.
+    var foundFranchiseEnrichmentRows: Int? = nil
 }
 
 // MARK: - On-disk format v3 (chunked)
@@ -126,6 +129,8 @@ struct LibrarySnapshotMetaV3: Codable {
     var scanFieldsVersion: Int? = nil
     /// Movies and episodes the scan dropped for having no runtime (optional: absent in older files).
     var skippedNoRuntime: Int? = nil
+    /// See `LibrarySnapshotV1.foundFranchiseEnrichmentRows`.
+    var foundFranchiseEnrichmentRows: Int? = nil
 }
 
 /// current.json. Small, written last, replaced atomically.
@@ -274,6 +279,7 @@ enum LibrarySnapshotStore {
         let franchiseTV: [[PlexMediaItem]]
         let scanFieldsVersion: Int?
         let skippedNoRuntime: Int
+        let franchiseEnrichmentRows: Int?
     }
 
     static func makePayload(
@@ -290,7 +296,8 @@ enum LibrarySnapshotStore {
         discoveredCollections: [DiscoveredCollection],
         foundFranchises: [FoundFranchise] = [],
         scanFieldsVersion: Int? = LibrarySnapshotStore.scanFieldsVersion,
-        skippedNoRuntime: Int = 0
+        skippedNoRuntime: Int = 0,
+        franchiseEnrichmentRows: Int? = nil
     ) -> Payload {
         Payload(
             fingerprint: fingerprint(identity: identity),
@@ -314,7 +321,8 @@ enum LibrarySnapshotStore {
             franchiseMovies: foundFranchises.map(\.movies),
             franchiseTV: foundFranchises.map(\.tvItems),
             scanFieldsVersion: scanFieldsVersion,
-            skippedNoRuntime: skippedNoRuntime
+            skippedNoRuntime: skippedNoRuntime,
+            franchiseEnrichmentRows: franchiseEnrichmentRows
         )
     }
 
@@ -352,14 +360,16 @@ enum LibrarySnapshotStore {
         discoveredCollections: [DiscoveredCollection],
         foundFranchises: [FoundFranchise] = [],
         scanFieldsVersion: Int? = LibrarySnapshotStore.scanFieldsVersion,
-        skippedNoRuntime: Int = 0
+        skippedNoRuntime: Int = 0,
+        franchiseEnrichmentRows: Int? = nil
     ) throws {
         let payload = makePayload(
             identity: identity, serverName: serverName, librarySignature: librarySignature,
             lastLoadAtUnix: lastLoadAtUnix, allItems: allItems, channelConfigChannels: channelConfigChannels,
             allChannels: allChannels, bundles: bundles, enabledBundleIDs: enabledBundleIDs,
             exclusiveRules: exclusiveRules, discoveredCollections: discoveredCollections,
-            foundFranchises: foundFranchises, scanFieldsVersion: scanFieldsVersion, skippedNoRuntime: skippedNoRuntime)
+            foundFranchises: foundFranchises, scanFieldsVersion: scanFieldsVersion, skippedNoRuntime: skippedNoRuntime,
+            franchiseEnrichmentRows: franchiseEnrichmentRows)
         let e = nextEpoch()
         try writeQueue.sync { try write(payload, epoch: e) }
     }
@@ -427,7 +437,8 @@ enum LibrarySnapshotStore {
             foundFranchiseMovieItems: p.franchiseMovies.map(indexes),
             foundFranchiseTVItems: p.franchiseTV.map(indexes),
             scanFieldsVersion: p.scanFieldsVersion,
-            skippedNoRuntime: p.skippedNoRuntime
+            skippedNoRuntime: p.skippedNoRuntime,
+            foundFranchiseEnrichmentRows: p.franchiseEnrichmentRows
         )
         indexByID = [:]
         try autoreleasepool {
@@ -602,7 +613,8 @@ enum LibrarySnapshotStore {
             librarySignature: meta.librarySignature,
             foundFranchiseRows: franchiseRows,
             scanFieldsVersion: meta.scanFieldsVersion,
-            skippedNoRuntime: meta.skippedNoRuntime
+            skippedNoRuntime: meta.skippedNoRuntime,
+            foundFranchiseEnrichmentRows: meta.foundFranchiseEnrichmentRows
         )
     }
 

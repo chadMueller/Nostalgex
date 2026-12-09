@@ -938,11 +938,28 @@ end function
 
 ' Whether NxEnrichFromRemote has anything to ask: relay misses, or OMDb gates.
 function NxEnrichHasRemoteWork(state as Object, opts as Object) as Boolean
+    if NxEnrichHasTMDBWork(state) then return true
+    if state.skipped or state.work.Count() = 0 then return false
+    return NxEnrichOMDbGates(opts.channels).Count() > 0
+end function
+
+' Whether the relay has TMDB rows to give that neither cache held. The franchises
+' found through a TMDB collection (JAMES BOND, ROCKY) come from those rows, so a
+' guide built before they arrive lacks them and must not freeze the numbers.
+function NxEnrichHasTMDBWork(state as Object) as Boolean
     if state.skipped or state.work.Count() = 0 then return false
     for each w in state.needRemote
         if not state.records.DoesExist(NxEnrichKey(w.mediaType, w.tmdbID)) then return true
     end for
-    return NxEnrichOMDbGates(opts.channels).Count() > 0
+    return false
+end function
+
+' Whether the remote step got an answer for every TMDB request it made (a title
+' TMDB doesn't know is an answer). One the relay failed or refused is not: those
+' rows may still exist, and a later load asks again.
+function NxEnrichTMDBAnswered(state as Object) as Boolean
+    if state.skipped then return true
+    return state.stats.failed = 0
 end function
 
 ' Steps 3 to 5: the relay for whatever neither cache had, OMDb for titles

@@ -112,7 +112,9 @@ export function franchiseVectors(upstream) {
       name: n, clean: FB.cleanFranchiseName(n), strip: FB.stripParentheticalSuffix(n), merge: FB.franchiseMergeKey(n),
     })),
     defaultOn: [...FB.defaultOnIDs(dictionary)],
-    cases: cases.map((c) => ({ ...c, expected: project(FB.build({ ...c, definitions: dictionary })) })),
+    // keepAll: these cases are about ordering and naming, built under the old 3 film gate
+    // (the 12 hour rule and the shows rule are pinned by the golden file).
+    cases: cases.map((c) => ({ ...c, keepAll: true, expected: project(FB.build({ ...c, keepAll: true, definitions: dictionary })) })),
     collectionFolds: folds.map((f) => ({
       ...f, stockChannelID: FB.stockChannelForCollectionItems({ ...f, definitions: dictionary }),
     })),

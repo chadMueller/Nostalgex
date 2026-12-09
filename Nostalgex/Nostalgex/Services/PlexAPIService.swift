@@ -986,7 +986,61 @@ struct PlexAPIService: MediaBackend {
             }
             if originalLocal { return nil }
         }
+        if Self.shouldRemuxHEVCOverFMP4(item, quality: .current, isLocal: isLikelyLocalServer,
+                                        hevcCapable: CodecSupport.deviceSupportsHEVC),
+           let remux = Self.dolbyVisionRemuxURL(from: url, convertSurroundAudio: Self.hevcRemuxConvertsAudioToDolby(item)) {
+            return await Self.resolveHEVCRemuxCandidate(url: remux, sessionID: sessionID, offsetSeconds: offsetSeconds,
+                prepare: { await prepareTranscodeSession(startURL: $0) },
+                stop: { await stopTranscode(playSessionId: $0) },
+                fallback: { await resolveNormalTranscodePlayback(for: item, offsetSeconds: offsetSeconds) })
+        }
         return await resolveNormalTranscodePlayback(for: item, offsetSeconds: offsetSeconds)
+    }
+
+    /// #344: HD HEVC in an MKV, on an Apple TV that decodes HEVC, on the local network. With
+    /// `X-Plex-Platform=tvOS` Plex applies its built-in tvOS profile, picks MPEG-TS for HLS, finds
+    /// no remuxable profile for HEVC there and re-encodes the picture to H.264. Measured against
+    /// Chad's server on 2026-12-01 with three 1080p HEVC MKVs (Main 10 with E-AC-3, Main with AAC
+    /// twice): the everyday request gave `video=transcode h264` for all three; the Generic hls/mp4
+    /// request (`dolbyVisionRemuxURL`, the one the 4K Dolby Vision and HDR10 files already use)
+    /// gave `video=copy hevc` for all three. 4K keeps its own rules (`shouldPreferOriginalVideo`).
+    /// Local only, and only when the file fits the selected quality, as the 4K path.
+    static func shouldRemuxHEVCOverFMP4(_ item: PlexMediaItem, quality: StreamQuality,
+                                         isLocal: Bool, hevcCapable: Bool) -> Bool {
+        guard isLocal, hevcCapable,
+              item.container?.lowercased() == "mkv", item.videoCodec?.lowercased() == "hevc",
+              item.doviProfile != 7,
+              let width = item.videoWidth, let height = item.videoHeight,
+              width <= 1920, height <= 1080, width <= quality.width, height <= quality.height,
+              let bitrate = item.bitrate, bitrate > 0, bitrate <= quality.maxBitrateKbps else { return false }
+        return (item.videoBitDepth ?? 8) <= 10
+    }
+
+    /// Audio the server can't copy (TrueHD, DTS, Opus, FLAC) is asked for as AC-3 or E-AC-3, as
+    /// the everyday request gets it. Left to the Generic list (AAC first), Plex made 6-channel AAC
+    /// of TrueHD and Opus (measured 2026-12-01); with `ac3,eac3` it made AC-3 5.1. Audio it copies
+    /// (AAC, AC-3, E-AC-3, MP3) keeps the full list, so AAC stays AAC.
+    static func hevcRemuxConvertsAudioToDolby(_ item: PlexMediaItem) -> Bool {
+        guard let audio = item.audioCodec?.lowercased(), !audio.isEmpty else { return false }
+        return !CodecSupport.transcodeAudioCodecs.contains(audio)
+    }
+
+    /// Takes the fMP4 remux only when the server says it copies the video. Audio may be
+    /// converted (TrueHD, Opus, DTS): the point is not re-encoding the picture. Anything
+    /// else stops that session and plays the everyday request, so nothing that played before
+    /// stops playing.
+    static func resolveHEVCRemuxCandidate(url: URL, sessionID: String, offsetSeconds: Int,
+        prepare: (URL) async -> TranscodeDecision, stop: (String) async -> Void,
+        fallback: () async -> (resolution: PlaybackResolution, startsAtOffset: Bool)?
+    ) async -> (resolution: PlaybackResolution, startsAtOffset: Bool)? {
+        let decision = await prepare(url)
+        if !Task.isCancelled, decision.code.hasPrefix("1"), decision.preservesOriginalVideo {
+            return (PlaybackResolution(url: url, playSessionId: sessionID, isDirectPlay: false,
+                                       serverStream: decision.serverStream), offsetSeconds > 0)
+        }
+        await stop(sessionID)
+        guard !Task.isCancelled else { return nil }
+        return await fallback()
     }
 
     /// A rejected automatic candidate has already retired its session. Normal playback

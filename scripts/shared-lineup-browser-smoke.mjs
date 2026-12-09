@@ -40,6 +40,7 @@ const TOKEN = "TOKEN-secret-1234567890";
 const SHARED = {
   nostalgex_enabled_bundles: JSON.stringify(["nostalgex", "sports"]),
   nostalgex_enabled_franchises: JSON.stringify(["bond"]),
+  nostalgex_franchise_defaults_frozen: "1",   // a lineup written after the 1.0.36 update
 };
 const FILE = "/nostalgex-settings.json";
 
@@ -159,7 +160,7 @@ for (const [name, viewport] of [["TV 960x540", TV], ["phone 390x844", PHONE]]) {
   check("exactly one PUT for it", box.puts.length === 1, String(box.puts.length));
   const body = box.puts[0] || "{}";
   check("it carries the new package", JSON.parse(JSON.parse(body).keys.nostalgex_enabled_bundles || "[]").includes("kids"));
-  check("it carries only shared keys", keysOf(body).every((k) => ["nostalgex_enabled_bundles", "plex90_channel_config", "plex90_config_version", "nostalgex_enabled_collections", "nostalgex_enabled_franchises", "nostalgex_disabled_franchises"].includes(k)), keysOf(body).join());
+  check("it carries only shared keys", keysOf(body).every((k) => ["nostalgex_enabled_bundles", "plex90_channel_config", "plex90_config_version", "nostalgex_enabled_collections", "nostalgex_enabled_franchises", "nostalgex_disabled_franchises", "nostalgex_franchise_numbers", "nostalgex_franchise_defaults_frozen", "nostalgex_frozen_franchise_choices"].includes(k)), keysOf(body).join());
   check("it holds no token, login or install id", !body.includes(TOKEN) && !body.includes("saved_auth") && !body.includes("install-id-xyz") && !body.includes("bottom"));
   check("nothing else was requested from the container's side", box.other.every((r) => !/nostalgex-settings/.test(r)));
   check("no page errors", a.errors.length === 0, a.errors.join(" | "));

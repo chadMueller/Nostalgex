@@ -454,7 +454,7 @@ private struct ChannelsFranchisesPage: View {
 
     @ViewBuilder
     private func overCapNotes(on: Bool) -> some View {
-        // Only when the franchise block (CH 310-399) is actually full; otherwise nothing.
+        // Only when the franchise block (CH 311-399) is actually full; otherwise nothing.
         // Found franchises and franchise collections share it, so one note counts both.
         let over = on
             ? appState.dynamicChannelsOverCap[.foundFranchises, default: 0]
@@ -514,8 +514,8 @@ private struct ChannelsFranchisesPage: View {
         case .franchise(let row):
             SettingsToggleRow(
                 title: row.name,
-                subtitle: row.countLabel,
-                detail: row.channelNumber.map { "CH \($0)" },
+                subtitle: row.subtitle,
+                detail: row.detailChannelNumber.map { "CH \($0)" },
                 isOn: row.enabled,
                 isFocused: isFocused(entry.id)
             ) {
@@ -604,7 +604,9 @@ private struct ChannelsCollectionsPage: View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 12) {
-                    SettingsSubheader(text: category.displayName)
+                    // The plain line, not the name: the page is already titled MY COLLECTIONS, which the
+                    // category is now called too (the guide's stripe and package list keep the name).
+                    SettingsSubheader(text: category.bundleDescription)
                     Text("\(rows.filter(\.enabled).count)/\(rows.count) ON")
                         .font(.custom("VT323-Regular", size: 22))
                         .foregroundStyle(.white.opacity(0.4))

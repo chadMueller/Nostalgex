@@ -3,6 +3,58 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-09 (Android: the franchise migration survives a crash and a restored backup)
+
+**Why.** Two review findings on #361, both read from the code, neither in a shipped build. Each was reproduced with a unit test that fails on the code before this change.
+
+**Changed.**
+- The update's one-time freeze (STAR TREK, FAST & FURIOUS and JASON BOURNE kept on for an install that had a lineup) wrote its done-flag, then the ONs, then the freeze record, as three separate writes. A process killed after the first left an install that never migrated again and lost the three channels. It is one edit now, so a crash leaves all of it or none of it (`Prefs.migrateFranchiseDefaultsIfNeeded`).
+- A TV restoring a backup got the lineup but not the done-flag, so the migration took it for an old install and switched the three on, even where they were off on the TV that was backed up. It also lost the freeze record, so a franchise under 12 hours would have aired on the freeze's say. The flag and the record are now two more synced settings, 16 in all (the Apple TV's 14 that Android has, plus these two). A backup made after the update carries the flag, so the restored TV leaves the choices exactly as backed up. A backup made before it has no flag, so the restored TV migrates as for an existing install. `hasFranchiseNumbers` was not used: a backup taken after the update but before the first full guide build has no numbers yet, and would have been taken for an old one.
+
+**Not changed.** The Apple TV keeps neither key in its iCloud list. From the code, a second Apple TV that adopts the household's lineup from iCloud before its first launch on 1.0.36 looks open to the same case; not reproduced and not touched. `FranchiseNumbering.assign` can give one number to two channels only if the stored map already holds two keys on one number (an off key sharing a number with an on key, then a full block). Run against 3,000 random sequences of 25 builds each, with the map fed back through its stored form, it never wrote a duplicate; nothing on Android writes that map except `assign`.
+
+**Tests.** New: `SettingsBackupFranchiseTest` (a backup from a new install, from an updated existing install, with a viewer's own OFF, from before the update), a process death at every write in `FranchiseFreezePrefsTest`, the two keys in `SyncedPreferencesTest`, and a restored freeze record in `FranchiseShortStockTest`.
+
+**Half-done.** On branch `android/franchise-migration-fixes`, off `integrate/franchises-1.0.36` (#363), not pushed. Not run on a TV; the unit tests use the real `Prefs` and `SettingsBackup` over in-memory preferences.
+
+**Credit.** The Android app began as owenvoke's port (#151).
+## 2026-12-09 (Roku: the franchise number freeze waits for the TMDB rows)
+
+**Why.** Bugbot on PR #360 (High): an install updated from before the franchise change, with an empty cachefs:, builds the guide once before the relay has fetched the TMDB collection rows. That first build froze the franchise numbers (and ended the wait), so the rebuild after the rows ran without `keepAll`, and a short found franchise known only through TMDB (JAMES BOND, ROCKY, X-MEN) failed the 12 hour gate and left a guide it was on in. That breaks the rule that the update never takes away a found-franchise channel the viewer already had on. The web tuner (`franchisesResolved`) and the Apple TV (`foundFranchisesResolved`) already freeze only from a build that has its franchises resolved.
+
+**Reproduced first.** `FranchiseGuideTests` runs the franchise step, the numbering and the freeze decision over a library of FAST & FURIOUS (long), JOHN WICK (short, from the titles) and three short Bond films, in two builds: before the rows, then with them. On the old code the first build froze (`freeze` where `wait` is wanted), the map held no JAMES BOND, and the second build listed `FAST & FURIOUS 311,JOHN WICK 312` and lost JAMES BOND, and so did every step that follows from it (8 of the 11 new checks failed; a ninth was a wrong expectation of mine about the A to Z order of a first numbering, corrected). They pass now.
+
+**Changed.**
+- `NxFranchiseNumbersAction` (FranchiseChoices.brs) is the freeze decision `buildGuide` made inline, with a fourth answer, "wait": an install awaiting its freeze, a build that has its franchises, but not its enrichment. A waiting build keeps every franchise it finds (`keepAll` stays on) and freezes nothing.
+- `LibraryTask` says whether a build has its rows: `NxEnrichHasTMDBWork` (the caches left TMDB ids for the relay to answer) before the remote step, and `NxEnrichTMDBAnswered` (no relay request failed or was refused; a 404 is an answer) after it. A package switch in the same session reads the same flag, so it cannot freeze either.
+- The first build, shown before the relay is asked, waits when TMDB rows are owed. After the remote step the guide is rebuilt when it added rows, or when the first build was waiting and every request was answered (the rows it lacked are then known to be none). The freeze happens in that build.
+- Nothing to ask (caches complete, enrichment off, no relay configured, only OMDb gates left): `NxEnrichHasTMDBWork` is false, one build, it freezes at once. The double build removed in e33856e9 stays removed.
+- Relay down, offline or refused: the session keeps its channels, the freeze is not taken, and the next load that gets its rows (or finds nothing left to ask) takes it. A library whose TMDB rows never arrive never freezes; it keeps the old 3-film gate for found franchises, which only keeps channels.
+- A Boolean kept in a component's `m` comes back boxed (`roBoolean`) on a TV, which the off-device interpreter does not do. The flag is read through `NxTruthy`. The first stick run read it with `type(...) = "Boolean"` and froze anyway, which is how that showed.
+
+**Not changed.** The goldens, the stock franchise rules, `franchisesFrozen` and its migration.
+
+**Tested.** Off-device: franchise, franchise-guide (110), collections, franchise-lineup, live-channels, settings-channels, enrichment (273), and the include, uninit, test-list, dupkey, observer and guard checks. Stick (Streaming Stick Plus, own data space, fake Jellyfin; main installed first with JOHN WICK, three short films, switched on at CH 310, then this branch over it): with the relay unreachable the load prints "the franchise numbers await their freeze; this build has its TMDB rows: false, so wait", nothing is frozen, JOHN WICK still airs (CH 311, the known one-time shift). Reinstalled with the real relay and shared cache: the next load reads the three Bond rows from the shared cache, builds once, prints "true, so freeze" and "froze 1 franchise numbers", and JAMES BOND is found. Not run on the stick: the rows arriving from the relay in the middle of a load (the shared cache already held them; the Roku enrichment layer sends only HTTPS, so a local fake relay is not possible). That order is covered by the unit test and the code path only. `scripts/sca.sh` not run (needs Java).
+
+**State.** Committed on `roku/franchise-freeze-after-enrichment`, off `integrate/franchises-1.0.36` (ea75f2f). Not pushed.
+
+## 2026-12-09 (franchises: all four apps on main together)
+
+**Why.** Chad: "i think it makes sense to merge all of this". The apps share the franchise golden files, so each branch on its own turned the other apps' CI red. They land as one merge: Apple TV (`appletv/1.0.36-next`), web (#359), Roku (#360) and Android (#361).
+
+**Not in it.** The channels.json v51 commit (stock STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS, ROCKY). channels.json stays at v50 until every app has shipped these rules, because the live apps read it.
+
+**Fixed on the web on the way (the PR's bot review).**
+- A new browser stores an empty number map at once. Before, its second load took it for a browser from before 1.0.36 and skipped the 12 hour rule.
+- The build that freezes the old numbers is followed by a normal one. Before, Settings kept rows for short franchises that were off, and they vanished when clicked.
+- Docker shares `nostalgex_frozen_franchise_choices` between browsers. Before, a second browser took the update's own ONs for the viewer's.
+
+**Also in it.** The Roku freeze that could run before the TMDB data, and the Android migration and backup fixes (they have their own entries).
+
+**Tests brought in line.** The Android vector test passes on the generator's `keepAll`, and two Apple TV tests (`BundleJumpOrderTests`, `EmbyDolbyVisionChannelTests`) had franchises under 12 hours in their made-up libraries.
+
+**State.** The hosted web tuner has this when main deploys. Apple TV, Roku, Android and the Docker image get it with their next releases.
+
 ## 2026-12-09 (blog: refresh Tunarr vs ErsatzTV)
 
 **Why.** Chad approved the Dec 7 refresh draft (R1) on Dec 7 2026. Same slug, same URL. The post is retitled to "Tunarr vs ErsatzTV vs Nostalgex: Which One for Apple TV?" so the comparison includes Nostalgex, and the facts were rechecked December 7, 2026.
@@ -14,6 +66,35 @@ Commits carry the detail of *what*; this carries the *why*.
 **Half-done.** Not opened against the production URL. This PR is open only, waiting for Chad's OK.
 
 **Next.** Do not merge until Chad OKs this PR.
+## 2026-12-08 (Roku: the Apple TV franchise rules, sticky numbers, 12 hour gate)
+
+**Why.** Apple TV 1.0.36 changed the franchise engine (branch `appletv/1.0.36-next`) and Roku has to catch up (Chad, 2026-10-21: Roku follows the Apple TV). The engine change and its Roku port ship together, or the `roku` CI job goes red on the shared golden files.
+
+**Changed (branch `roku/franchise-12h-sticky`).** A port of Apple TV 287dc27a, 95790feb, 1059455a, e4450edd, cbe792ee and e08430f1, with the shared engine, `franchises.json` (36 definitions, 17 new) and the two golden files from e1a4f910. Not channels.json v51 (2891d5f0 and 9abd3efb); that is its own change.
+- A curated franchise qualifies with 2 or more shows, or 1 show and 1 film. A found franchise needs 12 hours of films and episodes (missing runtime counts as 100 minutes a film, 22 an episode); one already kept stays under 12 hours.
+- Numbers are sticky (`franchiseNumbers` in the "guide" registry section): found franchises start at CH 311, a channel keeps its number when another comes or goes, a new one takes the next free number. ROCKY stock is CH 310.
+- Off by default: a new install starts with every franchise off. An install from before writes its former defaults (STAR TREK, FAST & FURIOUS, JASON BOURNE) down once and freezes its current numbers at the first build that has its franchises (`franchiseAwait`, `franchiseMigrated`). The existing-install signal is the registry's `librarySaved` flag, read before the build writes it. The migration now runs at the top of the build, before `m.builtChoices` is recorded, so the first load after an update builds once, not twice.
+- Short stock franchise (the pool is under 12 hours in this library; Chad, 2026-12-09: a channel that loops 3 movies is too repeatable). It stays in the Settings list and starts OFF; the subtitle reads "<count label> · under 12 hours" ("3 movies, 1 show · under 12 hours" for a mixed pool); no CH number shows while it is OFF and the usual stock number shows once the viewer switches it ON. It airs at its stock number only when switched on explicitly. A stock classic that is under its minimum item count (not kept) reads as it did before. The one-time freeze must not turn a short classic on: the ids the freeze wrote are recorded (`franchisesFrozen`, as the Apple TV's `frozen`), a short classic whose ON came only from the freeze stays off, and any viewer toggle clears the record. A long frozen STAR TREK stays on after the update (FranchiseGuideTests).
+- Stock franchise channels with an empty pool stay out of the guide; a stock fold applies only while the stock id is in the lineup.
+- Live `franchises.json`: Roku already fetches `channels.json` live (LiveChannelsTask), so `franchises.json` rides the same task (own ETag, own saved copy `nostalgex-franchises.json`, bundled version as the floor, the build key carries its version).
+- e08430f1 (franchises catch up when enrichment lands after the franchise pass) needs no code on Roku: Roku saves no franchise answer. Every build runs the franchise step over the enrichment it holds, and the load builds again when the remote enrichment step adds rows. A test holds the part that can go wrong, the sticky number: JAMES BOND appears at CH 313 with FAST & FURIOUS 311 and JOHN WICK 312 unmoved (FranchiseGuideTests).
+
+**Known shift.** The old Roku block started at CH 310 and the numbers were A to Z each build. An install's first build after this freezes the numbers from 311, so every found franchise moves up by one, once. Apple TV does the same.
+
+**Tested.** `roku/tests/run.sh` (JS smokes, golden vectors regenerated from the JS engine, every suite). Stick (Streaming Stick Plus, own data space, a throwaway fake Jellyfin with 14 films): a new install lists JOHN WICK found and off, switched on it is CH 311; a second launch adds BACK TO THE FUTURE (sorts first), it comes in off, and once on it is CH 312 with JOHN WICK still 311. Stock channels with nothing in the library stay out of the guide. Update path on the stick (main build 8deb42ca installed first, then this branch over it, same data space, fake library with STAR WARS and JASON BOURNE at 3 films each): on main both air (CH 300, CH 306); after the update both are gone from the guide and listed in Settings as "3 movies · under 12 hours", OFF, no CH number; switching STAR WARS ON shows CH 300 and it airs at CH 300 (kept after a relaunch). Not run on the stick: the live franchises.json fetch, ROCKY at CH 310, a console capture of the first load after an update (the one-build order is held by the code order and the tests).
+
+**State.** On the branch, not merged. No manifest bump (1.0.16 build 16 is the store build); the next release picks it up.
+## 2026-12-08 (Android: franchise rules, sticky numbers, 12 hour gate; branch `android/franchise-12h-sticky`)
+
+**Why.** The Apple TV 1.0.36 build changed how franchise channels are chosen and numbered (287dc27a, 95790feb, 1059455a, e4450edd, cbe792ee, with the golden files and DEVLOG at e1a4f910). Android's engine reads the same `franchises.json` and golden files, so it had to follow. Chad approved the port on 2026-12-08. Owen Voke's original port (PR #151) is the base this builds on.
+
+**Changed.** `FranchiseBuilder.kt` gets the shows rule (2 or more shows, or 1 show plus 1 film) and the 720 minute gate (films plus episodes; a missing running time counts as 100 for a film, 22 for an episode). A channel already kept stays even under 12 hours, and everything counts as kept until the first build after the update freezes it. `FranchiseNumbering.kt` (new) is the sticky number map, stable id to number, ported from `assignStickyNumbers`; found franchises start at CH 311 (`Collections.kt`), and the map is saved and restored with the other settings (14 synced keys now). `FranchiseLineup.kt` and `Lineup.kt`: stock folds apply only while the stock id is in the lineup, and a stock franchise channel hides when the library is under 12 hours. `Prefs.kt`: STAR TREK, FAST & FURIOUS and JASON BOURNE start off on a new install; an install that already had them freezes its current state. `LiveFranchises.kt` (new) fetches `franchises.json` live like `channels.json` (ETag, validated, bundled copy as the fallback) and applies it at the next guide rebuild. The 17 new entries come in with the shared `franchises.json`. `channels.json` v51 (2891d5f0) is not in this branch; it goes live after the port is public.
+
+**State.** Engine and app unit tests read `scripts/franchise-golden.json` and `scripts/franchise-lineup-golden.json` at e1a4f910. Branch not merged. Not run on the Google TV; the emulator is the only check.
+
+**Enrichment that lands after the franchise pass (Apple TV e08430f1).** Ported as behaviour, not as code. The Apple TV had to save how many collection rows its found franchises were built with, because it restores found franchises from the library snapshot. Android keeps no found franchises on disk: every `buildLineup` runs the builder over the enriched items, and the background refresh rebuilds whenever the enriched items differ from the guide's (`LibraryRefresh`, "enrichment changed"). So a collection-only franchise (JAMES BOND, ROCKY, X-MEN) appears at the next rebuild after its rows land, takes the next free number and nothing on the guide moves (the sticky map). `LineupTest.aFranchiseFoundByLateEnrichmentTakesTheNextFreeNumberAndNothingMoves` pins that, with the late franchise's name sorting before the one already on.
+
+**Open.** Android freezes at the first guide build after the update, Apple TV waits for the found-franchise pass. The iCloud style merge of number maps is not wired on Android (the map rides Auto Backup with the other settings).
 
 ## 2026-12-08 (Roku: the "can't reach your server" screen, review fixes)
 
@@ -133,6 +214,55 @@ Commits carry the detail of *what*; this carries the *why*.
 - Checked and left alone: `/roku` makes no OPEN ON WEATHER claim (its LOCAL WEATHER line is accurate); /self-host already has the 1.0.25 notes. The home "What's new" box renders `content/changelog.json`, which is Apple TV versions only, so Roku and Android have no entry there (no platform field in the file).
 
 **State.** On main.
+## 2026-12-09 (Apple TV: a short stock franchise in Settings, branch only)
+
+**Why.** tydude001 found on Roku that a stock franchise the 12 hour rule keeps off the guide still read ON in Settings. All four apps did it. Chad, 2026-12-09: "these titles can be in the list - they just get toggled off by default" and "fix these".
+
+**Changed (branch `appletv/1.0.36-next`, under the v51 commit).**
+- A stock franchise (ids 100-111) whose pool in this library runs under 12 hours stays in the franchise list, switched off by default. Its line is the usual count plus " · under 12 hours" ("2 movies · under 12 hours", "3 movies, 1 show · under 12 hours"), with no CH number while it is off; switched on, it shows the number it airs at.
+- The 12 hour rule is now the default, not a block: a viewer who switches a short one on (or presses ADD ALL) gets it at its usual stock number. Only a stored choice counts as on; no stored choice reads off while the pool is short. The one-time former-defaults freeze (STAR TREK, FAST & FURIOUS, JASON BOURNE) does not count: the ids it wrote are kept in `nostalgex_franchise_freeze_on` on this TV, and a short classic among them stays off until the viewer switches it. A classic under its 3 film minimum is not in the lineup and lists as before.
+- Stock numbers, found-franchise numbering from CH 311 and the existing-install freeze are unchanged. The shared goldens did not change.
+
+**Tested.** `FranchiseSettingsTests` (three new tests: listed off, switched on airs with its number, switched off again, default back on at 12 hours, ADD ALL, the freeze never turns a short classic on) and the franchise goldens. One simulator screenshot of the row in the franchise fixture.
+
+**Next.** The same change on Roku (#360), web (#359) and Android (#361), from the same spec.
+
+## 2026-12-08 (Apple TV + engine: franchise rules, sticky numbers, stock franchise channels, branch only)
+
+**Why.** Chad, 2026-12-08: franchises should only appear when there is enough to watch ("12 hours is good"), a show-led franchise should count, a channel's number should not move when another franchise comes or goes, and five franchises that most libraries have become stock channels (JASON BOURNE leaves stock). The dictionary also needed to update without an app release.
+
+**Changed (branch `appletv/1.0.36-next`).**
+- Shows rule: a curated franchise also qualifies with 2 or more shows, or 1 show and 1 film. 17 new curated entries in `franchises.json` (DC held).
+- 12 hour rule: a found or curated franchise with no stock channel builds only when its films and episodes reach 12 hours. It replaces the 3 film gate. An item with no duration counts as a 100 minute film or a 22 minute episode. A channel a viewer already has keeps its number when it falls under 12 hours; the rule only stops new ones.
+- Stock franchise channels (STAR WARS to ROCKY) air only when the library fills 12 hours of them, folds included. Genre, decade and other stock channels and MY COLLECTIONS are untouched.
+- Sticky numbers: a new franchise takes the next free number from CH 311 (ROCKY takes CH 310); removing one leaves a gap; a merge keeps the survivor's number. Existing installs freeze today's numbers once, after the first franchise pass. The map syncs through iCloud with a union merge.
+- Off by default: a new franchise is off until the viewer turns it on. STAR TREK, FAST & FURIOUS and JASON BOURNE are no longer on by default; a viewer who had them on keeps them on (a one-time migration).
+- Stock folds: `franchises.json` v2 points STAR TREK (107), JAMES BOND (108), FAST & FURIOUS (109), TRANSFORMERS (110) and ROCKY (111) at new stock channel ids. A fold happens only while that channel is in the lineup, so the same build works with today's `channels.json` and with v51. JASON BOURNE keeps 106 and folds into stock BOURNE until v51 drops it.
+- Live `franchises.json`: the Apple TV checks nostalgex.app's copy at launch and with the live channel rules, keeps it only when it is at least as new as the bundled one, and applies it at the same safe points.
+- Last commit, kept apart: `channels.json` v51 adds the five stock channels (display CH 306 to 310) and removes JASON BOURNE (106). It is pushed live only after the Roku and Android builds that understand the folds are public and the web port is merged; an older app would show STAR TREK twice.
+
+**Tested.** Franchise goldens (Swift and node, 101 node checks), including trilogy under 12 hours, trilogy plus a show over 12 hours, missing durations, a kept channel under 12 hours, and both `channels.json` files. Swift franchise and live-config tests pass with today's `channels.json` and with v51. Simulator: a live `franchises.json` v4 with a new entry, installed while the app ran, was applied on return to the foreground without a rescan, and the entry appeared off with no number.
+
+**Half-done.** Viewer-visible once v51 is live: a viewer with STAR TREK on at CH 31x sees it at stock CH 306 instead, once. A short library hides a stock franchise channel, and any found franchise folded into it with it. A new install between 1.0.36 and v51 sees JASON BOURNE off by default.
+
+**Next.** Port to Roku, Android and the web tuner: the 12 hour rule, the CH 311 base, the number map, off by default with the defaults freeze, and the stock folds. Then push `channels.json` v51.
+
+## 2026-12-07 (Apple TV: the "can't reach your server" screen, branch only)
+
+**Why.** A Plex sign-in that found no server it could reach (`no_reachable_server`) was the most common way a first connect failed from Nov 23 to Dec 6. The screen said it in one red line ("Make sure the server is running and Remote Access is enabled") with no steps and no way to retry short of a new code at plex.tv/link.
+
+**Changed (local branch `appletv/unreachable-help`, off `appletv/1.0.36-next`, not pushed).**
+- New `ConnectHelp`: a title, one line on what happened, two to four numbered steps, and TRY AGAIN and BACK. The screen is the same for Plex, Jellyfin and Emby; only the steps change where the fix does. For Plex the steps cover the server running, being on the same network, and Remote Access. Chad, 2026-12-08, asked for shorter, more direct words; the router and plex.direct step was cut. For Jellyfin and Emby they cover the address and port, http or https, and the network.
+- Plex: an empty discovery is one of three problems (no server on the account, shared servers only, owned servers that didn't answer), and plex.tv not sending the list is a fourth. Each one gets its own steps. The token is held in memory only, so TRY AGAIN looks for servers again without a new code. BACK drops it.
+- Jellyfin and Emby: when the address check can't reach the server, the help screen opens with the specific reason and the address that was tried. TRY AGAIN checks the same address; BACK returns to the address field with it filled in. "That address isn't a Jellyfin or Emby server" keeps its one line, because something did answer.
+- Analytics: the same events and reasons from the same places. TRY AGAIN counts as a new attempt (started, then completed or failed).
+- `-uiTestPlexDiscovery owned|shared|none|plextv` fakes a failed discovery, in Debug builds under a harness root only, for `ConnectHelpWalkTests`.
+
+**Tested.** Builds. `ConnectHelpTests`, `SignInCopyTests`, `SignInFlowTests` and `SessionDurabilityTests` pass (39 tests). In `ConnectHelpWalkTests` on the tvOS 26.1 simulator, the four Plex walks pass, including TRY AGAIN with no code and BACK to the picker. The Emby walk passes, including BACK returning to the address field with the address filled in. The Jellyfin walk reached the help screen and TRY AGAIN on its first run; on the rerun the keyboard didn't open on a slow simulator and nothing was typed. That was the test, not the app: Jellyfin and Emby go through the same code.
+
+**Half-done.** On a local branch, not pushed. Chad approved the copy on 2026-12-08; a review passed the same day. Sign-out and DEMO MODE now drop the held token too, and the test fixture returns nothing outside Debug builds.
+
+**Next.** The web tuner, Roku and Android still show the old one line. Each gets the same screen and words next.
 
 ## 2026-12-03 (site: Apple TV 1.0.35 is live, the site flip and the v1.0.35 tag)
 
@@ -310,6 +440,21 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.** `roku/source/weather/WeatherStore.brs`: the read checks the object is there before using it; with none it reads the file as before 1.0.14. `roku/tests/WeatherTests.brs`: a read with no roFileSystem finds nothing (it stopped the interpreter on the old code). `roku/manifest`: build 15, version 1.0.15. Nothing else is in this build; OPEN ON WEATHER waits for 1.0.16.
 
 **State.** Live on the Roku Channel Store since 2026-12-03 (signed from c4b39f3f, tag `roku-v1.0.15`).
+
+## 2026-12-01 (Apple TV 1.0.36: HD HEVC in MKV is remuxed by Plex, not re-encoded, #344)
+
+**Why.** #344: on an Apple TV 4K, a 1080p HEVC MKV always played as a full video transcode, while H.264 MKVs remuxed. Measured against Chad's Plex with six 1080p HEVC MKVs, covering Main and Main 10, E-AC-3, AAC, TrueHD, Opus, and one Dolby Vision 8.1. The everyday request (`X-Plex-Platform=tvOS`, our client profile) came back `video=transcode h264` for all six: Plex's built-in tvOS profile picks MPEG-TS for HLS and has no remuxable HEVC there. The Generic hls/mp4 request that 4K Dolby Vision and HDR10 files already use (`dolbyVisionRemuxURL`) came back `video=copy hevc` for all six.
+
+**Changed (`appletv/1.0.36-next`, not 1.0.35: it changes the playback path).**
+- `shouldRemuxHEVCOverFMP4` decides which files take the remux: HEVC in MKV, up to 1920x1080, not Dolby Vision profile 7, up to 10-bit. It also needs an Apple TV that decodes HEVC, the local network, and a file inside the selected quality's size and bitrate.
+- Those files ask for the Generic fMP4 remux. 4K keeps its own rules (`shouldPreferOriginalVideo`). The Apple TV HD (no HEVC decoder) and remote servers keep the everyday request.
+- `resolveHEVCRemuxCandidate` takes the remux only when the decision says the video is copied. Otherwise it stops that session and plays the everyday request, so a file that played before still plays.
+- Audio the server can't copy (TrueHD, DTS, Opus, FLAC) is asked for as `ac3,eac3`. With the Generic list Plex made 6-channel AAC; with this it makes AC-3 5.1, as the everyday request did. AAC, AC-3, E-AC-3 and MP3 are copied.
+
+**Not proven on a TV.** The decision endpoint says copy, and the same fMP4 path plays 4K files every day. A soak of HD HEVC MKVs on an Apple TV 4K is still needed before this ships.
+
+**Tests.** `HEVCRemuxRouteTests` (5): the route, the files that keep the everyday request, remux taken only on a copy decision with the refused session stopped first, the Generic request, and the audio choice. Also `AutomaticOriginalVideoTests`, `PlaybackDecisionTests` and `PlexContainerSizeTests` still pass.
+
 ## 2026-12-01 (Apple TV 1.0.35: no analytics from Debug builds, the simulator, tests or harnesses)
 
 **Why.** Chad, 2026-12-01: "yes please shut off the debug and ui tests - that seems silly to be tracking that". TelemetryDeck warned the account is at 80% of its free monthly signals. `configureAnalytics()` skipped only unit tests, so simulator walks, UI tests, screenshot captures and Debug builds on the TVs all sent real signals.
