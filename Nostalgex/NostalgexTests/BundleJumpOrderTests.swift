@@ -100,7 +100,7 @@ final class BundleJumpOrderTests: XCTestCase {
 
         let plain = ["NOSTALGEX@1", "KIDZ ZONE@30", "PRIME TIME@50", "MARQUEE@70", "ADVENTURELAND@90",
                      "OVERTIME@110", "CASE FILES@120", "DECADES@130", "ARTHOUSE@150", "NETWORKS@160",
-                     "SCREAM@180", "TIS THE SEASON@190", "FRANCHISES@300", "OTHER COLLECTIONS@400",
+                     "SCREAM@180", "TIS THE SEASON@190", "FRANCHISES@300", "MY COLLECTIONS@400",
                      "HIGH ROTATION@500"]
         XCTAssertEqual(list([]), plain)
 

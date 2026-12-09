@@ -48,8 +48,27 @@ extension AppState: PreferenceSyncApplying {
         let incomingOff = (values[PreferenceSync.disabledFranchisesKey] as? [String]).map(Set.init)
         let onChanged = incomingOn.map { $0 != enabledFranchiseIDs } ?? false
         let offChanged = incomingOff.map { $0 != disabledFranchiseIDs } ?? false
+        // Static franchise numbers: joined with this TV's map (`FranchiseNumbering.merge`) before the switches are
+        // applied, so a rebuild below already numbers from the shared map. A key only this TV had goes back up.
+        var numbersChanged = false
+        if let strings = values[PreferenceSync.franchiseNumbersKey] as? [String] {
+            let incoming = FranchiseNumbering.decode(strings)
+            let merged = FranchiseNumbering.merge(incoming: incoming, local: franchiseNumberMap)
+            if merged != franchiseNumberMap {
+                franchiseNumberMap = merged
+                AppDefaults.standard.set(FranchiseNumbering.encode(merged), forKey: PreferenceSync.franchiseNumbersKey)
+                numbersChanged = true
+            }
+            if merged != incoming {
+                preferenceSync.record(PreferenceSync.franchiseNumbersKey, value: FranchiseNumbering.encode(merged))
+            }
+        }
         if onChanged || offChanged {
             applyEnabledFranchiseIDs(incomingOn ?? enabledFranchiseIDs, disabled: incomingOff)
+        }
+        if numbersChanged, !allChannels.isEmpty {
+            materializeDynamicChannels()
+            applyBundleFilter()
         }
     }
 

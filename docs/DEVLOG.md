@@ -133,6 +133,55 @@ Commits carry the detail of *what*; this carries the *why*.
 - Checked and left alone: `/roku` makes no OPEN ON WEATHER claim (its LOCAL WEATHER line is accurate); /self-host already has the 1.0.25 notes. The home "What's new" box renders `content/changelog.json`, which is Apple TV versions only, so Roku and Android have no entry there (no platform field in the file).
 
 **State.** On main.
+## 2026-12-09 (Apple TV: a short stock franchise in Settings, branch only)
+
+**Why.** tydude001 found on Roku that a stock franchise the 12 hour rule keeps off the guide still read ON in Settings. All four apps did it. Chad, 2026-12-09: "these titles can be in the list - they just get toggled off by default" and "fix these".
+
+**Changed (branch `appletv/1.0.36-next`, under the v51 commit).**
+- A stock franchise (ids 100-111) whose pool in this library runs under 12 hours stays in the franchise list, switched off by default. Its line is the usual count plus " · under 12 hours" ("2 movies · under 12 hours", "3 movies, 1 show · under 12 hours"), with no CH number while it is off; switched on, it shows the number it airs at.
+- The 12 hour rule is now the default, not a block: a viewer who switches a short one on (or presses ADD ALL) gets it at its usual stock number. Only a stored choice counts as on; no stored choice reads off while the pool is short. The one-time former-defaults freeze (STAR TREK, FAST & FURIOUS, JASON BOURNE) does not count: the ids it wrote are kept in `nostalgex_franchise_freeze_on` on this TV, and a short classic among them stays off until the viewer switches it. A classic under its 3 film minimum is not in the lineup and lists as before.
+- Stock numbers, found-franchise numbering from CH 311 and the existing-install freeze are unchanged. The shared goldens did not change.
+
+**Tested.** `FranchiseSettingsTests` (three new tests: listed off, switched on airs with its number, switched off again, default back on at 12 hours, ADD ALL, the freeze never turns a short classic on) and the franchise goldens. One simulator screenshot of the row in the franchise fixture.
+
+**Next.** The same change on Roku (#360), web (#359) and Android (#361), from the same spec.
+
+## 2026-12-08 (Apple TV + engine: franchise rules, sticky numbers, stock franchise channels, branch only)
+
+**Why.** Chad, 2026-12-08: franchises should only appear when there is enough to watch ("12 hours is good"), a show-led franchise should count, a channel's number should not move when another franchise comes or goes, and five franchises that most libraries have become stock channels (JASON BOURNE leaves stock). The dictionary also needed to update without an app release.
+
+**Changed (branch `appletv/1.0.36-next`).**
+- Shows rule: a curated franchise also qualifies with 2 or more shows, or 1 show and 1 film. 17 new curated entries in `franchises.json` (DC held).
+- 12 hour rule: a found or curated franchise with no stock channel builds only when its films and episodes reach 12 hours. It replaces the 3 film gate. An item with no duration counts as a 100 minute film or a 22 minute episode. A channel a viewer already has keeps its number when it falls under 12 hours; the rule only stops new ones.
+- Stock franchise channels (STAR WARS to ROCKY) air only when the library fills 12 hours of them, folds included. Genre, decade and other stock channels, MY COLLECTIONS and Pro custom channels are untouched.
+- Sticky numbers: a new franchise takes the next free number from CH 311 (ROCKY takes CH 310); removing one leaves a gap; a merge keeps the survivor's number. Existing installs freeze today's numbers once, after the first franchise pass. The map syncs through iCloud with a union merge.
+- Off by default: a new franchise is off until the viewer turns it on. STAR TREK, FAST & FURIOUS and JASON BOURNE are no longer on by default; a viewer who had them on keeps them on (a one-time migration).
+- Stock folds: `franchises.json` v2 points STAR TREK (107), JAMES BOND (108), FAST & FURIOUS (109), TRANSFORMERS (110) and ROCKY (111) at new stock channel ids. A fold happens only while that channel is in the lineup, so the same build works with today's `channels.json` and with v51. JASON BOURNE keeps 106 and folds into stock BOURNE until v51 drops it.
+- Live `franchises.json`: the Apple TV checks nostalgex.app's copy at launch and with the live channel rules, keeps it only when it is at least as new as the bundled one, and applies it at the same safe points.
+- Last commit, kept apart: `channels.json` v51 adds the five stock channels (display CH 306 to 310) and removes JASON BOURNE (106). It is pushed live only after the Roku and Android builds that understand the folds are public and the web port is merged; an older app would show STAR TREK twice.
+
+**Tested.** Franchise goldens (Swift and node, 101 node checks), including trilogy under 12 hours, trilogy plus a show over 12 hours, missing durations, a kept channel under 12 hours, and both `channels.json` files. Swift franchise and live-config tests pass with today's `channels.json` and with v51. Simulator: a live `franchises.json` v4 with a new entry, installed while the app ran, was applied on return to the foreground without a rescan, and the entry appeared off with no number.
+
+**Half-done.** Viewer-visible once v51 is live: a viewer with STAR TREK on at CH 31x sees it at stock CH 306 instead, once. A short library hides a stock franchise channel, and any found franchise folded into it with it. A new install between 1.0.36 and v51 sees JASON BOURNE off by default.
+
+**Next.** Port to Roku, Android and the web tuner: the 12 hour rule, the CH 311 base, the number map, off by default with the defaults freeze, and the stock folds. Then push `channels.json` v51.
+
+## 2026-12-07 (Apple TV: the "can't reach your server" screen, branch only)
+
+**Why.** A Plex sign-in that found no server it could reach (`no_reachable_server`) was the most common way a first connect failed from Nov 23 to Dec 6. The screen said it in one red line ("Make sure the server is running and Remote Access is enabled") with no steps and no way to retry short of a new code at plex.tv/link.
+
+**Changed (local branch `appletv/unreachable-help`, off `appletv/1.0.36-next`, not pushed).**
+- New `ConnectHelp`: a title, one line on what happened, two to four numbered steps, and TRY AGAIN and BACK. The screen is the same for Plex, Jellyfin and Emby; only the steps change where the fix does. For Plex the steps cover the server running, being on the same network, and Remote Access. Chad, 2026-12-08, asked for shorter, more direct words; the router and plex.direct step was cut. For Jellyfin and Emby they cover the address and port, http or https, and the network.
+- Plex: an empty discovery is one of three problems (no server on the account, shared servers only, owned servers that didn't answer), and plex.tv not sending the list is a fourth. Each one gets its own steps. The token is held in memory only, so TRY AGAIN looks for servers again without a new code. BACK drops it.
+- Jellyfin and Emby: when the address check can't reach the server, the help screen opens with the specific reason and the address that was tried. TRY AGAIN checks the same address; BACK returns to the address field with it filled in. "That address isn't a Jellyfin or Emby server" keeps its one line, because something did answer.
+- Analytics: the same events and reasons from the same places. TRY AGAIN counts as a new attempt (started, then completed or failed).
+- `-uiTestPlexDiscovery owned|shared|none|plextv` fakes a failed discovery, in Debug builds under a harness root only, for `ConnectHelpWalkTests`.
+
+**Tested.** Builds. `ConnectHelpTests`, `SignInCopyTests`, `SignInFlowTests` and `SessionDurabilityTests` pass (39 tests). In `ConnectHelpWalkTests` on the tvOS 26.1 simulator, the four Plex walks pass, including TRY AGAIN with no code and BACK to the picker. The Emby walk passes, including BACK returning to the address field with the address filled in. The Jellyfin walk reached the help screen and TRY AGAIN on its first run; on the rerun the keyboard didn't open on a slow simulator and nothing was typed. That was the test, not the app: Jellyfin and Emby go through the same code.
+
+**Half-done.** On a local branch, not pushed. Chad approved the copy on 2026-12-08; a review passed the same day. Sign-out and DEMO MODE now drop the held token too, and the test fixture returns nothing outside Debug builds.
+
+**Next.** The web tuner, Roku and Android still show the old one line. Each gets the same screen and words next.
 
 ## 2026-12-03 (site: Apple TV 1.0.35 is live, the site flip and the v1.0.35 tag)
 
@@ -310,6 +359,21 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.** `roku/source/weather/WeatherStore.brs`: the read checks the object is there before using it; with none it reads the file as before 1.0.14. `roku/tests/WeatherTests.brs`: a read with no roFileSystem finds nothing (it stopped the interpreter on the old code). `roku/manifest`: build 15, version 1.0.15. Nothing else is in this build; OPEN ON WEATHER waits for 1.0.16.
 
 **State.** Live on the Roku Channel Store since 2026-12-03 (signed from c4b39f3f, tag `roku-v1.0.15`).
+
+## 2026-12-01 (Apple TV 1.0.36: HD HEVC in MKV is remuxed by Plex, not re-encoded, #344)
+
+**Why.** #344: on an Apple TV 4K, a 1080p HEVC MKV always played as a full video transcode, while H.264 MKVs remuxed. Measured against Chad's Plex with six 1080p HEVC MKVs, covering Main and Main 10, E-AC-3, AAC, TrueHD, Opus, and one Dolby Vision 8.1. The everyday request (`X-Plex-Platform=tvOS`, our client profile) came back `video=transcode h264` for all six: Plex's built-in tvOS profile picks MPEG-TS for HLS and has no remuxable HEVC there. The Generic hls/mp4 request that 4K Dolby Vision and HDR10 files already use (`dolbyVisionRemuxURL`) came back `video=copy hevc` for all six.
+
+**Changed (`appletv/1.0.36-next`, not 1.0.35: it changes the playback path).**
+- `shouldRemuxHEVCOverFMP4` decides which files take the remux: HEVC in MKV, up to 1920x1080, not Dolby Vision profile 7, up to 10-bit. It also needs an Apple TV that decodes HEVC, the local network, and a file inside the selected quality's size and bitrate.
+- Those files ask for the Generic fMP4 remux. 4K keeps its own rules (`shouldPreferOriginalVideo`). The Apple TV HD (no HEVC decoder) and remote servers keep the everyday request.
+- `resolveHEVCRemuxCandidate` takes the remux only when the decision says the video is copied. Otherwise it stops that session and plays the everyday request, so a file that played before still plays.
+- Audio the server can't copy (TrueHD, DTS, Opus, FLAC) is asked for as `ac3,eac3`. With the Generic list Plex made 6-channel AAC; with this it makes AC-3 5.1, as the everyday request did. AAC, AC-3, E-AC-3 and MP3 are copied.
+
+**Not proven on a TV.** The decision endpoint says copy, and the same fMP4 path plays 4K files every day. A soak of HD HEVC MKVs on an Apple TV 4K is still needed before this ships.
+
+**Tests.** `HEVCRemuxRouteTests` (5): the route, the files that keep the everyday request, remux taken only on a copy decision with the refused session stopped first, the Generic request, and the audio choice. Also `AutomaticOriginalVideoTests`, `PlaybackDecisionTests` and `PlexContainerSizeTests` still pass.
+
 ## 2026-12-01 (Apple TV 1.0.35: no analytics from Debug builds, the simulator, tests or harnesses)
 
 **Why.** Chad, 2026-12-01: "yes please shut off the debug and ui tests - that seems silly to be tracking that". TelemetryDeck warned the account is at 80% of its free monthly signals. `configureAnalytics()` skipped only unit tests, so simulator walks, UI tests, screenshot captures and Debug builds on the TVs all sent real signals.

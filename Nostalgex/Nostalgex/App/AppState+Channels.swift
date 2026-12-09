@@ -14,6 +14,7 @@ extension AppState {
     /// kept, else the one in the app. A missing or day-old copy is fetched first, with the short timeout the
     /// old server lookup had, so a slow or missing network costs onboarding at most that and falls back.
     func loadChannelConfig() async -> ChannelConfigResult {
+        await loadFranchiseConfig()
         if ChannelConfigStore.isDue() {
             let haveKeptCopy = ChannelConfigStore.cacheURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             if haveKeptCopy {
@@ -33,6 +34,22 @@ extension AppState {
             print("[Plex90] CONFIG: bundled channels.json MISSING from app — channel rules will be empty")
         }
         return active.result
+    }
+
+    /// The franchise dictionary the guide about to be built uses (live franchises, 2026-12-08): nostalgex.app's
+    /// franchises.json when a good copy is kept, else the one in the app. Fetched the way channels.json is: behind
+    /// the build when a copy is kept, one short wait on a first install.
+    func loadFranchiseConfig() async {
+        if FranchiseConfigStore.isDue() {
+            let haveKeptCopy = FranchiseConfigStore.cacheURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            if haveKeptCopy {
+                Task.detached(priority: .utility) { await FranchiseConfigStore.refresh() }
+            } else {
+                await FranchiseConfigStore.refresh(timeout: FranchiseConfigStore.blockingTimeout)
+            }
+        }
+        let active = FranchiseConfigStore.installActive()
+        print("[Plex90] CONFIG: franchises \(active.source) v\(active.version), \(active.definitions.count) entries")
     }
 
     /// Quick sanity check in console: CH122 name and CH74 title-rule count change when config updates land.
@@ -312,8 +329,9 @@ extension AppState {
         if isFranchisesBundleOn {
             enabledChannelIDs.formUnion(foundFranchiseChannelIDs)
             enabledChannelIDs.formUnion(franchiseCollectionIDs)
-            // A classic switched off in the franchise list leaves the guide on its own.
-            enabledChannelIDs.subtract(switchedOffStockFranchiseChannelIDs)
+            // A classic switched off in the franchise list leaves the guide on its own. So does one this library
+            // cannot fill for 12 hours (1.0.36), unless the viewer switched it on (2026-12-09).
+            enabledChannelIDs.subtract(offAirStockFranchiseChannelIDs)
         } else {
             enabledChannelIDs.subtract(franchiseCollectionIDs)
         }
@@ -638,10 +656,23 @@ extension AppState {
         }
     }
 
+    /// The packages from channels.json, followed by the collection packages (`collections-*`) already in `current`.
+    ///
+    /// A load or a live-rules apply replaces the packages with channels.json's before it builds anything, and only
+    /// `materializeDynamicChannels` puts the collection packages back, after the scan, enrichment and the pool
+    /// build. In between, the guide still lists the collection channels, and a refresh that is abandoned or fails
+    /// never gets there. With the packages gone the stripe beside CH 400-499 had no name (Discord, 2026-12-08) and
+    /// any re-filter would have dropped those channels. Kept as they were, `materializeDynamicChannels` drops and
+    /// rebuilds them as it always did.
+    static func stockBundlesKeepingCollections(_ stock: [ChannelBundle], current: [ChannelBundle]) -> [ChannelBundle] {
+        let stockIDs = Set(stock.map(\.id))
+        return stock + current.filter { $0.id.hasPrefix("collections-") && !stockIDs.contains($0.id) }
+    }
+
     /// Rebuilds every runtime channel: the switched-on found franchises and franchise
-    /// collections in one pool (CH 310-399), then the other collections (CH 400-499). Ids
-    /// stay per kind (`idBase` + the channel's place among its own kind); numbers come from
-    /// the channel's place in its block (see `DynamicChannelBlock`).
+    /// collections in one pool (CH 311-399), then the other collections (CH 400-499). Ids
+    /// stay per kind (`idBase` + the channel's place among its own kind, by number). Franchise
+    /// numbers are static (`FranchiseNumbering`); other collections number by place in their block.
     func materializeDynamicChannels() {
         // Clear runtime-created channels only. This used to be "id >= 220", which also
         // deleted everything channels.json defined from 220 up — see ChannelIDSpace.
@@ -677,7 +708,7 @@ extension AppState {
         let visible = visibleDiscoveredCollections
 
         // Franchises: found ones and the server's franchise collections, one pool from CH
-        // 310. Found ones are not a bundle of their own: they belong to the stock FRANCHISES
+        // 311. Found ones are not a bundle of their own: they belong to the stock FRANCHISES
         // package, so they take a number only while it is on (as on Roku, which only finds
         // them then); a hidden one holding a slot left gaps among the collections. Franchise
         // collections stay in their category bundle. The stable id carries the kind, so a
@@ -693,13 +724,34 @@ extension AppState {
         let pool: [PoolEntry] =
             foundFranchises.filter { isFranchisesBundleOn && $0.enabled && !$0.isCoveredByStock }.map { .found($0) }
             + visible.filter { $0.category == .franchises && $0.enabled }.map { .collection($0) }
-        let franchisePool = DynamicChannelBlock.keptInDisplayOrder(
-            pool, capacity: franchiseBlock.capacity,
-            name: \.name, stableID: \.stableID, films: \.films)
+        // Static numbers (FranchiseNumbering): each keeps the number it was first given; a new one takes the lowest
+        // free one. With nothing remembered yet (the first build after the update) this is the old A to Z order.
+        let numbering = FranchiseNumbering.assign(
+            pool.map { entry in
+                let inherits: [String]
+                if case .found(let f) = entry { inherits = FranchiseDictionary.inheritedIDs(for: f.id).map { "f:" + $0 } } else { inherits = [] }
+                return FranchiseNumbering.Entry(key: entry.stableID, name: entry.name, films: entry.films, inherits: inherits)
+            },
+            map: franchiseNumberMap, base: franchiseBlock.displayNumberBase, capacity: franchiseBlock.capacity)
+        if franchiseNumbersAwaitFreeze {
+            // First build after the update: freeze today's numbers, but only once the franchises are known, so a
+            // collection scan that lands first cannot freeze a lineup without them.
+            if foundFranchisesResolved {
+                franchiseNumbersAwaitFreeze = false
+                saveFranchiseNumberMap(numbering.map)
+                print("[Plex90] Franchises: froze \(numbering.map.count) static numbers")
+            }
+        } else if numbering.map != franchiseNumberMap {
+            saveFranchiseNumberMap(numbering.map)
+        }
+        let numberedPool = pool
+            .compactMap { entry in numbering.numbers[entry.stableID].map { (entry, $0) } }
+            .sorted { $0.1 < $1.1 }
+        let franchisePool = (kept: numberedPool.map(\.0), skipped: numbering.skipped)
         var franchiseIDs: [Int] = []
         var franchiseCollectionIDs: [Int] = []
-        for (slot, entry) in franchisePool.kept.enumerated() {
-            let number = franchiseBlock.displayNumberBase + slot
+        for (entry, number) in numberedPool {
+            let slot = number - franchiseBlock.displayNumberBase
             switch entry {
             case .found(let franchise):
                 let channel = makeChannel(id: DynamicChannelBlock.foundFranchises.idBase + franchiseIDs.count,
@@ -817,6 +869,14 @@ extension AppState {
 
     /// The bundle id of the removed NOTABLE STARS category, kept only for migration.
     static let retiredActorsBundleID = "collections-actors"
+
+    /// Keeps the franchise number map (`FranchiseNumbering`) and hands it to iCloud sync.
+    func saveFranchiseNumberMap(_ map: [String: Int]) {
+        franchiseNumberMap = map
+        let encoded = FranchiseNumbering.encode(map)
+        AppDefaults.standard.set(encoded, forKey: PreferenceSync.franchiseNumbersKey)
+        preferenceSync.record(PreferenceSync.franchiseNumbersKey, value: encoded)
+    }
 
     func saveCollectionPreferences() {
         AppDefaults.standard.set(Array(enabledCollectionKeys), forKey: "nostalgex_enabled_collections")

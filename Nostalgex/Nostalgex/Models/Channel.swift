@@ -31,10 +31,13 @@ enum ChannelIDSpace {
 enum CollectionCategory: String, CaseIterable {
     case franchises, custom
 
+    /// The package name the viewer sees, in the guide's stripe and package list. `.custom` reads MY COLLECTIONS,
+    /// as Settings calls them (Chad, 2026-12-08); it was OTHER COLLECTIONS, the category's internal name. The case,
+    /// the bundle id (`collections-custom`) and every stored id are unchanged, so nothing migrates.
     var displayName: String {
         switch self {
         case .franchises: return "FRANCHISES"
-        case .custom:     return "OTHER COLLECTIONS"
+        case .custom:     return "MY COLLECTIONS"
         }
     }
 
@@ -67,8 +70,8 @@ enum CollectionCategory: String, CaseIterable {
 /// base, so a channel's id never depends on another kind.
 ///
 /// Numbers, since 1.0.29, sit beside the channels.json blocks (`ChannelNumberingTests`):
-/// every franchise channel is in the 300s. The stock FRANCHISES package is CH 300-306, and
-/// found franchises and the server's franchise collections share one pool from 310 to 399,
+/// every franchise channel is in the 300s. The stock FRANCHISES package is CH 300-310, and
+/// found franchises and the server's franchise collections share one pool from 311 to 399,
 /// numbered together A to Z, so the guide shows one run of franchises however each was
 /// found (Chad, 2026-10-31: "franchises should all be put together"). Other collections own
 /// 400-499 and HIGH ROTATION 500 up. The order of the shared pool is the one rule each
@@ -107,13 +110,15 @@ enum DynamicChannelBlock: String, CaseIterable, Hashable {
     var isFranchise: Bool { self != .otherCollections }
 
     /// Clear of everything channels.json numbers: packages 1-199, the stock FRANCHISES
-    /// package 300-309, HIGH ROTATION 500-519. The two franchise kinds share theirs.
-    var displayNumberBase: Int { isFranchise ? 310 : 400 }
+    /// package 300-310 (ROCKY took CH 310 in 1.0.36, so found franchises moved from 310 to
+    /// 311 before any static number was stored), HIGH ROTATION 500-519. The two franchise
+    /// kinds share theirs.
+    var displayNumberBase: Int { isFranchise ? 311 : 400 }
 
     /// Hard cap: entries past it are not built rather than spilling into the next block.
     var displayNumberEnd: Int { isFranchise ? 399 : 499 }
 
-    /// 90 franchise channels of both kinds together, 100 other collections.
+    /// 89 franchise channels of both kinds together, 100 other collections.
     var capacity: Int { displayNumberEnd - displayNumberBase + 1 }
 
     /// The switched-on entries a block keeps, in the order they are numbered.

@@ -103,16 +103,20 @@ struct FranchiseDefinition: Decodable {
     var stableID: String { "dict:\(canonicalName)" }
 }
 
-/// The franchise dictionary, loaded from the bundled `franchises.json`.
+/// The franchise dictionary: the bundled `franchises.json`, or a newer copy fetched live.
 ///
 /// `franchises.json` lives at the repo root next to `channels.json` and is the single
 /// source for both engines: the "Sync channel config" build phase copies it into the
-/// app bundle, and `public/franchises.json` (a symlink) ships it with the web build.
-/// Every TMDB collection id in it was verified against the live TMDB API on
-/// 2026-10-11; the per-entry `note` fields say which collection each id is, and
-/// record the two ids from memory that turned out dead. `scripts/franchise-golden.json`
-/// pins the groupings both engines must produce: `FranchiseGoldenTests` (Swift) and
-/// `npm run test:franchises` (node) both check against it.
+/// app bundle, and `public/franchises.json` (a symlink) ships it with the web build, where
+/// `FranchiseConfigStore` fetches it from (https://www.nostalgex.app/franchises.json),
+/// the same way `ChannelConfigStore` fetches channels.json. A kept live copy that passes
+/// replaces the bundled definitions through `install`, at launch or at a safe point;
+/// everything below reads whichever set is installed.
+///
+/// Every TMDB collection id in it was verified against the live TMDB API (the first
+/// nineteen 2026-10-11, the rest 2026-12-08); the per-entry `note` fields say which
+/// collection each id is. `scripts/franchise-golden.json` pins the groupings both engines
+/// must produce: `FranchiseGoldenTests` (Swift) and `npm run test:franchises` (node).
 ///
 /// What TMDB cannot carry, and the dictionary covers instead:
 /// - Films with `belongs_to_collection: null`. Rogue One, Solo, Bumblebee and
@@ -123,21 +127,73 @@ struct FranchiseDefinition: Decodable {
 ///   collection id.
 /// - TV has no collection id at all, so it joins by token or by `tvShowTitles`.
 ///
-/// If the file is missing or does not decode, the dictionary is empty and a CONFIG
-/// line is logged: franchise channels then come only from auto-found collections.
-/// Degraded, never a crash.
+/// If the bundled file is missing or does not decode, the dictionary is empty and a
+/// CONFIG line is logged: franchise channels then come only from auto-found collections.
+/// Degraded, never a crash. A bad live copy never gets this far (`FranchiseConfigStore`).
 enum FranchiseDictionary {
 
-    /// Highest `franchises.json` `version` this build understands. A newer file still
-    /// decodes (unknown keys are ignored); the log line flags it.
-    static let supportedVersion = 1
+    /// Highest `franchises.json` `formatVersion` this build reads (missing counts as 1).
+    /// `version` is the content version, raised on every edit.
+    static let supportedFormatVersion = 1
 
-    static let all: [FranchiseDefinition] = loadBundled()
+    /// The definitions in the app bundle.
+    static let bundled: [FranchiseDefinition] = loadBundled()
+
+    /// The installed definitions and the lookups derived from them, swapped as one value.
+    private struct Installed {
+        let all: [FranchiseDefinition]
+        let byCollectionID: [Int: FranchiseDefinition]
+        let defaultOnIDs: Set<String>
+        let byStockChannelID: [Int: FranchiseDefinition]
+        let byStableID: [String: FranchiseDefinition]
+
+        init(_ all: [FranchiseDefinition]) {
+            self.all = all
+            var byCollection: [Int: FranchiseDefinition] = [:]
+            var byStock: [Int: FranchiseDefinition] = [:]
+            var byStable: [String: FranchiseDefinition] = [:]
+            for def in all {
+                for id in def.tmdbCollectionIDs { byCollection[id] = def }
+                if let id = def.stockChannelID { byStock[id] = def }
+                byStable[def.stableID] = def
+            }
+            byCollectionID = byCollection
+            byStockChannelID = byStock
+            byStableID = byStable
+            defaultOnIDs = Set(all.filter(\.defaultOn).map(\.stableID))
+        }
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var installed = Installed(initialDefinitions())
+
+    /// What the first lookup sees: the active copy (the kept live one when it passes, else the bundled one), so a
+    /// snapshot restore, which never runs `loadChannelConfig`, reads the same dictionary the last build used. Unit
+    /// tests always read the bundled file, whatever a simulator run left in the caches.
+    private static func initialDefinitions() -> [FranchiseDefinition] {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return bundled }
+        return FranchiseConfigStore.active().definitions
+    }
+
+    private static var current: Installed {
+        lock.lock(); defer { lock.unlock() }
+        return installed
+    }
+
+    /// Replace the definitions every lookup reads (a live copy, or the bundled one back).
+    /// Callers rebuild the franchises afterwards; nothing here touches the guide.
+    static func install(_ definitions: [FranchiseDefinition]) {
+        let next = Installed(definitions)
+        lock.lock(); installed = next; lock.unlock()
+    }
+
+    static var all: [FranchiseDefinition] { current.all }
 
     // MARK: - Loading
 
     private struct File: Decodable {
         let version: Int?
+        let formatVersion: Int?
         let franchises: [FranchiseDefinition]
     }
 
@@ -156,8 +212,8 @@ enum FranchiseDictionary {
         }
         do {
             let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
-            if let v = file.version, v > supportedVersion {
-                print("[Plex90] CONFIG: franchises.json version \(v) is newer than \(supportedVersion), unknown fields ignored")
+            if let f = file.formatVersion, f > supportedFormatVersion {
+                print("[Plex90] CONFIG: franchises.json format \(f) is newer than \(supportedFormatVersion), unknown fields ignored")
             }
             return file.franchises
         } catch {
@@ -174,26 +230,49 @@ enum FranchiseDictionary {
     /// franchiseID -> definition, for every definition that declares collection ids.
     /// A studio-ruled franchise (Marvel) declares none, so it never appears here and is
     /// never matched by franchiseID.
-    static let byCollectionID: [Int: FranchiseDefinition] = {
-        var map: [Int: FranchiseDefinition] = [:]
-        for def in all {
-            for id in def.tmdbCollectionIDs { map[id] = def }
-        }
-        return map
-    }()
+    static var byCollectionID: [Int: FranchiseDefinition] { current.byCollectionID }
 
     static func definition(forFranchiseID id: Int) -> FranchiseDefinition? {
         byCollectionID[id]
     }
 
-    /// Stable ids of the franchises that start switched on (STAR TREK, FAST & FURIOUS).
-    static let defaultOnIDs: Set<String> = Set(all.filter(\.defaultOn).map(\.stableID))
+    /// Stable ids of the franchises that start switched on. None since 1.0.36 (Chad, 2026-12-08: "franchises
+    /// shouldnt be on by default"); the flag stays for a future entry.
+    static var defaultOnIDs: Set<String> { current.defaultOnIDs }
 
-    /// Whether a found franchise is on: an explicit choice wins either way, otherwise
-    /// the dictionary default. Shared by the rebuild, the snapshot restore and iCloud
-    /// arrivals so all three agree.
+    /// The franchises that started switched on before 1.0.36. An install from before keeps them as it saw them
+    /// (`freezingFormerDefaults`); a new install starts with them off. JASON BOURNE is here because it was a stock
+    /// classic, on unless switched off: when channels.json retires its stock channel it builds as a found franchise,
+    /// and a viewer who had it keeps it on. Mirrors `FORMER_DEFAULT_ON_IDS` in the web port.
+    static let formerDefaultOnIDs: [String] = ["dict:STAR TREK", "dict:FAST & FURIOUS", "dict:JASON BOURNE"]
+
+    /// Today's effective switches written down, once, so turning the defaults off moves nothing on an existing
+    /// install: a former default the viewer did not switch off is recorded as switched on. Mirrors
+    /// `freezeFormerDefaults` in the web port.
+    static func freezingFormerDefaults(enabled: Set<String>, disabled: Set<String>) -> Set<String> {
+        enabled.union(formerDefaultOnIDs.filter { !disabled.contains($0) })
+    }
+
+    /// The found ids a curated franchise took over: `tmdb:<id>` for each of its
+    /// collections, lowest first. A collection the app used to find on its own (SHREK,
+    /// tmdb:2150) keeps the viewer's switch once franchises.json curates it. Mirrors
+    /// `inheritedIDs` in the web port.
+    static func inheritedIDs(for id: String) -> [String] {
+        guard id.hasPrefix("dict:"), let def = current.byStableID[id] else { return [] }
+        return def.tmdbCollectionIDs.sorted().map { "tmdb:\($0)" }
+    }
+
+    /// Whether a found franchise is on: an explicit choice wins either way, then a
+    /// choice saved under a found id it took over (on beats off), then the dictionary
+    /// default. Shared by the rebuild, the snapshot restore and iCloud arrivals so all
+    /// three agree.
     static func isOn(_ id: String, enabledIDs: Set<String>, disabledIDs: Set<String>) -> Bool {
-        isOn(id, enabledIDs: enabledIDs, disabledIDs: disabledIDs, defaultOn: defaultOnIDs.contains(id))
+        if enabledIDs.contains(id) { return true }
+        if disabledIDs.contains(id) { return false }
+        let inherited = inheritedIDs(for: id)
+        if inherited.contains(where: enabledIDs.contains) { return true }
+        if inherited.contains(where: disabledIDs.contains) { return false }
+        return defaultOnIDs.contains(id)
     }
 
     /// Same rule with an explicit default. A stock classic (ids 100-106, CH 300-306) defaults ON: it
@@ -205,11 +284,7 @@ enum FranchiseDictionary {
     }
 
     /// The stock definitions (a `stockChannelID`), keyed by that channel id.
-    static let byStockChannelID: [Int: FranchiseDefinition] = {
-        var map: [Int: FranchiseDefinition] = [:]
-        for def in all { if let id = def.stockChannelID { map[id] = def } }
-        return map
-    }()
+    static var byStockChannelID: [Int: FranchiseDefinition] { current.byStockChannelID }
 
     /// Strip a trailing " Collection" (case insensitive) and tidy whitespace.
     /// "John Wick Collection" -> "John Wick".

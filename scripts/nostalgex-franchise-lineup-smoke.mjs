@@ -52,7 +52,8 @@ function toItem(g) {
     title: g.title,
     tmdbID: g.tmdbID ?? g.id,
     genres: g.genres ?? [],
-    duration: isEpisode ? 45 : 120,
+    // Films run 240 minutes so a trilogy passes the 12 hour gate; the gate itself is pinned in franchise-golden.json.
+    duration: isEpisode ? 45 : 240,
     librarySource: isEpisode ? "tv" : "movie",
   };
   if (isEpisode) {
@@ -134,6 +135,7 @@ function runLineup(s) {
   const guide = [...stockChannels, ...result.channels]
     .filter((ch) => FL.franchiseChannelVisible(ch, {
       packageOn: s.packageOn, bundleChannelIDs: BUNDLE_CHANNEL_IDS, switchedOffStock: result.switchedOffStock,
+      shortStock: result.shortStock,
     }))
     .map((ch) => ch.number)
     .filter((n) => n >= 300 && n <= 499)
@@ -199,17 +201,16 @@ check("numbers: the blocks sit where the Apple TV puts them", () => {
     [C.FOUND_ID_BASE, C.FRANCHISE_COLLECTION_ID_BASE, C.ID_BASE],
     [1000000, 1010000, 1020000],
   );
-  deepStrictEqual([C.FRANCHISE_NUMBER_BASE, C.FRANCHISE_NUMBER_END, C.FRANCHISE_CAPACITY], [310, 399, 90]);
+  deepStrictEqual([C.FRANCHISE_NUMBER_BASE, C.FRANCHISE_NUMBER_END, C.FRANCHISE_CAPACITY], [311, 399, 89]);
   deepStrictEqual([C.NUMBER_BASE, C.NUMBER_END, C.CAPACITY], [400, 499, 100]);
 });
 
-check("channels.json: the classics are CH 300-306 and nothing numbered reaches 310-499", () => {
+check("channels.json: the classics run from CH 300 with no gap, below the franchise block, and nothing reaches 311-499", () => {
   const franchises = channelsJson.bundles.find((b) => b.id === "franchises");
-  deepStrictEqual(
-    franchises.channelIDs.map((id) => channelsJson.channels.find((c) => c.id === id).number),
-    [300, 301, 302, 303, 304, 305, 306],
-  );
-  const clash = channelsJson.channels.filter((c) => c.number >= 310 && c.number <= 499).map((c) => c.number);
+  const numbers = franchises.channelIDs.map((id) => channelsJson.channels.find((c) => c.id === id).number);
+  deepStrictEqual(numbers, numbers.map((_, i) => 300 + i));
+  if (numbers[numbers.length - 1] >= C.FRANCHISE_NUMBER_BASE) throw new Error(`the classics reach CH ${numbers[numbers.length - 1]}`);
+  const clash = channelsJson.channels.filter((c) => c.number >= C.FRANCHISE_NUMBER_BASE && c.number <= 499).map((c) => c.number);
   deepStrictEqual(clash, []);
 });
 
