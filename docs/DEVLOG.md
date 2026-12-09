@@ -3,6 +3,26 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-09 (Roku: the franchise number freeze waits for the TMDB rows)
+
+**Why.** Bugbot on PR #360 (High): an install updated from before the franchise change, with an empty cachefs:, builds the guide once before the relay has fetched the TMDB collection rows. That first build froze the franchise numbers (and ended the wait), so the rebuild after the rows ran without `keepAll`, and a short found franchise known only through TMDB (JAMES BOND, ROCKY, X-MEN) failed the 12 hour gate and left a guide it was on in. That breaks the rule that the update never takes away a found-franchise channel the viewer already had on. The web tuner (`franchisesResolved`) and the Apple TV (`foundFranchisesResolved`) already freeze only from a build that has its franchises resolved.
+
+**Reproduced first.** `FranchiseGuideTests` runs the franchise step, the numbering and the freeze decision over a library of FAST & FURIOUS (long), JOHN WICK (short, from the titles) and three short Bond films, in two builds: before the rows, then with them. On the old code the first build froze (`freeze` where `wait` is wanted), the map held no JAMES BOND, and the second build listed `FAST & FURIOUS 311,JOHN WICK 312` and lost JAMES BOND, and so did every step that follows from it (8 of the 11 new checks failed; a ninth was a wrong expectation of mine about the A to Z order of a first numbering, corrected). They pass now.
+
+**Changed.**
+- `NxFranchiseNumbersAction` (FranchiseChoices.brs) is the freeze decision `buildGuide` made inline, with a fourth answer, "wait": an install awaiting its freeze, a build that has its franchises, but not its enrichment. A waiting build keeps every franchise it finds (`keepAll` stays on) and freezes nothing.
+- `LibraryTask` says whether a build has its rows: `NxEnrichHasTMDBWork` (the caches left TMDB ids for the relay to answer) before the remote step, and `NxEnrichTMDBAnswered` (no relay request failed or was refused; a 404 is an answer) after it. A package switch in the same session reads the same flag, so it cannot freeze either.
+- The first build, shown before the relay is asked, waits when TMDB rows are owed. After the remote step the guide is rebuilt when it added rows, or when the first build was waiting and every request was answered (the rows it lacked are then known to be none). The freeze happens in that build.
+- Nothing to ask (caches complete, enrichment off, no relay configured, only OMDb gates left): `NxEnrichHasTMDBWork` is false, one build, it freezes at once. The double build removed in e33856e9 stays removed.
+- Relay down, offline or refused: the session keeps its channels, the freeze is not taken, and the next load that gets its rows (or finds nothing left to ask) takes it. A library whose TMDB rows never arrive never freezes; it keeps the old 3-film gate for found franchises, which only keeps channels.
+- A Boolean kept in a component's `m` comes back boxed (`roBoolean`) on a TV, which the off-device interpreter does not do. The flag is read through `NxTruthy`. The first stick run read it with `type(...) = "Boolean"` and froze anyway, which is how that showed.
+
+**Not changed.** The goldens, the stock franchise rules, `franchisesFrozen` and its migration.
+
+**Tested.** Off-device: franchise, franchise-guide (110), collections, franchise-lineup, live-channels, settings-channels, enrichment (273), and the include, uninit, test-list, dupkey, observer and guard checks. Stick (Streaming Stick Plus, own data space, fake Jellyfin; main installed first with JOHN WICK, three short films, switched on at CH 310, then this branch over it): with the relay unreachable the load prints "the franchise numbers await their freeze; this build has its TMDB rows: false, so wait", nothing is frozen, JOHN WICK still airs (CH 311, the known one-time shift). Reinstalled with the real relay and shared cache: the next load reads the three Bond rows from the shared cache, builds once, prints "true, so freeze" and "froze 1 franchise numbers", and JAMES BOND is found. Not run on the stick: the rows arriving from the relay in the middle of a load (the shared cache already held them; the Roku enrichment layer sends only HTTPS, so a local fake relay is not possible). That order is covered by the unit test and the code path only. `scripts/sca.sh` not run (needs Java).
+
+**State.** Committed on `roku/franchise-freeze-after-enrichment`, off `integrate/franchises-1.0.36` (ea75f2f). Not pushed.
+
 ## 2026-12-09 (franchises: all four apps on main together)
 
 **Why.** Chad: "i think it makes sense to merge all of this". The apps share the franchise golden files, so each branch on its own turned the other apps' CI red. They land as one merge: Apple TV (`appletv/1.0.36-next`), web (#359), Roku (#360) and Android (#361).

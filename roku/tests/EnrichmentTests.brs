@@ -409,6 +409,7 @@ function NxRunEnrichmentTests(vectorsPath as String) as Integer
     end for
     NxCheck(r, "refused: one round of 60 asked", relayCalls.ToStr(), "60")
     NxCheck(r, "refused: all counted failed", state.stats.failed.ToStr(), "200")
+    NxCheck(r, "refused: the TMDB rows are not all answered", NxEnBool(NxEnrichTMDBAnswered(state)), "false")
     net = NxEnStubNet("someRefused")
     state = NxEnrichLibrary(big, { config: cfg, net: net, cache: NxEnrichMemoryCache(), nowSec: nowSec& })
     relayCalls = 0
@@ -423,7 +424,9 @@ function NxRunEnrichmentTests(vectorsPath as String) as Integer
     opts = { config: cfg, net: NxEnStubNet("backend"), cache: cache, nowSec: nowSec& }
     state = NxEnrichFromCaches(items, opts)
     NxCheck(r, "steps: caches leave relay work", NxEnBool(NxEnrichHasRemoteWork(state, opts)), "true")
+    NxCheck(r, "steps: and it is TMDB work, so the franchises are not all known", NxEnBool(NxEnrichHasTMDBWork(state)), "true")
     NxCheck(r, "steps: remote reports what it added", NxEnrichFromRemote(state, items, opts).ToStr(), "2")
+    NxCheck(r, "steps: one request failed (the failed id below), so the TMDB rows are not all answered", NxEnBool(NxEnrichTMDBAnswered(state)), "false")
     opts.net = NxEnStubNet("backend")
     state = NxEnrichFromCaches(NxEnLibrary(), opts)
     NxCheck(r, "steps: the failed id is still work", NxEnBool(NxEnrichHasRemoteWork(state, opts)), "true")
@@ -433,6 +436,8 @@ function NxRunEnrichmentTests(vectorsPath as String) as Integer
     end for
     state = NxEnrichFromCaches(NxEnLibrary(), opts)
     NxCheck(r, "steps: nothing left without OMDb gates", NxEnBool(NxEnrichHasRemoteWork(state, opts)), "false")
+    NxCheck(r, "steps: no TMDB work either", NxEnBool(NxEnrichHasTMDBWork(state)), "false")
+    NxCheck(r, "steps: a skipped state has no TMDB work and counts as answered", NxEnBool(NxEnrichHasTMDBWork({ skipped: true, work: [], needRemote: [], records: {} })) + "," + NxEnBool(NxEnrichTMDBAnswered({ skipped: true })), "false,true")
 
     ' ── A film and a show with one TMDB number (the table's key is the number plus the type) ──
     ' TMDB numbers films and shows separately, and the shared table now holds a row for each. A title's own
