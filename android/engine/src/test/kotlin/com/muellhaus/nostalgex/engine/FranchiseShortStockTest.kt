@@ -123,6 +123,26 @@ class FranchiseShortStockTest {
         assertFalse(l.onTheGuide())
     }
 
+    /**
+     * A new TV restores a backup made on a TV that had the update's freeze write STAR WARS on (under 12 hours here). The backup
+     * carries the freeze record with the ON, so the classic stays off on the new TV too; without the record it would air.
+     */
+    @Test fun aRestoredFreezeRecordKeepsAShortClassicOffOnTheNewTv() {
+        val backedUp = SyncedPreferences.pick(mapOf(
+            "nostalgex_enabled_franchises" to setOf("dict:STAR WARS"),
+            "nostalgex_franchise_freeze_on" to setOf("dict:STAR WARS"),
+            "nostalgex_franchise_defaults_frozen" to true,
+        ))
+        @Suppress("UNCHECKED_CAST")
+        val l = lineup(
+            filler() + films(3, 100),
+            enabled = backedUp["nostalgex_enabled_franchises"] as Set<String>,
+            frozen = (backedUp["nostalgex_franchise_freeze_on"] as? Set<String>) ?: emptySet(),
+        )
+        assertFalse("the freeze's ON is still the freeze's after a restore", l.starWarsRow().enabled)
+        assertFalse(l.onTheGuide())
+    }
+
     @Test fun theViewersOwnToggleAfterTheFreezeDoesSwitchItOn() {
         // Prefs.frozenFranchises loses the id when the viewer toggles the row; the id stays in the enabled set.
         val l = lineup(filler() + films(3, 100), enabled = setOf("dict:STAR WARS"), frozen = emptySet())
