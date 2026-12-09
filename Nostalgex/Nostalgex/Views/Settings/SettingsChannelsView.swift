@@ -514,8 +514,8 @@ private struct ChannelsFranchisesPage: View {
         case .franchise(let row):
             SettingsToggleRow(
                 title: row.name,
-                subtitle: row.countLabel,
-                detail: row.channelNumber.map { "CH \($0)" },
+                subtitle: row.subtitle,
+                detail: row.detailChannelNumber.map { "CH \($0)" },
                 isOn: row.enabled,
                 isFocused: isFocused(entry.id)
             ) {

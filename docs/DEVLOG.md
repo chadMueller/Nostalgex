@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-09 (Apple TV: a short stock franchise in Settings, branch only)
+
+**Why.** tydude001 found on Roku that a stock franchise the 12 hour rule keeps off the guide still read ON in Settings. All four apps did it. Chad, 2026-12-09: "these titles can be in the list - they just get toggled off by default" and "fix these".
+
+**Changed (branch `appletv/1.0.36-next`, under the v51 commit).**
+- A stock franchise (ids 100-111) whose pool in this library runs under 12 hours stays in the franchise list, switched off by default. Its line is the usual count plus " · under 12 hours" ("2 movies · under 12 hours", "3 movies, 1 show · under 12 hours"), with no CH number while it is off; switched on, it shows the number it airs at.
+- The 12 hour rule is now the default, not a block: a viewer who switches a short one on (or presses ADD ALL) gets it at its usual stock number. Only a stored choice counts as on; no stored choice reads off while the pool is short. The one-time former-defaults freeze (STAR TREK, FAST & FURIOUS, JASON BOURNE) does not count: the ids it wrote are kept in `nostalgex_franchise_freeze_on` on this TV, and a short classic among them stays off until the viewer switches it. A classic under its 3 film minimum is not in the lineup and lists as before.
+- Stock numbers, found-franchise numbering from CH 311 and the existing-install freeze are unchanged. The shared goldens did not change.
+
+**Tested.** `FranchiseSettingsTests` (three new tests: listed off, switched on airs with its number, switched off again, default back on at 12 hours, ADD ALL, the freeze never turns a short classic on) and the franchise goldens. One simulator screenshot of the row in the franchise fixture.
+
+**Next.** The same change on Roku (#360), web (#359) and Android (#361), from the same spec.
+
 ## 2026-12-08 (Apple TV + engine: franchise rules, sticky numbers, stock franchise channels, branch only)
 
 **Why.** Chad, 2026-12-08: franchises should only appear when there is enough to watch ("12 hours is good"), a show-led franchise should count, a channel's number should not move when another franchise comes or goes, and five franchises that most libraries have become stock channels (JASON BOURNE leaves stock). The dictionary also needed to update without an app release.

@@ -70,8 +70,19 @@ struct FranchiseListRow: Identifiable, Equatable {
     /// The number Settings shows for a stock row ("CH 100").
     let channelNumber: Int?
     let enabled: Bool
+    /// A stock classic whose pool in this library runs under 12 hours. Listed, off unless the viewer switched it on
+    /// (Chad, 2026-12-09: "these titles can be in the list - they just get toggled off by default").
+    var isShort: Bool = false
 
     var isStock: Bool { stockChannelID != nil }
+
+    /// The line under the name: the count, and "under 12 hours" for a short classic ("2 movies · under 12 hours").
+    var subtitle: String { isShort ? Self.shortLabel(countLabel) : countLabel }
+    /// The number beside the switch. A short classic shows none while off (it is not in the guide); switched on, it
+    /// airs at its number and shows it.
+    var detailChannelNumber: Int? { isShort && !enabled ? nil : channelNumber }
+
+    static func shortLabel(_ countLabel: String) -> String { "\(countLabel) · under 12 hours" }
 
     /// "3 movies", "1 movie", "5 movies, 2 shows"; never empty.
     static func countLabel(movies: Int, shows: Int) -> String {
@@ -120,6 +131,7 @@ extension AppState {
             .filter { $0.fromDictionary && !$0.isCoveredByStock }
             .flatMap { $0.items.map(\.id) })
         let stockChannelIDs = bundles.first(where: { $0.id == Self.franchisesBundleID })?.channelIDs ?? []
+        let short = shortStockFranchiseChannelIDs
         for channelID in stockChannelIDs {
             guard let def = FranchiseDictionary.byStockChannelID[channelID] else { continue }
             let channel = allChannels.first { $0.id == channelID }
@@ -132,7 +144,8 @@ extension AppState {
                 countLabel: FranchiseListRow.countLabel(movies: movies, shows: shows),
                 stockChannelID: channelID,
                 channelNumber: channel?.number ?? channelID,
-                enabled: isStockFranchiseOn(def.stableID)
+                enabled: isStockFranchiseOn(def.stableID, short: short.contains(channelID)),
+                isShort: short.contains(channelID)
             ))
             seen.insert(def.stableID)
         }
@@ -155,17 +168,29 @@ extension AppState {
         }
     }
 
-    /// A stock classic is on unless the viewer switched it off.
-    func isStockFranchiseOn(_ id: String) -> Bool {
-        FranchiseDictionary.isOn(id, enabledIDs: enabledFranchiseIDs,
-                                 disabledIDs: disabledFranchiseIDs, defaultOn: true)
+    /// A stock classic is on unless the viewer switched it off. One this library cannot fill for 12 hours (`short`)
+    /// is off unless the viewer switched it on: the 12 hour rule is the default, not a block (Chad, 2026-12-09). No
+    /// stored choice, the old default on, reads off when short, and so does an on the former-defaults freeze wrote
+    /// (`franchiseFreezeOnIDs`): only the viewer's own switch turns a short classic on.
+    func isStockFranchiseOn(_ id: String, short: Bool = false) -> Bool {
+        if short, franchiseFreezeOnIDs.contains(id) { return false }
+        return FranchiseDictionary.isOn(id, enabledIDs: enabledFranchiseIDs,
+                                        disabledIDs: disabledFranchiseIDs, defaultOn: !short)
     }
 
-    /// Stock channels the viewer switched off in the franchise list. `applyBundleFilter`
-    /// keeps them out of the guide while the FRANCHISES package is on.
+    /// Stock channels the viewer switched off in the franchise list (an explicit off).
     var switchedOffStockFranchiseChannelIDs: Set<Int> {
         Set(FranchiseDictionary.byStockChannelID.compactMap { channelID, def in
             isStockFranchiseOn(def.stableID) ? nil : channelID
+        })
+    }
+
+    /// Stock channels whose switch reads off: switched off, or short and not switched on. `applyBundleFilter` keeps
+    /// them out of the guide while the FRANCHISES package is on.
+    var offAirStockFranchiseChannelIDs: Set<Int> {
+        let short = shortStockFranchiseChannelIDs
+        return Set(FranchiseDictionary.byStockChannelID.compactMap { channelID, def in
+            isStockFranchiseOn(def.stableID, short: short.contains(channelID)) ? nil : channelID
         })
     }
 
@@ -175,8 +200,9 @@ extension AppState {
         discoveredCollections.filter { !$0.isFoldedIntoFranchise }
     }
 
-    /// Stock franchise channels whose pool in this library, folds included, runs under 12 hours. They stay off the
-    /// guide (`FranchiseChannelBuilder.stockChannelOnAir`); a found franchise folded into one goes with it.
+    /// Stock franchise channels whose pool in this library, folds included, runs under 12 hours
+    /// (`FranchiseChannelBuilder.stockChannelOnAir`). Their switch defaults off, so they stay off the guide unless the
+    /// viewer switched them on; a found franchise folded into one goes with it.
     var shortStockFranchiseChannelIDs: Set<Int> {
         let bundleIDs = Set(bundles.first(where: { $0.id == Self.franchisesBundleID })?.channelIDs ?? [])
         return Set(allChannels.filter {
@@ -449,7 +475,8 @@ extension AppState {
             }
             return
         }
-        let nowOn = !isStockFranchiseOn(row.id)
+        let short = row.stockChannelID.map(shortStockFranchiseChannelIDs.contains) ?? false
+        let nowOn = !isStockFranchiseOn(row.id, short: short)
         recordFranchiseChoice(row.id, on: nowOn)
         Analytics.track(.settingChanged(key: "franchise", value: nowOn ? "true" : "false"))
         saveFranchisePreferences()
@@ -459,11 +486,11 @@ extension AppState {
 
     /// ADD ALL / REMOVE ALL over the whole franchise list, stock classics included.
     func setAllFranchises(enabled: Bool) {
-        let stockOffBefore = switchedOffStockFranchiseChannelIDs
+        let stockOffBefore = offAirStockFranchiseChannelIDs
         for row in franchiseListRows where row.isStock {
             recordFranchiseChoice(row.id, on: enabled)
         }
-        let stockChanged = stockOffBefore != switchedOffStockFranchiseChannelIDs
+        let stockChanged = stockOffBefore != offAirStockFranchiseChannelIDs
         let foundChanged = foundFranchises.contains { !$0.isCoveredByStock && $0.enabled != enabled }
         if foundChanged {
             // Records the found choices, saves, rebuilds and refilters.
@@ -503,6 +530,7 @@ extension AppState {
     /// An explicit on or off. Both sets are kept so a default-on franchise the viewer
     /// switched off is not switched back on by the next rebuild (`FranchiseDictionary.isOn`).
     private func recordFranchiseChoice(_ id: String, on: Bool) {
+        franchiseFreezeOnIDs.remove(id)   // the viewer's own choice now, not the freeze's
         if on {
             enabledFranchiseIDs.insert(id)
             disabledFranchiseIDs.remove(id)
@@ -514,6 +542,8 @@ extension AppState {
 
     /// Set once the pre-1.0.36 franchise defaults have been written down (`migrateFranchiseDefaultsIfNeeded`).
     static let franchiseDefaultsFrozenKey = "nostalgex_franchise_defaults_frozen"
+    /// The ids that freeze switched on (`franchiseFreezeOnIDs`).
+    static let franchiseFreezeOnKey = "nostalgex_franchise_freeze_on"
 
     /// 1.0.36 turned STAR TREK and FAST & FURIOUS off by default. Once per install, at launch: an install that has
     /// built a lineup before (its bundle choices are stored) records the two as switched on unless the viewer switched
@@ -524,6 +554,8 @@ extension AppState {
         guard defaults.object(forKey: PreferenceSync.enabledBundlesKey) != nil else { return }
         let frozen = FranchiseDictionary.freezingFormerDefaults(enabled: enabledFranchiseIDs, disabled: disabledFranchiseIDs)
         guard frozen != enabledFranchiseIDs else { return }
+        franchiseFreezeOnIDs.formUnion(frozen.subtracting(enabledFranchiseIDs))
+        defaults.set(Array(franchiseFreezeOnIDs).sorted(), forKey: Self.franchiseFreezeOnKey)
         enabledFranchiseIDs = frozen
         saveFranchisePreferences()
         print("[Plex90] FRANCHISES: kept the former defaults as they were (\(frozen.sorted().joined(separator: ", ")))")
@@ -536,6 +568,9 @@ extension AppState {
         let offIDs = Array(disabledFranchiseIDs).sorted()
         AppDefaults.standard.set(offIDs, forKey: Self.disabledFranchisesKey)
         preferenceSync.record(PreferenceSync.disabledFranchisesKey, value: offIDs)
+        if !Self.underUnitTests {
+            AppDefaults.standard.set(Array(franchiseFreezeOnIDs).sorted(), forKey: Self.franchiseFreezeOnKey)
+        }
     }
 
     /// Replaces the switched-on franchise ids (an iCloud arrival) and rebuilds the lineup
@@ -543,11 +578,11 @@ extension AppState {
     /// kept so they survive a round trip and simply match nothing here. `disabled` is
     /// the explicit-off set when it arrived too; nil keeps this TV's.
     func applyEnabledFranchiseIDs(_ ids: Set<String>, disabled: Set<String>? = nil) {
-        let stockOffBefore = switchedOffStockFranchiseChannelIDs
+        let stockOffBefore = offAirStockFranchiseChannelIDs
         enabledFranchiseIDs = ids
         if let disabled { disabledFranchiseIDs = disabled }
         // A stock classic switched on or off on another TV changes the guide too.
-        var changed = stockOffBefore != switchedOffStockFranchiseChannelIDs
+        var changed = stockOffBefore != offAirStockFranchiseChannelIDs
         for i in foundFranchises.indices where !foundFranchises[i].isCoveredByStock {
             let on = FranchiseDictionary.isOn(
                 foundFranchises[i].id, enabledIDs: enabledFranchiseIDs, disabledIDs: disabledFranchiseIDs)

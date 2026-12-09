@@ -583,6 +583,12 @@ class AppState {
     var disabledFranchiseIDs: Set<String> = Set(
         AppDefaults.standard.stringArray(forKey: AppState.disabledFranchisesKey) ?? []
     )
+    /// Ids the one-time former-defaults freeze (`migrateFranchiseDefaultsIfNeeded`) wrote into `enabledFranchiseIDs`,
+    /// not the viewer. They keep a found franchise on, but never switch on a short stock classic: only the viewer's
+    /// own switch does (2026-12-09). A viewer's choice for an id drops it from here. This TV only, not synced.
+    var franchiseFreezeOnIDs: Set<String> = AppState.underUnitTests ? [] : Set(
+        AppDefaults.standard.stringArray(forKey: AppState.franchiseFreezeOnKey) ?? []
+    )
     /// Franchise pool key -> its static channel number (`FranchiseNumbering`), synced like the switches.
     /// Unit tests start every AppState with no remembered numbers, so one test's map never numbers another's pool.
     var franchiseNumberMap: [String: Int] = AppState.underUnitTests ? [:] : FranchiseNumbering.decode(

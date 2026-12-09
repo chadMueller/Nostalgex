@@ -329,10 +329,9 @@ extension AppState {
         if isFranchisesBundleOn {
             enabledChannelIDs.formUnion(foundFranchiseChannelIDs)
             enabledChannelIDs.formUnion(franchiseCollectionIDs)
-            // A classic switched off in the franchise list leaves the guide on its own.
-            enabledChannelIDs.subtract(switchedOffStockFranchiseChannelIDs)
-            // So does one this library cannot fill for 12 hours (1.0.36).
-            enabledChannelIDs.subtract(shortStockFranchiseChannelIDs)
+            // A classic switched off in the franchise list leaves the guide on its own. So does one this library
+            // cannot fill for 12 hours (1.0.36), unless the viewer switched it on (2026-12-09).
+            enabledChannelIDs.subtract(offAirStockFranchiseChannelIDs)
         } else {
             enabledChannelIDs.subtract(franchiseCollectionIDs)
         }

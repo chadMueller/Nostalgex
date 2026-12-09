@@ -145,6 +145,114 @@ final class FranchiseSettingsTests: XCTestCase {
         XCTAssertEqual(state.channels.map(\.id), [5])
     }
 
+    /// Chad, 2026-12-09: a short classic stays in the franchise list, switched off by default, and reads
+    /// "<count> · under 12 hours" with no channel number. A viewer who switches it on gets it at its usual number;
+    /// only a stored choice counts, so the old default on (nothing stored) reads off while the pool is short.
+    func testAShortStockFranchiseIsListedOffAndAViewerCanStillSwitchItOn() {
+        let state = makeState(stockStarWars: true)
+        state.allChannels[0].itemPool.removeLast()   // two 4 hour films: 8 hours
+        state.applyBundleFilter()
+
+        guard let row = state.franchiseListRows.first(where: { $0.stockChannelID == 100 }) else {
+            return XCTFail("a short STAR WARS stays in the franchise list")
+        }
+        XCTAssertTrue(row.isShort)
+        XCTAssertFalse(row.enabled, "no stored choice: a short classic reads off")
+        XCTAssertEqual(row.subtitle, "2 movies · under 12 hours")
+        XCTAssertNil(row.detailChannelNumber, "no CH number on a short row while it is off")
+        XCTAssertEqual(row.channelNumber, 100)
+        XCTAssertEqual(state.offAirStockFranchiseChannelIDs, [100])
+        XCTAssertEqual(state.switchedOffStockFranchiseChannelIDs, [], "short is not an explicit off")
+        XCTAssertFalse(state.channels.contains { $0.id == 100 })
+
+        // The viewer switches it on: it airs at its usual number, and the choice is stored.
+        state.toggleFranchiseRow(row)
+        XCTAssertTrue(state.enabledFranchiseIDs.contains(row.id))
+        XCTAssertEqual(state.channels.filter { $0.id == 100 }.map(\.number), [100])
+        let on = state.franchiseListRows.first { $0.stockChannelID == 100 }
+        XCTAssertEqual(on?.enabled, true)
+        XCTAssertEqual(on?.subtitle, "2 movies · under 12 hours", "still short, still says so")
+        XCTAssertEqual(on?.detailChannelNumber, 100, "switched on, it shows the number it airs at")
+
+        // And off again: an explicit off.
+        state.toggleFranchiseRow(on!)
+        XCTAssertTrue(state.disabledFranchiseIDs.contains(row.id))
+        XCTAssertFalse(state.channels.contains { $0.id == 100 })
+
+        // Once the library fills 12 hours the default is on again, unless the viewer switched it off.
+        state.disabledFranchiseIDs = []
+        state.enabledFranchiseIDs = []
+        state.allChannels[0].itemPool.append(movie("sw4", "Star Wars: Episode I - The Phantom Menace"))
+        state.applyBundleFilter()
+        let full = state.franchiseListRows.first { $0.stockChannelID == 100 }
+        XCTAssertEqual(full?.isShort, false)
+        XCTAssertEqual(full?.enabled, true)
+        XCTAssertEqual(full?.subtitle, "3 movies")
+        XCTAssertEqual(full?.detailChannelNumber, 100)
+        XCTAssertTrue(state.channels.contains { $0.id == 100 })
+    }
+
+    /// The one-time former-defaults freeze writes STAR TREK down as on for an install from before 1.0.36. That keeps a
+    /// found STAR TREK on, but must not turn on a short stock STAR TREK (CH 107): only the viewer's own switch does.
+    func testTheFormerDefaultsFreezeNeverSwitchesOnAShortClassic() throws {
+        let suiteName = "FranchiseSettingsTests-\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+        suite.set(["franchises"], forKey: PreferenceSync.enabledBundlesKey)
+
+        let state = makeState()
+        state.bundles = [
+            ChannelBundle(id: AppState.franchisesBundleID, name: "FRANCHISES", description: nil,
+                          channelIDs: [107], activeMonths: nil, enabled: true)
+        ]
+        var trek = Channel(id: 107, number: 306, name: "STAR TREK", color: .blue, category: "franchise",
+                           rules: ChannelRules(titleContains: ["Star Trek"]), timeRestrictions: nil, minItems: 3)
+        trek.itemPool = [movie("st1", "Star Trek"), movie("st2", "Star Trek Into Darkness")]   // 8 hours: short
+        state.allChannels = [trek]
+        state.enabledFranchiseIDs = []
+        state.disabledFranchiseIDs = []
+        state.migrateFranchiseDefaultsIfNeeded(defaults: suite)
+        XCTAssertTrue(state.enabledFranchiseIDs.contains("dict:STAR TREK"), "the freeze still writes it down")
+        XCTAssertTrue(state.franchiseFreezeOnIDs.contains("dict:STAR TREK"))
+        XCTAssertEqual(suite.stringArray(forKey: AppState.franchiseFreezeOnKey) ?? [], state.franchiseFreezeOnIDs.sorted())
+        state.applyBundleFilter()
+
+        guard let row = state.franchiseListRows.first(where: { $0.stockChannelID == 107 }) else {
+            return XCTFail("short STAR TREK stays listed")
+        }
+        XCTAssertFalse(row.enabled, "a freeze write is not the viewer's choice")
+        XCTAssertNil(row.detailChannelNumber)
+        XCTAssertFalse(state.channels.contains { $0.id == 107 })
+
+        // The viewer's own switch turns it on, and shows its number.
+        state.toggleFranchiseRow(row)
+        XCTAssertFalse(state.franchiseFreezeOnIDs.contains("dict:STAR TREK"))
+        let on = state.franchiseListRows.first { $0.stockChannelID == 107 }
+        XCTAssertEqual(on?.enabled, true)
+        XCTAssertEqual(on?.detailChannelNumber, 306)
+        XCTAssertEqual(state.channels.filter { $0.id == 107 }.map(\.number), [306])
+
+        // Filled to 12 hours, a freeze-only on reads on like any stored on.
+        state.enabledFranchiseIDs = ["dict:STAR TREK"]
+        state.franchiseFreezeOnIDs = ["dict:STAR TREK"]
+        state.allChannels[0].itemPool.append(movie("st3", "Star Trek Beyond"))
+        state.applyBundleFilter()
+        XCTAssertTrue(state.channels.contains { $0.id == 107 })
+    }
+
+    /// ADD ALL counts as switching a short classic on; REMOVE ALL takes it off again.
+    func testAddAllSwitchesAShortClassicOn() {
+        let state = makeState(stockStarWars: true)
+        state.allChannels[0].itemPool.removeLast()
+        state.applyBundleFilter()
+        XCTAssertFalse(state.channels.contains { $0.id == 100 })
+
+        state.setAllFranchises(enabled: true)
+        XCTAssertTrue(state.channels.contains { $0.id == 100 })
+        state.setAllFranchises(enabled: false)
+        XCTAssertFalse(state.channels.contains { $0.id == 100 })
+    }
+
     // MARK: - Persistence round-trip
 
     func testFoundFranchiseDefaultsOffAndItsSwitchPersistsAcrossRelaunch() {
