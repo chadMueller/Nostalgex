@@ -3,6 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-09 (Android: the franchise migration survives a crash and a restored backup)
+
+**Why.** Two review findings on #361, both read from the code, neither in a shipped build. Each was reproduced with a unit test that fails on the code before this change.
+
+**Changed.**
+- The update's one-time freeze (STAR TREK, FAST & FURIOUS and JASON BOURNE kept on for an install that had a lineup) wrote its done-flag, then the ONs, then the freeze record, as three separate writes. A process killed after the first left an install that never migrated again and lost the three channels. It is one edit now, so a crash leaves all of it or none of it (`Prefs.migrateFranchiseDefaultsIfNeeded`).
+- A TV restoring a backup got the lineup but not the done-flag, so the migration took it for an old install and switched the three on, even where they were off on the TV that was backed up. It also lost the freeze record, so a franchise under 12 hours would have aired on the freeze's say. The flag and the record are now two more synced settings, 16 in all (the Apple TV's 14 that Android has, plus these two). A backup made after the update carries the flag, so the restored TV leaves the choices exactly as backed up. A backup made before it has no flag, so the restored TV migrates as for an existing install. `hasFranchiseNumbers` was not used: a backup taken after the update but before the first full guide build has no numbers yet, and would have been taken for an old one.
+
+**Not changed.** The Apple TV keeps neither key in its iCloud list. From the code, a second Apple TV that adopts the household's lineup from iCloud before its first launch on 1.0.36 looks open to the same case; not reproduced and not touched. `FranchiseNumbering.assign` can give one number to two channels only if the stored map already holds two keys on one number (an off key sharing a number with an on key, then a full block). Run against 3,000 random sequences of 25 builds each, with the map fed back through its stored form, it never wrote a duplicate; nothing on Android writes that map except `assign`.
+
+**Tests.** New: `SettingsBackupFranchiseTest` (a backup from a new install, from an updated existing install, with a viewer's own OFF, from before the update), a process death at every write in `FranchiseFreezePrefsTest`, the two keys in `SyncedPreferencesTest`, and a restored freeze record in `FranchiseShortStockTest`.
+
+**Half-done.** On branch `android/franchise-migration-fixes`, off `integrate/franchises-1.0.36` (#363), not pushed. Not run on a TV; the unit tests use the real `Prefs` and `SettingsBackup` over in-memory preferences.
+
+**Credit.** The Android app began as owenvoke's port (#151).
+
 ## 2026-12-09 (franchises: all four apps on main together)
 
 **Why.** Chad: "i think it makes sense to merge all of this". The apps share the franchise golden files, so each branch on its own turned the other apps' CI red. They land as one merge: Apple TV (`appletv/1.0.36-next`), web (#359), Roku (#360) and Android (#361).

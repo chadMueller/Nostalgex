@@ -6,9 +6,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncedPreferencesTest {
-    @Test fun fourteenDistinctKeys() {
-        assertEquals(14, SyncedPreferences.keys.size)
-        assertEquals(14, SyncedPreferences.keys.map { it.name }.toSet().size)
+    @Test fun sixteenDistinctKeys() {
+        assertEquals(16, SyncedPreferences.keys.size)
+        assertEquals(16, SyncedPreferences.keys.map { it.name }.toSet().size)
+    }
+
+    /**
+     * The Apple TV's list is 15 (its legacy report-playback key has no Android counterpart, so 14 here), and these two are Android's
+     * own on top: the Apple TV keeps them per TV, but a restored TV has no other way to know the update's migration already ran.
+     */
+    @Test fun theFreezeFlagAndItsRecordFollowTheViewerToo() {
+        val names = SyncedPreferences.keys.associate { it.name to it.kind }
+        assertEquals(SyncedPreferences.Kind.BOOL, names["nostalgex_franchise_defaults_frozen"])
+        assertEquals(SyncedPreferences.Kind.STRING_SET, names["nostalgex_franchise_freeze_on"])
+        val picked = SyncedPreferences.pick(mapOf("nostalgex_franchise_defaults_frozen" to true, "nostalgex_franchise_freeze_on" to setOf("dict:STAR TREK")))
+        assertEquals(setOf("nostalgex_franchise_defaults_frozen", "nostalgex_franchise_freeze_on"), picked.keys)
     }
 
     /** The list is settings only: nothing that holds a token, a server, an address, an id or a cache. */

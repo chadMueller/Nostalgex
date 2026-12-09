@@ -13,6 +13,7 @@ import com.muellhaus.nostalgex.engine.LibrarySection
 import com.muellhaus.nostalgex.engine.MediaBrowserLibrary
 import com.muellhaus.nostalgex.engine.ManifestStore
 import com.muellhaus.nostalgex.engine.StreamQuality
+import com.muellhaus.nostalgex.engine.SyncedPreferences
 import com.muellhaus.nostalgex.mediabrowser.MediaBrowserServer
 import com.muellhaus.nostalgex.engine.LaunchChannelMemory
 import com.muellhaus.nostalgex.engine.OpenOnWeather
@@ -154,8 +155,8 @@ class Prefs(private val prefs: SharedPreferences) {
      * here. The Apple TV's key name.
      */
     var frozenFranchises: Set<String>
-        get() = prefs.getStringSet("nostalgex_franchise_freeze_on", null) ?: emptySet()
-        set(value) = prefs.edit().putStringSet("nostalgex_franchise_freeze_on", value).apply()
+        get() = prefs.getStringSet(SyncedPreferences.FRANCHISE_FREEZE_ON_KEY, null) ?: emptySet()
+        set(value) = prefs.edit().putStringSet(SyncedPreferences.FRANCHISE_FREEZE_ON_KEY, value).apply()
 
     /**
      * Static franchise channel numbers, `key=number` strings (FranchiseNumbering.encode), under the Apple TV's key. Synced
@@ -182,13 +183,16 @@ class Prefs(private val prefs: SharedPreferences) {
      * and starts with them off. Returns the ids it recorded, empty when nothing changed (FranchiseBuilder.freezeFormerDefaults).
      */
     fun migrateFranchiseDefaultsIfNeeded(): Set<String> {
-        if (prefs.getBoolean("nostalgex_franchise_defaults_frozen", false)) return emptySet()
-        prefs.edit().putBoolean("nostalgex_franchise_defaults_frozen", true).apply()
-        if (!prefs.contains("enabledBundles")) return emptySet()
+        if (prefs.getBoolean(SyncedPreferences.FRANCHISE_DEFAULTS_FROZEN_KEY, false)) return emptySet()
+        // The flag, the ONs and the freeze record go in one edit (one write to the file), so a process that dies part way leaves
+        // all of it or none of it: the flag alone would mean the migration never runs again and the three channels are gone.
+        val edit = prefs.edit().putBoolean(SyncedPreferences.FRANCHISE_DEFAULTS_FROZEN_KEY, true)
+        if (!prefs.contains("enabledBundles")) { edit.apply(); return emptySet() }
         val frozen = FranchiseBuilder.freezeFormerDefaults(enabledFranchises, disabledFranchises)
-        if (frozen == enabledFranchises) return emptySet()
-        frozenFranchises = frozenFranchises + (frozen - enabledFranchises)
-        enabledFranchises = frozen
+        if (frozen == enabledFranchises) { edit.apply(); return emptySet() }
+        edit.putStringSet("nostalgex_enabled_franchises", frozen)
+        edit.putStringSet(SyncedPreferences.FRANCHISE_FREEZE_ON_KEY, frozenFranchises + (frozen - enabledFranchises))
+        edit.apply()
         return frozen
     }
 
@@ -217,7 +221,7 @@ class Prefs(private val prefs: SharedPreferences) {
 
     /**
      * SYNC WITH MY OTHER ANDROID TVS (Settings > SERVERS & ACCOUNTS, the Apple TV's iCloud row): per TV, off by default, and never
-     * itself synced. Off, nothing is mirrored for the backup; on, the 14 settings in SyncedPreferences are (SettingsBackup).
+     * itself synced. Off, nothing is mirrored for the backup; on, the 16 settings in SyncedPreferences are (SettingsBackup).
      */
     var settingsBackup: Boolean
         get() = prefs.getBoolean(SettingsBackup.ENABLED_KEY, false)

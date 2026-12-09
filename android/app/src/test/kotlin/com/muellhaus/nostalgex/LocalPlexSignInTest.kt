@@ -28,6 +28,9 @@ class LocalPlexSignInTest {
 
     internal class MemoryPrefs : SharedPreferences {
         val values = HashMap<String, Any?>()
+        /** Test hook: how many more edits may land before the process "dies" (an apply that throws and writes nothing). */
+        var appliesBeforeDeath = Int.MAX_VALUE
+        class ProcessDied : RuntimeException("the process died before this write")
         override fun getAll(): MutableMap<String, *> = HashMap(values)
         override fun getString(key: String, defValue: String?) = values[key] as? String ?: defValue
         @Suppress("UNCHECKED_CAST")
@@ -53,6 +56,7 @@ class LocalPlexSignInTest {
             override fun clear() = apply { clear = true }
             override fun commit(): Boolean { apply(); return true }
             override fun apply() {
+                if (appliesBeforeDeath-- <= 0) throw ProcessDied()
                 if (clear) values.clear()
                 removed.forEach { values.remove(it) }
                 pending.forEach { (k, v) -> if (v == null) values.remove(k) else values[k] = v }
