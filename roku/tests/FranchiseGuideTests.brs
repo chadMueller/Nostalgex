@@ -357,6 +357,53 @@ function NxRunFranchiseGuideTests(configPath as String, dictionaryPath as String
     mz3 = NxCollectionsMaterialize([], fr3, mz2.numberMap, t.defs)
     NxCheck(r, "catch-up: caught up, a third build changes nothing", NxFgCatchLine(mz3), "FAST & FURIOUS 311,JOHN WICK 312,JAMES BOND 313")
 
+    ' Freeze only from a build that has its enrichment (Bugbot on #360). An install from before waits
+    ' for its number freeze; a first build that ran before the TMDB collection rows arrived must not end
+    ' the wait, or the rebuild after the rows holds the 12 hour gate against a short franchise found only
+    ' through TMDB that the viewer has on, and it leaves their guide. FAST & FURIOUS is long, JOHN WICK is
+    ' short and found from the titles, JAMES BOND is short and found only through its TMDB rows.
+    fz = []
+    for each pair in [["fz", "The Fast and the Furious", 9485, "The Fast and the Furious Collection", 240], ["fz", "2 Fast 2 Furious", 9485, "The Fast and the Furious Collection", 240], ["fz", "Fast Five", 9485, "The Fast and the Furious Collection", 240], ["wk", "John Wick", 404609, "John Wick Collection", 100], ["wk", "John Wick: Chapter 2", 404609, "John Wick Collection", 100], ["wk", "John Wick: Chapter 3 - Parabellum", 404609, "John Wick Collection", 100]]
+        it = NxFgMovie(pair[0] + fz.Count().ToStr(), pair[1])
+        it.duration = pair[4]
+        it.enrichment = { franchiseID: pair[2], franchiseName: pair[3] }
+        fz.Push(it)
+    end for
+    shortBond = []
+    for each title in ["Dr. No", "Goldfinger", "Thunderball"]
+        it = NxFgMovie("bd" + shortBond.Count().ToStr(), title)
+        it.duration = 100
+        shortBond.Push(it)
+        fz.Push(it)
+    end for
+    fzLines = "FAST & FURIOUS 311,JOHN WICK 312"
+    fzAll = "FAST & FURIOUS 311,JAMES BOND 312,JOHN WICK 313"
+    st = { await: true, numberMap: {} }
+    NxCheck(r, "freeze: the first build, before the TMDB rows, finds the two it can and keeps waiting", NxFgFreezeLoad(t, fz, catchChoices, st, false), fzLines + "|wait")
+    NxCheck(r, "freeze: nothing is frozen yet", NxToStr(st.await) + "," + st.numberMap.Count().ToStr(), "true,0")
+    for each it in shortBond
+        it.enrichment = { franchiseID: 645, franchiseName: "James Bond Collection" }
+    end for
+    NxCheck(r, "freeze: the rebuild with the rows keeps the short TMDB franchise and freezes", NxFgFreezeLoad(t, fz, catchChoices, st, true), fzAll + "|freeze")
+    NxCheck(r, "freeze: frozen with JAMES BOND in the map", NxToStr(st.await) + "," + NxToStr(st.numberMap["f:dict:JAMES BOND"]), "false,312")
+    NxCheck(r, "freeze: the next build keeps all three under the 12 hour rule", NxFgFreezeLoad(t, fz, catchChoices, st, true), fzAll + "|none")
+    ' Nothing to fetch (the caches had every row, or there is no relay to ask): the one build freezes.
+    st = { await: true, numberMap: {} }
+    NxCheck(r, "freeze: one build with its rows freezes at once", NxFgFreezeLoad(t, fz, catchChoices, st, true), fzAll + "|freeze")
+    ' The rows never arrive (relay down, offline): every load keeps the channels it can find and waits.
+    for each it in shortBond
+        it.enrichment = invalid
+    end for
+    st = { await: true, numberMap: {} }
+    NxCheck(r, "freeze: no rows, first load keeps its channels", NxFgFreezeLoad(t, fz, catchChoices, st, false), fzLines + "|wait")
+    NxCheck(r, "freeze: no rows, a later load keeps them and still waits", NxFgFreezeLoad(t, fz, catchChoices, st, false), fzLines + "|wait")
+    for each it in shortBond
+        it.enrichment = { franchiseID: 645, franchiseName: "James Bond Collection" }
+    end for
+    NxCheck(r, "freeze: the rows arrive on a later load, the freeze happens then", NxFgFreezeLoad(t, fz, catchChoices, st, true), fzAll + "|freeze")
+    NxCheck(r, "freeze: an install with nothing to wait for saves a changed number only", NxFranchiseNumbersAction(false, true, 10, false, true) + "," + NxFranchiseNumbersAction(false, true, 10, false, false), "save,none")
+    NxCheck(r, "freeze: no franchises package or no items does not freeze", NxFranchiseNumbersAction(true, false, 10, true, true) + "," + NxFranchiseNumbersAction(true, true, 0, true, true), "none,none")
+
     many = []
     for i = 0 to 249
         many.Push({ id: "tmdb:" + i.ToStr(), name: "F" + i.ToStr(), movies: [], tvItems: [], coveredByChannelID: invalid, fromDictionary: false, enabled: true })
@@ -578,4 +625,21 @@ function NxFgFakeReg() as Object
             return true
         end function
     }
+end function
+
+' One build of the library load, cut down to the number step: the franchise step over the items, the
+' numbers it holds, and what LibraryTask does with them (NxFranchiseNumbersAction). `st` is the install's
+' saved state: { await, numberMap }. Returns "<found channels>|<action>".
+function NxFgFreezeLoad(t as Object, items as Object, choices as Object, st as Object, enriched as Boolean) as String
+    fr = NxFranchiseStep({ channels: [], items: items, defs: t.defs, choices: choices, bundleChannelIDs: [], manifest: invalid, exclusiveRules: [], numberMap: st.numberMap, keepAll: st.await })
+    mz = NxCollectionsMaterialize([], fr, st.numberMap, t.defs)
+    changed = FormatJson(NxFranchiseEncodeNumberMap(mz.numberMap)) <> FormatJson(NxFranchiseEncodeNumberMap(st.numberMap))
+    action = NxFranchiseNumbersAction(st.await, true, items.Count(), enriched, changed)
+    if action = "freeze" then
+        st.numberMap = mz.numberMap
+        st.await = false
+    else if action = "save" then
+        st.numberMap = mz.numberMap
+    end if
+    return NxFgCatchLine(mz) + "|" + action
 end function

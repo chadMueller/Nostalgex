@@ -141,6 +141,30 @@ function NxFranchiseAwaitFreeze() as Boolean
     return NxRegSection("guide").Read("franchiseAwait") = "1"
 end function
 
+' What a build does with the static numbers, once it has numbered the pool:
+' "freeze" (an install awaiting its freeze, a build that has its franchises:
+' remember today's numbers and end the wait), "wait" (it awaits its freeze but
+' this build lacks the enrichment, so a franchise found only through TMDB is
+' missing: freezing now would number a lineup without it, and the rebuild
+' after the rows would hold it to the 12 hour gate and take it from a viewer
+' who has it on; the build keeps every franchise it finds, the wait goes on),
+' "save" (numbers changed since they were frozen), "none". `enriched` is
+' whether this build holds the enrichment the franchises are found from: a
+' library whose TMDB rows were all in the caches, with nothing left to ask
+' for, or whose remote step has answered every request. Same as the web
+' tuner's franchisesResolved and the Apple TV's foundFranchisesResolved.
+function NxFranchiseNumbersAction(awaitFreeze as Boolean, hasFranchises as Boolean, itemCount as Integer, enriched as Boolean, changed as Boolean) as String
+    if awaitFreeze then
+        if hasFranchises and itemCount > 0 then
+            if enriched then return "freeze"
+            return "wait"
+        end if
+        return "none"
+    end if
+    if changed then return "save"
+    return "none"
+end function
+
 ' The first build with the numbers saved: the freeze is done.
 sub NxFranchiseFreezeDone()
     reg = NxRegSection("guide")
