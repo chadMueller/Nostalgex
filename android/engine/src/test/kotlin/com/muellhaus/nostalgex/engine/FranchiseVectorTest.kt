@@ -73,6 +73,8 @@ class FranchiseVectorTest {
                 tvItems = Franchises.items(c["tvItems"]),
                 definitions = dictionary,
                 availableStockChannelIDs = Franchises.ints(c["availableStockChannelIDs"]),
+                // The generator builds these under the old 3 film gate: they are about names and order.
+                keepAll = c["keepAll"]?.jsonPrimitive?.boolean ?: false,
             )
             val want = c["expected"]!!
             val have = Franchises.project(got)

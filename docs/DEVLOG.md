@@ -49,7 +49,9 @@ Commits carry the detail of *what*; this carries the *why*.
 - The build that freezes the old numbers is followed by a normal one. Before, Settings kept rows for short franchises that were off, and they vanished when clicked.
 - Docker shares `nostalgex_frozen_franchise_choices` between browsers. Before, a second browser took the update's own ONs for the viewer's.
 
-**Half-done, before the next store builds.** Roku freezes its numbers at the first build, which can run before the TMDB data arrives on an updated install (#360 review). Android writes the migration flag before the choices, and a restored backup can switch the former defaults on (#361 review). Neither is in a shipped app.
+**Also in it.** The Roku freeze that could run before the TMDB data, and the Android migration and backup fixes (they have their own entries).
+
+**Tests brought in line.** The Android vector test passes on the generator's `keepAll`, and two Apple TV tests (`BundleJumpOrderTests`, `EmbyDolbyVisionChannelTests`) had franchises under 12 hours in their made-up libraries.
 
 **State.** The hosted web tuner has this when main deploys. Apple TV, Roku, Android and the Docker image get it with their next releases.
 

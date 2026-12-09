@@ -45,6 +45,11 @@ final class BundleJumpOrderTests: XCTestCase {
         state.enabledBundleIDs = Set(config.bundles.map(\.id))
             .union([CollectionCategory.franchises.bundleID, CollectionCategory.custom.bundleID])
         state.allChannels = config.channels
+        // The classics need 12 hours of films to be on the guide; channels.json alone gives them none.
+        let classics = Set(config.bundles.first { $0.id == AppState.franchisesBundleID }?.channelIDs ?? [])
+        for i in state.allChannels.indices where classics.contains(state.allChannels[i].id) {
+            state.allChannels[i].itemPool = (1...12).map { movie("classic-\(state.allChannels[i].id)-\($0)") }
+        }
         state.foundFranchises = [
             FoundFranchise(id: "tmdb:1", name: "JOHN WICK", movies: films("wick"), tvItems: [],
                            coveredByChannelID: nil, fromDictionary: false, enabled: true)

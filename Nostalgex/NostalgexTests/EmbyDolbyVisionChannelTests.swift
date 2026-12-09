@@ -100,11 +100,11 @@ final class EmbyDolbyVisionChannelTests: XCTestCase {
 
     // MARK: - Pools
 
-    private func film(_ id: String, profile: Int?, tmdbID: String? = nil, title: String? = nil) -> PlexMediaItem {
+    private func film(_ id: String, profile: Int?, tmdbID: String? = nil, title: String? = nil, minutes: Int = 100) -> PlexMediaItem {
         PlexMediaItem(
             id: id, title: title ?? "Lab Film \(id)", artist: nil, episodeTitle: nil, seTag: nil,
             summary: "", year: 2003, originallyAvailableAt: nil, contentRating: "PG",
-            duration: 100, ratingKey: id, partKey: "src\(id)", container: "mkv",
+            duration: minutes, ratingKey: id, partKey: "src\(id)", container: "mkv",
             videoCodec: "hevc", audioCodec: "aac", videoProfile: "Main 10", bitrate: 20_000,
             genres: ["Comedy", "Action"], rating: 0, userRating: 0, type: .movie, thumb: nil, art: nil,
             viewCount: 0, addedAt: 0, studio: nil, tmdbID: tmdbID, imdbID: nil, librarySource: .movie,
@@ -171,10 +171,11 @@ final class EmbyDolbyVisionChannelTests: XCTestCase {
     }
 
     func testFoundFranchiseOnEmbyLeavesProfile5Out() {
-        let films = [film("k1", profile: nil, tmdbID: "k1", title: "Lab Kids"),
-                     film("k2", profile: 8, tmdbID: "k2", title: "Lab Kids 2"),
-                     film("k3", profile: nil, tmdbID: "k3", title: "Lab Kids 3"),
-                     film("k4", profile: 5, tmdbID: "k4", title: "Lab Kids 4")]
+        // 240 minutes each, so the three that stay on Emby still fill the 12 hours a found franchise needs.
+        let films = [film("k1", profile: nil, tmdbID: "k1", title: "Lab Kids", minutes: 240),
+                     film("k2", profile: 8, tmdbID: "k2", title: "Lab Kids 2", minutes: 240),
+                     film("k3", profile: nil, tmdbID: "k3", title: "Lab Kids 3", minutes: 240),
+                     film("k4", profile: 5, tmdbID: "k4", title: "Lab Kids 4", minutes: 240)]
         let lookup: (PlexMediaItem) -> MediaEnrichment? = { _ in
             MediaEnrichment(tmdbID: "0", imdbID: nil, mediaType: "movie", keywords: [], networks: [],
                             productionCompanies: [], tmdbGenres: [], imdbRating: nil, imdbVotes: nil,
