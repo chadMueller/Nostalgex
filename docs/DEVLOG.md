@@ -17,7 +17,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Known shift.** The old Roku block started at CH 310 and the numbers were A to Z each build. An install's first build after this freezes the numbers from 311, so every found franchise moves up by one, once. Apple TV does the same.
 
-**Tested.** `roku/tests/run.sh` (JS smokes, golden vectors regenerated from the JS engine, every suite). Stick: see the PR.
+**Tested.** `roku/tests/run.sh` (JS smokes, golden vectors regenerated from the JS engine, every suite). Stick (Streaming Stick Plus, own data space, a throwaway fake Jellyfin with 14 films): a new install lists JOHN WICK found and off, switched on it is CH 311; a second launch adds BACK TO THE FUTURE (sorts first), it comes in off, and once on it is CH 312 with JOHN WICK still 311. Stock channels with nothing in the library stay out of the guide. Not run on the stick: the update path for an older install, the live franchises.json fetch, ROCKY at CH 310.
 
 **State.** On the branch, not merged. No manifest bump (1.0.16 build 16 is the store build); the next release picks it up.
 
