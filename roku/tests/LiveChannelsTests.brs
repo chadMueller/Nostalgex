@@ -126,6 +126,50 @@ function NxRunLiveChannelsTests(channelsPath as String) as Integer
     got = NxChannelsConfig(root, bpath)
     NxCheck(r, "cache gone: the bundled copy", got.source, "bundled")
 
+    ' ── franchises.json: the same keeping rules, its own file ──
+    NxCheck(r, "franchises: the bundled file is accepted", FormatJson(NxLiveFranchisesAccept(ReadAsciiFile("pkg:/data/franchises.json"), 0).ok), "true")
+    NxCheck(r, "franchises: its version is read without parsing", FormatJson(NxLiveVersionOf(ReadAsciiFile("pkg:/data/franchises.json")) > 0), "true")
+    NxCheck(r, "franchises: the same version as the build's is accepted", FormatJson(NxLiveFranchisesAccept(NxLiveFrDoc(7, "", 2), 7).ok), "true")
+    NxCheck(r, "franchises: a newer version is accepted", FormatJson(NxLiveFranchisesAccept(NxLiveFrDoc(8, "", 2), 7).ok), "true")
+    NxCheck(r, "franchises: an older version is rejected", NxLiveFranchisesAccept(NxLiveFrDoc(6, "", 2), 7).reason, "older than this build's")
+    NxCheck(r, "franchises: format 1 is accepted", FormatJson(NxLiveFranchisesAccept(NxLiveFrDoc(8, """formatVersion"":1,", 2), 7).ok), "true")
+    NxCheck(r, "franchises: a newer format is rejected", NxLiveFranchisesAccept(NxLiveFrDoc(8, """formatVersion"":2,", 2), 7).reason, "formatVersion 2 is newer than this build reads")
+    NxCheck(r, "franchises: a format that isn't a number is rejected", NxLiveFranchisesAccept(NxLiveFrDoc(8, """formatVersion"":""x"",", 2), 7).reason, "bad formatVersion")
+    NxCheck(r, "franchises: not JSON is rejected", NxLiveFranchisesAccept("<html>502</html>", 7).reason, "not a JSON object")
+    NxCheck(r, "franchises: empty text is rejected", NxLiveFranchisesAccept("", 7).reason, "empty")
+    NxCheck(r, "franchises: no franchises is rejected, so a broken file never empties them", NxLiveFranchisesAccept(NxLiveFrDoc(8, "", 0), 7).reason, "no franchises")
+    NxCheck(r, "franchises: no franchises key is rejected", NxLiveFranchisesAccept("{""version"":8}", 7).reason, "no franchises")
+    NxCheck(r, "franchises: no version is rejected", NxLiveFranchisesAccept("{""franchises"":[{""canonicalName"":""A""}]}", 7).reason, "no version")
+    NxCheck(r, "franchises: a franchise with no name is rejected", NxLiveFranchisesAccept("{""version"":8,""franchises"":[{""note"":""x""}]}", 7).reason, "a franchise has no name")
+    frReg = NxFakeRegistry()
+    res = NxLiveFranchisesStore(NxLiveFrDoc(8, "", 2), dir, frReg, now&, 7)
+    NxCheck(r, "franchises: a good copy is stored", FormatJson(res.stored), "true")
+    NxCheck(r, "franchises: the cache is that copy", NxLiveVersionOf(NxLiveReadFile(NxLiveFranchisesPath(dir))).ToStr(), "8")
+    NxCheck(r, "franchises: the stamp: version", frReg.Read("version"), "8")
+    res = NxLiveFranchisesStore("<html>", dir, frReg, later&, 7)
+    NxCheck(r, "franchises: a bad copy is not stored", FormatJson(res.stored), "false")
+    NxCheck(r, "franchises: the cache is kept after it", NxLiveVersionOf(NxLiveReadFile(NxLiveFranchisesPath(dir))).ToStr(), "8")
+    NxCheck(r, "franchises: the key part carries the live version", NxLiveFranchisesKeyPart(frReg) + "|" + NxLiveFranchisesKeyPart(NxFakeRegistry()) + "|" + NxLiveFranchisesKeyPart(invalid), "+f8||")
+    NxCheck(r, "franchises: the url", NxLiveFranchisesUrl(), "https://www.nostalgex.app/franchises.json")
+    fdir = dir + "/b"
+    froot = dir + "/root"
+    fpath = fdir + "/franchises.json"
+    NxLiveWriteFile(fpath, NxLiveFrDoc(7, "", 2))
+    got = NxFranchisesConfig(froot, fpath)
+    NxCheck(r, "franchises: no cache, the bundled copy", got.source + "/" + got.config.version.ToStr(), "bundled/7")
+    NxLiveFranchisesStore(NxLiveFrDoc(9, "", 3), froot, NxFakeRegistry(), now&, 7)
+    got = NxFranchisesConfig(froot, fpath)
+    NxCheck(r, "franchises: the next build reads the cache", got.source + "/" + got.config.version.ToStr() + "/" + got.config.franchises.Count().ToStr(), "cache/9/3")
+    NxLiveWriteFile(fpath, NxLiveFrDoc(12, "", 2))
+    got = NxFranchisesConfig(froot, fpath)
+    NxCheck(r, "franchises: an app update past the cache, the bundled copy", got.source + "/" + got.config.version.ToStr(), "bundled/12")
+    NxLiveWriteFile(fpath, NxLiveFrDoc(7, "", 2))
+    NxLiveWriteFile(NxLiveFranchisesPath(froot), "{""version"": 20, ""franchises"": [")
+    got = NxFranchisesConfig(froot, fpath)
+    NxCheck(r, "franchises: a damaged cache, the bundled copy", got.source + "/" + got.config.version.ToStr(), "bundled/7")
+    DeleteFile(NxLiveFranchisesPath(froot))
+    NxCheck(r, "franchises: cache gone, the bundled copy", NxFranchisesConfig(froot, fpath).source, "bundled")
+
     NxLiveTestClean(dir)
     print "live channels cases: "; r.pass; " passed,"; r.fail; " failed"
     return r.fail
@@ -138,6 +182,15 @@ function NxLiveDoc(version as Integer, extra as String, n as Integer) as String
         chans.Push("{""id"":" + i.ToStr() + ",""name"":""CH " + i.ToStr() + """}")
     end for
     return "{""version"":" + version.ToStr() + "," + extra + """bundles"":[{""id"":1,""name"":""B""}],""exclusiveRules"":[],""channels"":[" + chans.Join(",") + "]}"
+end function
+
+' A franchises.json with `n` franchises, a version and extra top-level text.
+function NxLiveFrDoc(version as Integer, extra as String, n as Integer) as String
+    list = []
+    for i = 1 to n
+        list.Push("{""canonicalName"":""FR " + i.ToStr() + """,""tmdbCollectionIDs"":[" + (9000 + i).ToStr() + "]}")
+    end for
+    return "{""version"":" + version.ToStr() + "," + extra + """franchises"":[" + list.Join(",") + "]}"
 end function
 
 function NxLiveTestHas(dir as String, name as String) as Boolean

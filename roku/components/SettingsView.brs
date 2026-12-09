@@ -571,6 +571,9 @@ end function
 
 ' A row's switch: the viewer's choice since the last build, else the build's.
 function franchiseOn(f as Object) as Boolean
+    ' On only because the one-time freeze wrote it: the build's reading stands
+    ' (a classic under 12 hours is off) until the viewer toggles it.
+    if m.choices.frozen.DoesExist(f.id) then return f.enabled
     if m.choices.enabled.DoesExist(f.id) then return true
     if m.choices.disabled.DoesExist(f.id) then return false
     return f.enabled
@@ -966,7 +969,8 @@ sub drawRow(page as Object, i as Integer, row as Object, y as Float)
         f = row.franchise
         label = f.name
         detail = f.countLabel
-        if f.channelNumber <> invalid then detail = detail + " · CH " + f.channelNumber.ToStr()
+        ' A classic under 12 hours has no number while it is off: it does not air.
+        if f.channelNumber <> invalid and not (f.short = true and not franchiseOn(f)) then detail = detail + " · CH " + f.channelNumber.ToStr()
         state = "OFF"
         stateColor = m.t2
         if franchiseOn(f) then
@@ -1665,6 +1669,7 @@ sub leave()
             lists = NxFranchiseChoiceLists(m.choices)
             reg.Write("franchisesOn", FormatJson(lists.enabled))
             reg.Write("franchisesOff", FormatJson(lists.disabled))
+            reg.Write("franchisesFrozen", FormatJson(lists.frozen))
         end if
         reg.Flush()
         if m.collectionsChanged then NxSaveCollectionKeys(m.collectionKeys)

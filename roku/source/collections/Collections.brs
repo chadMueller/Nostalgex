@@ -1,5 +1,5 @@
 ' Server collections as channels (movie series in the franchise block, CH
-' 310-399, with the found franchises; the rest CH 400-499), and the fold that keeps a collection which is really a
+' 311-399, with the found franchises; the rest CH 400-499), and the fold that keeps a collection which is really a
 ' franchise from airing twice.
 '
 ' Copyright (c) 2024 Chad Mueller / Muell Haus Inc. (Nostalgex), MIT License.
@@ -53,7 +53,8 @@ end function
 ' DynamicChannelBlock.collectionFranchises: the Apple TV's FRANCHISES
 ' collections, ids from 1,010,000 (ChannelIDSpace.dynamicBase + 1 *
 ' categoryStride, once NOTABLE STARS'), numbered in the franchise block, CH
-' 310-399, together with the found franchises (one pool, A to Z).
+' 311-399, together with the found franchises (one pool, each with its
+' static number, NxFranchiseAssignNumbers).
 function NxCollectionFranchiseIDBase() as Integer
     return 1010000
 end function
@@ -73,6 +74,159 @@ end function
 
 function NxCollectionsOverlapThreshold() as Integer
     return 60
+end function
+
+' ── Static franchise numbers (FranchiseNumbering.swift) ─────────────────────
+
+' Static numbers for the franchise pool (Chad, 2026-12-08), the port of
+' assignStickyNumbers in scripts/nostalgex-collections.js and
+' FranchiseNumbering.assign: a remembered number stays; a gap stays a gap; a
+' new entry takes the lowest free number, several new ones A to Z (so an empty
+' map gives the old A to Z numbering, the migration); a curated franchise
+' takes over the number of the first former found collection in `inherits`
+' that had one; numbers remembered for entries that are not on are given back
+' only when the block is full, lowest first; past that the most films stay.
+'
+' entries: [{ key, name, films, inherits (optional list of keys) }].
+' storedMap: { key: number } or invalid. Returns { numbers: { key: number },
+' map (what to remember: { key: number }), skipped }.
+function NxFranchiseAssignNumbers(entries as Object, storedMap as Dynamic, base as Integer, capacity as Integer) as Object
+    finish = base + capacity
+    map = {}
+    map.SetModeCaseSensitive()
+    if type(storedMap) = "roAssociativeArray" then
+        for each k in storedMap
+            n = storedMap[k]
+            if NxIsNumber(n) then
+                if n = Int(n) and n >= base and n < finish then map[k] = Int(n)
+            end if
+        end for
+    end if
+    ordered = NxFranchiseNumberingOrder(entries, false)
+    poolKeys = {}
+    poolKeys.SetModeCaseSensitive()
+    for each e in entries
+        poolKeys[e.key] = true
+    end for
+
+    ' A curated franchise takes over the number of a collection it replaces.
+    for each e in ordered
+        inherits = NxList(e.inherits)
+        if not map.DoesExist(e.key) and inherits.Count() > 0 then
+            from = invalid
+            for each k in inherits
+                if from = invalid and map.DoesExist(k) then from = k
+            end for
+            if from <> invalid then map[e.key] = map[from]
+            for each k in inherits
+                if not poolKeys.DoesExist(k) then map.Delete(k)
+            end for
+        end if
+    end for
+
+    numbers = {}
+    numbers.SetModeCaseSensitive()
+    taken = {}
+    fresh = []
+    for each e in ordered
+        n = map[e.key]
+        if n <> invalid and not taken.DoesExist(n.ToStr()) then
+            numbers[e.key] = n
+            taken[n.ToStr()] = true
+        else
+            map.Delete(e.key)
+            fresh.Push(e)
+        end if
+    end for
+
+    held = {}
+    for each k in map
+        held[map[k].ToStr()] = true
+    end for
+    free = []
+    for n = base to finish - 1
+        if not taken.DoesExist(n.ToStr()) and not held.DoesExist(n.ToStr()) then free.Push(n)
+    end for
+    if fresh.Count() > free.Count() then
+        ' Numbers remembered for entries that are not on go back, lowest first.
+        reclaimable = []
+        for each k in map
+            if not poolKeys.DoesExist(k) then reclaimable.Push({ key: k, n: map[k] })
+        end for
+        reclaimable = NxFranchiseSortByNumber(reclaimable)
+        need = fresh.Count() - free.Count()
+        for i = 0 to need - 1
+            if i < reclaimable.Count() then
+                map.Delete(reclaimable[i].key)
+                free.Push(reclaimable[i].n)
+            end if
+        end for
+        free.Sort()
+    end if
+    chosen = fresh
+    if fresh.Count() > free.Count() then
+        ' Still more than fit: the ones with the most films stay.
+        picked = NxFranchiseNumberingOrder(fresh, true)
+        chosen = []
+        for i = 0 to free.Count() - 1
+            chosen.Push(picked[i])
+        end for
+        chosen = NxFranchiseNumberingOrder(chosen, false)
+    end if
+    for i = 0 to chosen.Count() - 1
+        numbers[chosen[i].key] = free[i]
+        map[chosen[i].key] = free[i]
+    end for
+    return { numbers: numbers, map: map, skipped: fresh.Count() - chosen.Count() }
+end function
+
+' entries by name, then key (the A to Z order, as NxBlockKept sorts), or by
+' films first when byFilms.
+function NxFranchiseNumberingOrder(entries as Object, byFilms as Boolean) as Object
+    wrapped = []
+    for each e in entries
+        wrapped.Push({ key: NxBlockNameKey(NxToStr(e.name)), id: e.key, films: NxNumberOr0(e.films), value: e })
+    end for
+    out = []
+    for each w in NxBlockSort(wrapped, byFilms)
+        out.Push(w.value)
+    end for
+    return out
+end function
+
+' [{ key, n }] by n, lowest first; equal ones keep their order.
+function NxFranchiseSortByNumber(list as Object) as Object
+    out = []
+    for each x in list
+        i = out.Count()
+        out.Push(x)
+        while i > 0 and out[i - 1].n > x.n
+            out[i] = out[i - 1]
+            i = i - 1
+        end while
+        out[i] = x
+    end for
+    return out
+end function
+
+' FranchiseNumbering.merge: incoming wins a shared key; a local-only key stays
+' unless its number is taken.
+function NxFranchiseMergeNumberMaps(incoming as Dynamic, local as Dynamic) as Object
+    out = {}
+    out.SetModeCaseSensitive()
+    used = {}
+    if type(incoming) = "roAssociativeArray" then
+        for each k in incoming
+            out[k] = incoming[k]
+            used[NxToStr(incoming[k])] = true
+        end for
+    end if
+    if type(local) = "roAssociativeArray" then
+        for each k in local
+            if not out.DoesExist(k) and not used.DoesExist(NxToStr(local[k])) then out[k] = local[k]
+        end for
+    end if
+    return out
 end function
 
 ' ── Duplicate detection ─────────────────────────────────────────────────────
@@ -385,15 +539,25 @@ end function
 ' overCapCustom, overCapFound }. The channels have the shape the library
 ' load builds; their pool is the collection, unshuffled, as the web tuner
 ' airs it.
-function NxCollectionsMaterialize(candidates as Object, franchise = invalid as Dynamic) as Object
+function NxCollectionsMaterialize(candidates as Object, franchise = invalid as Dynamic, numberMap = invalid as Dynamic, defs = invalid as Dynamic) as Object
     pool = []
     custom = []
+    inherited = {}
+    inherited.SetModeCaseSensitive()
     if franchise <> invalid then
         foundChannels = NxList(franchise.channels)
         foundKept = NxList(franchise.kept)
         for i = 0 to foundChannels.Count() - 1
             f = foundKept[i]
             pool.Push({ name: NxToStr(f.name), id: "f:" + NxToStr(f.id), films: NxList(f.movies).Count(), value: { found: foundChannels[i] } })
+            ' The found ids a curated franchise took over (upstream's inheritsFor).
+            if defs <> invalid then
+                inherits = []
+                for each x in NxFranchiseInheritedIDs(NxToStr(f.id), defs)
+                    inherits.Push("f:" + x)
+                end for
+                inherited["f:" + NxToStr(f.id)] = inherits
+            end if
         end for
     end if
     franchiseCount = 0
@@ -409,12 +573,27 @@ function NxCollectionsMaterialize(candidates as Object, franchise = invalid as D
     end for
     channels = []
     found = []
-    kept = NxBlockKept(pool, NxFranchiseCapacity())
+    ' Static numbers: each entry keeps the number it was first given.
+    entries = []
+    byKey = {}
+    byKey.SetModeCaseSensitive()
+    for each e in pool
+        entry = { key: e.id, name: e.name, films: e.films, inherits: inherited[e.id] }
+        entries.Push(entry)
+        byKey[e.id] = e
+    end for
+    numbering = NxFranchiseAssignNumbers(entries, numberMap, NxFranchiseNumberBase(), NxFranchiseCapacity())
+    numbered = []
+    for each e in pool
+        if numbering.numbers.DoesExist(e.id) then numbered.Push({ key: e.id, n: numbering.numbers[e.id] })
+    end for
+    numbered = NxFranchiseSortByNumber(numbered)
     colors = NxFranchiseColors()
     keptCollections = 0
-    for slot = 0 to kept.kept.Count() - 1
-        v = kept.kept[slot]
-        number = NxFranchiseNumberBase() + slot
+    for each nk in numbered
+        v = byKey[nk.key].value
+        number = nk.n
+        slot = number - NxFranchiseNumberBase()
         if v.found <> invalid then
             ch = v.found
             ch.id = NxFranchiseIDBase() + found.Count()
@@ -437,7 +616,7 @@ function NxCollectionsMaterialize(candidates as Object, franchise = invalid as D
             overCustom = overCustom + 1
         end if
     end for
-    return { channels: channels, found: found, overCap: overFranchises + overCustom, overCapFranchises: overFranchises, overCapCustom: overCustom, overCapFound: overFound }
+    return { channels: channels, found: found, numberMap: numbering.map, overCap: overFranchises + overCustom, overCapFranchises: overFranchises, overCapCustom: overCustom, overCapFound: overFound }
 end function
 
 function NxCollectionsChannel(c as Object, category as String, id as Integer, number as Integer, slot as Integer) as Object
@@ -966,7 +1145,7 @@ function NxCollectionsStep(opts as Object) as Object
     for each c in candidates
         c.category = NxCollectionClassify(c.serverTitle, c.items)
     end for
-    built = NxCollectionsMaterialize(candidates, opts.franchise)
+    built = NxCollectionsMaterialize(candidates, opts.franchise, opts.numberMap, opts.defs)
     numberOf = {}
     numberOf.SetModeCaseSensitive()
     for each ch in built.channels
@@ -984,5 +1163,5 @@ function NxCollectionsStep(opts as Object) as Object
             rows.Push({ id: c.id, title: c.title, detail: detail, warned: warned, category: c.category, enabled: c.enabled, channelNumber: numberOf[c.id] })
         end if
     end for
-    return { channels: built.channels, found: built.found, rows: rows, folded: folded, overCap: built.overCap, overCapFranchises: built.overCapFranchises, overCapCustom: built.overCapCustom, overCapFound: built.overCapFound }
+    return { channels: built.channels, found: built.found, numberMap: built.numberMap, rows: rows, folded: folded, overCap: built.overCap, overCapFranchises: built.overCapFranchises, overCapCustom: built.overCapCustom, overCapFound: built.overCapFound }
 end function

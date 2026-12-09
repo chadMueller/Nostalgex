@@ -25,6 +25,11 @@
 '   - lists every channel as an object with an id and a name, no id twice;
 '   - is under 2 MB.
 ' Anything else is rejected and the cache is left as it was.
+'
+' franchises.json rides the same way (1.0.16, the Apple TV's FranchiseConfigStore): its own
+' copy at https://www.nostalgex.app/franchises.json, fetched by the same task right after
+' channels.json, kept under the same rules (NxLiveFranchisesAccept) and read by a guide build
+' through NxFranchisesConfig, the kept copy or the bundled one.
 
 function NxLiveChannelsUrl() as String
     return "https://www.nostalgex.app/channels.json"
@@ -124,10 +129,16 @@ end function
 ' cache was written.
 function NxLiveChannelsStore(body as Dynamic, root as String, store as Object, nowSec as LongInteger, bundledVersion as Integer) as Object
     res = NxLiveChannelsAccept(body, bundledVersion)
+    return NxLiveKeep(res, body, NxLiveChannelsPath(root), store, nowSec)
+end function
+
+' What a fetched body does to the kept copy at `path`, given the verdict `res` ({ ok, reason,
+' doc, version }): accepted, it replaces the copy and is stamped on `store`; rejected, nothing
+' is touched but the time of the try. Returns `res` with `stored` set.
+function NxLiveKeep(res as Object, body as Dynamic, path as String, store as Object, nowSec as LongInteger) as Object
     res.stored = false
     if store <> invalid then store.Write("tried", nowSec.ToStr())
     if res.ok then
-        path = NxLiveChannelsPath(root)
         tmp = path + ".new"
         DeleteFile(tmp)
         if NxLiveWriteFile(tmp, body) then
@@ -202,6 +213,79 @@ function NxLiveWriteFile(path as String, text as String) as Boolean
     bytes = CreateObject("roByteArray")
     bytes.FromAsciiString(text)
     return bytes.WriteFile(path)
+end function
+
+' ── franchises.json ─────────────────────────────────────────────────────────
+
+function NxLiveFranchisesUrl() as String
+    return "https://www.nostalgex.app/franchises.json"
+end function
+
+' The newest franchises.json format this build reads. A file without `formatVersion` is 1.
+function NxLiveFranchisesFormat() as Integer
+    return 1
+end function
+
+function NxLiveFranchisesPath(root as String) as String
+    return root + "/nostalgex-franchises.json"
+end function
+
+' { ok, reason, doc, version }: whether a downloaded franchises.json may be built from. As the Apple
+' TV's FranchiseConfigStore.verdict: an object with an integer version, a formatVersion this build
+' reads (a missing one is 1), at least one franchise (each an object with a name) and a version not
+' older than the copy in this build. Under 2 MB, as channels.json.
+function NxLiveFranchisesAccept(text as Dynamic, bundledVersion as Integer) as Object
+    if type(text) <> "String" and type(text) <> "roString" then return NxLiveReject("no text")
+    if Len(text) = 0 then return NxLiveReject("empty")
+    if Len(text) > NxLiveChannelsMaxBytes() then return NxLiveReject("too big")
+    doc = ParseJson(text)
+    if type(doc) <> "roAssociativeArray" then return NxLiveReject("not a JSON object")
+    v = doc.version
+    if type(v) <> "roInt" and type(v) <> "Integer" and type(v) <> "roInteger" and type(v) <> "LongInteger" then return NxLiveReject("no version")
+    if v < 1 then return NxLiveReject("bad version")
+    fmt = doc.formatVersion
+    if fmt <> invalid then
+        if (type(fmt) <> "roInt" and type(fmt) <> "Integer" and type(fmt) <> "roInteger") or fmt < 1 then return NxLiveReject("bad formatVersion")
+        if fmt > NxLiveFranchisesFormat() then return NxLiveReject("formatVersion " + fmt.ToStr() + " is newer than this build reads")
+    end if
+    if type(doc.franchises) <> "roArray" or doc.franchises.Count() = 0 then return NxLiveReject("no franchises")
+    for each f in doc.franchises
+        if type(f) <> "roAssociativeArray" then return NxLiveReject("a franchise is not an object")
+        if type(f.canonicalName) <> "String" and type(f.canonicalName) <> "roString" then return NxLiveReject("a franchise has no name")
+    end for
+    if v < bundledVersion then return NxLiveReject("older than this build's")
+    return { ok: true, reason: "", doc: doc, version: v }
+end function
+
+function NxLiveFranchisesStore(body as Dynamic, root as String, store as Object, nowSec as LongInteger, bundledVersion as Integer) as Object
+    res = NxLiveFranchisesAccept(body, bundledVersion)
+    return NxLiveKeep(res, body, NxLiveFranchisesPath(root), store, nowSec)
+end function
+
+' The franchise dictionary a guide build reads: { config, source, version }, the kept copy when it
+' still passes, else the bundled one (pkg:/data/franchises.json). Checked again here as NxChannelsConfig
+' checks channels.json.
+function NxFranchisesConfig(root as String, bundledPath as String) as Object
+    bundledText = ReadAsciiFile(bundledPath)
+    bundledVersion = NxLiveVersionOf(bundledText)
+    if bundledVersion >= 0 then
+        cached = NxLiveReadFile(NxLiveFranchisesPath(root))
+        cv = NxLiveVersionOf(cached)
+        if cv > bundledVersion then
+            res = NxLiveFranchisesAccept(cached, bundledVersion)
+            if res.ok then return { config: res.doc, source: "cache", version: res.version }
+            print "franchises: the saved live copy is not usable ("; res.reason; "); using the bundled one"
+        end if
+    end if
+    return { config: ParseJson(bundledText), source: "bundled", version: bundledVersion }
+end function
+
+' What the cache keys carry of the live franchises.json in use, as NxLiveChannelsKeyPart does.
+function NxLiveFranchisesKeyPart(store as Dynamic) as String
+    if store = invalid then return ""
+    v = store.Read("version")
+    if v = "" then return ""
+    return "+f" + v
 end function
 
 ' What the cache keys carry of the live copy in use: its version when one is cached, so a new copy

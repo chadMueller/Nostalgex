@@ -209,10 +209,10 @@ sub NxClSwiftCases(r as Object, config as Object, defs as Object)
     ' With the FRANCHISES package off nothing folds here (upstream folds into
     ' found franchises even then; docs/PORTING.md), so every collection is
     ' listed and the switched-on ones air: the two movie series in their own
-    ' franchise block from CH 310, the actor set from CH 400.
+    ' franchise block from CH 311, the actor set from CH 400.
     cs = NxCollectionsStep({ channels: NxClStockChannels(t, items), raw: raw, items: items, serverKeys: {}, manifest: invalid, enabledKeys: on })
     NxCheck(r, "package off: no folds", NxClRowIDs(cs), "0:c-wick,0:c-sw,0:c-hanks")
-    NxCheck(r, "package off: three channels", NxClChannelNames(cs) + "|" + NxClChannelNumbers(cs), "JOHN WICK COLLECTION,STAR WARS COLLECTION,TOM HANKS|310,311,400")
+    NxCheck(r, "package off: three channels", NxClChannelNames(cs) + "|" + NxClChannelNumbers(cs), "JOHN WICK COLLECTION,STAR WARS COLLECTION,TOM HANKS|311,312,400")
     NxCheck(r, "package off: name match warns", cs.rows[1].detail, "Exists: " + starWars)
 
     ' testFranchiseCollectionsAndFoundFranchisesInterleaveByName, through the
@@ -233,15 +233,15 @@ sub NxClSwiftCases(r as Object, config as Object, defs as Object)
     ]
     onSplit = NxCollectionKeySet(["0:c-pad", "0:c-hanks"])
     pkgOff = NxCollectionsStep({ channels: [], raw: rawSplit, items: lib, serverKeys: {}, manifest: invalid, enabledKeys: onSplit })
-    NxCheck(r, "switch: package off, the collection starts the block", NxClNumbersAndIDs(pkgOff), "PADDINGTON TRILOGY=franchises CH 310 id 1010000;TOM HANKS=custom CH 400 id 1020000")
+    NxCheck(r, "switch: package off, the collection starts the block", NxClNumbersAndIDs(pkgOff), "PADDINGTON TRILOGY=franchises CH 311 id 1010000;TOM HANKS=custom CH 400 id 1020000")
     s = NxFgStep(t, lib, NxFranchiseChoices(["dict:JOHN WICK", "dict:THE HUNGER GAMES"], []))
     NxCheck(r, "switch: two found franchises on", NxFgChannelNames(s), "JOHN WICK,THE HUNGER GAMES")
     pkgOn = NxClStep(t, s, lib, rawSplit, onSplit)
-    NxCheck(r, "switch: package on, two found on", NxClNumbersAndIDs(pkgOn), "PADDINGTON TRILOGY=franchises CH 311 id 1010000;TOM HANKS=custom CH 400 id 1020000")
-    NxCheck(r, "switch: the found ones around it", NxClFoundNumbers(pkgOn), "JOHN WICK@310;THE HUNGER GAMES@312")
-    NxCheck(r, "switch: rows show the numbers", NxClRowNumbers(pkgOn), "PADDINGTON TRILOGY@311;TOM HANKS@400")
+    NxCheck(r, "switch: package on, two found on", NxClNumbersAndIDs(pkgOn), "PADDINGTON TRILOGY=franchises CH 312 id 1010000;TOM HANKS=custom CH 400 id 1020000")
+    NxCheck(r, "switch: the found ones around it", NxClFoundNumbers(pkgOn), "JOHN WICK@311;THE HUNGER GAMES@313")
+    NxCheck(r, "switch: rows show the numbers", NxClRowNumbers(pkgOn), "PADDINGTON TRILOGY@312;TOM HANKS@400")
     pkgOn = NxClStep(t, NxFgStep(t, lib, NxFranchiseChoices(["dict:JOHN WICK"], [])), lib, rawSplit, onSplit)
-    NxCheck(r, "switch: one found switched off", NxClNumbersAndIDs(pkgOn) + "|" + NxClFoundNumbers(pkgOn), "PADDINGTON TRILOGY=franchises CH 311 id 1010000;TOM HANKS=custom CH 400 id 1020000|JOHN WICK@310")
+    NxCheck(r, "switch: one found switched off", NxClNumbersAndIDs(pkgOn) + "|" + NxClFoundNumbers(pkgOn), "PADDINGTON TRILOGY=franchises CH 312 id 1010000;TOM HANKS=custom CH 400 id 1020000|JOHN WICK@311")
 
     ' FranchiseCollectionFold step 4: a collection whose name says nothing
     ' folds into a found franchise that already airs most of it.
@@ -353,19 +353,19 @@ end function
 ' ── FranchiseNumberingTests.swift: the franchise block ──────────────────────
 ' Every franchise channel is in the 300s since 1.0.29: found franchises (ids
 ' from 1,000,000) and franchise collections (ids from 1,010,000) share CH
-' 310-399 as one pool, numbered A to Z; other collections own CH 400-499 (ids
+' 311-399 as one pool, numbered A to Z; other collections own CH 400-499 (ids
 ' from 1,020,000). Before: 300-449, 450-499, 500-699, then for a while
-' 310-399, 400-449, 450-499. Transcribed from the Apple TV's
+' 311-399, 400-449, 450-499. Transcribed from the Apple TV's
 ' FranchiseNumberingTests at renumber/franchise-block; XCTest cases, so there
 ' is no JS vector.
 
 sub NxClSplitCases(r as Object)
     ' testRangesSitClearOfEveryShippedNumber / testEachKindHasItsOwnFixedIDBase
-    NxCheck(r, "blocks: found franchises", NxFranchiseNumberBase().ToStr() + "-" + (NxFranchiseNumberBase() + NxFranchiseCapacity() - 1).ToStr() + " from " + NxFranchiseIDBase().ToStr(), "310-399 from 1000000")
-    NxCheck(r, "blocks: franchise collections share it", NxCollectionFranchiseNumberBase().ToStr() + "-" + (NxCollectionFranchiseNumberBase() + NxCollectionFranchiseCapacity() - 1).ToStr() + " from " + NxCollectionFranchiseIDBase().ToStr(), "310-399 from 1010000")
+    NxCheck(r, "blocks: found franchises", NxFranchiseNumberBase().ToStr() + "-" + (NxFranchiseNumberBase() + NxFranchiseCapacity() - 1).ToStr() + " from " + NxFranchiseIDBase().ToStr(), "311-399 from 1000000")
+    NxCheck(r, "blocks: franchise collections share it", NxCollectionFranchiseNumberBase().ToStr() + "-" + (NxCollectionFranchiseNumberBase() + NxCollectionFranchiseCapacity() - 1).ToStr() + " from " + NxCollectionFranchiseIDBase().ToStr(), "311-399 from 1010000")
     NxCheck(r, "blocks: other collections", NxCollectionsNumberBase().ToStr() + "-" + (NxCollectionsNumberBase() + NxCollectionsCapacity() - 1).ToStr() + " from " + NxCollectionsIDBase().ToStr(), "400-499 from 1020000")
 
-    ' testEightySixFranchisesAndTwoFranchiseCollectionsShareCH310Through397
+    ' testEightySixFranchisesAndTwoFranchiseCollectionsShareCH311Through398
     found = []
     for i = 0 to 85
         found.Push(NxClFoundN(i, true, 3))
@@ -377,8 +377,8 @@ sub NxClSplitCases(r as Object)
         NxClCandidate("off", "custom", false)
     ]
     mz = NxCollectionsMaterialize(cands, fb)
-    NxCheck(r, "86 found: 310-395", NxClNumberRange(mz.found) + " " + fb.skipped.ToStr() + " " + mz.overCapFound.ToStr(), "310-395 0 0")
-    NxCheck(r, "86 found: franchise collections after them by name", NxClNumbersOf(mz.channels, "franchises") + " ids " + NxClIDsOf(mz.channels, "franchises"), "396,397 ids 1010000,1010001")
+    NxCheck(r, "86 found: 311-396", NxClNumberRange(mz.found) + " " + fb.skipped.ToStr() + " " + mz.overCapFound.ToStr(), "311-396 0 0")
+    NxCheck(r, "86 found: franchise collections after them by name", NxClNumbersOf(mz.channels, "franchises") + " ids " + NxClIDsOf(mz.channels, "franchises"), "397,398 ids 1010000,1010001")
     NxCheck(r, "86 found: other collections", NxClNumbersOf(mz.channels, "custom") + " ids " + NxClIDsOf(mz.channels, "custom"), "400,401 ids 1020000,1020001")
     NxCheck(r, "86 found: nothing over", NxToStr(mz.overCap), "0")
 
@@ -391,11 +391,11 @@ sub NxClSplitCases(r as Object)
     end for
     NxCheck(r, "found franchises keep their ids", ids.Join(","), "1000000,1000001,1000002")
 
-    ' testFranchiseBlockIsCappedAt399AndKeepsTheBiggestOfBothKinds: 94 found
-    ' (five with 3 films) and two franchise collections (5 and 3 films); the
-    ' six 3-film ones wait, whatever their kind.
+    ' testFranchiseBlockIsCappedAt399AndKeepsTheBiggestOfBothKinds: 93 found
+    ' (five with 3 films) and two franchise collections (5 and 3 films): 95 on,
+    ' six too many for 89 places. The six 3-film ones wait, whatever their kind.
     found = []
-    for i = 0 to 93
+    for i = 0 to 92
         films = 4
         if i < 5 then films = 3
         found.Push(NxClFoundN(i, true, films))
@@ -407,7 +407,7 @@ sub NxClSplitCases(r as Object)
     for each ch in mz.found
         names.Push(ch.name)
     end for
-    NxCheck(r, "franchise block full: 89 found, 310-398", mz.found.Count().ToStr() + " " + NxClNumberRange(mz.found), "89 310-398")
+    NxCheck(r, "franchise block full: 88 found, 311-398", mz.found.Count().ToStr() + " " + NxClNumberRange(mz.found), "88 311-398")
     NxCheck(r, "franchise block full: A to Z", NxClBool(NxClSortedSwift(names)), "true")
     NxCheck(r, "franchise block full: the 3-film ones wait", NxClBool(NxHasValue(names, "FRANCHISE 000") or NxHasValue(names, "FRANCHISE 004")), "false")
     NxCheck(r, "franchise block full: the 5-film collection stays", NxClChannelNamesOf(mz.channels, "franchises") + "@" + NxClNumbersOf(mz.channels, "franchises"), "SAGA-A@399")
@@ -418,12 +418,12 @@ sub NxClSplitCases(r as Object)
     end for
     fb = NxFranchiseBlock(found)
     mz = NxCollectionsMaterialize(cands, fb)
-    NxCheck(r, "franchise block: switching some off frees it", NxToStr(fb.skipped + mz.overCapFound + mz.overCapFranchises) + " " + NxToStr(mz.found.Count() + 2) + " " + NxClNumbersOf(mz.channels, "franchises"), "0 90 398,399")
+    NxCheck(r, "franchise block: switching some off frees it", NxToStr(fb.skipped + mz.overCapFound + mz.overCapFranchises) + " " + NxToStr(mz.found.Count() + 2) + " " + NxClNumbersOf(mz.channels, "franchises"), "0 89 398,399")
 
-    ' testFranchiseCollectionsAloneFillTheBlockAndKeepTheBiggest: 93 on,
+    ' testFranchiseCollectionsAloneFillTheBlockAndKeepTheBiggest: 92 on,
     ' three with 3 films, the rest 5; ties on films go by name, then id.
     cands = []
-    for i = 0 to 92
+    for i = 0 to 91
         films = 5
         if i = 7 or i = 20 or i = 41 then films = 3
         cands.Push(NxClCandidateN("saga-" + Right("0" + i.ToStr(), 2), "franchises", true, films))
@@ -433,8 +433,8 @@ sub NxClSplitCases(r as Object)
     for each ch in mz.channels
         if ch.category = "franchises" then kept.Push(ch.name)
     end for
-    NxCheck(r, "collections alone: 310-399", NxClNumbersOf(mz.channels, "franchises"), NxClSeq(310, 399))
-    NxCheck(r, "collections alone: ids", NxClIDsOf(mz.channels, "franchises"), NxClSeq(1010000, 1010089))
+    NxCheck(r, "collections alone: 311-399", NxClNumbersOf(mz.channels, "franchises"), NxClSeq(311, 399))
+    NxCheck(r, "collections alone: ids", NxClIDsOf(mz.channels, "franchises"), NxClSeq(1010000, 1010088))
     NxCheck(r, "collections alone: the 3-film ones wait", NxClBool(NxHasValue(kept, "SAGA-07") or NxHasValue(kept, "SAGA-20") or NxHasValue(kept, "SAGA-41")), "false")
     NxCheck(r, "collections alone: A to Z", NxClBool(NxClSortedSwift(kept)), "true")
     NxCheck(r, "collections alone: three over, nothing spills", NxToStr(mz.overCapFranchises) + "/" + NxToStr(mz.overCapCustom) + " " + NxClNumbersOf(mz.channels, "custom"), "3/0 ")
@@ -513,12 +513,12 @@ sub NxClSplitCases(r as Object)
     fb = NxFranchiseBlock(found)
     fr = { channels: fb.channels, kept: fb.kept, found: [] }
     cs = NxCollectionsStep({ channels: [], raw: raw, items: lib, serverKeys: {}, manifest: invalid, enabledKeys: NxCollectionKeySet(["0:wick", "0:hanks"]), franchise: fr, franchiseBundleIDs: [], defs: [] })
-    NxCheck(r, "split step: channels", NxClChannelNames(cs) + "|" + NxClChannelNumbers(cs), "JOHN WICK,TOM HANKS|312,400")
+    NxCheck(r, "split step: channels", NxClChannelNames(cs) + "|" + NxClChannelNumbers(cs), "JOHN WICK,TOM HANKS|313,400")
     rows = []
     for each row in cs.rows
         rows.Push(row.title + "=" + NxToStr(row.category) + "@" + NxClOrNull(row.channelNumber))
     end for
-    NxCheck(r, "split step: rows", rows.Join(";"), "JOHN WICK=franchises@312;TOM HANKS=custom@400;TOM HANKS TOO=custom@null")
+    NxCheck(r, "split step: rows", rows.Join(";"), "JOHN WICK=franchises@313;TOM HANKS=custom@400;TOM HANKS TOO=custom@null")
     NxCheck(r, "split step: overCap by block", NxToStr(cs.overCapFranchises) + "/" + NxToStr(cs.overCapCustom), "0/0")
 end sub
 
@@ -693,7 +693,7 @@ end function
 ' ── Fixtures, as CollectionShowsTests.swift has them ────────────────────────
 
 function NxClFilm(key as String, title as String) as Object
-    return { ratingKey: key, serverIndex: "", title: title, type: "movie", duration: 100, librarySource: "movie", genres: [] }
+    return { ratingKey: key, serverIndex: "", title: title, type: "movie", duration: 240, librarySource: "movie", genres: [] }
 end function
 
 ' `count` episodes of one show, keys "<showKey>-e<n>".
