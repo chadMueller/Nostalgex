@@ -19,6 +19,21 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Half-done.** The web, Roku and Android franchise code has the same `keepAll` gate and needs the same filter. No device run; the guide change is layout only.
 
+## 2026-12-10 (web tuner and Docker: the franchise freeze's first build keeps only what had a channel)
+
+**Shipped.** Nothing. Branch `web/franchise-freeze-fix`, local only, for the release wave after Dec 23 (hosted tuner on the push, Docker tuner 1.0.26).
+
+**Why.** Port of the Apple TV 1.0.36 fix for a bot review finding on #363. The first build after the update (`keepAll`) keeps every franchise on the gate it was built under, but `build` used the shows rule, which 1.0.35 did not have (3+ films only). The one-time freeze writes STAR TREK down as on, so one Star Trek film and four Picard episodes (5 hours) got CH 311, and the number kept it for good. Reproduced first: `scripts/nostalgex-franchise-lineup-smoke.mjs` got `[311]` and `f:dict:STAR TREK` in the number map where it expected none.
+
+**Changed.**
+- `scripts/nostalgex-franchise-builder.js`: `keepingOnlyWhatHadAChannel(groupings, { definitions, keepAll, kept })`, the Swift function of the same name. In the `keepAll` build only, it drops a dynamic grouping under 3 films that is not kept and would not make 12 hours. `build` and `scripts/franchise-golden.json` are unchanged.
+- `scripts/nostalgex-franchise-lineup.js`: `build` runs it on the builder's answer. `plex-tuner.html` already goes through it, so the page is unchanged.
+- The smoke file has four new checks: the small franchise gets no number on the first build, it stays off afterwards, three short films are still kept (they had a channel), and a franchise that reaches 12 hours is still built.
+
+**Synced freeze marks.** Nothing to change. The hosted tuner keeps every franchise setting in the browser (localStorage, no account, no cloud). The Docker tuner's shared lineup file already carries `nostalgex_frozen_franchise_choices` (the marks) with the switches. Unlike the Apple TV it shares `nostalgex_franchise_defaults_frozen` too, since one container holds one lineup.
+
+**Half-done.** Roku (`roku/source/franchise/FranchiseBuilder.brs`) and Android (`FranchiseBuilder.kt`) have the same `keepAll` gate and need the same filter.
+
 ## 2026-12-10 (blog: gifts for Plex users)
 
 **Why.** Today's post: gifts for someone who already keeps a Plex, Jellyfin or Emby library. Pair a Roku stick or an Apple TV with the free Nostalgex app, or give a Plex Pass. The copy was already approved (`draft: false`, date 2026-12-10); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
