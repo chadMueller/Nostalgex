@@ -34,6 +34,14 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Half-done.** Roku (`roku/source/franchise/FranchiseBuilder.brs`) and Android (`FranchiseBuilder.kt`) have the same `keepAll` gate and need the same filter.
 
+## 2026-12-10 (Roku 1.0.17 candidate: the first build keeps only what had a channel)
+
+**Shipped.** Nothing. Branch `roku/1.0.17-candidate`, local only, for the release wave after Dec 23.
+
+**Port of Apple TV 1.0.36 `c0f7af36` (bot review on #363).** The first build after the update (`keepAll`) let a small curated franchise through on the shows rule, which 1.0.35 did not have (3+ films only). The one-time freeze writes STAR TREK down as on, so one film and four Picard episodes got a number and the number kept it for good. Reproduced first: `tests/FranchiseGuideTests.brs` "small found" failed 3 checks on main (got CH 311 and a saved number). `NxFranchiseKeepingOnlyWhatHadAChannel` (`source/franchise/FranchiseBuilder.brs`) drops, in that build only, a dynamic grouping under 3 films that is not kept and would not make 12 hours; `NxFranchiseStep` applies it after `NxFranchiseBuild`, whose `keepAll` the golden file pins with the shows rule, so the vectors are unchanged. Controls in the same test: three films keep their channel, and a franchise the viewer already holds a number for is kept.
+
+**Freeze marks sync.** Not applicable: the Roku has no preference sync of any kind (the franchise choices and the freeze's `frozen` list live in this TV's registry only). Nothing changed.
+
 ## 2026-12-10 (blog: gifts for Plex users)
 
 **Why.** Today's post: gifts for someone who already keeps a Plex, Jellyfin or Emby library. Pair a Roku stick or an Apple TV with the free Nostalgex app, or give a Plex Pass. The copy was already approved (`draft: false`, date 2026-12-10); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
