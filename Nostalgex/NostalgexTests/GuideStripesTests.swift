@@ -318,20 +318,13 @@ final class GuideStripesTests: XCTestCase {
         XCTAssertEqual(GuideStripes.labels(groups: g, rowPitch: pitch, leading: 0, offset: 0, viewport: 463).count, 1)
     }
 
-    /// The stripe takes the slot at the left of the rows and nothing else. The slot is what is left of the
-    /// header's width (the channel heading plus four time columns and their lead-ins, 1988 pt on a 1920 pt screen whatever the column's width)
-    /// once the row's content is centred in it. The live and the focused row have the wider accent bar, so
-    /// they leave the least: 29.5 pt.
+    /// The stripe takes the slot at the left of the rows and nothing else (`GuideGridGeometry.stripeSlot`), on every
+    /// row: the live and the focused row's wider accent bar comes out of the channel column, not the slot.
     func testTheStripeFitsTheSlotOnEveryRow() {
-        let screen: CGFloat = 1920, channelColumn: CGFloat = 340
-        let programs = screen - channelColumn
-        let headerWidth = channelColumn + 12 + 4 * (programs / 4 + 14)
+        XCTAssertLessThan(GuideStripes.stripeWidth, GuideGridGeometry.stripeSlot)
         for accent: CGFloat in [4, 8] {
-            let content = accent + channelColumn + 1 + programs
-            let slot = (headerWidth - content) / 2
-            XCTAssertLessThan(GuideStripes.stripeWidth, slot, "accent \(accent)")
+            XCTAssertEqual(accent + GuideGridGeometry.channelColumnWidth(accentWidth: accent), GuideGridGeometry.channelColumn)
         }
-        XCTAssertEqual((headerWidth - (8 + channelColumn + 1 + programs)) / 2, 29.5, accuracy: 0.01)
     }
 
     // MARK: The viewer's own collections (Discord, 2026-12-08)
