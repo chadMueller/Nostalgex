@@ -42,6 +42,21 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Freeze marks sync.** Not applicable: the Roku has no preference sync of any kind (the franchise choices and the freeze's `frozen` list live in this TV's registry only). Nothing changed.
 
+## 2026-12-10 (Android release 18 candidate: release 17's crashes, and the franchise freeze port)
+
+**Shipped.** Nothing. Branch `android/release-18-candidate`, local only, for the wave after Dec 23. It is main plus release 18's start commit (versionCode 18, the two logging additions) plus the fixes below.
+
+**Release 17 in Play vitals (28 days, one tester each, Android 14).** Read from the console, read only.
+- **ANR, `DailyManifest.packLineupDay`, Chromecast with Google TV.** The main thread was in `DailyManifest.setEpisodeOrder` (Settings > CHANNELS > EPISODE ORDER, the key handler) waiting for the engine's lock; a worker held it in `packLineupDay`, started by the viewer's earlier press (`AppModel.cycleEpisodeOrder` > `rebuildSchedules`). The setter was `@Synchronized`, so a press during a pack blocked the UI thread. Fixed: the order is a volatile field, and the lineup memo's key carries it, so a memo made under the old order is not reused. Test first (`EpisodeOrderLockTest`): a pack held open, the setter waited past 2 s on main; it returns at once now. Not reproduced on a Chromecast; a pack of 65 channels takes 0.04 to 0.3 s on the Mac, and the trace shows more than 5 s there. Still open: any other main-thread call into the engine (`Lineup.tune`, `next`) can wait the same way while a rebuild runs.
+- **SIGSEGV in `/vendor/lib/egl/libGLES.so` (`rtk_video_decompress_plane`), Sony BRAVIA VU3 4K.** Realtek's GL driver, on the RenderThread, called from `eglCreateImageKHR` by hwui while it imports a video buffer for a TextureView (`DeferredLayerUpdater::apply`). Our code is not on the stack. The tuner's 4:3 box is a TextureView (`player_texture.xml`; full screen is a SurfaceView). Not changed: no Sony to prove a SurfaceView swap on, and a SurfaceView ignores the box's clip.
+- **OutOfMemoryError, `StateFlowSlot.awaitPending`, same Sony.** The main thread's own small allocation failed, so the heap was full when Compose ran; the trace does not say what filled it. Not changed. Engine heap measured on the JVM with a synthetic library: 22 MiB of items and 35 MiB with the lineup built at 11,800 titles, 60 MiB at 20,000 (a measure of the engine's share, not the app's).
+
+**Franchise freeze (ports Apple TV c0f7af36).** `FranchiseBuilder.keepingOnlyWhatHadAChannel`: in the first build after the update (`keepAll`), a dynamic franchise under 3 films that is not kept and would not make 12 hours is dropped, so the former-defaults freeze no longer gives one Star Trek film and four Picard episodes CH 311 for good. Test first (`FranchiseFirstBuildKeepsOnlyWhatHadAChannelTest`, failed on main), with the control: three films keep their channel. `build()` and the golden files are unchanged. The other half of that commit (the freeze marks in iCloud sync) needs no Android change: Android has no live sync between TVs, and `nostalgex_franchise_freeze_on` is already one of the 16 keys the Auto Backup mirror carries (`SyncedPreferences`, 5b786102).
+
+**R8.** Play warns obfuscation is at 0% (fix by Feb 2027). A scratch build with `isMinifyEnabled` and `isShrinkResources` on and no project rules finished clean (no missing-rules report, release APK 10.3 MB). Not enabled: it needs a device walk of a minified build first (see the report).
+
+**Tests.** Engine 722, app 55, 0 failures; `lintRelease` and `assembleDebug` pass.
+
 ## 2026-12-10 (blog: gifts for Plex users)
 
 **Why.** Today's post: gifts for someone who already keeps a Plex, Jellyfin or Emby library. Pair a Roku stick or an Apple TV with the free Nostalgex app, or give a Plex Pass. The copy was already approved (`draft: false`, date 2026-12-10); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
