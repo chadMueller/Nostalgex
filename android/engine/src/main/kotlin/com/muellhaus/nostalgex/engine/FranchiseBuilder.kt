@@ -362,6 +362,31 @@ object FranchiseBuilder {
         return kept && (films >= minimumFilms || showsRule)
     }
 
+    /**
+     * The first build after the update (`keepAll`) keeps every franchise on the gate it was built under, so it should build what
+     * release 17 built. 17 built a franchise with no stock channel from 3+ films only; the shows rule came with 18. So a dynamic
+     * grouping under 3 films, not kept, that would not make a new channel today (12 hours) never had a channel: it is dropped here.
+     * Without this the one-time former-defaults freeze gave a small curated franchise (STAR TREK from one film and one short show,
+     * which the freeze writes down as on) a number, and the number kept it for good (bot review on #363). Applied after [build],
+     * whose `keepAll` the golden file pins with the shows rule. Mirrors `FranchiseChannelBuilder.keepingOnlyWhatHadAChannel`
+     * (Apple TV 1.0.36, c0f7af36).
+     */
+    fun keepingOnlyWhatHadAChannel(
+        groupings: List<FranchiseGrouping>, keepAll: Boolean, kept: Set<String>, definitions: List<FranchiseDefinition>,
+        minimumFilms: Int = DEFAULT_MINIMUM_FILMS,
+    ): List<FranchiseGrouping> {
+        if (!keepAll) return groupings
+        return groupings.filter { g ->
+            if (g.placement !is FranchisePlacement.Dynamic || g.movies.size >= minimumFilms) return@filter true
+            val def = if (g.fromDictionary) definitions.firstOrNull { it.canonicalName == g.name } else null
+            if (g.stableID in kept || (def?.tmdbCollectionIDs ?: emptyList()).any { "tmdb:$it" in kept }) return@filter true
+            dynamicQualifies(
+                films = g.movies.size, shows = distinctShowCount(g.tvItems), minutes = runtimeMinutes(g.movies, g.tvItems),
+                curated = def != null && !def.studioRuled, kept = false, minimumFilms = minimumFilms,
+            )
+        }
+    }
+
     /** Distinct shows by explicit title key. Mirrors `distinctShowCount`. */
     fun distinctShowCount(tvItems: List<MediaItem>): Int = tvItems.mapTo(HashSet()) { explicitTitleKey(it.title) }.size
 

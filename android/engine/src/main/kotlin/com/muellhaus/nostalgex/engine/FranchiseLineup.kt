@@ -415,12 +415,15 @@ object FranchiseLineup {
         // Music videos live in a movie-typed library and are never franchise films.
         val movies = items.filter { it.type == "movie" && it.librarySource.ifEmpty { "movie" } == "movie" }
         val tvItems = items.filter { it.type == "episode" }
-        val groupings = FranchiseBuilder.build(
+        val kept = numberMap.keys.filter { it.startsWith("f:") }.mapTo(HashSet()) { it.substring(2) }
+        val built = FranchiseBuilder.build(
             movies, tvItems, definitions, stockChannels.filter { it.id in bundleChannelIDs }.map { it.id }, enrichmentFor = enrichmentFor,
             // A franchise holding a static number is a channel the viewer has: it keeps the old gate (1.0.36).
-            kept = numberMap.keys.filter { it.startsWith("f:") }.mapTo(HashSet()) { it.substring(2) },
+            kept = kept,
             keepAll = keepAll,
         )
+        // The first build after the update keeps only what had a channel before (FranchiseBuilder.keepingOnlyWhatHadAChannel).
+        val groupings = FranchiseBuilder.keepingOnlyWhatHadAChannel(built, keepAll, kept, definitions)
         val found = foundFromGroupings(groupings, enabledIDs, disabledIDs, definitions)
 
         // The union is only made while the package is on. The fold then reads the pools as they air.
