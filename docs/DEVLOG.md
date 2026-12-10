@@ -9,12 +9,12 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.**
 - `content/blog/gifts-for-plex-users.md`: added exactly as approved. Copy was not rewritten.
-- `scripts/media-sizes.json`: header.webp and guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. These are the 16:9 and social-card spec, not a measure: every R2 URL returned 404. Re-run `npm run media:measure` once the files are up. Images stay on R2; none committed.
+- `scripts/media-sizes.json`: header.webp and guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. All three are on R2, return 200 and measure as listed. Images stay on R2; none committed.
 - `npm run blog:render` wrote twenty live posts into `public/sitemap.xml`, including `/blog/gifts-for-plex-users` with lastmod 2026-12-10. `/blog` lastmod is 2026-12-10.
 
-**Half-done.** Screenshots are not on R2. Needed: (a) header.webp and cover.jpg, the Nostalgex guide full screen, full uncropped 16:9, real library on screen, hero and social card; (b) guide.webp, same guide frame is fine, used in the "gift that makes their library feel like cable" section; optional (c) roku-and-apple-tv-guide.webp, side by side of two full uncropped current guide screenshots. Destination: https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/gifts-for-plex-users/. Not opened against the production URL.
+**Screenshots.** Taken from the Apple TV simulator on 1.0.35 with a real Plex library. header.webp and cover.jpg are CH 190 HOLIDAZE in the TIS THE SEASON bundle (the cover is trimmed at the bottom to 1200x630), guide.webp is CH 4 SAT MORNING CARTOONS. The optional Roku and Apple TV side by side was dropped: the Roku screenshot tool does not capture the video window.
 
-**Next.** Hold merge until screenshots are in and Chad OKs.
+**Next.** Nothing open.
 
 ## 2026-12-09 (Android: the franchise migration survives a crash and a restored backup)
 
