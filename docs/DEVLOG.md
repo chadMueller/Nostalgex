@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-10 (blog: gifts for Plex users)
+
+**Why.** Today's post: gifts for someone who already keeps a Plex, Jellyfin or Emby library. Pair a Roku stick or an Apple TV with the free Nostalgex app, or give a Plex Pass. The copy was already approved (`draft: false`, date 2026-12-10); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/gifts-for-plex-users.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp and guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. All three are on R2, return 200 and measure as listed. Images stay on R2; none committed.
+- `npm run blog:render` wrote twenty live posts into `public/sitemap.xml`, including `/blog/gifts-for-plex-users` with lastmod 2026-12-10. `/blog` lastmod is 2026-12-10.
+
+**Screenshots.** Taken from the Apple TV simulator on 1.0.35 with a real Plex library. header.webp and cover.jpg are CH 190 HOLIDAZE in the TIS THE SEASON bundle (the cover is trimmed at the bottom to 1200x630), guide.webp is CH 4 SAT MORNING CARTOONS. The optional Roku and Apple TV side by side was dropped: the Roku screenshot tool does not capture the video window.
+
+**Next.** Nothing open.
+
 ## 2026-12-09 (Android: the franchise migration survives a crash and a restored backup)
 
 **Why.** Two review findings on #361, both read from the code, neither in a shipped build. Each was reproduced with a unit test that fails on the code before this change.
