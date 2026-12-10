@@ -5,7 +5,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-10 (Apple TV 1.0.36 prep: the guide's now line, and two franchise freeze gaps)
 
-**Shipped.** Nothing. Branch `appletv/1.0.36`, local only, for the release wave after Dec 23.
+**Shipped.** On main via PR #366. Not in a store build yet.
 
 **Now line.** On 1.0.35 the blue now line and the header's times sat left of the programme cells, so a show that had just started looked as if it hadn't. Measured on the simulator (demo guide, 1920 pt): the header's paddings sat outside its frames, so it was 68 pt wider than the screen and the whole guide grew to 1988 pt. The rows were centred in that, 31.5 pt to the right. Header ticks ran every 409 pt from 352, cells every 395 pt from 376.5, and the now line was placed from a flat 340 pt column: 38 pt (about 3 minutes) left of the cells. The 4:00 tick was 24.5 pt left of the 4:00 cell edge. The live row's cells sat 2 pt right of the others. Same numbers with and without the package stripe, so the stripe was not the cause.
 - `GuideGridGeometry` is the one place for the columns: stripe slot 31.5, channel column 344 with its accent bar, divider 1, and the two hours fill the rest of the screen. Header, rows and now line all read it. The accent bar comes out of the channel column, so every row's programmes start at 376.5.
@@ -17,11 +17,11 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Tests.** The two new tests failed on main first (8 failures), then pass. Focused run: PreferenceSync (both classes), FranchiseNumbering, FranchiseSettings, FranchiseGolden, FranchiseChannel, GuideStripes, GuideGridGeometry: 147, 0 failures.
 
-**Half-done.** The web, Roku and Android franchise code has the same `keepAll` gate and needs the same filter. No device run; the guide change is layout only.
+**Half-done.** The web, Roku and Android ports are in the same PR. No device run; the guide change is layout only.
 
 ## 2026-12-10 (web tuner and Docker: the franchise freeze's first build keeps only what had a channel)
 
-**Shipped.** Nothing. Branch `web/franchise-freeze-fix`, local only, for the release wave after Dec 23 (hosted tuner on the push, Docker tuner 1.0.26).
+**Shipped.** On main via PR #366, so the hosted tuner has it. Docker gets it with its next tag.
 
 **Why.** Port of the Apple TV 1.0.36 fix for a bot review finding on #363. The first build after the update (`keepAll`) keeps every franchise on the gate it was built under, but `build` used the shows rule, which 1.0.35 did not have (3+ films only). The one-time freeze writes STAR TREK down as on, so one Star Trek film and four Picard episodes (5 hours) got CH 311, and the number kept it for good. Reproduced first: `scripts/nostalgex-franchise-lineup-smoke.mjs` got `[311]` and `f:dict:STAR TREK` in the number map where it expected none.
 
@@ -32,11 +32,11 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Synced freeze marks.** Nothing to change. The hosted tuner keeps every franchise setting in the browser (localStorage, no account, no cloud). The Docker tuner's shared lineup file already carries `nostalgex_frozen_franchise_choices` (the marks) with the switches. Unlike the Apple TV it shares `nostalgex_franchise_defaults_frozen` too, since one container holds one lineup.
 
-**Half-done.** Roku (`roku/source/franchise/FranchiseBuilder.brs`) and Android (`FranchiseBuilder.kt`) have the same `keepAll` gate and need the same filter.
+**Half-done.** Nothing for this fix: the Roku and Android ports are in the same PR.
 
 ## 2026-12-10 (Roku 1.0.17 candidate: the first build keeps only what had a channel)
 
-**Shipped.** Nothing. Branch `roku/1.0.17-candidate`, local only, for the release wave after Dec 23.
+**Shipped.** On main via PR #366. Not in a Roku store build yet.
 
 **Port of Apple TV 1.0.36 `c0f7af36` (bot review on #363).** The first build after the update (`keepAll`) let a small curated franchise through on the shows rule, which 1.0.35 did not have (3+ films only). The one-time freeze writes STAR TREK down as on, so one film and four Picard episodes got a number and the number kept it for good. Reproduced first: `tests/FranchiseGuideTests.brs` "small found" failed 3 checks on main (got CH 311 and a saved number). `NxFranchiseKeepingOnlyWhatHadAChannel` (`source/franchise/FranchiseBuilder.brs`) drops, in that build only, a dynamic grouping under 3 films that is not kept and would not make 12 hours; `NxFranchiseStep` applies it after `NxFranchiseBuild`, whose `keepAll` the golden file pins with the shows rule, so the vectors are unchanged. Controls in the same test: three films keep their channel, and a franchise the viewer already holds a number for is kept.
 
@@ -44,7 +44,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-10 (Android release 18 candidate: release 17's crashes, and the franchise freeze port)
 
-**Shipped.** Nothing. Branch `android/release-18-candidate`, local only, for the wave after Dec 23. It is main plus release 18's start commit (versionCode 18, the two logging additions) plus the fixes below.
+**Shipped.** The fixes below are on main via PR #366. Not in a Play build yet.
 
 **Release 17 in Play vitals (28 days, one tester each, Android 14).** Read from the console, read only.
 - **ANR, `DailyManifest.packLineupDay`, Chromecast with Google TV.** The main thread was in `DailyManifest.setEpisodeOrder` (Settings > CHANNELS > EPISODE ORDER, the key handler) waiting for the engine's lock; a worker held it in `packLineupDay`, started by the viewer's earlier press (`AppModel.cycleEpisodeOrder` > `rebuildSchedules`). The setter was `@Synchronized`, so a press during a pack blocked the UI thread. Fixed: the order is a volatile field, and the lineup memo's key carries it, so a memo made under the old order is not reused. Test first (`EpisodeOrderLockTest`): a pack held open, the setter waited past 2 s on main; it returns at once now. Not reproduced on a Chromecast; a pack of 65 channels takes 0.04 to 0.3 s on the Mac, and the trace shows more than 5 s there. Still open: any other main-thread call into the engine (`Lineup.tune`, `next`) can wait the same way while a rebuild runs.
@@ -53,7 +53,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Franchise freeze (ports Apple TV c0f7af36).** `FranchiseBuilder.keepingOnlyWhatHadAChannel`: in the first build after the update (`keepAll`), a dynamic franchise under 3 films that is not kept and would not make 12 hours is dropped, so the former-defaults freeze no longer gives one Star Trek film and four Picard episodes CH 311 for good. Test first (`FranchiseFirstBuildKeepsOnlyWhatHadAChannelTest`, failed on main), with the control: three films keep their channel. `build()` and the golden files are unchanged. The other half of that commit (the freeze marks in iCloud sync) needs no Android change: Android has no live sync between TVs, and `nostalgex_franchise_freeze_on` is already one of the 16 keys the Auto Backup mirror carries (`SyncedPreferences`, 5b786102).
 
-**R8.** Play warns obfuscation is at 0% (fix by Feb 2027). A scratch build with `isMinifyEnabled` and `isShrinkResources` on and no project rules finished clean (no missing-rules report, release APK 10.3 MB). Not enabled: it needs a device walk of a minified build first (see the report).
+**R8.** Play warns obfuscation is at 0% (fix by Feb 2027). A scratch build with `isMinifyEnabled` and `isShrinkResources` on and no project rules finished clean (no missing-rules report, release APK 10.3 MB). Not enabled: it needs a device walk of a minified build first.
 
 **Tests.** Engine 722, app 55, 0 failures; `lintRelease` and `assembleDebug` pass.
 
