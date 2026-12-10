@@ -585,7 +585,8 @@ class AppState {
     )
     /// Ids the one-time former-defaults freeze (`migrateFranchiseDefaultsIfNeeded`) wrote into `enabledFranchiseIDs`,
     /// not the viewer. They keep a found franchise on, but never switch on a short stock classic: only the viewer's
-    /// own switch does (2026-12-09). A viewer's choice for an id drops it from here. This TV only, not synced.
+    /// own switch does (2026-12-09). A viewer's choice for an id drops it from here. Synced with the switches
+    /// (`PreferenceSync.franchiseFreezeOnKey`), so a second Apple TV reads the freeze's ons the same way.
     var franchiseFreezeOnIDs: Set<String> = AppState.underUnitTests ? [] : Set(
         AppDefaults.standard.stringArray(forKey: AppState.franchiseFreezeOnKey) ?? []
     )

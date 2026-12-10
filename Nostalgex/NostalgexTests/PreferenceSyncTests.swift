@@ -496,6 +496,71 @@ final class PreferenceSyncAppStateTests: XCTestCase {
         XCTAssertEqual(UserDefaults.standard.stringArray(forKey: AppState.disabledFranchisesKey), ["dict:STAR TREK"])
     }
 
+    /// Bot review on #363. The one-time former-defaults freeze writes STAR TREK, FAST & FURIOUS and JASON BOURNE down
+    /// as on and marks them (`franchiseFreezeOnIDs`): a mark keeps a short stock classic off. The switches go to
+    /// iCloud, so the mark has to go with them, or a second Apple TV reads the freeze's on as the viewer's own and
+    /// airs a short classic the first TV keeps off.
+    func testTheFreezeMarkTravelsWithTheFranchiseSwitches() throws {
+        let suiteName = "PreferenceSyncAppStateTests-\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+        suite.set(["nostalgex"], forKey: PreferenceSync.enabledBundlesKey)   // TV A: an install from before 1.0.36
+        let formerDefaults = ["dict:FAST & FURIOUS", "dict:JASON BOURNE", "dict:STAR TREK"]
+        let markKey = AppState.franchiseFreezeOnKey
+
+        state.enabledFranchiseIDs = []
+        state.disabledFranchiseIDs = []
+        state.migrateFranchiseDefaultsIfNeeded(defaults: suite)
+        XCTAssertEqual(store.values[PreferenceSync.enabledFranchisesKey] as? [String], formerDefaults)
+        XCTAssertEqual(store.values[markKey] as? [String], formerDefaults, "the freeze mark goes to iCloud with the switches")
+
+        // TV B, same household: a stock STAR TREK this library fills for only 8 hours, and TV A's values arriving.
+        UserDefaults.standard.set(true, forKey: PreferenceSync.syncEnabledKey)
+        let storeB = InMemoryKeyValueStore()
+        let syncB = PreferenceSync(cloud: storeB, defaults: .standard, observeNotifications: false, keys: PreferenceSync.syncedKeys)
+        let tvB = AppState(preferenceSync: syncB)
+        tvB.enabledFranchiseIDs = []
+        tvB.disabledFranchiseIDs = []
+        tvB.franchiseFreezeOnIDs = []
+        tvB.bundles = [ChannelBundle(id: AppState.franchisesBundleID, name: "FRANCHISES", description: nil,
+                                     channelIDs: [107], activeMonths: nil, enabled: true)]
+        tvB.enabledBundleIDs = [AppState.franchisesBundleID]
+        var trek = Channel(id: 107, number: 306, name: "STAR TREK", color: .blue, category: "franchise",
+                           rules: ChannelRules(titleContains: ["Star Trek"]), timeRestrictions: nil, minItems: 3)
+        trek.itemPool = ["Star Trek", "Star Trek Into Darkness"].enumerated().map { i, title in
+            PlexMediaItem(id: "st\(i)", title: title, artist: nil, episodeTitle: nil, seTag: nil, summary: "", year: 2009,
+                          originallyAvailableAt: nil, contentRating: nil, duration: 240, ratingKey: "st\(i)", partKey: nil,
+                          container: nil, videoCodec: nil, audioCodec: nil, videoProfile: nil, bitrate: nil, genres: [],
+                          rating: 0, userRating: 0, type: .movie, thumb: nil, art: nil, viewCount: 0, addedAt: 0,
+                          studio: nil, tmdbID: "st\(i)", imdbID: nil, librarySource: .movie)
+        }
+        tvB.allChannels = [trek]
+        tvB.applyBundleFilter()
+        XCTAssertFalse(tvB.channels.contains { $0.id == 107 }, "short and never switched on: off")
+
+        let arriving = [PreferenceSync.enabledFranchisesKey, PreferenceSync.disabledFranchisesKey, markKey]
+        // Both TVs share this process's defaults: clear TV A's copy so TV B starts from its own (empty) choices.
+        for key in arriving { UserDefaults.standard.removeObject(forKey: key) }
+        for key in arriving { storeB.values[key] = store.values[key] }
+        syncB.handleExternalChange(reason: NSUbiquitousKeyValueStoreServerChange, changedKeys: arriving)
+
+        XCTAssertEqual(tvB.enabledFranchiseIDs, Set(formerDefaults))
+        XCTAssertEqual(tvB.franchiseFreezeOnIDs, Set(formerDefaults), "TV B knows they are the freeze's, not the viewer's")
+        XCTAssertFalse(tvB.channels.contains { $0.id == 107 }, "TV B keeps the short classic off, like TV A")
+
+        // The viewer's own switch on TV B travels back and clears the mark on TV A.
+        tvB.franchiseFreezeOnIDs.remove("dict:STAR TREK")
+        tvB.saveFranchisePreferences()
+        XCTAssertEqual(storeB.values[markKey] as? [String], ["dict:FAST & FURIOUS", "dict:JASON BOURNE"])
+        store.values[markKey] = storeB.values[markKey]
+        sync.handleExternalChange(reason: NSUbiquitousKeyValueStoreServerChange, changedKeys: [markKey])
+        XCTAssertEqual(state.franchiseFreezeOnIDs, ["dict:FAST & FURIOUS", "dict:JASON BOURNE"])
+
+        // The once-per-install flag stays on each TV: a TV from before 1.0.36 joining a household whose other TV is
+        // new must still run its own freeze, or it would lose those channels.
+        XCTAssertFalse(PreferenceSync.syncedKeys.contains(AppState.franchiseDefaultsFrozenKey))
+    }
+
     // MARK: Behaviour once on
 
     func testLocalChangesGoToICloudThroughTheExistingDidSets() {

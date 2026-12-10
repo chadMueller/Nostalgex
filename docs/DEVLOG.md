@@ -3,6 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-10 (Apple TV 1.0.36 prep: the guide's now line, and two franchise freeze gaps)
+
+**Shipped.** Nothing. Branch `appletv/1.0.36`, local only, for the release wave after Dec 23.
+
+**Now line.** On 1.0.35 the blue now line and the header's times sat left of the programme cells, so a show that had just started looked as if it hadn't. Measured on the simulator (demo guide, 1920 pt): the header's paddings sat outside its frames, so it was 68 pt wider than the screen and the whole guide grew to 1988 pt. The rows were centred in that, 31.5 pt to the right. Header ticks ran every 409 pt from 352, cells every 395 pt from 376.5, and the now line was placed from a flat 340 pt column: 38 pt (about 3 minutes) left of the cells. The 4:00 tick was 24.5 pt left of the 4:00 cell edge. The live row's cells sat 2 pt right of the others. Same numbers with and without the package stripe, so the stripe was not the cause.
+- `GuideGridGeometry` is the one place for the columns: stripe slot 31.5, channel column 344 with its accent bar, divider 1, and the two hours fill the rest of the screen. Header, rows and now line all read it. The accent bar comes out of the channel column, so every row's programmes start at 376.5.
+- After, same walk: guide 1920 pt, ticks at 376.5, 762.5, 1148.5, 1534; cells from 376.5; the now line on the cell scale (within 1.6 pt, the line's own refresh). The whole window is on screen now (the last 2.8 minutes used to run off the right edge); a half hour is 386 pt, was 395. Channel names did not move.
+
+**Freeze marks in iCloud (bot review on #363).** The former-defaults freeze marks what it switched on (`franchiseFreezeOnIDs`) so a short stock classic stays off, but only the switches were synced. Reproduced in a test: a second Apple TV took STAR TREK as the viewer's own on and aired a short STAR TREK the first TV kept off. `nostalgex_franchise_freeze_on` is now a synced key and arrives with the switches. The once-per-install flag stays per TV: a TV from before 1.0.36 joining a household whose other TV is new must still run its own freeze.
+
+**Small curated franchise kept by the freeze (bot review on #363).** The first build after the update (`keepAll`) let a curated franchise through on the shows rule, which 1.0.35 did not have (3+ films only). With STAR TREK written down as on by the freeze, one film and one short show got CH 311 and kept it for good. Reproduced in a test. `FranchiseChannelBuilder.keepingOnlyWhatHadAChannel` drops, in that build only, a dynamic franchise under 3 films that is not kept and would not make 12 hours. `build` and the golden file are unchanged.
+
+**Tests.** The two new tests failed on main first (8 failures), then pass. Focused run: PreferenceSync (both classes), FranchiseNumbering, FranchiseSettings, FranchiseGolden, FranchiseChannel, GuideStripes, GuideGridGeometry: 147, 0 failures.
+
+**Half-done.** The web, Roku and Android franchise code has the same `keepAll` gate and needs the same filter. No device run; the guide change is layout only.
+
 ## 2026-12-10 (blog: gifts for Plex users)
 
 **Why.** Today's post: gifts for someone who already keeps a Plex, Jellyfin or Emby library. Pair a Roku stick or an Apple TV with the free Nostalgex app, or give a Plex Pass. The copy was already approved (`draft: false`, date 2026-12-10); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
