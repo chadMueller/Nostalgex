@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-10 (blog: gifts for Plex users)
+
+**Why.** Today's post: gifts for someone who already keeps a Plex, Jellyfin or Emby library. Pair a Roku stick or an Apple TV with the free Nostalgex app, or give a Plex Pass. The copy was already approved (`draft: false`, date 2026-12-10); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/gifts-for-plex-users.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp and guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. These are the 16:9 and social-card spec, not a measure: every R2 URL returned 404. Re-run `npm run media:measure` once the files are up. Images stay on R2; none committed.
+- `npm run blog:render` wrote twenty live posts into `public/sitemap.xml`, including `/blog/gifts-for-plex-users` with lastmod 2026-12-10. `/blog` lastmod is 2026-12-10.
+
+**Half-done.** Screenshots are not on R2. Needed: (a) header.webp and cover.jpg, the Nostalgex guide full screen, full uncropped 16:9, real library on screen, hero and social card; (b) guide.webp, same guide frame is fine, used in the "gift that makes their library feel like cable" section; optional (c) roku-and-apple-tv-guide.webp, side by side of two full uncropped current guide screenshots. Destination: https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/gifts-for-plex-users/. Not opened against the production URL.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
+
 ## 2026-12-09 (Android: the franchise migration survives a crash and a restored backup)
 
 **Why.** Two review findings on #361, both read from the code, neither in a shipped build. Each was reproduced with a unit test that fails on the code before this change.
