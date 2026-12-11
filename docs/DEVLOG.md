@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-11 (blog: refresh plex virtual channels from own movies)
+
+**Why.** The live post at `/blog/plex-virtual-channels-own-movies` still used a generic "Plex Virtual Channels From Your Own Movies" snippet. Chad approved the R2 refresh so the snippet names why Plex Live TV cannot play your own movies, and the body now has the why and fix H2s plus a three route table. Same slug, same URL, same title: a refresh, not a second post.
+
+**Changed.**
+- `content/blog/plex-virtual-channels-own-movies.md` replaced with the approved draft. New seo_title ("Why Plex Live TV Can't Play Your Own Movies") and description. Answer box rewritten. New H2s for why Plex Live TV cannot play your own movies and the fix. New three route table (Plex Live TV, Tunarr or ErsatzTV, Nostalgex). Roku, Android TV open beta and tracked UTMs (`utm_campaign=plex_virtual_channels_refresh`). SCREAM "this month" paragraph removed; seasonal bundles named without dates. FAQ gains the why and fix questions, plus Roku and Fire TV. `date` stays 2026-10-26; `updated: 2026-12-11` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. Copy was not rewritten.
+- `npm run blog:render` set `/blog/plex-virtual-channels-own-movies` lastmod to 2026-12-11 and `/blog` lastmod to 2026-12-11. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until the parent OKs this PR.
+
 ## 2026-12-10 (Apple TV 1.0.36 prep: the guide's now line, and two franchise freeze gaps)
 
 **Shipped.** On main via PR #366. Not in a store build yet.
