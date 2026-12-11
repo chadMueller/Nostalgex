@@ -404,6 +404,40 @@ function NxRunFranchiseGuideTests(configPath as String, dictionaryPath as String
     NxCheck(r, "freeze: an install with nothing to wait for saves a changed number only", NxFranchiseNumbersAction(false, true, 10, false, true) + "," + NxFranchiseNumbersAction(false, true, 10, false, false), "save,none")
     NxCheck(r, "freeze: no franchises package or no items does not freeze", NxFranchiseNumbersAction(true, false, 10, true, true) + "," + NxFranchiseNumbersAction(true, true, 0, true, true), "none,none")
 
+    ' Bot review on #363 (Apple TV 1.0.36 c0f7af36): the first build after the update keeps every franchise on
+    ' the gate it was built under, and the freeze remembers the numbers of what it built. Up to 1.0.35 a franchise
+    ' with no stock channel needed 3 films, so one Star Trek film and four Picard episodes (5 hours) never had a
+    ' channel; the shows rule is new. The former-defaults freeze writes STAR TREK down as on, so that build must
+    ' not give it a channel or its number would keep it for good.
+    trekChoices = NxFranchiseChoices([], [])
+    NxFranchiseRecordChoice(trekChoices, "dict:STAR TREK", true)
+    trekSmall = []
+    trekFilm = NxFgMovie("st1", "Star Trek: The Motion Picture")
+    trekFilm.duration = 130
+    trekFilm.enrichment = { franchiseID: 151, franchiseName: "Star Trek: The Original Series Collection" }
+    trekSmall.Push(trekFilm)
+    for i = 1 to 4
+        trekSmall.Push(NxFgEpisode("pic" + i.ToStr(), "Star Trek: Picard"))
+    end for
+    st = { await: true, numberMap: {} }
+    NxCheck(r, "small found: the first build after the update gives a 1 film, 1 show STAR TREK no channel", NxFgFreezeLoad(t, trekSmall, trekChoices, st, true), "|freeze")
+    NxCheck(r, "small found: and no number to keep it for good", NxFgBool(st.numberMap.DoesExist("f:dict:STAR TREK")) + "," + st.numberMap.Count().ToStr(), "false,0")
+    NxCheck(r, "small found: from then on the 12 hour rule keeps it off", NxFgFreezeLoad(t, trekSmall, trekChoices, st, true), "|none")
+    ' The control: three Star Trek films had a channel on 1.0.35, so the first build keeps it, however short.
+    trekHad = []
+    for i = 1 to 3
+        it = NxFgMovie("sth" + i.ToStr(), "Star Trek Film " + i.ToStr())
+        it.duration = 110
+        it.enrichment = { franchiseID: 151, franchiseName: "Star Trek: The Original Series Collection" }
+        trekHad.Push(it)
+    end for
+    st = { await: true, numberMap: {} }
+    NxCheck(r, "small found: three films had a channel, the first build keeps it", NxFgFreezeLoad(t, trekHad, trekChoices, st, true), "STAR TREK 311|freeze")
+    NxCheck(r, "small found: and the next build still does", NxFgFreezeLoad(t, trekHad, trekChoices, st, true), "STAR TREK 311|none")
+    ' A franchise the viewer already holds a number for is kept on the old gate in the first build too.
+    st = { await: true, numberMap: { "f:dict:STAR TREK": 311 } }
+    NxCheck(r, "small found: one the viewer already has a number for is kept", NxFgFreezeLoad(t, trekSmall, trekChoices, st, true), "STAR TREK 311|freeze")
+
     many = []
     for i = 0 to 249
         many.Push({ id: "tmdb:" + i.ToStr(), name: "F" + i.ToStr(), movies: [], tvItems: [], coveredByChannelID: invalid, fromDictionary: false, enabled: true })

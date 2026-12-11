@@ -533,6 +533,39 @@
     });
   }
 
+  /**
+   * The first build after the update (`keepAll`) keeps every franchise on the gate it was built under, so it should
+   * build what 1.0.35 built. 1.0.35 built a franchise with no stock channel from 3+ films only; the shows rule came
+   * with 1.0.36. So a dynamic grouping under 3 films, not kept, that would not make a new channel today (12 hours)
+   * never had a channel: it is dropped here. Without this the one-time freeze gave a small curated franchise (STAR
+   * TREK from one film and one short show, which the former-defaults freeze writes down as on) a number, and the
+   * number kept it for good (bot review on #363). Applied after `build`, whose `keepAll` the golden file pins with
+   * the shows rule. Mirrors `FranchiseChannelBuilder.keepingOnlyWhatHadAChannel`.
+   *   opts: { definitions, keepAll, kept (array or Set of stable ids), minimumFilms, minimumMinutes }
+   */
+  function keepingOnlyWhatHadAChannel(groupings, opts) {
+    const o = opts || {};
+    if (o.keepAll !== true) return groupings;
+    const minimumFilms = Number.isInteger(o.minimumFilms) ? o.minimumFilms : DEFAULT_MINIMUM_FILMS;
+    const minimumMinutes = Number.isInteger(o.minimumMinutes) ? o.minimumMinutes : DEFAULT_MINIMUM_MINUTES;
+    const kept = new Set(o.kept || []);
+    const definitions = normalizeDefinitions(o.definitions);
+    return groupings.filter((g) => {
+      if (!g.placement || g.placement.type !== 'dynamic' || g.movies.length >= minimumFilms) return true;
+      const def = g.fromDictionary ? definitions.find((d) => d.canonicalName === g.name) || null : null;
+      if (kept.has(g.stableID) || (def !== null && def.tmdbCollectionIDs.some((id) => kept.has('tmdb:' + id)))) return true;
+      return dynamicQualifies({
+        films: g.movies.length,
+        shows: distinctShowCount(g.tvItems),
+        minutes: runtimeMinutes(g.movies, g.tvItems),
+        curated: def !== null && !def.studioRuled,
+        kept: false,
+        minimumFilms,
+        minimumMinutes,
+      });
+    });
+  }
+
   function grouping(name, placement, bucket, mergedFranchiseIDs, fromDictionary) {
     return {
       name,
@@ -572,6 +605,7 @@
 
   const api = {
     build,
+    keepingOnlyWhatHadAChannel,
     stockChannelForCollectionItems,
     normalizeDefinitions,
     dictionaryMatchForFilmTitle,

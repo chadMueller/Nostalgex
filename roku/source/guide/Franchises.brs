@@ -100,6 +100,9 @@ function NxFranchiseStep(opts as Object) as Object
         movies: movies, tvItems: tv, defs: opts.defs, availableStockChannelIDs: available,
         kept: heldIDs, keepAll: opts.keepAll = true
     })
+    ' The first build after the update builds what 1.0.35 built: a small franchise that never had a channel is
+    ' not given one for the freeze to keep (Apple TV 1.0.36).
+    groupings = NxFranchiseKeepingOnlyWhatHadAChannel(groupings, opts.keepAll = true, heldIDs, opts.defs)
     found = NxFoundFranchises(groupings, opts.choices, opts.defs)
 
     ' Only channels kept after the minItems cut take the union.

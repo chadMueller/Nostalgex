@@ -46,8 +46,11 @@ extension AppState: PreferenceSyncApplying {
         // change so a default-on franchise is never briefly rebuilt in the wrong state.
         let incomingOn = (values[PreferenceSync.enabledFranchisesKey] as? [String]).map(Set.init)
         let incomingOff = (values[PreferenceSync.disabledFranchisesKey] as? [String]).map(Set.init)
+        // The freeze's marks travel with them: an on another TV's freeze wrote is not the viewer's choice here either.
+        let incomingMarks = (values[PreferenceSync.franchiseFreezeOnKey] as? [String]).map(Set.init)
         let onChanged = incomingOn.map { $0 != enabledFranchiseIDs } ?? false
         let offChanged = incomingOff.map { $0 != disabledFranchiseIDs } ?? false
+        let marksChanged = incomingMarks.map { $0 != franchiseFreezeOnIDs } ?? false
         // Static franchise numbers: joined with this TV's map (`FranchiseNumbering.merge`) before the switches are
         // applied, so a rebuild below already numbers from the shared map. A key only this TV had goes back up.
         var numbersChanged = false
@@ -63,8 +66,8 @@ extension AppState: PreferenceSyncApplying {
                 preferenceSync.record(PreferenceSync.franchiseNumbersKey, value: FranchiseNumbering.encode(merged))
             }
         }
-        if onChanged || offChanged {
-            applyEnabledFranchiseIDs(incomingOn ?? enabledFranchiseIDs, disabled: incomingOff)
+        if onChanged || offChanged || marksChanged {
+            applyEnabledFranchiseIDs(incomingOn ?? enabledFranchiseIDs, disabled: incomingOff, freezeOn: incomingMarks)
         }
         if numbersChanged, !allChannels.isEmpty {
             materializeDynamicChannels()

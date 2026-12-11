@@ -231,14 +231,17 @@ extension AppState {
             return cache[key]
         }
         let (movies, tv) = franchiseCandidates()
-        let groupings = FranchiseChannelBuilder.build(
+        let kept = keptFranchiseIDs
+        let keepAll = franchiseNumbersAwaitFreeze
+        let built = FranchiseChannelBuilder.build(
             movies: movies,
             tvItems: tv,
             enrichmentFor: lookup,
             availableStockChannelIDs: availableStockFranchiseChannelIDs,
-            kept: keptFranchiseIDs,
-            keepAll: franchiseNumbersAwaitFreeze
+            kept: kept,
+            keepAll: keepAll
         )
+        let groupings = FranchiseChannelBuilder.keepingOnlyWhatHadAChannel(built, keepAll: keepAll, kept: kept)
         applyFoundFranchiseGroupings(groupings, lookup: lookup, enrichmentRows: enrichmentService.franchiseRowCount)
     }
 
@@ -270,7 +273,7 @@ extension AppState {
             let kept = keptFranchiseIDs
             let keepAll = franchiseNumbersAwaitFreeze
             let groupings = await Task.detached(priority: .userInitiated) { () -> [FranchiseChannelBuilder.FranchiseGrouping] in
-                FranchiseChannelBuilder.build(
+                let built = FranchiseChannelBuilder.build(
                     movies: movies,
                     tvItems: tv,
                     enrichmentFor: { item in item.enrichmentKey.flatMap { cache[$0] } },
@@ -278,6 +281,7 @@ extension AppState {
                     kept: kept,
                     keepAll: keepAll
                 )
+                return FranchiseChannelBuilder.keepingOnlyWhatHadAChannel(built, keepAll: keepAll, kept: kept)
             }.value
             guard !Task.isCancelled, session == librarySessionGeneration, !isLoading else { return false }
             guard stamp == currentRefilterStamp() else { continue }
@@ -542,8 +546,9 @@ extension AppState {
 
     /// Set once the pre-1.0.36 franchise defaults have been written down (`migrateFranchiseDefaultsIfNeeded`).
     static let franchiseDefaultsFrozenKey = "nostalgex_franchise_defaults_frozen"
-    /// The ids that freeze switched on (`franchiseFreezeOnIDs`).
-    static let franchiseFreezeOnKey = "nostalgex_franchise_freeze_on"
+    /// The ids that freeze switched on (`franchiseFreezeOnIDs`). Synced with the switches; the once-per-install flag
+    /// above is not, so a TV from before 1.0.36 joining a household whose other TV is new still runs its own freeze.
+    static let franchiseFreezeOnKey = PreferenceSync.franchiseFreezeOnKey
 
     /// 1.0.36 turned STAR TREK and FAST & FURIOUS off by default. Once per install, at launch: an install that has
     /// built a lineup before (its bundle choices are stored) records the two as switched on unless the viewer switched
@@ -568,19 +573,22 @@ extension AppState {
         let offIDs = Array(disabledFranchiseIDs).sorted()
         AppDefaults.standard.set(offIDs, forKey: Self.disabledFranchisesKey)
         preferenceSync.record(PreferenceSync.disabledFranchisesKey, value: offIDs)
+        let freezeIDs = Array(franchiseFreezeOnIDs).sorted()
         if !Self.underUnitTests {
-            AppDefaults.standard.set(Array(franchiseFreezeOnIDs).sorted(), forKey: Self.franchiseFreezeOnKey)
+            AppDefaults.standard.set(freezeIDs, forKey: Self.franchiseFreezeOnKey)
         }
+        preferenceSync.record(PreferenceSync.franchiseFreezeOnKey, value: freezeIDs)
     }
 
     /// Replaces the switched-on franchise ids (an iCloud arrival) and rebuilds the lineup
     /// the way `toggleFranchise` does. Ids for franchises this library does not have are
     /// kept so they survive a round trip and simply match nothing here. `disabled` is
-    /// the explicit-off set when it arrived too; nil keeps this TV's.
-    func applyEnabledFranchiseIDs(_ ids: Set<String>, disabled: Set<String>? = nil) {
+    /// the explicit-off set when it arrived too, `freezeOn` the freeze's marks; nil keeps this TV's.
+    func applyEnabledFranchiseIDs(_ ids: Set<String>, disabled: Set<String>? = nil, freezeOn: Set<String>? = nil) {
         let stockOffBefore = offAirStockFranchiseChannelIDs
         enabledFranchiseIDs = ids
         if let disabled { disabledFranchiseIDs = disabled }
+        if let freezeOn { franchiseFreezeOnIDs = freezeOn }
         // A stock classic switched on or off on another TV changes the guide too.
         var changed = stockOffBefore != offAirStockFranchiseChannelIDs
         for i in foundFranchises.indices where !foundFranchises[i].isCoveredByStock {

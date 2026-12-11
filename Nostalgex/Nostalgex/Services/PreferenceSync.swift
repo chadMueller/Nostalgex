@@ -160,6 +160,9 @@ final class PreferenceSync {
     /// Explicit offs, so a default-on franchise (STAR TREK) the viewer removed stays
     /// removed on every TV. See `FranchiseDictionary.isOn`.
     nonisolated static let disabledFranchisesKey = "nostalgex_disabled_franchises"
+    /// The ids the one-time former-defaults freeze switched on (`AppState.franchiseFreezeOnIDs`). Synced with the
+    /// switches, so every TV knows an on was the freeze's and not the viewer's, and keeps a short classic off alike.
+    nonisolated static let franchiseFreezeOnKey = "nostalgex_franchise_freeze_on"
     /// Static franchise channel numbers, `key=number` strings (`FranchiseNumbering.encode`).
     nonisolated static let franchiseNumbersKey = "nostalgex_franchise_numbers"
     nonisolated static let retroModeKey = "nostalgex_retro_mode"
@@ -178,6 +181,7 @@ final class PreferenceSync {
         enabledCollectionsKey,
         enabledFranchisesKey,
         disabledFranchisesKey,
+        franchiseFreezeOnKey,
         franchiseNumbersKey,
         retroModeKey,
         guideTextSizeKey,
@@ -194,7 +198,8 @@ final class PreferenceSync {
     nonisolated static func kind(of key: String) -> ValueKind? {
         switch key {
         case enabledBundlesKey: return .stringSet(allowEmpty: false)   // never an empty lineup
-        case enabledCollectionsKey, enabledFranchisesKey, disabledFranchisesKey, franchiseNumbersKey: return .stringSet(allowEmpty: true)
+        case enabledCollectionsKey, enabledFranchisesKey, disabledFranchisesKey, franchiseFreezeOnKey, franchiseNumbersKey:
+            return .stringSet(allowEmpty: true)
         case retroModeKey, subtitlesFullscreenKey, autoSubsForeignAudioKey, reportPlaybackKey, nowPlayingKey, markWatchedKey: return .bool
         case subtitleLanguageKey, audioLanguageKey, streamQualityKey, guideTextSizeKey: return .string
         default: return nil

@@ -77,8 +77,8 @@ struct ChannelGuideView: View {
     // The grid's sizes follow from the type (tokens, 2026-11-10). A row is the shared row height (76), which holds
     // a 29 pt line with the 3 pt outline and its 2 pt inset. The header holds a 25 pt line (32.6 tall; a 29 pt LARGE line is 37.8) with 12 pt
     // above and below. The channel column holds the live bolt (29), a three-digit number box (54), the gap (8) and
-    // 15 characters of name at 29 pt (261, the length 90% of the channels fit), plus its margins.
-    private let channelColumnWidth: CGFloat = 340
+    // 15 characters of name at 29 pt (261, the length 90% of the channels fit), plus its margins. Where the columns
+    // sit across the screen, for the header, the rows and the now line alike: `GuideGridGeometry`.
     // The guide's own row (Chad 2026-11-10: the grid read too big). Not the shared NXLayout.rowHeight (76), which
     // the Now Playing panel keeps. 64 holds a 29 pt LARGE line inside the 3 pt outline and 2 pt inset.
     private var rowHeight: CGFloat { appState.guideTextSize.metrics.rowHeight }
@@ -88,7 +88,7 @@ struct ChannelGuideView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let programsWidth = geo.size.width - channelColumnWidth
+            let grid = GuideGridGeometry(width: geo.size.width)
 
             // Derive the grid window and header labels from the same snapped `windowStart`
             // the schedules were built from. This avoids header/window drift after returning
@@ -105,7 +105,7 @@ struct ChannelGuideView: View {
                     // Header row
                     gridHeader(
                         labels: visibleLabels,
-                        programsWidth: programsWidth
+                        grid: grid
                     )
 
                     // Divider under header
@@ -161,8 +161,7 @@ struct ChannelGuideView: View {
                                             schedule: schedules[channel.id],
                                             isFocused: highlighted == channel.id,
                                             isEvenRow: index % 2 == 0,
-                                            channelColumnWidth: channelColumnWidth,
-                                            programsWidth: programsWidth,
+                                            grid: grid,
                                             visibleWindowStart: visibleStart,
                                             rowHeight: rowHeight,
                                             stripe: stripeCells.indices.contains(index) ? stripeCells[index] : nil,
@@ -362,10 +361,10 @@ struct ChannelGuideView: View {
                     }
                 }
 
-                // "Now" time indicator line
-                let nowFraction = nowFractionInWindow(visibleStart: visibleStart)
-                if nowFraction >= 0 && nowFraction <= 1 {
-                    let nowX = channelColumnWidth + (nowFraction * (geo.size.width - channelColumnWidth))
+                // "Now" time indicator line, from the same geometry as the cells and the header's ticks.
+                let nowSeconds = Date().timeIntervalSince(visibleStart)
+                if nowSeconds >= 0 && nowSeconds <= GuideGridGeometry.windowSeconds {
+                    let nowX = grid.x(secondsIntoWindow: nowSeconds)
                     Rectangle()
                         .fill(Color("BrandCyan"))
                         .frame(width: 2)
@@ -771,15 +770,6 @@ struct ChannelGuideView: View {
         }
     }
 
-    // MARK: - Now indicator
-
-    private func nowFractionInWindow(visibleStart: Date) -> CGFloat {
-        let now = Date()
-        let visibleDuration: TimeInterval = 7200 // 2 hours
-        let elapsed = now.timeIntervalSince(visibleStart)
-        return CGFloat(elapsed / visibleDuration)
-    }
-
     // MARK: - Grid header
 
     private func timeSlotLabels(from visibleStart: Date) -> [String] {
@@ -790,21 +780,24 @@ struct ChannelGuideView: View {
         }
     }
 
-    private func gridHeader(labels: [String], programsWidth: CGFloat) -> some View {
+    /// The paddings sit inside each frame, so the header is exactly the screen's width and every tick is at
+    /// `grid.tickX(i)`, over the cell edge for that half hour. (Up to 1.0.35 they sat outside, 68 pt in all, and the
+    /// guide grew wider than the screen.)
+    private func gridHeader(labels: [String], grid: GuideGridGeometry) -> some View {
         let text = appState.guideTextSize.metrics
         return HStack(spacing: 0) {
             Text("CHANNEL")
                 .font(.custom("DMMono-Medium", size: text.channelHeading))
                 .foregroundStyle(Color.nxText2)
-                .frame(width: channelColumnWidth, alignment: .leading)
                 .padding(.leading, 12)
+                .frame(width: grid.programsX, alignment: .leading)
 
             ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
                 Text(label)
                     .font(.custom("DMMono-Medium", size: text.timeLabel))
                     .foregroundStyle(Color.nxText)
-                    .frame(width: programsWidth / 4, alignment: .leading)
                     .padding(.leading, 14)
+                    .frame(width: grid.halfHourWidth, alignment: .leading)
                     .overlay(alignment: .leading) {
                         Rectangle()
                             .fill(Color.white.opacity(0.2))
@@ -812,7 +805,7 @@ struct ChannelGuideView: View {
                     }
             }
         }
-        .frame(height: headerHeight)
+        .frame(width: grid.width, height: headerHeight, alignment: .leading)
         .background(Color.nxPanel)
     }
 }
@@ -825,8 +818,8 @@ private struct EPGRow: View {
     let schedule: ChannelSchedule?
     let isFocused: Bool
     let isEvenRow: Bool
-    let channelColumnWidth: CGFloat
-    let programsWidth: CGFloat
+    /// Where the columns sit (`GuideGridGeometry`): the row's programmes start at `grid.programsX`.
+    let grid: GuideGridGeometry
     let visibleWindowStart: Date
     let rowHeight: CGFloat
     /// This row's piece of the package stripe, in the slot at the row's left edge.
@@ -836,7 +829,10 @@ private struct EPGRow: View {
     var cursorEntryID: String? = nil
 
     // 2-hour visible window
-    private let visibleDuration: TimeInterval = 7200
+    private let visibleDuration: TimeInterval = GuideGridGeometry.windowSeconds
+    private var programsWidth: CGFloat { grid.programsWidth }
+    /// The accent bar: 8 pt on the live and the focused row, 4 elsewhere. It comes out of the channel column.
+    private var accentWidth: CGFloat { isLive || isFocused ? 8 : 4 }
 
     /// The fills behind a focused row's text, from the channel's own color.
     private var focusedFills: GuideRowContrast.Fills {
@@ -866,7 +862,7 @@ private struct EPGRow: View {
                 // Colored left accent bar using channel color
                 Rectangle()
                     .fill(isLive || isFocused ? channel.color : channel.color.opacity(0.4))
-                    .frame(width: isLive || isFocused ? 8 : 4)
+                    .frame(width: accentWidth)
 
                 // Channel column
                 channelColumn
@@ -899,8 +895,9 @@ private struct EPGRow: View {
                 .fill(Color.white.opacity(0.08))
                 .frame(height: 1)
         }
-        // The package stripe. The row's content is centred in a frame wider than the screen, which leaves a
-        // slot at the left (31.5 pt, 29.5 on the live and focused row); the stripe fills it, so nothing moves.
+        // The package stripe's slot at the left (`GuideGridGeometry.stripeSlot`), on every row, with or without
+        // stripes; the stripe fills it, so nothing moves. The row is then exactly the screen's width.
+        .padding(.leading, GuideGridGeometry.stripeSlot)
         .overlay(alignment: .topLeading) {
             if let stripe {
                 GuideStripeCell(cell: stripe, height: rowHeight + 1, background: Color.nxPanel)
@@ -934,13 +931,13 @@ private struct EPGRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        // Every row's channel column must measure exactly channelColumnWidth. The live row
-        // used a different leading pad and a differently-derived frame, leaving it 216pt
-        // against 220pt elsewhere, so the tuned row's programs sat 4pt left of every other
-        // row and of the now-line, which is positioned from a flat channelColumnWidth.
-        .padding(.leading, isLive ? 8 : 6)
+        // Accent bar plus column is `GuideGridGeometry.channelColumn` on every row, so every row's programmes start at
+        // `grid.programsX`, under the header's ticks and the now line. (Up to 1.0.35 the wider bar on the live and the
+        // focused row widened the row and put its programmes 2 pt right of the others.) The leading pad keeps the
+        // number where it was: 10 pt in from the row's edge, 14 on the live row, focused or not.
+        .padding(.leading, (isLive ? 14 : 10) - accentWidth)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(width: channelColumnWidth - 4, alignment: .leading)
+        .frame(width: GuideGridGeometry.channelColumnWidth(accentWidth: accentWidth) - 4, alignment: .leading)
         .padding(.trailing, 4)
     }
 

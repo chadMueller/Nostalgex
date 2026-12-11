@@ -212,9 +212,8 @@ enum GuideStripes {
 
     // MARK: Where things are on the screen
 
-    /// Width of the stripe. It sits in the slot at the left of every row (the row content is centred in a
-    /// frame wider than the screen, which leaves 31.5 pt there, and 29.5 pt on the live and the focused row,
-    /// whose accent bar is 8 pt), so it takes nothing from the channel names or the programs.
+    /// Width of the stripe. It sits in the slot at the left of every row (`GuideGridGeometry.stripeSlot`,
+    /// 31.5 pt), so it takes nothing from the channel names or the programs.
     static let stripeWidth: CGFloat = 28
 
     /// The part of a run that is on screen, in the viewport's own coordinates (0 at the top of the rows).

@@ -52,6 +52,17 @@ final class FranchiseNumberingTests: XCTestCase {
         )
     }
 
+    private func episode(_ id: String, show: String, minutes: Int = 45) -> PlexMediaItem {
+        PlexMediaItem(
+            id: id, title: show, artist: nil, episodeTitle: "Episode \(id)", seTag: "S01E01",
+            summary: "", year: 2020, originallyAvailableAt: nil, contentRating: nil,
+            duration: minutes, ratingKey: id, partKey: nil, container: nil,
+            videoCodec: nil, audioCodec: nil, videoProfile: nil, bitrate: nil,
+            genres: [], rating: 0, userRating: 0, type: .episode, thumb: nil, art: nil,
+            viewCount: 0, addedAt: 0, studio: nil, tmdbID: id, imdbID: nil, librarySource: .tv
+        )
+    }
+
     private func films(_ prefix: String, _ count: Int = 3) -> [PlexMediaItem] {
         (1...count).map { movie("\(prefix)-\($0)", "\(prefix) \($0)") }
     }
@@ -489,6 +500,54 @@ final class FranchiseNumberingTests: XCTestCase {
         newState.migrateFranchiseDefaultsIfNeeded(defaults: fresh)
         XCTAssertEqual(newState.enabledFranchiseIDs, [])
         XCTAssertTrue(fresh.bool(forKey: AppState.franchiseDefaultsFrozenKey))
+    }
+
+    /// Bot review on #363: the first build after the update keeps every franchise on the gate it was built under, and
+    /// freezes the numbers of what it built. Up to 1.0.35 a franchise with no stock channel needed 3 films. A small
+    /// curated one (one Star Trek film and four episodes of one show, 5 hours) never had a channel then, and is under
+    /// the 12 hours a new channel needs now. The former-defaults freeze writes STAR TREK down as on, so the first build
+    /// must not give it a channel, or its number would keep it for good.
+    func testTheFirstBuildAfterTheUpdateNeverKeepsASmallFranchiseThatHadNoChannel() throws {
+        let suiteName = "FranchiseNumberingTests-\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+        suite.set(["nostalgex"], forKey: PreferenceSync.enabledBundlesKey)   // an install from before 1.0.36
+
+        let small = [movie("st1", "Star Trek: The Motion Picture", minutes: 130)]
+            + (1...4).map { episode("pic\($0)", show: "Star Trek: Picard") }
+        let smallLookup: (PlexMediaItem) -> MediaEnrichment? = { [self] item in
+            item.id == "st1" ? enrichment(151, "Star Trek: The Original Series Collection") : nil
+        }
+        let state = makeState()
+        state.enabledFranchiseIDs = []
+        state.disabledFranchiseIDs = []
+        state.migrateFranchiseDefaultsIfNeeded(defaults: suite)
+        XCTAssertTrue(state.enabledFranchiseIDs.contains("dict:STAR TREK"), "the freeze writes the former default down")
+        state.allItems = small
+        state.franchiseNumbersAwaitFreeze = true
+
+        state.rebuildFoundFranchises(enrichmentFor: smallLookup)
+        state.materializeDynamicChannels()
+        XCTAssertFalse(state.franchiseNumbersAwaitFreeze, "the numbers froze")
+        XCTAssertNil(state.franchiseNumberMap["f:dict:STAR TREK"], "no number: it never had a channel")
+        XCTAssertEqual(numbers(state, .foundFranchises), [])
+
+        // And from then on the 12 hour rule keeps it off.
+        state.rebuildFoundFranchises(enrichmentFor: smallLookup)
+        state.materializeDynamicChannels()
+        XCTAssertEqual(numbers(state, .foundFranchises), [])
+
+        // The control: three Star Trek films had a channel on 1.0.35, so the first build keeps it, however short.
+        let had = makeState()
+        had.enabledFranchiseIDs = ["dict:STAR TREK"]
+        had.allItems = trek.map { movie($0.id, $0.title, minutes: 110) }
+        had.franchiseNumbersAwaitFreeze = true
+        had.rebuildFoundFranchises(enrichmentFor: lookup)
+        had.materializeDynamicChannels()
+        XCTAssertEqual(had.franchiseNumberMap["f:dict:STAR TREK"], 311)
+        had.rebuildFoundFranchises(enrichmentFor: lookup)
+        had.materializeDynamicChannels()
+        XCTAssertEqual(numbers(had, .foundFranchises), [311], "kept on the old gate")
     }
 
     /// Static numbers through the real lineup: switching one off leaves a gap and moves nothing; on again, it gets

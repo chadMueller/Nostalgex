@@ -36,15 +36,14 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
      * effect on the next pack: the order is in the day's fingerprint, so a stored day packed under the other
      * order is packed again, and the memo of the lineup's day, made under the old order, is dropped.
      * Mirrors the web tuner's setEpisodeOrder and the Apple TV's `EpisodeOrder.current`.
+     *
+     * Not synchronized: the key handler sets it on the main thread, and a pack in progress holds this class's lock for
+     * as long as it takes (release 17's ANR on a Chromecast with Google TV: the main thread waited in this setter for a
+     * rebuild from the viewer's earlier press). The memo of the lineup's day carries the order in its key
+     * ([packLineupDay]), so one made under the old order is never reused under the new.
      */
-    @get:Synchronized
-    @set:Synchronized
+    @Volatile
     var episodeOrder: EpisodeOrder = EpisodeOrder.CLASSIC_RERUNS
-        set(value) {
-            if (field == value) return
-            field = value
-            occupancyMemo = null
-        }
 
     // ── Local days ───────────────────────────────────────────────────────
 
@@ -182,7 +181,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         val dayNumber = localDayNumber(atMs)
         val yesterdayKey = previousLocalDayKey(atMs)
         // The day, and which channels the guide holds, so the memo can't outlive the lineup it was made from.
-        val memoKey = "$serverKey|$dayKey|${entries.map { it.channel.id }.sorted().joinToString(",")}"
+        val memoKey = "$serverKey|$dayKey|${order.wire}|${entries.map { it.channel.id }.sorted().joinToString(",")}"
         val memo = occupancyMemo
         if (extra != null && memo != null && memo.key == memoKey && memo.generation == lineupGeneration) {
             val prev = storedBlocks(serverKey, extra.channel.id, yesterdayKey)

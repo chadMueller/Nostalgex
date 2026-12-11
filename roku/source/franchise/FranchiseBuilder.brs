@@ -950,6 +950,55 @@ function NxFranchiseBuild(opts as Object) as Object
     return groupings
 end function
 
+' The first build after the update (keepAll) keeps every franchise on the gate it was built under, so it should
+' build what 1.0.35 built. 1.0.35 built a franchise with no stock channel from 3+ films only; the shows rule came
+' with 1.0.36. So a dynamic grouping under 3 films, not kept, that would not make a new channel today (12 hours)
+' never had a channel: it is dropped here. Without this the one-time freeze gave a small curated franchise (STAR
+' TREK from one film and one short show, which the former-defaults freeze writes down as on) a number, and the
+' number kept it for good (bot review on #363). Applied after NxFranchiseBuild, whose keepAll the golden file pins
+' with the shows rule. Apple TV 1.0.36's keepingOnlyWhatHadAChannel. kept: the stable ids the viewer already has,
+' an array; defs: NxFranchiseDefinitions.
+function NxFranchiseKeepingOnlyWhatHadAChannel(groupings as Object, keepAll as Boolean, kept as Dynamic, defs as Dynamic) as Object
+    if not keepAll then return groupings
+    minimumFilms = NxFranchiseDefaultMinimumFilms()
+    keptSet = {}
+    keptSet.SetModeCaseSensitive()
+    for each k in NxList(kept)
+        if NxIsString(k) then keptSet[k] = true
+    end for
+    out = []
+    for each g in groupings
+        keep = true
+        if g.placement.type = "dynamic" and g.movies.Count() < minimumFilms then
+            def = invalid
+            if g.fromDictionary then
+                for each d in NxList(defs)
+                    if d.canonicalName = g.name then
+                        def = d
+                        exit for
+                    end if
+                end for
+            end if
+            isKept = keptSet.DoesExist(g.stableID)
+            if not isKept and def <> invalid then
+                for each cid in def.tmdbCollectionIDs
+                    if keptSet.DoesExist("tmdb:" + cid.ToStr()) then isKept = true
+                end for
+            end if
+            if not isKept then
+                curated = def <> invalid and not def.studioRuled
+                keep = NxFranchiseDynamicQualifies({
+                    films: g.movies.Count(), shows: NxFranchiseDistinctShowCount(g.tvItems),
+                    minutes: NxFranchiseRuntimeMinutes(g.movies, g.tvItems),
+                    curated: curated, kept: false
+                })
+            end if
+        end if
+        if keep then out.Push(g)
+    end for
+    return out
+end function
+
 function NxFranchiseBucket(buckets as Object, order as Object, key as String, name as String, def as Dynamic) as Object
     b = buckets[key]
     if b = invalid then

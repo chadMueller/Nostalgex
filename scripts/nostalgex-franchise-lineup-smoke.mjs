@@ -288,6 +288,62 @@ check("a classic at 12 hours is unchanged: on by default, plain count, in the gu
   deepStrictEqual([off.row.enabled, off.guide], [false, []]);
 });
 
+// ── The first build after the update keeps only what had a channel (bot review on #363) ──
+// Mirrors FranchiseNumberingTests.testTheFirstBuildAfterTheUpdateNeverKeepsASmallFranchiseThatHadNoChannel.
+// Up to 1.0.35 a franchise with no stock channel needed 3 films. The shows rule came with 1.0.36, and the
+// one-time freeze writes STAR TREK down as on, so without the filter one film and four episodes of one show
+// got CH 311 on the first build, and the number kept it for good.
+
+const TREK_ENRICHMENT = { franchiseID: 151, franchiseName: "Star Trek: The Original Series Collection" };
+
+function trekLineup({ films, filmMinutes, episodes, keepAll, numberMap }) {
+  const items = [
+    ...Array.from({ length: films }, (_, i) => ({
+      id: `st${i}`, ratingKey: `st${i}`, serverID: "srv", type: "movie", title: `Star Trek ${i + 1}`,
+      tmdbID: 700 + i, genres: [], duration: filmMinutes, librarySource: "movie", enrichment: TREK_ENRICHMENT,
+    })),
+    ...Array.from({ length: episodes }, (_, i) => ({
+      id: `pic${i}`, ratingKey: `pic${i}`, serverID: "srv", type: "episode", title: "Star Trek: Picard", episodeTitle: `Episode ${i + 1}`,
+      tmdbID: 800 + i, genres: [], duration: 45, librarySource: "tv",
+    })),
+  ];
+  // What the freeze leaves on an install from before 1.0.36: STAR TREK on, marked as the freeze's.
+  const frozen = globalThis.NostalgexFranchiseBuilder.freezeFormerDefaults(new Set(), new Set());
+  const result = FL.build({
+    definitions: dictionary, packageOn: true, enabledIDs: frozen, disabledIDs: new Set(), frozenIDs: frozen,
+    items, stockChannels: [], bundleChannelIDs: BUNDLE_CHANNEL_IDS, itemKey: (it) => it.ratingKey,
+    numberMap: numberMap || {}, keepAll,
+  });
+  return {
+    result,
+    trek: result.channels.filter((c) => c.name === "STAR TREK").map((c) => c.number),
+    mapped: Object.keys(result.numberMap).filter((k) => k.includes("STAR TREK")),
+  };
+}
+
+check("first build: one film and four episodes of one show never had a channel, so it gets no number", () => {
+  const { result, trek, mapped } = trekLineup({ films: 1, filmMinutes: 130, episodes: 4, keepAll: true });
+  deepStrictEqual([trek, mapped], [[], []]);
+  deepStrictEqual(result.found.filter((f) => f.name === "STAR TREK").length, 0);
+});
+
+check("first build: and from then on the 12 hour rule keeps it off", () => {
+  const { trek, mapped } = trekLineup({ films: 1, filmMinutes: 130, episodes: 4, keepAll: false });
+  deepStrictEqual([trek, mapped], [[], []]);
+});
+
+check("first build: three films had a channel on 1.0.35, so it is kept however short", () => {
+  const first = trekLineup({ films: 3, filmMinutes: 110, episodes: 0, keepAll: true });
+  deepStrictEqual([first.trek, first.mapped], [[311], ["f:dict:STAR TREK"]]);
+  const next = trekLineup({ films: 3, filmMinutes: 110, episodes: 0, keepAll: false, numberMap: first.result.numberMap });
+  deepStrictEqual(next.trek, [311]);
+});
+
+check("first build: a franchise that reaches 12 hours is built, kept or not", () => {
+  const { trek } = trekLineup({ films: 2, filmMinutes: 200, episodes: 14, keepAll: true });
+  deepStrictEqual(trek.length, 1);
+});
+
 const total = passed + failures.length;
 if (failures.length) {
   console.error(`franchise lineup golden: ${failures.length} of ${total} FAILED`);

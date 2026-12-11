@@ -450,17 +450,22 @@
     // Music videos live in a movie-typed library and are never franchise films.
     const movies = items.filter((it) => it.type === 'movie' && (it.librarySource || 'movie') === 'movie');
     const tvItems = items.filter((it) => it.type === 'episode');
-    const groupings = fb.build({
+    // A franchise holding a static number is a channel the viewer has: it keeps the old gate (1.0.36).
+    // keepAll: the caller has not frozen its numbers yet (an install from before 1.0.36).
+    const kept = Object.keys(opts.numberMap || {}).filter((k) => k.startsWith('f:')).map((k) => k.slice(2));
+    const keepAll = opts.keepAll === true;
+    const built = fb.build({
       movies,
       tvItems,
       definitions,
       enrichmentFor,
       availableStockChannelIDs: stockChannels.filter((c) => bundleChannelIDs.includes(c.id)).map((c) => c.id),
-      // A franchise holding a static number is a channel the viewer has: it keeps the old gate (1.0.36).
-      // keepAll: the caller has not frozen its numbers yet (an install from before 1.0.36).
-      kept: Object.keys(opts.numberMap || {}).filter((k) => k.startsWith('f:')).map((k) => k.slice(2)),
-      keepAll: opts.keepAll === true,
+      kept,
+      keepAll,
     });
+    // That first build keeps only what had a channel before 1.0.36 (3+ films), so the freeze never numbers a small
+    // franchise that did not (the Apple TV's keepingOnlyWhatHadAChannel).
+    const groupings = fb.keepingOnlyWhatHadAChannel(built, { definitions, keepAll, kept });
     const found = foundFromGroupings(groupings, enabledIDs, disabledIDs, definitions);
 
     // The union is only made while the package is on. The fold then reads the pools as
