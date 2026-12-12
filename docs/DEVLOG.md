@@ -3,20 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
-## 2026-12-11 (Apple TV: no "NO CHANNELS FOUND" while the saved guide loads at launch)
+## 2026-12-12 (Apple TV: no "NO CHANNELS FOUND" while the guide is still loading)
 
-**Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen.
+**Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen. A sign-in had the same gap: after SIGN IN the app reads the server's libraries before its first load sets `isLoading`.
 
-**Proof.** Reproduced on a tvOS simulator copy of a signed-in install with a saved guide, launch timed with screenshots about every 0.2 s. Before: the launch splash at 0.38 s, NO CHANNELS FOUND at 0.60 s and 0.78 s, the guide at 0.96 s, with the app logging the saved guide restored at 0.94 s. After, three launches: the splash (logo and three squares) until the guide at 0.70 to 0.78 s, never the empty screen. The simulator reads the guide in about half a second; the Apple TV takes longer, which is the four seconds seen there.
+**Proof, before.** On an Apple TV HD, four launches of the current build timed from screen captures: NO CHANNELS FOUND from about 2 s to 6 s (3.7 s to 22.5 s on the first launch after install), then the guide at 8.5 to 9.4 s (23.4 s first), as the app logged the saved guide restored. On a tvOS simulator copy of a signed-in install with a saved guide, four launches: NO CHANNELS FOUND at 0.47 to 0.81 s, then the guide at 0.61 to 0.96 s. The simulator reads the guide in about half a second, which is why the gap is short there.
+
+**Proof, after (simulator only).** Nine cold launches with a saved guide: the launch splash (logo and three squares) until the guide at 0.63 to 0.80 s, never the empty screen. TRY AGAIN after two unfinished loads: the splash at 0.4 to 0.6 s, then the guide from 0.8 s, never the empty screen. A Jellyfin sign-in to a server whose only library is empty: before the sign-in fix NO CHANNELS FOUND flashed 0.4 s after SIGN IN, then the first-setup screen, then NO CHANNELS FOUND again; after it, the first-setup screen until NO CHANNELS FOUND at 2.8 s, which then stays. That last screen is the right one for an empty library.
 
 **Changed.**
-- `AppState.isAwaitingLaunchLoad` is true from the launch's sign-in read until its first load ends (the saved guide, or the full library load when there is none), and around TRY AGAIN after two unfinished loads.
-- `AppState.showsEmptyChannels` is the one rule for the empty screen: no channels and no launch load still running. While the launch load runs, the root view shows the same loading splash as during the sign-in read. CONNECTION FAILED and NO CHANNELS FOUND still show once a load has really finished with nothing; their look is unchanged.
-- Test `LaunchEmptyChannelsTests.testEmptyChannelsScreenWaitsForTheLaunchLoadToFinish`: failed with the old rule (`channels.isEmpty`), passes with the fix. Only that test was run.
+- `AppState.firstLoadHolds` counts first loads still on their way with nothing on screen: the launch's sign-in read and first load (the saved guide, or the full library load when there is none), TRY AGAIN after two unfinished loads, and the library read and first load after a sign-in or a server or library pick. A count, so a load started inside another cannot end the outer one's wait.
+- `AppState.showsEmptyChannels` is the one rule for the empty screen: no channels and no first load still on its way. Until then the root view shows the same loading splash as during the sign-in read. CONNECTION FAILED and NO CHANNELS FOUND still show once a load has really finished with nothing; their look is unchanged.
+- Tests `LaunchEmptyChannelsTests`: the empty screen waits for the launch load, and an inner load finishing does not end the outer wait. Only those tests were run.
 
-**Half-done.** Branch `appletv/no-channels-flash`, not pushed to origin (Apple TV releases are held). Not yet seen on a real Apple TV.
+**Half-done.** Branch `appletv/no-channels-flash`, not pushed to origin (Apple TV releases are held). Verified on the simulator only; the proof on a real Apple TV is still to do.
 
-**Next.** Ships with the next Apple TV build. Web tuner, Roku and Android checked by reading the code: each shows its empty screen only after a load has finished, so none has this flash.
+**Next.** Ships with the next Apple TV build after a launch check on a real Apple TV. Web tuner, Roku and Android were checked by reading the code for the launch case: each shows its empty screen only after a load has finished. The sign-in case was found after that check and still needs the same read on each.
 
 ## 2026-12-11 (blog: refresh plex virtual channels from own movies)
 

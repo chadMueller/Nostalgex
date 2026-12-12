@@ -291,15 +291,19 @@ class AppState {
     /// and the press appeared to "go straight through" when hydration landed underneath.
     var didAttemptCredentialHydration: Bool = false
 
-    /// True from the launch's sign-in read until its first load has finished: the saved
-    /// guide read from disk, or a full library load when there is none (N-107). Reading the
-    /// saved guide does not set `isLoading`, and on an Apple TV 4K (1st gen) it takes about
-    /// four seconds, so an empty lineup in that window means "not read yet", not "no channels".
-    var isAwaitingLaunchLoad: Bool = false
+    /// First loads still running with nothing on screen yet (N-107): the launch's saved guide read
+    /// (or its full library load when there is none), TRY AGAIN, and the library read and first load
+    /// after a sign-in. None of those set `isLoading` for their whole length: reading the saved guide
+    /// never does (about four seconds on an Apple TV 4K, 1st gen, about 20 on an Apple TV HD), and a
+    /// sign-in reads the server's libraries before its load starts. While any is running, an empty
+    /// lineup means "not loaded yet", not "no channels". A count, not a flag, so a load started inside
+    /// another (a library pick resumed at launch) cannot end the outer one's wait.
+    var firstLoadHolds: Int = 0
+    var isAwaitingFirstLoad: Bool { firstLoadHolds > 0 }
 
     /// "NO CHANNELS FOUND" (or CONNECTION FAILED) is for a load that has finished with no
-    /// channels, never for the seconds the launch is still reading the saved guide (N-107).
-    var showsEmptyChannels: Bool { channels.isEmpty && !isAwaitingLaunchLoad }
+    /// channels, never for the time a first load is still on its way (N-107).
+    var showsEmptyChannels: Bool { channels.isEmpty && !isAwaitingFirstLoad }
 
     /// Bumped whenever a seasonal invite is answered. `seasonalBundleOnOffer` reads it so
     /// @Observable re-evaluates the guide: the silencing itself lives in UserDefaults,

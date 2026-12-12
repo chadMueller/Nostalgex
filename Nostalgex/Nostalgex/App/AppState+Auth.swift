@@ -214,7 +214,12 @@ extension AppState {
         Analytics.track(.connectServerPickerConfirmed(backend: .plex, serverCount: servers.count))
         completePlexSignIn(token: token, servers: servers)
         needsServerSelection = false
-        Task { await presentLibrarySelectionOrScan() }
+        // Held from here, not inside the task: the picker is gone this frame and the load has not started (N-107).
+        firstLoadHolds += 1
+        Task {
+            defer { firstLoadHolds -= 1 }
+            await presentLibrarySelectionOrScan()
+        }
     }
 
     // MARK: - Library selection (I-054)
@@ -226,6 +231,10 @@ extension AppState {
     /// Settings-time choice from here on, not something carried in from whatever was
     /// last connected on this device.
     func presentLibrarySelectionOrScan() async {
+        // Signed in, no channels and no load yet while the libraries are read: the loading splash,
+        // not NO CHANNELS FOUND (N-107; seen after a Jellyfin sign-in on the simulator).
+        firstLoadHolds += 1
+        defer { firstLoadHolds -= 1 }
         // Owed from here: the sign-in is already saved, so a relaunch before the choice is made must come back here.
         LibrarySectionSelectionStore.pickOwed = true
         // A relaunch that resumes an owed pick is not a new sign-in: whatever is saved stays (a viewer may have
@@ -303,7 +312,11 @@ extension AppState {
         needsLibrarySelection = false
         pendingLibrarySections = []
         LibrarySectionSelectionStore.pickOwed = false
-        Task { await loadLibrary() }
+        firstLoadHolds += 1
+        Task {
+            defer { firstLoadHolds -= 1 }
+            await loadLibrary()
+        }
     }
 
     /// Launch, after the saved sign-in is read: a sign-in that ended at CHOOSE YOUR LIBRARIES (the app was closed
