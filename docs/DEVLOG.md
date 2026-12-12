@@ -16,7 +16,7 @@ Commits carry the detail of *what*; this carries the *why*.
 - `AppState.showsEmptyChannels` is the one rule for the empty screen: no channels and no first load still on its way. Until then the root view shows the same loading splash as during the sign-in read. CONNECTION FAILED and NO CHANNELS FOUND still show once a load has really finished with nothing; their look is unchanged.
 - Tests `LaunchEmptyChannelsTests`: the empty screen waits for the launch load, and an inner load finishing does not end the outer wait. Only those tests were run.
 
-**Half-done.** Branch `appletv/no-channels-flash`, not pushed to origin (Apple TV releases are held). Verified on the simulator only; the proof on a real Apple TV is still to do.
+**Half-done.** Verified on the simulator only; the proof on a real Apple TV is still to do.
 
 **Next.** Ships with the next Apple TV build after a launch check on a real Apple TV. Web tuner, Roku and Android were checked by reading the code for the launch case: each shows its empty screen only after a load has finished. The sign-in case was found after that check and still needs the same read on each.
 
