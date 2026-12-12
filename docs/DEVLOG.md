@@ -3,6 +3,21 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-11 (Apple TV: no "NO CHANNELS FOUND" while the saved guide loads at launch)
+
+**Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen.
+
+**Proof.** Reproduced on a tvOS simulator copy of a signed-in install with a saved guide, launch timed with screenshots about every 0.2 s. Before: the launch splash at 0.38 s, NO CHANNELS FOUND at 0.60 s and 0.78 s, the guide at 0.96 s, with the app logging the saved guide restored at 0.94 s. After, three launches: the splash (logo and three squares) until the guide at 0.70 to 0.78 s, never the empty screen. The simulator reads the guide in about half a second; the Apple TV takes longer, which is the four seconds seen there.
+
+**Changed.**
+- `AppState.isAwaitingLaunchLoad` is true from the launch's sign-in read until its first load ends (the saved guide, or the full library load when there is none), and around TRY AGAIN after two unfinished loads.
+- `AppState.showsEmptyChannels` is the one rule for the empty screen: no channels and no launch load still running. While the launch load runs, the root view shows the same loading splash as during the sign-in read. CONNECTION FAILED and NO CHANNELS FOUND still show once a load has really finished with nothing; their look is unchanged.
+- Test `LaunchEmptyChannelsTests.testEmptyChannelsScreenWaitsForTheLaunchLoadToFinish`: failed with the old rule (`channels.isEmpty`), passes with the fix. Only that test was run.
+
+**Half-done.** Branch `appletv/no-channels-flash`, not pushed to origin (Apple TV releases are held). Not yet seen on a real Apple TV.
+
+**Next.** Ships with the next Apple TV build. Web tuner, Roku and Android checked by reading the code: each shows its empty screen only after a load has finished, so none has this flash.
+
 ## 2026-12-11 (blog: refresh plex virtual channels from own movies)
 
 **Why.** The live post at `/blog/plex-virtual-channels-own-movies` still used a generic "Plex Virtual Channels From Your Own Movies" snippet. Chad approved the R2 refresh so the snippet names why Plex Live TV cannot play your own movies, and the body now has the why and fix H2s plus a three route table. Same slug, same URL, same title: a refresh, not a second post.

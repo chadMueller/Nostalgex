@@ -43,14 +43,21 @@ struct RootView: View {
                     UnfinishedLoadsView {
                         appState.isHoldingAfterUnfinishedLoads = false
                         LaunchGuard.resetUnfinishedLoads()
-                        Task { await launchLoad() }
+                        appState.isAwaitingLaunchLoad = true
+                        Task {
+                            defer { appState.isAwaitingLaunchLoad = false }
+                            await launchLoad()
+                        }
                     }
                 } else if appState.isLoading && !appState.isLoadingInPlace {
                     // A first load, or one with no guide to keep: the full screen. A switch or
                     // RESCAN LIBRARY with a guide up keeps the guide (GuideLoadBlock).
                     LoadingView()
-                } else if appState.channels.isEmpty {
+                } else if appState.showsEmptyChannels {
                     EmptyChannelsView(navigationPath: $navigationPath)
+                } else if appState.channels.isEmpty {
+                    // The launch is still reading the saved guide (N-107): not "no channels" yet.
+                    LoadingView()
                 } else {
                     TunerView(navigationPath: $navigationPath)
                 }
@@ -117,6 +124,10 @@ struct RootView: View {
                 return
             }
             InstallDiagnostics.recordLaunch()
+            // From the sign-in read until the launch load ends, an empty lineup is one not read
+            // yet, so RootView keeps the loading screen up instead of NO CHANNELS FOUND (N-107).
+            appState.isAwaitingLaunchLoad = true
+            defer { appState.isAwaitingLaunchLoad = false }
             await appState.hydrateCredentialsWithRetry()
             // Closed on CHOOSE YOUR LIBRARIES last time: the choice is still owed, so no scan yet.
             if await appState.resumeLibraryPickIfOwed() { return }
