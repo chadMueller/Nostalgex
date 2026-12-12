@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-12 (blog: jellyfin weather channel)
+
+**Why.** Today's post: a local weather channel for Jellyfin and Plex (Emby too). LOCAL WEATHER is channel 299, and OPEN ON WEATHER can make it the first thing on. The copy was already approved (`draft: false`, date 2026-12-12); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/jellyfin-weather-channel.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp, local-weather-current.webp and local-weather-open-on-weather.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. The four R2 URLs returned 404; images are not on R2 yet and were not measured. None committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/jellyfin-weather-channel` with lastmod 2026-12-12. `/blog` lastmod is 2026-12-12.
+
+**Half-done.** Screenshots are not on R2. Needed: header.webp and cover.jpg (LOCAL WEATHER on CURRENT CONDITIONS, full uncropped 16:9), local-weather-current.webp (current conditions frame), local-weather-open-on-weather.webp (Local Weather settings page with OPEN ON WEATHER on and a real city set). They go to `site/blog/jellyfin-weather-channel/` separately. Not opened against the production URL. This PR is open only, waiting for Chad's OK.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
+
 ## 2026-12-11 (blog: refresh plex virtual channels from own movies)
 
 **Why.** The live post at `/blog/plex-virtual-channels-own-movies` still used a generic "Plex Virtual Channels From Your Own Movies" snippet. Chad approved the R2 refresh so the snippet names why Plex Live TV cannot play your own movies, and the body now has the why and fix H2s plus a three route table. Same slug, same URL, same title: a refresh, not a second post.
