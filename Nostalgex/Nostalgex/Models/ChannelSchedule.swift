@@ -281,3 +281,16 @@ enum ChannelScheduleBuilder {
         return Date(timeIntervalSince1970: Double(snapped))
     }
 }
+
+/// What the guide puts on screen from one build of its grid: the schedules and the half-hour window they were built
+/// for, always together. The window used to move to the current half hour as a rebuild started while the previous
+/// grid stayed up until the rebuild landed, so across a half-hour boundary the old grid was drawn against the new window.
+struct GuideGridLanding {
+    let schedules: [Int: ChannelSchedule]
+    let windowStart: Date
+
+    init(schedules: [Int: ChannelSchedule], builtAt: Date) {
+        self.schedules = schedules
+        windowStart = ChannelScheduleBuilder.windowStart(at: builtAt)
+    }
+}

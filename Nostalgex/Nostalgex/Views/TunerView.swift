@@ -21,8 +21,9 @@ struct TunerView: View {
     /// frame has its programmes. Without one the guide starts empty and fills when its first build lands.
     init(navigationPath: Binding<NavigationPath>, prepared: AppState.PreparedGuide? = nil) {
         _navigationPath = navigationPath
-        _schedules = State(initialValue: prepared?.schedules ?? [:])
-        _windowStart = State(initialValue: ChannelScheduleBuilder.windowStart(at: prepared?.builtAt ?? Date()))
+        let landed = GuideGridLanding(schedules: prepared?.schedules ?? [:], builtAt: prepared?.builtAt ?? Date())
+        _schedules = State(initialValue: landed.schedules)
+        _windowStart = State(initialValue: landed.windowStart)
     }
 
     var body: some View {
@@ -223,7 +224,6 @@ struct TunerView: View {
     /// the one-off channel rebuild had long finished.
     private func buildAllSchedules() {
         let now = Date()
-        windowStart = ChannelScheduleBuilder.windowStart(at: now)
 
         let channels = appState.channels
         let fingerprint = appState.scheduleCredentialFingerprint
@@ -237,7 +237,11 @@ struct TunerView: View {
                 // program change can overlap. Only the newest result may land, or the
                 // guide would flick back to a stale window.
                 guard token == scheduleBuildToken else { return }
-                schedules = built
+                // The window moves with the schedules built for it, never ahead of them: a guide opened on a grid
+                // built before a half-hour boundary keeps that grid's window until the new one lands.
+                let landed = GuideGridLanding(schedules: built, builtAt: now)
+                schedules = landed.schedules
+                windowStart = landed.windowStart
             }
         }
     }

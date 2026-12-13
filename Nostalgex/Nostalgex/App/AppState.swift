@@ -317,6 +317,9 @@ class AppState {
     /// When the launch's TUNING IN card first showed (see `TuningInHold`). Set by the card, cleared when a first load
     /// hands over to the guide. Not observed: nothing redraws from it.
     @ObservationIgnored var tuningInShownAt: Date?
+    /// Test seam: runs after each off-main build of the hand-off grid has landed, before it is checked against the
+    /// lineup. Nil in the app.
+    @ObservationIgnored var prepareGuideBuildHook: (@MainActor () async -> Void)?
 
     /// A first load has its channels but the guide's grid is still being built: the root view keeps the loading
     /// screen up, so the hand-off lands on a filled guide.

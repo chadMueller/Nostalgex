@@ -3,6 +3,12 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (Apple TV: three fixes to the launch hand-off, from code review)
+
+- **The card follows the launch rules alone.** A channel tuned partway through the load could turn the logo into the TUNING IN card even with OPEN ON LAST CHANNEL off, OPEN ON WEATHER on, in demo mode, or with nothing saved. `tuningInChannel` now checks those rules first; once a card is up it still names the channel actually on. Tests `TuningInLabelTests` (four of them failed before the fix).
+- **A lineup that changes during the grid build still hands over a full guide.** It used to hand over an empty grid, and the guide opened with rows and no programmes. The grid is built again for the lineup now in (twice off the main actor, then once on it). Test `GuideHandOffTests.testALineupThatChangesWhileTheGridIsBuiltStillHandsOverAFullGuide` (failed before the fix).
+- **The guide's window moves with its schedules.** A rebuild moved the window to the current half hour as it started, while the grid from before stayed up until the rebuild landed; across a half-hour boundary that grid was drawn against the new window for a moment. The window and the schedules now land together (`GuideGridLanding`). Its test pins the pairing; the view change itself is not reachable from a unit test.
+
 ## 2026-12-13 (Apple TV: the TUNING IN card stays up at least 3 seconds)
 
 **Why.** On a fast Apple TV the saved guide reads in under a second, so the TUNING IN card opened from its line, flashed, and was gone before it could be read. That looks like a glitch.

@@ -57,6 +57,30 @@ final class GuideHandOffTests: XCTestCase {
         state.firstLoadHolds -= 1
     }
 
+    // Bugbot on PR #371: a lineup that changed while the grid was built handed over an empty grid, and the guide
+    // opened with rows and no programmes.
+    func testALineupThatChangesWhileTheGridIsBuiltStillHandsOverAFullGuide() async {
+        state.firstLoadHolds += 1
+        state.enterDemoMode()
+        var changed = false
+        state.prepareGuideBuildHook = { [weak state] in
+            guard let state, !changed else { return }
+            changed = true
+            state.channels = Array(state.channels.dropFirst())
+        }
+
+        await state.prepareGuideForHandOff()
+
+        XCTAssertTrue(changed, "setup: the lineup changed under the first build")
+        let prepared = try? XCTUnwrap(state.preparedGuide)
+        XCTAssertEqual(Set(prepared.map { Array($0.schedules.keys) } ?? []), Set(state.channels.map(\.id)),
+                       "the grid is the lineup now in")
+        let filled = state.channels.filter { prepared?.schedules[$0.id]?.nowPlaying != nil }
+        XCTAssertEqual(filled.count, state.channels.count, "every row has a programme on now at the hand-off")
+        state.prepareGuideBuildHook = nil
+        state.firstLoadHolds -= 1
+    }
+
     func testOutsideAFirstLoadTheGuideIsNeverHeld() {
         state.enterDemoMode()
         XCTAssertFalse(state.isPreparingFirstGuide, "demo mode, or any load not under a first-load hold, opens the guide as before")
