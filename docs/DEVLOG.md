@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (blog: christmas tv channels plex)
+
+**Why.** Today's post: a 24 hour Christmas channel from your own Plex library, eight of them. Nostalgex's TIS THE SEASON bundle fills HOLIDAZE through TURKEY DAY from the holiday movies and episodes you own. The copy was already approved (`draft: false`, date 2026-12-13); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/christmas-tv-channels-plex.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp and holiday-guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. The three R2 URLs returned 404; images are not on R2 yet and were not measured. None committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/christmas-tv-channels-plex` with lastmod 2026-12-13. `/blog` lastmod is 2026-12-13.
+
+**Half-done.** Screenshots are not on R2. Needed: header.webp and cover.jpg (same frame: the guide scrolled to the 190s with TIS THE SEASON on, HOLIDAZE through KIDS CHRISTMAS TV visible, a holiday movie playing in the preview), holiday-guide.webp (same guide at a different moment, or CHRISTMAS SPECIALS playing a sitcom Christmas episode with info panel). They go to `site/blog/christmas-tv-channels-plex/` separately. Full uncropped 16:9, no third-party logos. Not opened against the production URL. This PR is open only, waiting for Chad's OK.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
+
 ## 2026-12-11 (blog: refresh plex virtual channels from own movies)
 
 **Why.** The live post at `/blog/plex-virtual-channels-own-movies` still used a generic "Plex Virtual Channels From Your Own Movies" snippet. Chad approved the R2 refresh so the snippet names why Plex Live TV cannot play your own movies, and the body now has the why and fix H2s plus a three route table. Same slug, same URL, same title: a refresh, not a second post.
