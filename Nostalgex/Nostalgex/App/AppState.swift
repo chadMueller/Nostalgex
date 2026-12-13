@@ -312,7 +312,18 @@ class AppState {
         let schedules: [Int: ChannelSchedule]
         let builtAt: Date
     }
-    var preparedGuide: PreparedGuide?
+    var preparedGuide: PreparedGuide? {
+        didSet { preparedGuideTaken = false }
+    }
+    /// The guide has opened on `preparedGuide`. A guide made later in the session (after an empty lineup, or a
+    /// full-screen load) starts from its own build, never from this launch-time grid and its window.
+    @ObservationIgnored private(set) var preparedGuideTaken = false
+    /// The grid a guide being made now opens on: the prepared one until a guide has taken it.
+    var preparedGuideForNewGuide: PreparedGuide? { preparedGuideTaken ? nil : preparedGuide }
+    func notePreparedGuideTaken() { preparedGuideTaken = true }
+    /// Bumped on every change to `channels`, a whole new lineup or one channel's pool, so the hand-off can tell its
+    /// grid was built for a lineup that has moved on even where the channel ids are the same.
+    @ObservationIgnored private(set) var channelsRevision = 0
 
     /// When the launch's TUNING IN card first showed (see `TuningInHold`). Set by the card, cleared when a first load
     /// hands over to the guide. Not observed: nothing redraws from it.
@@ -521,6 +532,7 @@ class AppState {
     /// never on two at once: it has to know the lineup before any schedule is built.
     var channels: [Channel] = [] {
         didSet {
+            channelsRevision &+= 1
             registerScheduleLineup()
             scheduleTitlesOnChannelsCount()
         }

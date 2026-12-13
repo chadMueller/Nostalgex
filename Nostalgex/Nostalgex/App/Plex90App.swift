@@ -60,7 +60,7 @@ struct RootView: View {
                     // guide's programmes are still being built: the guide waits for them rather than showing empty rows.
                     LoadingView()
                 } else {
-                    TunerView(navigationPath: $navigationPath, prepared: appState.preparedGuide)
+                    TunerView(navigationPath: $navigationPath, prepared: appState.preparedGuideForNewGuide)
                 }
             }
             .navigationDestination(for: AppDestination.self) { destination in

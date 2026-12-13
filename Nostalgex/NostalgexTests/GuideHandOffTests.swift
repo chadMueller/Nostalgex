@@ -81,6 +81,54 @@ final class GuideHandOffTests: XCTestCase {
         state.firstLoadHolds -= 1
     }
 
+    // Bugbot on PR #372: the check was on channel ids only, so a pool refiltered under the same ids (enrichment
+    // landing during the build or the TUNING IN hold) handed over programmes from a pool that was gone.
+    func testAPoolChangedUnderTheSameIdsIsBuiltAgainBeforeTheHandOff() async {
+        state.firstLoadHolds += 1
+        state.enterDemoMode()
+        let target = state.channels.first { !$0.isWeather }!
+        let only = PlexMediaItem(
+            id: "handoff-only-item", title: "Only Item", artist: nil, episodeTitle: nil, seTag: nil, summary: "",
+            year: 1990, originallyAvailableAt: nil, contentRating: nil, duration: 95,
+            ratingKey: "handoff-only-item", partKey: nil, container: "mp4", videoCodec: nil, audioCodec: nil,
+            videoProfile: nil, bitrate: nil, genres: [], rating: 0, userRating: 0,
+            type: .movie, thumb: nil, art: nil, viewCount: 0,
+            addedAt: 0, studio: nil, tmdbID: nil, imdbID: nil, librarySource: .movie, exactDurationSeconds: nil)
+        var changed = false
+        state.prepareGuideBuildHook = { [weak state] in
+            guard let state, !changed, let i = state.channels.firstIndex(where: { $0.id == target.id }) else { return }
+            changed = true
+            state.channels[i].itemPool = [only]
+        }
+
+        await state.prepareGuideForHandOff()
+
+        XCTAssertTrue(changed, "setup: the pool changed under the first build")
+        XCTAssertEqual(state.preparedGuide?.schedules[target.id]?.nowPlaying?.item.id, "handoff-only-item",
+                       "the grid is built from the pool now in")
+        state.prepareGuideBuildHook = nil
+        state.firstLoadHolds -= 1
+    }
+
+    // Bugbot on PR #372: a guide made later in the session (after an empty lineup, or a full-screen load) opened on
+    // the launch-time grid and window until its own build landed.
+    func testOnlyTheFirstGuideOpensOnThePreparedGrid() async {
+        state.firstLoadHolds += 1
+        state.enterDemoMode()
+        await state.prepareGuideForHandOff()
+        state.firstLoadHolds -= 1
+        XCTAssertNotNil(state.preparedGuideForNewGuide, "the guide the hand-off opens gets the grid")
+
+        state.notePreparedGuideTaken()
+        XCTAssertNil(state.preparedGuideForNewGuide, "a guide made after that builds its own")
+        XCTAssertFalse(state.isPreparingFirstGuide)
+
+        state.firstLoadHolds += 1
+        await state.prepareGuideForHandOff()
+        XCTAssertNotNil(state.preparedGuideForNewGuide, "the next first load's grid is handed over again")
+        state.firstLoadHolds -= 1
+    }
+
     func testOutsideAFirstLoadTheGuideIsNeverHeld() {
         state.enterDemoMode()
         XCTAssertFalse(state.isPreparingFirstGuide, "demo mode, or any load not under a first-load hold, opens the guide as before")

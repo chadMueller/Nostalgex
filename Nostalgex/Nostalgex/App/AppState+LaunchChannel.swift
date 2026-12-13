@@ -58,16 +58,17 @@ extension AppState {
             let hold = TuningInHold.remaining(shownAt: tuningInShownAt, now: Date())
             if hold > 0 { try? await Task.sleep(for: .seconds(hold)) }
         }
-        // The lineup changed while the grid was built or the card was held (a rebuild on the saved lineup): build it
-        // again for the lineup now in, so the guide never opens on rows with no programmes. Twice off the main actor;
-        // a lineup still moving after that is built here, where it cannot change underneath.
+        // The lineup changed while the grid was built or the card was held (a rebuild on the saved lineup, or a pool
+        // refiltered when enrichment landed, same ids or not): build it again for the lineup now in, so the guide never
+        // opens on rows with no programmes or on programmes from pools that are gone. Twice off the main actor; a
+        // lineup still moving after that is built here, where it cannot change underneath.
         var attempts = 1
-        while grid.channelIDs != channels.map(\.id), !channels.isEmpty {
+        while grid.revision != channelsRevision, !channels.isEmpty {
             if attempts < 3 {
                 grid = await buildGuideGridOffMain(fingerprint: fingerprint)
             } else {
                 let now = Date()
-                grid = (channels.map(\.id), PreparedGuide(
+                grid = (channelsRevision, PreparedGuide(
                     schedules: ChannelScheduleBuilder.buildAll(channels: channels, at: now, credentialFingerprint: fingerprint),
                     builtAt: now))
             }
@@ -77,16 +78,17 @@ extension AppState {
         preparedGuide = grid.guide
     }
 
-    /// One build of the whole grid off the main actor, with the lineup it was built for. `prepareGuideBuildHook`, a
+    /// One build of the whole grid off the main actor, with the lineup revision it was built for. `prepareGuideBuildHook`, a
     /// test seam, runs once it has landed. Nil in the app.
-    private func buildGuideGridOffMain(fingerprint: String) async -> (channelIDs: [Int], guide: PreparedGuide) {
+    private func buildGuideGridOffMain(fingerprint: String) async -> (revision: Int, guide: PreparedGuide) {
         let channels = self.channels
+        let revision = channelsRevision
         let now = Date()
         let schedules = await Task.detached(priority: .userInitiated) {
             ChannelScheduleBuilder.buildAll(channels: channels, at: now, credentialFingerprint: fingerprint)
         }.value
         if let hook = prepareGuideBuildHook { await hook() }
-        return (channels.map(\.id), PreparedGuide(schedules: schedules, builtAt: now))
+        return (revision, PreparedGuide(schedules: schedules, builtAt: now))
     }
 
     /// The TUNING IN card is on screen; the first time counts.

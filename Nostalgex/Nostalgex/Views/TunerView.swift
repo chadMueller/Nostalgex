@@ -126,6 +126,7 @@ struct TunerView: View {
             RemoteActivityMonitor.install()
             RemoteActivityMonitor.noteActivity()
             appState.noteGuideOnScreen(navigationPath.isEmpty && !appState.isFullScreen)
+            appState.notePreparedGuideTaken()
             buildAllSchedules()
             // Resume playback if player exists but isn't playing (e.g., returning from Settings)
             if let player = appState.player,
