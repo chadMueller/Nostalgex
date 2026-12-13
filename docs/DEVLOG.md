@@ -14,7 +14,8 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.**
 - `AppState.firstLoadHolds` counts first loads still on their way with nothing on screen: the launch's sign-in read and first load (the saved guide, or the full library load when there is none), TRY AGAIN after two unfinished loads, and the library read and first load after a sign-in or a server or library pick. A count, so a load started inside another cannot end the outer one's wait.
 - `AppState.showsEmptyChannels` is the one rule for the empty screen: no channels and no first load still on its way. Until then the root view shows the same loading splash as during the sign-in read. CONNECTION FAILED and NO CHANNELS FOUND still show once a load has really finished with nothing; their look is unchanged.
-- Tests `LaunchEmptyChannelsTests`: the empty screen waits for the launch load, and an inner load finishing does not end the outer wait. Only those tests were run.
+- While a sign-in reads the server's libraries, the loading screen carries the headline FINDING YOUR SERVERS..., so it shows the step rail and START OVER from the first frame. Without a headline it was the bare logo, and a server that stopped answering right after sign-in (60 s per request for Emby and Jellyfin) left no way out. The same headline already covered a relaunch that resumes CHOOSE YOUR LIBRARIES.
+- Tests `LaunchEmptyChannelsTests`: the empty screen waits for the launch load, and an inner load finishing does not end the outer wait. `PickerOwedTests.testAFreshSignInsServerReadShowsTheStepRailSoSTARTOVERIsThere`: failed without the headline, passes with it. Those two classes were run.
 
 **Half-done.** Verified on the simulator only; the proof on a real Apple TV is still to do.
 

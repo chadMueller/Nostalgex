@@ -232,6 +232,31 @@ final class PickerOwedTests: XCTestCase {
         XCTAssertEqual(second.loadingMessage, "", "the headline does not outlive the step")
     }
 
+    /// A fresh sign-in holds the loading screen while it reads the libraries (N-107). With no headline that is the bare
+    /// logo, which has no START OVER, so a server that stops answering there would leave the viewer stuck.
+    func testAFreshSignInsServerReadShowsTheStepRailSoSTARTOVERIsThere() async {
+        let app = AppState(credentialStore: store)
+        app.backendOverride = { [backend] _ in backend! }
+        app.didAttemptCredentialHydration = true   // as RootView has by the time anyone can sign in
+        app.completePlexSignIn(token: "acct", servers: [server])
+        nonisolated(unsafe) var mode = LoadingScreenMode.splash
+        nonisolated(unsafe) var showsEmpty = true
+        backend.whileReadingSections = { [unowned app] in
+            showsEmpty = app.showsEmptyChannels
+            mode = LoadingScreenMode.decide(
+                didAttemptCredentialHydration: app.didAttemptCredentialHydration,
+                isFirstLibraryLoad: app.isFirstLibraryLoad,
+                loadingMessage: app.loadingMessage,
+                scanTotalSections: app.scanTotalSections,
+                channelBuildTotal: app.channelBuildTotal)
+        }
+        await app.presentLibrarySelectionOrScan()
+        XCTAssertFalse(showsEmpty, "not NO CHANNELS FOUND while the libraries are still being read")
+        XCTAssertTrue(mode.showsStepRail, "the bare logo has no START OVER; a server that never answers would trap the viewer")
+        XCTAssertTrue(app.needsLibrarySelection, "setup: two libraries, so the picker follows")
+        XCTAssertEqual(app.loadingMessage, "", "the headline does not outlive the step")
+    }
+
     func testStartingOverWhileTheServerIsBeingReadDoesNotShowThePicker() async {
         _ = await signInToThePicker()
         let second = await relaunch()

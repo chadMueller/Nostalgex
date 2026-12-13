@@ -235,6 +235,12 @@ extension AppState {
         // not NO CHANNELS FOUND (N-107; seen after a Jellyfin sign-in on the simulator).
         firstLoadHolds += 1
         defer { firstLoadHolds -= 1 }
+        // That splash needs a headline too: with one, the loading screen shows the step rail and START OVER from the
+        // first frame. Without one it is the bare logo, and a server that stops answering after sign-in (60 s per
+        // request for Emby and Jellyfin, a request per server for Plex) would leave the viewer no way out.
+        let headline = "FINDING YOUR SERVERS..."
+        loadingMessage = headline
+        defer { if loadingMessage == headline { loadingMessage = "" } }
         // Owed from here: the sign-in is already saved, so a relaunch before the choice is made must come back here.
         LibrarySectionSelectionStore.pickOwed = true
         // A relaunch that resumes an owed pick is not a new sign-in: whatever is saved stays (a viewer may have
