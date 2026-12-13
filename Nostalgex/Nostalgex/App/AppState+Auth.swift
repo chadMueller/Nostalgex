@@ -238,9 +238,13 @@ extension AppState {
         // That splash needs a headline too: with one, the loading screen shows the step rail and START OVER from the
         // first frame. Without one it is the bare logo, and a server that stops answering after sign-in (60 s per
         // request for Emby and Jellyfin, a request per server for Plex) would leave the viewer no way out.
+        // START OVER and a disconnect move the library session on, so a read they abandoned can tell, when its server
+        // finally answers, that a later sign-in owns the screen now: it must not clear that sign-in's headline or act
+        // on its own stale list.
+        let session = librarySessionGeneration
         let headline = "FINDING YOUR SERVERS..."
         loadingMessage = headline
-        defer { if loadingMessage == headline { loadingMessage = "" } }
+        defer { if librarySessionGeneration == session, loadingMessage == headline { loadingMessage = "" } }
         // Owed from here: the sign-in is already saved, so a relaunch before the choice is made must come back here.
         LibrarySectionSelectionStore.pickOwed = true
         // A relaunch that resumes an owed pick is not a new sign-in: whatever is saved stays (a viewer may have
@@ -253,8 +257,9 @@ extension AppState {
         }
 
         let sections = await loadAllLibrarySections()
-        // START OVER or a disconnect while the libraries were being read: nothing is signed in to choose for.
-        guard hasCredentials else { return }
+        // START OVER or a disconnect while the libraries were being read: nothing is signed in to choose for, or a
+        // newer sign-in is choosing for itself.
+        guard hasCredentials, librarySessionGeneration == session else { return }
         availableLibrarySections = sections
 
         // A hidden library is always worth a screen, even alone: it starts off, so without the
@@ -331,13 +336,9 @@ extension AppState {
     func resumeLibraryPickIfOwed() async -> Bool {
         guard hasCredentials, LibrarySectionSelectionStore.pickOwed else { return false }
         isResumingLibraryPick = true
-        // A headline puts the step rail and START OVER up straight away. With none, LoadingScreenMode shows the bare
-        // logo, and an unreachable server (60 s for Emby and Jellyfin) would leave no way out.
-        loadingMessage = "FINDING YOUR SERVERS..."
-        defer {
-            isResumingLibraryPick = false
-            loadingMessage = ""
-        }
+        // presentLibrarySelectionOrScan puts up the FINDING YOUR SERVERS... headline, so the step rail and START OVER
+        // show straight away, and clears it only while this sign-in still owns the screen.
+        defer { isResumingLibraryPick = false }
         await presentLibrarySelectionOrScan()
         return true
     }
