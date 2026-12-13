@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (Android: the TV banner and icon Google flagged on release 17)
+
+**Shipped.** Nowhere yet. Branch `android/tv-banner-fix`, one commit on top of `android/release-18-candidate`; not in a store build or on origin.
+
+**Why.** Play rejected release 17 in production (Dec 13) under Android TV App Quality Guidelines, "No full-size app banner and/or icon": the launcher icon was a 512x455 PNG with no adaptive icon, so it read as cropped on all four sides, and the banner was an XML layer-list around a transparent wordmark PNG, with no banner file in `drawable-xhdpi`. Open testing 17 carries the same assets.
+
+**Changed.** `drawable-xhdpi/banner.png` is 320x180 with a solid Paper (`#FAF4E8`) background and the black wordmark at 75% of the width (480x270 and 640x360 for the denser TVs); `drawable/banner.xml` is gone. The launcher icon is an adaptive icon (`mipmap-anydpi-v26`, background `#0D0C1F`, the TV at 58 dp, inside the 66 dp safe circle), with square legacy PNGs and a 512x512 `ic_launcher-playstore.png`. `android:roundIcon` added. The home row's channel logo read `R.mipmap.ic_launcher`, which BitmapFactory cannot decode once that is an XML; it reads `R.drawable.channel_logo` now (the old PNG, unchanged). Generator: `projects/nostalgex-internal/android/tv-banner-2026-12-13/make-assets.py`.
+
+**Checked.** Android TV emulator (API 36, 1080p): the Apps row shows the new banner as a solid cream card; the old one was dark on dark. The launcher caches banners per version, so the emulator needed `pm clear com.google.android.tvlauncher` to show it. Engine 722, app 55, 0 failures, lint release without errors. Not on the Google TV.
+
 ## 2026-12-10 (Apple TV 1.0.36 prep: the guide's now line, and two franchise freeze gaps)
 
 **Shipped.** On main via PR #366. Not in a store build yet.

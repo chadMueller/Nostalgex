@@ -130,7 +130,7 @@ object HomeRow {
         val uri = context.contentResolver.insert(TvContractCompat.Channels.CONTENT_URI, channel.toContentValues()) ?: return null
         val id = ContentUris.parseId(uri)
         p.edit().putLong(CHANNEL_KEY, id).apply()
-        BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)?.let { ChannelLogoUtils.storeChannelLogo(context, id, it) }
+        BitmapFactory.decodeResource(context.resources, R.drawable.channel_logo)?.let { ChannelLogoUtils.storeChannelLogo(context, id, it) }
         TvContractCompat.requestChannelBrowsable(context, id)
         return id
     }
