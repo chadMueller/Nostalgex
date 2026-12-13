@@ -3,6 +3,25 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-12 (Apple TV: no "NO CHANNELS FOUND" while the guide is still loading)
+
+**Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen. A sign-in had the same gap: after SIGN IN the app reads the server's libraries before its first load sets `isLoading`.
+
+**Proof, before.** On an Apple TV HD, four launches of the current build timed from screen captures: NO CHANNELS FOUND from about 2 s to 6 s (3.7 s to 22.5 s on the first launch after install), then the guide at 8.5 to 9.4 s (23.4 s first), as the app logged the saved guide restored. On a tvOS simulator copy of a signed-in install with a saved guide, four launches: NO CHANNELS FOUND at 0.47 to 0.81 s, then the guide at 0.61 to 0.96 s. The simulator reads the guide in about half a second, which is why the gap is short there.
+
+**Proof, after (simulator only).** Nine cold launches with a saved guide: the launch splash (logo and three squares) until the guide at 0.63 to 0.80 s, never the empty screen. TRY AGAIN after two unfinished loads: the splash at 0.4 to 0.6 s, then the guide from 0.8 s, never the empty screen. A Jellyfin sign-in to a server whose only library is empty: before the sign-in fix NO CHANNELS FOUND flashed 0.4 s after SIGN IN, then the first-setup screen, then NO CHANNELS FOUND again; after it, the first-setup screen until NO CHANNELS FOUND at 2.8 s, which then stays. That last screen is the right one for an empty library.
+
+**Changed.**
+- `AppState.firstLoadHolds` counts first loads still on their way with nothing on screen: the launch's sign-in read and first load (the saved guide, or the full library load when there is none), TRY AGAIN after two unfinished loads, and the library read and first load after a sign-in or a server or library pick. A count, so a load started inside another cannot end the outer one's wait.
+- `AppState.showsEmptyChannels` is the one rule for the empty screen: no channels and no first load still on its way. Until then the root view shows the same loading splash as during the sign-in read. CONNECTION FAILED and NO CHANNELS FOUND still show once a load has really finished with nothing; their look is unchanged.
+- While a sign-in reads the server's libraries, the loading screen carries the headline FINDING YOUR SERVERS..., so it shows the step rail and START OVER from the first frame. Without a headline it was the bare logo, and a server that stopped answering right after sign-in (60 s per request for Emby and Jellyfin) left no way out. The same headline already covered a relaunch that resumes CHOOSE YOUR LIBRARIES; both now go through one place.
+- A library read abandoned by START OVER checks the library session when its server finally answers. If a newer sign-in has started meanwhile, it does nothing: it no longer clears that sign-in's headline, and no longer shows a picker built from the old server's libraries.
+- Tests `LaunchEmptyChannelsTests`: the empty screen waits for the launch load, and an inner load finishing does not end the outer wait. `PickerOwedTests.testAFreshSignInsServerReadShowsTheStepRailSoSTARTOVERIsThere` and `testAReadAbandonedByStartOverLeavesTheNextSignInAlone`: each failed before its fix and passes with it. Those two classes were run, plus the other classes that drive a sign-in's library read (library selection, hidden libraries, backend switch, snapshot upgrade, Emby ratings).
+
+**Half-done.** Verified on the simulator only; the proof on a real Apple TV is still to do.
+
+**Next.** Ships with the next Apple TV build after a launch check on a real Apple TV. Web tuner, Roku and Android were checked by reading the code for the launch case: each shows its empty screen only after a load has finished. The sign-in case was found after that check and still needs the same read on each.
+
 ## 2026-12-11 (blog: refresh plex virtual channels from own movies)
 
 **Why.** The live post at `/blog/plex-virtual-channels-own-movies` still used a generic "Plex Virtual Channels From Your Own Movies" snippet. Chad approved the R2 refresh so the snippet names why Plex Live TV cannot play your own movies, and the body now has the why and fix H2s plus a three route table. Same slug, same URL, same title: a refresh, not a second post.
