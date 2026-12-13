@@ -92,6 +92,20 @@ final class LaunchSpeedTests: XCTestCase {
         XCTAssertTrue(state.isLibraryStale, "no refresh ran")
     }
 
+    // Bugbot on PR #372: a sign-out and sign-in while the refresh waited started a background reload for the new
+    // session, which could overlap that session's own launch load.
+    func testASessionChangeWhileTheRefreshWaitsCancelsIt() async {
+        state.enterDemoMode()
+        XCTAssertTrue(state.hasCredentials, "setup: signed in (demo)")
+        state.isLibraryStale = true
+        let checkedBefore = state.lastLibraryCheckAtUnix
+        let waiting = Task { await state.refreshLibraryOnceSettled(cap: 0.3, poll: .milliseconds(10)) }
+        try? await Task.sleep(for: .milliseconds(50))
+        state.invalidateInFlightLibraryLoads()   // what a sign-out or a server switch does
+        await waiting.value
+        XCTAssertEqual(state.lastLibraryCheckAtUnix, checkedBefore, "no refresh ran for the session it was not started in")
+    }
+
     // MARK: - Pool fingerprints remembered
 
     private func item(_ id: String, minutes: Int = 22, exact: Double? = nil) -> PlexMediaItem {

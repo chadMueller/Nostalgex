@@ -683,16 +683,19 @@ extension AppState {
     /// Apple TV HD (two cores) its scan and rebuild competed with the guide's first draw and the first channel's start.
     func refreshLibraryOnceSettled(cap: TimeInterval = LaunchRefreshDeferral.cap,
                                    poll: Duration = .milliseconds(250)) async {
+        // The sign-in this refresh is for. A sign-out, or a server switch, while it waits makes it someone else's.
+        let session = librarySessionGeneration
         let start = Date()
         var playingSince: TimeInterval?
-        while true {
+        while !Task.isCancelled, session == librarySessionGeneration {
             let waited = Date().timeIntervalSince(start)
             if playingSince == nil, isVideoPlaying { playingSince = waited }
             if LaunchRefreshDeferral.isSettled(waited: waited, playingSince: playingSince, cap: cap) { break }
             try? await Task.sleep(for: poll)
         }
-        // Signed out, refreshed by hand, or a load already running while it waited: nothing to do.
-        guard hasCredentials, isLibraryStale, !isLoading else { return }
+        // Signed out or switched while it waited (even signed in again since), refreshed by hand, or a load already
+        // running: nothing to do.
+        guard !Task.isCancelled, session == librarySessionGeneration, hasCredentials, isLibraryStale, !isLoading else { return }
         await refreshLibraryIfChanged()
     }
 
