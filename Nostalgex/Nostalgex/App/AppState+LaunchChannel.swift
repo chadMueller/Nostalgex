@@ -91,6 +91,27 @@ extension AppState {
         return (revision, PreparedGuide(schedules: schedules, builtAt: now))
     }
 
+    /// Tunes the launch's first channel (`channelToOpenFirst`) with its schedule built off the main actor. On the
+    /// first launch of a day that build packs the whole lineup's day (`DailyManifestScheduler.packLineupDay`): about
+    /// 0.25 s on the simulator, measured at 0.43 s with the rest of the restore, and many times that on an Apple TV HD.
+    /// It ran inside `selectChannel` on the main actor, so the TUNING IN card froze for that long. Nothing happens if a
+    /// channel is already on; if the lineup changed while the day was packed, the channel it now opens on is tuned.
+    func openFirstChannelOffMain() async {
+        guard currentChannel == nil, let first = channelToOpenFirst else { return }
+        let fingerprint = scheduleCredentialFingerprint
+        let now = scheduleClock()
+        let schedule: ChannelSchedule?
+        if first.isWeather {
+            schedule = nil
+        } else {
+            schedule = await Task.detached(priority: .userInitiated) {
+                ChannelScheduleBuilder.buildSchedule(for: first, at: now, credentialFingerprint: fingerprint)
+            }.value
+        }
+        guard currentChannel == nil, let target = channelToOpenFirst else { return }
+        selectChannel(target, precomputedSchedule: target.id == first.id ? schedule : nil)
+    }
+
     /// The TUNING IN card is on screen; the first time counts.
     func noteTuningInShown() {
         if tuningInShownAt == nil { tuningInShownAt = Date() }

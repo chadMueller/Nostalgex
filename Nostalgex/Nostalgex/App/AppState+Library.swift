@@ -678,6 +678,24 @@ extension AppState {
 
     /// The 6h refresh, made to ask before it scans. A guide that hasn't changed on the
     /// server is not rebuilt; past the 24h cap it is rebuilt regardless.
+    /// The launch's background refresh of a stale library, started only once the guide has landed and the first
+    /// channel is playing (`LaunchRefreshDeferral`). It used to start the moment the guide was handed over, and on an
+    /// Apple TV HD (two cores) its scan and rebuild competed with the guide's first draw and the first channel's start.
+    func refreshLibraryOnceSettled(cap: TimeInterval = LaunchRefreshDeferral.cap,
+                                   poll: Duration = .milliseconds(250)) async {
+        let start = Date()
+        var playingSince: TimeInterval?
+        while true {
+            let waited = Date().timeIntervalSince(start)
+            if playingSince == nil, isVideoPlaying { playingSince = waited }
+            if LaunchRefreshDeferral.isSettled(waited: waited, playingSince: playingSince, cap: cap) { break }
+            try? await Task.sleep(for: poll)
+        }
+        // Signed out, refreshed by hand, or a load already running while it waited: nothing to do.
+        guard hasCredentials, isLibraryStale, !isLoading else { return }
+        await refreshLibraryIfChanged()
+    }
+
     func refreshLibraryIfChanged() async {
         let now = Int(Date().timeIntervalSince1970)
         lastLibraryCheckAtUnix = now
@@ -764,6 +782,8 @@ extension AppState {
         let fromLegacyFile = found.fromLegacyFile
         let savedScanFields = found.snapshot.scanFieldsVersion
         applyLibrarySnapshot(&found.snapshot)
+        // The first channel is tuned once the lineup is final, its day packed off the main actor.
+        await openFirstChannelOffMain()
         libraryScanFieldsVersion = savedScanFields
         if LibrarySnapshotStore.scanNeedsRefresh(backend: backendKind, savedVersion: savedScanFields) {
             // Read by the old scan: on Emby no title here has a certificate or a star rating
@@ -872,9 +892,8 @@ extension AppState {
         // same numbering: the lists are what the rows were built from.
         materializeDynamicChannels()
         applyBundleFilter()
-        if currentChannel == nil, let first = channelToOpenFirst {
-            selectChannel(first)
-        }
+        // No channel is tuned here: `restoreLibraryFromSnapshotIfNeeded` tunes the first one once this returns
+        // (`openFirstChannelOffMain`), after any rebuild below, so its day is packed for the lineup that stays.
         if preferredBundleIDs != enabledBundleIDs {
             print("[Sync] snapshot lineup differs from the saved one, rebuilding to the saved lineup")
             applyEnabledBundleIDs(preferredBundleIDs)

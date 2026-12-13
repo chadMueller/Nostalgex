@@ -174,7 +174,8 @@ struct RootView: View {
                 return
             }
             if restored, appState.isLibraryStale {
-                Task { await appState.refreshLibraryIfChanged() }
+                // Not now: once the guide is up and the first channel plays (LaunchRefreshDeferral).
+                Task { await appState.refreshLibraryOnceSettled() }
             }
             // Live channel rules (N-074): a check at launch; a newer copy than the snapshot's guide is applied now,
             // before anything plays.

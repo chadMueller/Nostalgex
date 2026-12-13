@@ -3,6 +3,23 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (Apple TV: a faster launch)
+
+**Why.** Reading the saved guide back takes 2 to 6 s on an Apple TV HD and about 4 s on a 4K 1st gen, against about half a second on the simulator. Profiling the launch on a simulator copy of a signed-in install (11,878 items, 46 channels) found three costs worth taking out without a new snapshot format.
+
+**Changed.**
+- The first channel's schedule is built off the main actor (`AppState.openFirstChannelOffMain`). On the first launch of a day that build packs the whole lineup's day; it ran inside `selectChannel` on the main actor during the restore and froze the loading screen. The channel is now tuned after the restore has settled the lineup.
+- The background refresh of a stale library waits until the guide has landed and the first channel has played for 2 s, or 15 s at most (`LaunchRefreshDeferral`, `AppState.refreshLibraryOnceSettled`). It started the moment the guide was handed over, and on a two-core Apple TV HD its scan competed with the guide's first draw and the first channel's start. It is skipped if the viewer signed out, a load is already running, or the library was refreshed meanwhile.
+- A pool's fingerprint is remembered for the pool it was worked out for (`DailyManifestStore.FingerprintMemo`). The key is every item's id and slot in order, the count and the EPISODE ORDER, so any change to the pool works it out again. In memory only.
+- Tests `LaunchSpeedTests`.
+
+**Proof (simulator only, three cold launches each, same library copy).**
+- First launch of a day (today's stored days removed): the longest main-thread stall during the restore went from 372 to 436 ms to none over 100 ms; the guide's grid was ready at 537 to 578 ms after launch against 609 to 783 ms.
+- Steady launch: the grid ready at 361 to 370 ms against 385 to 406 ms. Fingerprints in the hand-off grid build 28 ms against 41 ms; the guide's later rebuilds get every fingerprint from memory.
+- The refresh no longer starts at the hand-off (2.9 to 3.1 s before). With no server reachable from the simulator nothing plays, and it started at the 15 s cap, 18.1 s after launch.
+
+**Half-done.** Not checked on a real Apple TV, where the gains should be several times larger. The refresh starting on playback was proven by unit test only; the simulator had no reachable server. The snapshot decode (about 180 ms here, the largest cost left) is untouched.
+
 ## 2026-12-13 (Apple TV: fixes to the launch hand-off, from code review)
 
 - **The card follows the launch rules alone.** A channel tuned partway through the load could turn the logo into the TUNING IN card even with OPEN ON LAST CHANNEL off, OPEN ON WEATHER on, in demo mode, or with nothing saved. `tuningInChannel` now checks those rules first; once a card is up it still names the channel actually on. Tests `TuningInLabelTests` (four of them failed before the fix).
