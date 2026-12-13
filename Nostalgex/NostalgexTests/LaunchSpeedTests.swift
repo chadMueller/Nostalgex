@@ -59,6 +59,30 @@ final class LaunchSpeedTests: XCTestCase {
         XCTAssertNotNil(state.currentItem, "the packed day gave the channel a programme on now")
     }
 
+    // Bugbot on PR #372: a rebuild to the saved bundles put new pools under the same channel ids while the first
+    // channel's day was packed, and the launch still tuned the schedule built from the old pool.
+    func testAPoolChangedWhileTheFirstDayIsPackedIsNotTunedFromTheOldPool() async {
+        state.enterDemoMode()
+        state.currentChannel = nil
+        DailyManifestStore.clearAll(credentialFingerprint: state.scheduleCredentialFingerprint)
+        DailyManifestScheduler.invalidateMemo()
+        let target = try? XCTUnwrap(state.channelToOpenFirst)
+        let only = item("first-channel-only-item", minutes: 95)
+        var changed = false
+        state.openFirstChannelBuildHook = { [weak state] in
+            guard let state, !changed, let i = state.channels.firstIndex(where: { $0.id == target?.id }) else { return }
+            changed = true
+            state.channels[i].itemPool = [only]
+        }
+
+        await state.openFirstChannelOffMain()
+
+        XCTAssertTrue(changed, "setup: the pool changed while the day was packed")
+        XCTAssertEqual(state.currentChannel?.id, target?.id)
+        XCTAssertEqual(state.currentItem?.id, "first-channel-only-item", "tuned from the pool now in")
+        state.openFirstChannelBuildHook = nil
+    }
+
     func testAChannelAlreadyOnIsLeftAlone() async {
         state.enterDemoMode()
         let on = try? XCTUnwrap(state.channels.last { !$0.isWeather })
