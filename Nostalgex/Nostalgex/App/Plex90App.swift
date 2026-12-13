@@ -136,13 +136,14 @@ struct RootView: View {
                 appState.isHoldingAfterUnfinishedLoads = true
                 return
             }
-            await launchLoad()
+            await launchLoad(holdingTuningIn: true)
         }
     }
 
     /// The launch load: today's snapshot if there is one, otherwise a full library load.
     /// Also what TRY AGAIN runs after two unfinished loads.
-    private func launchLoad() async {
+    /// `holdingTuningIn`: the app's own launch, whose TUNING IN card is held for `TuningInHold.minimum`. TRY AGAIN is not.
+    private func launchLoad(holdingTuningIn: Bool = false) async {
         if appState.hasCredentials && appState.channels.isEmpty {
             // A snapshot restore can die on a huge library too, so it carries the same marker.
             // It does not reset the count: only a finished foreground load proves the library
@@ -160,7 +161,7 @@ struct RootView: View {
                 await appState.loadLibrary()
             }
             // The guide comes up filled, never as rows with no programmes: its grid is built behind the loading screen.
-            await appState.prepareGuideForHandOff()
+            await appState.prepareGuideForHandOff(holdingTuningIn: holdingTuningIn)
             if ScheduleTiming.isRequested {
                 // A one-off bench (scripts/qa/appletv-schedule-timing.sh): times the schedule
                 // pack in a scratch folder, then the launch carries on as normal.
@@ -242,6 +243,7 @@ struct LoadingView: View {
                 // The launch knows where it will land: tune in to it rather than show the bare logo.
                 TuningInView(label: channel)
                     .transition(.opacity)
+                    .onAppear { appState.noteTuningInShown() }
             } else {
                 splashBody
             }

@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (Apple TV: the TUNING IN card stays up at least 3 seconds)
+
+**Why.** On a fast Apple TV the saved guide reads in under a second, so the TUNING IN card opened from its line, flashed, and was gone before it could be read. That looks like a glitch.
+
+**Changed.** `TuningInHold`: once the launch's card first shows, the guide waits for the rest of 3 s before it takes over. The hold only fills time the card has not been up already, so a launch that takes longer than 3 s (an Apple TV HD, and a 4K 1st gen most launches) gets nothing added. Only the launch's card is held: the logo splash, TRY AGAIN and the loads after a sign-in hand over as soon as the guide is built. Tests `TuningInHoldTests`.
+
+**Proof (simulator only).** Three cold launches with CH 05 saved: the card from 0.57 to 1.12 s, the guide filled at 3.52 to 3.76 s, so about 3 s from the warm-up each time. Three launches held 4 s by the debug switch: the guide at 5.12 to 5.50 s, against 5.09 s before the hold, so nothing added.
+
 ## 2026-12-13 (Apple TV: a TUNING IN screen while the guide loads)
 
 **Why.** On a slow Apple TV the launch sits on the logo splash for several seconds while the saved guide is read and the grid is built. A screen that looks like a TV warming up and tuning in to the channel you left on makes that wait feel like part of the show.

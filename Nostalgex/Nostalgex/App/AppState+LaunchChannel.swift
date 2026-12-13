@@ -46,7 +46,10 @@ extension AppState {
 
     /// Builds the guide's grid before a first load hands over to the guide (see `preparedGuide`). Off the main actor,
     /// like the guide's own rebuilds. A no-op with no channels, so a load that found nothing ends on its empty screen.
-    func prepareGuideForHandOff() async {
+    /// `holdingTuningIn` (the launch only): once the grid is built, keeps the TUNING IN card up for the rest of
+    /// `TuningInHold.minimum`, so on a fast Apple TV it does not flash past.
+    func prepareGuideForHandOff(holdingTuningIn: Bool = false) async {
+        defer { tuningInShownAt = nil }
         guard !channels.isEmpty else { return }
         let channels = self.channels
         let fingerprint = scheduleCredentialFingerprint
@@ -54,6 +57,10 @@ extension AppState {
         let schedules = await Task.detached(priority: .userInitiated) {
             ChannelScheduleBuilder.buildAll(channels: channels, at: now, credentialFingerprint: fingerprint)
         }.value
+        if holdingTuningIn {
+            let hold = TuningInHold.remaining(shownAt: tuningInShownAt, now: Date())
+            if hold > 0 { try? await Task.sleep(for: .seconds(hold)) }
+        }
         // The lineup changed while the grid was built (a rebuild on the saved lineup): the guide builds its own.
         guard self.channels.map(\.id) == channels.map(\.id) else {
             preparedGuide = PreparedGuide(schedules: [:], builtAt: now)
@@ -64,6 +71,11 @@ extension AppState {
 
     /// Called when the viewer tunes a channel. Saved whether or not the switch is on, so turning
     /// it on opens on what was last watched, not on a channel from before.
+    /// The TUNING IN card is on screen; the first time counts.
+    func noteTuningInShown() {
+        if tuningInShownAt == nil { tuningInShownAt = Date() }
+    }
+
     func rememberLaunchChannel(_ channel: Channel) {
         guard launchMemoryApplies else { return }
         LaunchChannelMemory.remember(channel)

@@ -314,6 +314,10 @@ class AppState {
     }
     var preparedGuide: PreparedGuide?
 
+    /// When the launch's TUNING IN card first showed (see `TuningInHold`). Set by the card, cleared when a first load
+    /// hands over to the guide. Not observed: nothing redraws from it.
+    @ObservationIgnored var tuningInShownAt: Date?
+
     /// A first load has its channels but the guide's grid is still being built: the root view keeps the loading
     /// screen up, so the hand-off lands on a filled guide.
     var isPreparingFirstGuide: Bool { isAwaitingFirstLoad && !channels.isEmpty && preparedGuide == nil }
