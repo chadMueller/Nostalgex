@@ -148,6 +148,12 @@ struct RootView: View {
             // It does not reset the count: only a finished foreground load proves the library
             // loads.
             LaunchGuard.loadStarted()
+            #if DEBUG
+            // `-nostalgex_debug_slow_launch <seconds>`: holds the launch this long before the saved guide is read, so the
+            // TUNING IN screen can be seen on the simulator at an Apple TV HD's pace. Debug builds only.
+            let slow = UserDefaults.standard.double(forKey: "nostalgex_debug_slow_launch")
+            if slow > 0 { try? await Task.sleep(nanoseconds: UInt64(slow * 1_000_000_000)) }
+            #endif
             let restored = await appState.restoreLibraryFromSnapshotIfNeeded()
             LaunchGuard.loadEnded(resetCount: false)
             if !restored {
@@ -232,6 +238,10 @@ struct LoadingView: View {
             Color.black.ignoresSafeArea()
             if mode.showsStepRail {
                 fullLoadBody
+            } else if let channel = appState.tuningInChannel {
+                // The launch knows where it will land: tune in to it rather than show the bare logo.
+                TuningInView(label: channel)
+                    .transition(.opacity)
             } else {
                 splashBody
             }

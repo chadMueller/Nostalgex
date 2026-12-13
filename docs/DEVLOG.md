@@ -3,6 +3,24 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (Apple TV: a TUNING IN screen while the guide loads)
+
+**Why.** On a slow Apple TV the launch sits on the logo splash for several seconds while the saved guide is read and the grid is built. A screen that looks like a TV warming up and tuning in to the channel you left on makes that wait feel like part of the show.
+
+**What it does.** When the launch knows where it will land, the loading screen shows a TUNING IN card in place of the logo: a picture-tube warm-up (a thin line that opens to full height with a flash), coarse snow under scanlines, TUNING IN, the channel number large in BrandCyan, the channel name, and a signal meter that climbs. The Nostalgex logo sits small at the bottom. When the grid is built the guide fades in on that channel.
+
+**Kept honest.**
+- Before the lineup is read it names the channel OPEN ON LAST CHANNEL will open on, from the one line that setting already saves. That line now keeps the channel number too.
+- Once a channel is on, it names that channel, so a saved channel that is gone from the lineup is replaced by the one actually opened before the guide shows.
+- It shows the plain logo whenever the name would be a guess: OPEN ON LAST CHANNEL off, OPEN ON WEATHER on, demo mode, nothing saved yet, or a save from a build that did not keep the number (the next tune saves it).
+- The full first-load screen with its steps is unchanged.
+
+**Proof (simulator only).** A signed-in simulator copy with CH 05 90S SITCOMS saved: at real simulator speed TUNING IN CH 05 90S SITCOMS from 0.50 s, then the guide on CH 05 with its programmes at 0.87 s. With the launch held 4 s (a debug-only switch, `-nostalgex_debug_slow_launch`, to see it at an Apple TV HD's pace) the card held from 0.72 s to 4.97 s, then the filled guide at 5.09 s.
+
+**Changed.** `Views/TuningInView.swift` (new). `AppState.tuningInChannel` picks the label. `LaunchChannelMemory.Saved` gains an optional `number`. `LoadingView` shows the card in its splash mode.
+
+**Half-done.** A design mock for review; not checked on a real Apple TV.
+
 ## 2026-12-13 (Apple TV: the guide never comes up with empty rows)
 
 **Why.** The guide could come up with its channels listed and no programmes in the rows, then fill a moment later. A first load handed over to the guide as soon as the channels were in; the guide then built every channel's schedule in the background and filled the rows when that build landed.

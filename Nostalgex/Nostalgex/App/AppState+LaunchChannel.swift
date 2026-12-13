@@ -27,6 +27,23 @@ extension AppState {
         )
     }
 
+    /// What the launch's TUNING IN screen names. The channel on now once there is one (the truth); before that, the
+    /// channel OPEN ON LAST CHANNEL will open on, read from the one line it saved. Nil, and the plain logo, whenever
+    /// that would be a guess: the switch off, OPEN ON WEATHER on (CH 299 may win), demo mode, nothing saved yet, or a
+    /// save from a build that did not keep the number. The saved channel is matched to the lineup only once the
+    /// lineup is in; if it is gone, the screen switches to the channel actually opened before the guide shows.
+    struct TuningInLabel: Equatable {
+        let number: Int
+        let name: String
+    }
+
+    var tuningInChannel: TuningInLabel? {
+        if let channel = currentChannel { return TuningInLabel(number: channel.number, name: channel.name) }
+        guard launchMemoryApplies, LaunchChannelMemory.isEnabled(), !OpenOnWeather.isEnabled(),
+              let saved = LaunchChannelMemory.saved(), let number = saved.number else { return nil }
+        return TuningInLabel(number: number, name: saved.name)
+    }
+
     /// Builds the guide's grid before a first load hands over to the guide (see `preparedGuide`). Off the main actor,
     /// like the guide's own rebuilds. A no-op with no channels, so a load that found nothing ends on its empty screen.
     func prepareGuideForHandOff() async {
