@@ -3,6 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (Apple TV: the guide never comes up with empty rows)
+
+**Why.** The guide could come up with its channels listed and no programmes in the rows, then fill a moment later. A first load handed over to the guide as soon as the channels were in; the guide then built every channel's schedule in the background and filled the rows when that build landed.
+
+**Proof, before.** On an Apple TV HD (frames captured 2026-12-12), after a launch from the saved guide the rows stayed empty for about 7.5 to 8.3 s while a background library refresh ran, then filled. On a tvOS simulator copy of a signed-in install, cold launches drew the empty rows for 0.10 to 0.16 s: the guide on screen at 0.70 s, the schedules built and on screen at 0.80 to 0.88 s, matched to timing logs around the build.
+
+**Proof, after (simulator only).** Five cold launches: the first guide frame already had its programmes every time (0.81 to 1.67 s, the slowest the first launch after install).
+
+**Changed.**
+- `ChannelScheduleBuilder.buildAll` builds the whole grid; the guide's own rebuilds use it too.
+- A first load (the launch, TRY AGAIN, and the first load after a sign-in) now builds the grid before it ends: `AppState.prepareGuideForHandOff`. Until it is built, `isPreparingFirstGuide` keeps the loading screen up, and the guide opens on that grid (`TunerView(prepared:)`), then rebuilds on its own clock as before.
+- A new first load drops the grid from before, so a later sign-in never opens on an old lineup's programmes. Demo mode and any load outside a first load open the guide as before.
+- Tests `GuideHandOffTests`: the loading screen holds until the grid is built and every row has a programme on now; a new first load waits for its own grid; demo mode is never held.
+
+**Half-done.** Verified on the simulator only; the check on a real Apple TV is still to do. On a slow Apple TV the loading screen now stays up for the time the empty rows used to show.
+
 ## 2026-12-12 (Apple TV: no "NO CHANNELS FOUND" while the guide is still loading)
 
 **Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen. A sign-in had the same gap: after SIGN IN the app reads the server's libraries before its first load sets `isLoading`.

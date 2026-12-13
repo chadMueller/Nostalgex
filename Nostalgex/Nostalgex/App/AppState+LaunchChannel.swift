@@ -27,6 +27,24 @@ extension AppState {
         )
     }
 
+    /// Builds the guide's grid before a first load hands over to the guide (see `preparedGuide`). Off the main actor,
+    /// like the guide's own rebuilds. A no-op with no channels, so a load that found nothing ends on its empty screen.
+    func prepareGuideForHandOff() async {
+        guard !channels.isEmpty else { return }
+        let channels = self.channels
+        let fingerprint = scheduleCredentialFingerprint
+        let now = Date()
+        let schedules = await Task.detached(priority: .userInitiated) {
+            ChannelScheduleBuilder.buildAll(channels: channels, at: now, credentialFingerprint: fingerprint)
+        }.value
+        // The lineup changed while the grid was built (a rebuild on the saved lineup): the guide builds its own.
+        guard self.channels.map(\.id) == channels.map(\.id) else {
+            preparedGuide = PreparedGuide(schedules: [:], builtAt: now)
+            return
+        }
+        preparedGuide = PreparedGuide(schedules: schedules, builtAt: now)
+    }
+
     /// Called when the viewer tunes a channel. Saved whether or not the switch is on, so turning
     /// it on opens on what was last watched, not on a channel from before.
     func rememberLaunchChannel(_ channel: Channel) {

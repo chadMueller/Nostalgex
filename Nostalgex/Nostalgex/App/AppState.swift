@@ -298,8 +298,25 @@ class AppState {
     /// sign-in reads the server's libraries before its load starts. While any is running, an empty
     /// lineup means "not loaded yet", not "no channels". A count, not a flag, so a load started inside
     /// another (a library pick resumed at launch) cannot end the outer one's wait.
-    var firstLoadHolds: Int = 0
+    var firstLoadHolds: Int = 0 {
+        // A new first load starts with no guide prepared: the one from before belongs to a lineup that is gone.
+        didSet { if oldValue == 0, firstLoadHolds > 0 { preparedGuide = nil } }
+    }
     var isAwaitingFirstLoad: Bool { firstLoadHolds > 0 }
+
+    /// The guide's grid, built once before a first load hands over to the guide, so the guide never comes up with
+    /// rows and no programmes. Building every schedule takes about 0.1 s on the simulator and was about 8 s on an
+    /// Apple TV HD with a background refresh running; until now the guide drew its rows first and filled them when
+    /// that build landed. TunerView starts from this grid and rebuilds on its own clock from there.
+    struct PreparedGuide {
+        let schedules: [Int: ChannelSchedule]
+        let builtAt: Date
+    }
+    var preparedGuide: PreparedGuide?
+
+    /// A first load has its channels but the guide's grid is still being built: the root view keeps the loading
+    /// screen up, so the hand-off lands on a filled guide.
+    var isPreparingFirstGuide: Bool { isAwaitingFirstLoad && !channels.isEmpty && preparedGuide == nil }
 
     /// "NO CHANNELS FOUND" (or CONNECTION FAILED) is for a load that has finished with no
     /// channels, never for the time a first load is still on its way (N-107).

@@ -152,6 +152,23 @@ enum ChannelScheduleBuilder {
     /// Detect and resolve cross-channel conflicts where the same item plays
     /// on multiple channels simultaneously. Lower channel IDs win; the higher
     /// channel's nowPlaying is bumped to its upNext.
+    /// Every channel's schedule at `now`, conflicts resolved: the guide's whole grid. Pure and off the main actor's
+    /// back (it reads and may pack daily manifests); the guide's rebuilds and the launch's hand-off both use it.
+    nonisolated static func buildAll(
+        channels: [Channel],
+        at now: Date,
+        credentialFingerprint: String
+    ) -> [Int: ChannelSchedule] {
+        var schedules: [Int: ChannelSchedule] = [:]
+        for channel in channels {
+            if let schedule = buildSchedule(for: channel, at: now, credentialFingerprint: credentialFingerprint) {
+                schedules[channel.id] = schedule
+            }
+        }
+        resolveConflicts(&schedules)
+        return schedules
+    }
+
     static func resolveConflicts(_ schedules: inout [Int: ChannelSchedule]) {
         var nowPlayingByItem: [String: [(channelID: Int, schedule: ChannelSchedule)]] = [:]
         for (channelID, schedule) in schedules {

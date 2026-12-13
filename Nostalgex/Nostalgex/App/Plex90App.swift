@@ -55,11 +55,12 @@ struct RootView: View {
                     LoadingView()
                 } else if appState.showsEmptyChannels {
                     EmptyChannelsView(navigationPath: $navigationPath)
-                } else if appState.channels.isEmpty {
-                    // A first load is still on its way (N-107): not "no channels" yet.
+                } else if appState.channels.isEmpty || appState.isPreparingFirstGuide {
+                    // A first load is still on its way (N-107): not "no channels" yet. Or the channels are in and the
+                    // guide's programmes are still being built: the guide waits for them rather than showing empty rows.
                     LoadingView()
                 } else {
-                    TunerView(navigationPath: $navigationPath)
+                    TunerView(navigationPath: $navigationPath, prepared: appState.preparedGuide)
                 }
             }
             .navigationDestination(for: AppDestination.self) { destination in
@@ -152,6 +153,8 @@ struct RootView: View {
             if !restored {
                 await appState.loadLibrary()
             }
+            // The guide comes up filled, never as rows with no programmes: its grid is built behind the loading screen.
+            await appState.prepareGuideForHandOff()
             if ScheduleTiming.isRequested {
                 // A one-off bench (scripts/qa/appletv-schedule-timing.sh): times the schedule
                 // pack in a scratch folder, then the launch carries on as normal.
