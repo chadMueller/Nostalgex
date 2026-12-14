@@ -331,6 +331,9 @@ class AppState {
     /// Test seam: runs after each off-main build of the hand-off grid has landed, before it is checked against the
     /// lineup. Nil in the app.
     @ObservationIgnored var prepareGuideBuildHook: (@MainActor () async -> Void)?
+    /// Test seam: runs after the launch's first channel's schedule is built off the main actor, before it is checked
+    /// against the lineup. Nil in the app.
+    @ObservationIgnored var openFirstChannelBuildHook: (@MainActor () async -> Void)?
 
     /// A first load has its channels but the guide's grid is still being built: the root view keeps the loading
     /// screen up, so the hand-off lands on a filled guide.

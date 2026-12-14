@@ -91,6 +91,33 @@ extension AppState {
         return (revision, PreparedGuide(schedules: schedules, builtAt: now))
     }
 
+    /// Tunes the launch's first channel (`channelToOpenFirst`) with its schedule built off the main actor. On the
+    /// first launch of a day that build packs the whole lineup's day (`DailyManifestScheduler.packLineupDay`): about
+    /// 0.25 s on the simulator, measured at 0.43 s with the rest of the restore, and many times that on an Apple TV HD.
+    /// It ran inside `selectChannel` on the main actor, so the TUNING IN card froze for that long. Nothing happens if a
+    /// channel is already on. If the lineup changed while the day was packed (another channel to open on, or new
+    /// pools under the same ids, as a rebuild to the saved bundles does), it is built again for the lineup now in;
+    /// a lineup still moving after a second try is tuned the old way, building its schedule here.
+    func openFirstChannelOffMain() async {
+        let fingerprint = scheduleCredentialFingerprint
+        for _ in 0..<2 {
+            guard currentChannel == nil, let first = channelToOpenFirst else { return }
+            let revision = channelsRevision
+            guard !first.isWeather else { selectChannel(first); return }
+            let now = scheduleClock()
+            let schedule = await Task.detached(priority: .userInitiated) {
+                ChannelScheduleBuilder.buildSchedule(for: first, at: now, credentialFingerprint: fingerprint)
+            }.value
+            if let hook = openFirstChannelBuildHook { await hook() }
+            guard currentChannel == nil else { return }
+            if revision == channelsRevision, channelToOpenFirst?.id == first.id {
+                selectChannel(first, precomputedSchedule: schedule)
+                return
+            }
+        }
+        if currentChannel == nil, let target = channelToOpenFirst { selectChannel(target) }
+    }
+
     /// The TUNING IN card is on screen; the first time counts.
     func noteTuningInShown() {
         if tuningInShownAt == nil { tuningInShownAt = Date() }

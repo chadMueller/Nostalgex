@@ -40,12 +40,86 @@ enum DailyManifestStore {
     /// read before runtimes were kept, packs minute slots and saves them, and the rescan that follows adds the
     /// runtimes to the same keys. Without the slot in the fingerprint that day would stay at minute slots, and a file
     /// would run past its slot until midnight.
+    ///
+    /// Remembered for the pool it was worked out for (`FingerprintMemo`): the guide asks for every channel's today and
+    /// tomorrow on each build, and the hand-off, the guide's own first build and every later rebuild ask again for the
+    /// same pools. Working it out is a sort and a SHA-256 over the whole pool, about 0.46 ms a pool on the simulator
+    /// and 41 ms of a 46-channel guide build; a remembered one costs a hash of the ids and slots.
     static func poolFingerprint(items: [PlexMediaItem]) -> String {
         // EPISODE ORDER (I-103) is part of it: a day packed under another order is packed again. CLASSIC RERUNS
         // adds nothing, so every day stored before the setting existed still matches.
-        let sorted = items.map { "\($0.id)@\($0.slotSeconds)" }.sorted().joined(separator: ",") + EpisodeOrder.current.fingerprintSuffix
+        let suffix = EpisodeOrder.current.fingerprintSuffix
+        let key = FingerprintMemo.Key(items: items, suffix: suffix)
+        if let hit = FingerprintMemo.shared.value(for: key) { return hit }
+        let value = uncachedPoolFingerprint(items: items, suffix: suffix)
+        FingerprintMemo.shared.store(value, for: key)
+        return value
+    }
+
+    /// The fingerprint worked out from scratch. `poolFingerprint` is the one to call; tests compare the two.
+    static func uncachedPoolFingerprint(items: [PlexMediaItem], suffix: String = EpisodeOrder.current.fingerprintSuffix) -> String {
+        let sorted = items.map { "\($0.id)@\($0.slotSeconds)" }.sorted().joined(separator: ",") + suffix
         let digest = SHA256.hash(data: Data(sorted.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Pool fingerprints already worked out in this run of the app. The key is every item's id and slot in the pool's
+    /// order, with the count and the EPISODE ORDER suffix, so any change to the pool (an item in or out, a runtime, the
+    /// setting) is a different key and is worked out again; the same pool in another order is a miss, never a wrong
+    /// answer. In memory only, emptied when it reaches `limit`.
+    final class FingerprintMemo: @unchecked Sendable {
+        static let shared = FingerprintMemo()
+        static let limit = 2048
+
+        struct Key: Hashable {
+            let count: Int
+            let firstID: String
+            let lastID: String
+            let suffix: String
+            let digest: Int
+
+            init(items: [PlexMediaItem], suffix: String) {
+                var hasher = Hasher()
+                for item in items {
+                    hasher.combine(item.id)
+                    hasher.combine(item.slotSeconds)
+                }
+                count = items.count
+                firstID = items.first?.id ?? ""
+                lastID = items.last?.id ?? ""
+                self.suffix = suffix
+                digest = hasher.finalize()
+            }
+        }
+
+        private let lock = NSLock()
+        private var values: [Key: String] = [:]
+        private var hits = 0
+
+        /// Answers given from memory since the last `removeAll`. Tests read it.
+        var hitCount: Int {
+            lock.lock(); defer { lock.unlock() }
+            return hits
+        }
+
+        func value(for key: Key) -> String? {
+            lock.lock(); defer { lock.unlock() }
+            guard let value = values[key] else { return nil }
+            hits += 1
+            return value
+        }
+
+        func store(_ value: String, for key: Key) {
+            lock.lock(); defer { lock.unlock() }
+            if values.count >= Self.limit { values.removeAll(keepingCapacity: true) }
+            values[key] = value
+        }
+
+        func removeAll() {
+            lock.lock(); defer { lock.unlock() }
+            values.removeAll()
+            hits = 0
+        }
     }
 
     static func localDayKey(for date: Date, calendar: Calendar = .current) -> String {
