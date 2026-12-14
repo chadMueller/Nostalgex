@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-14 (blog: refresh jellyfin tv guide own library)
+
+**Why.** The live post at `/blog/jellyfin-tv-guide-own-library` still used a generic "Jellyfin TV Guide for Your Own Library" snippet and spoke only to Apple TV plus a short browser catch. The refresh is how to get a TV guide for your own library on Apple TV, Roku and Android TV. Same slug, same URL: a refresh, not a second post.
+
+**Changed.**
+- `content/blog/jellyfin-tv-guide-own-library.md` replaced with the approved draft. New title ("How to Get a Jellyfin TV Guide for Your Own Library on Apple TV, Roku and Android TV"), seo_title ("How to Get a Jellyfin TV Guide for Your Library") and description. Answer box rewritten to lead with the app route. Apple TV H2 retitled as how to get a TV guide. New H2s for Roku, Android TV or Google TV open beta, and the web tuner (the old "Can I use it in a web browser?" H2 is gone). Tunarr vs ErsatzTV link updated to the vs title. SCREAM "this month" paragraph removed. Tracked UTMs (`utm_campaign=jellyfin_tv_guide_refresh`). FAQ gains the how-to question at the top; plugin, web tuner and NostalgiaTV answers name Roku, Android TV and Docker. NostalgiaTV "as of" date is December 2026. `date` stays 2026-10-19; `updated: 2026-12-14` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. Copy was not rewritten.
+- `npm run blog:render` set `/blog/jellyfin-tv-guide-own-library` lastmod to 2026-12-14 and `/blog` lastmod to 2026-12-14. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until the parent OKs this PR.
+
 ## 2026-12-12 (Apple TV: no "NO CHANNELS FOUND" while the guide is still loading)
 
 **Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen. A sign-in had the same gap: after SIGN IN the app reads the server's libraries before its first load sets `isLoading`.
