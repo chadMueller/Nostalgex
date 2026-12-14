@@ -27,6 +27,9 @@ enum LaunchChannelMemory {
     struct Saved: Codable, Equatable {
         let id: Int
         let name: String
+        /// The number the guide showed it under, for the launch's TUNING IN screen. Nil in what an older build saved;
+        /// that launch shows the logo, and the next tune saves it.
+        var number: Int? = nil
     }
 
     static func isEnabled(defaults: UserDefaults = AppDefaults.standard) -> Bool {
@@ -37,7 +40,7 @@ enum LaunchChannelMemory {
     /// strip). Not called for a tune the app makes on its own, so falling back to the first
     /// channel at launch does not forget the one that was missing.
     static func remember(_ channel: Channel, defaults: UserDefaults = AppDefaults.standard) {
-        let value = Saved(id: channel.id, name: channel.name)
+        let value = Saved(id: channel.id, name: channel.name, number: channel.number)
         guard saved(defaults: defaults) != value, let data = try? JSONEncoder().encode(value) else { return }
         defaults.set(data, forKey: savedKey)
     }

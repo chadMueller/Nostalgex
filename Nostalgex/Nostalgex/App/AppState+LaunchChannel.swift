@@ -27,6 +27,75 @@ extension AppState {
         )
     }
 
+    /// What the launch's TUNING IN screen names. Whether there is a card at all is decided by the launch rules alone,
+    /// so the screen never turns from the logo into the card partway through a load: nil, and the plain logo for the
+    /// whole launch, whenever the name would be a guess (the switch off, OPEN ON WEATHER on, as CH 299 may win, demo
+    /// mode, nothing saved yet, or a save from a build that did not keep the number). When there is a card it names
+    /// the channel OPEN ON LAST CHANNEL will open on, read from the one line it saved, until a channel is on; then it
+    /// names that one (the truth), so a saved channel gone from the lineup is replaced before the guide shows.
+    struct TuningInLabel: Equatable {
+        let number: Int
+        let name: String
+    }
+
+    var tuningInChannel: TuningInLabel? {
+        guard launchMemoryApplies, LaunchChannelMemory.isEnabled(), !OpenOnWeather.isEnabled(),
+              let saved = LaunchChannelMemory.saved(), let number = saved.number else { return nil }
+        if let channel = currentChannel { return TuningInLabel(number: channel.number, name: channel.name) }
+        return TuningInLabel(number: number, name: saved.name)
+    }
+
+    /// Builds the guide's grid before a first load hands over to the guide (see `preparedGuide`). Off the main actor,
+    /// like the guide's own rebuilds. A no-op with no channels, so a load that found nothing ends on its empty screen.
+    /// `holdingTuningIn` (the launch only): once the grid is built, keeps the TUNING IN card up for the rest of
+    /// `TuningInHold.minimum`, so on a fast Apple TV it does not flash past.
+    func prepareGuideForHandOff(holdingTuningIn: Bool = false) async {
+        defer { tuningInShownAt = nil }
+        guard !channels.isEmpty else { return }
+        let fingerprint = scheduleCredentialFingerprint
+        var grid = await buildGuideGridOffMain(fingerprint: fingerprint)
+        if holdingTuningIn {
+            let hold = TuningInHold.remaining(shownAt: tuningInShownAt, now: Date())
+            if hold > 0 { try? await Task.sleep(for: .seconds(hold)) }
+        }
+        // The lineup changed while the grid was built or the card was held (a rebuild on the saved lineup, or a pool
+        // refiltered when enrichment landed, same ids or not): build it again for the lineup now in, so the guide never
+        // opens on rows with no programmes or on programmes from pools that are gone. Twice off the main actor; a
+        // lineup still moving after that is built here, where it cannot change underneath.
+        var attempts = 1
+        while grid.revision != channelsRevision, !channels.isEmpty {
+            if attempts < 3 {
+                grid = await buildGuideGridOffMain(fingerprint: fingerprint)
+            } else {
+                let now = Date()
+                grid = (channelsRevision, PreparedGuide(
+                    schedules: ChannelScheduleBuilder.buildAll(channels: channels, at: now, credentialFingerprint: fingerprint),
+                    builtAt: now))
+            }
+            attempts += 1
+        }
+        guard !channels.isEmpty else { return }
+        preparedGuide = grid.guide
+    }
+
+    /// One build of the whole grid off the main actor, with the lineup revision it was built for. `prepareGuideBuildHook`, a
+    /// test seam, runs once it has landed. Nil in the app.
+    private func buildGuideGridOffMain(fingerprint: String) async -> (revision: Int, guide: PreparedGuide) {
+        let channels = self.channels
+        let revision = channelsRevision
+        let now = Date()
+        let schedules = await Task.detached(priority: .userInitiated) {
+            ChannelScheduleBuilder.buildAll(channels: channels, at: now, credentialFingerprint: fingerprint)
+        }.value
+        if let hook = prepareGuideBuildHook { await hook() }
+        return (revision, PreparedGuide(schedules: schedules, builtAt: now))
+    }
+
+    /// The TUNING IN card is on screen; the first time counts.
+    func noteTuningInShown() {
+        if tuningInShownAt == nil { tuningInShownAt = Date() }
+    }
+
     /// Called when the viewer tunes a channel. Saved whether or not the switch is on, so turning
     /// it on opens on what was last watched, not on a channel from before.
     func rememberLaunchChannel(_ channel: Channel) {

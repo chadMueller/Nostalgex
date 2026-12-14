@@ -272,6 +272,7 @@ extension AppState {
             // A relaunch that could not read the sections at all keeps the choice owed for the next one.
             if !sections.isEmpty || !isResumingLibraryPick { LibrarySectionSelectionStore.pickOwed = false }
             await loadLibrary()
+            await prepareGuideForHandOff()
             return
         }
 
@@ -327,6 +328,7 @@ extension AppState {
         Task {
             defer { firstLoadHolds -= 1 }
             await loadLibrary()
+            await prepareGuideForHandOff()
         }
     }
 

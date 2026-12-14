@@ -3,6 +3,56 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-13 (Apple TV: fixes to the launch hand-off, from code review)
+
+- **The card follows the launch rules alone.** A channel tuned partway through the load could turn the logo into the TUNING IN card even with OPEN ON LAST CHANNEL off, OPEN ON WEATHER on, in demo mode, or with nothing saved. `tuningInChannel` now checks those rules first; once a card is up it still names the channel actually on. Tests `TuningInLabelTests` (four of them failed before the fix).
+- **A lineup that changes during the grid build still hands over a full guide.** It used to hand over an empty grid, and the guide opened with rows and no programmes. The grid is built again for the lineup now in (twice off the main actor, then once on it). Test `GuideHandOffTests.testALineupThatChangesWhileTheGridIsBuiltStillHandsOverAFullGuide` (failed before the fix).
+- **The guide's window moves with its schedules.** A rebuild moved the window to the current half hour as it started, while the grid from before stayed up until the rebuild landed; across a half-hour boundary that grid was drawn against the new window for a moment. The window and the schedules now land together (`GuideGridLanding`). Its test pins the pairing; the view change itself is not reachable from a unit test.
+- **A pool changed under the same channel ids is caught too.** The check compared channel ids only, so a pool refiltered while the grid was built or the card was held (enrichment landing) handed over programmes from a pool that was gone. It now compares a revision bumped on every change to the lineup. Test `GuideHandOffTests.testAPoolChangedUnderTheSameIdsIsBuiltAgainBeforeTheHandOff` (failed before the fix).
+- **Only the first guide opens on the prepared grid.** A guide made later in the session (after an empty lineup, or a full-screen load) opened on the launch-time grid and window until its own build landed. The guide marks the grid taken when it appears. Test `GuideHandOffTests.testOnlyTheFirstGuideOpensOnThePreparedGrid` (failed before the fix).
+
+## 2026-12-13 (Apple TV: the TUNING IN card stays up at least 3 seconds)
+
+**Why.** On a fast Apple TV the saved guide reads in under a second, so the TUNING IN card opened from its line, flashed, and was gone before it could be read. That looks like a glitch.
+
+**Changed.** `TuningInHold`: once the launch's card first shows, the guide waits for the rest of 3 s before it takes over. The hold only fills time the card has not been up already, so a launch that takes longer than 3 s (an Apple TV HD, and a 4K 1st gen most launches) gets nothing added. Only the launch's card is held: the logo splash, TRY AGAIN and the loads after a sign-in hand over as soon as the guide is built. Tests `TuningInHoldTests`.
+
+**Proof (simulator only).** Three cold launches with CH 05 saved: the card from 0.57 to 1.12 s, the guide filled at 3.52 to 3.76 s, so about 3 s from the warm-up each time. Three launches held 4 s by the debug switch: the guide at 5.12 to 5.50 s, against 5.09 s before the hold, so nothing added.
+
+## 2026-12-13 (Apple TV: a TUNING IN screen while the guide loads)
+
+**Why.** On a slow Apple TV the launch sits on the logo splash for several seconds while the saved guide is read and the grid is built. A screen that looks like a TV warming up and tuning in to the channel you left on makes that wait feel like part of the show.
+
+**What it does.** When the launch knows where it will land, the loading screen shows a TUNING IN card in place of the logo: a picture-tube warm-up (a thin line that opens to full height with a flash), coarse snow under scanlines, TUNING IN, the channel number large in BrandCyan, the channel name, and a signal meter that climbs. The Nostalgex logo sits small at the bottom. When the grid is built the guide fades in on that channel.
+
+**Kept honest.**
+- Before the lineup is read it names the channel OPEN ON LAST CHANNEL will open on, from the one line that setting already saves. That line now keeps the channel number too.
+- Once a channel is on, it names that channel, so a saved channel that is gone from the lineup is replaced by the one actually opened before the guide shows.
+- It shows the plain logo whenever the name would be a guess: OPEN ON LAST CHANNEL off, OPEN ON WEATHER on, demo mode, nothing saved yet, or a save from a build that did not keep the number (the next tune saves it).
+- The full first-load screen with its steps is unchanged.
+
+**Proof (simulator only).** A signed-in simulator copy with CH 05 90S SITCOMS saved: at real simulator speed TUNING IN CH 05 90S SITCOMS from 0.50 s, then the guide on CH 05 with its programmes at 0.87 s. With the launch held 4 s (a debug-only switch, `-nostalgex_debug_slow_launch`, to see it at an Apple TV HD's pace) the card held from 0.72 s to 4.97 s, then the filled guide at 5.09 s.
+
+**Changed.** `Views/TuningInView.swift` (new). `AppState.tuningInChannel` picks the label. `LaunchChannelMemory.Saved` gains an optional `number`. `LoadingView` shows the card in its splash mode.
+
+**Half-done.** A design mock for review; not checked on a real Apple TV.
+
+## 2026-12-13 (Apple TV: the guide never comes up with empty rows)
+
+**Why.** The guide could come up with its channels listed and no programmes in the rows, then fill a moment later. A first load handed over to the guide as soon as the channels were in; the guide then built every channel's schedule in the background and filled the rows when that build landed.
+
+**Proof, before.** On an Apple TV HD (frames captured 2026-12-12), after a launch from the saved guide the rows stayed empty for about 7.5 to 8.3 s while a background library refresh ran, then filled. On a tvOS simulator copy of a signed-in install, cold launches drew the empty rows for 0.10 to 0.16 s: the guide on screen at 0.70 s, the schedules built and on screen at 0.80 to 0.88 s, matched to timing logs around the build.
+
+**Proof, after (simulator only).** Five cold launches: the first guide frame already had its programmes every time (0.81 to 1.67 s, the slowest the first launch after install).
+
+**Changed.**
+- `ChannelScheduleBuilder.buildAll` builds the whole grid; the guide's own rebuilds use it too.
+- A first load (the launch, TRY AGAIN, and the first load after a sign-in) now builds the grid before it ends: `AppState.prepareGuideForHandOff`. Until it is built, `isPreparingFirstGuide` keeps the loading screen up, and the guide opens on that grid (`TunerView(prepared:)`), then rebuilds on its own clock as before.
+- A new first load drops the grid from before, so a later sign-in never opens on an old lineup's programmes. Demo mode and any load outside a first load open the guide as before.
+- Tests `GuideHandOffTests`: the loading screen holds until the grid is built and every row has a programme on now; a new first load waits for its own grid; demo mode is never held.
+
+**Half-done.** Verified on the simulator only; the check on a real Apple TV is still to do. On a slow Apple TV the loading screen now stays up for the time the empty rows used to show.
+
 ## 2026-12-12 (Apple TV: no "NO CHANNELS FOUND" while the guide is still loading)
 
 **Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen. A sign-in had the same gap: after SIGN IN the app reads the server's libraries before its first load sets `isLoading`.

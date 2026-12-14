@@ -55,11 +55,12 @@ struct RootView: View {
                     LoadingView()
                 } else if appState.showsEmptyChannels {
                     EmptyChannelsView(navigationPath: $navigationPath)
-                } else if appState.channels.isEmpty {
-                    // A first load is still on its way (N-107): not "no channels" yet.
+                } else if appState.channels.isEmpty || appState.isPreparingFirstGuide {
+                    // A first load is still on its way (N-107): not "no channels" yet. Or the channels are in and the
+                    // guide's programmes are still being built: the guide waits for them rather than showing empty rows.
                     LoadingView()
                 } else {
-                    TunerView(navigationPath: $navigationPath)
+                    TunerView(navigationPath: $navigationPath, prepared: appState.preparedGuideForNewGuide)
                 }
             }
             .navigationDestination(for: AppDestination.self) { destination in
@@ -135,23 +136,32 @@ struct RootView: View {
                 appState.isHoldingAfterUnfinishedLoads = true
                 return
             }
-            await launchLoad()
+            await launchLoad(holdingTuningIn: true)
         }
     }
 
     /// The launch load: today's snapshot if there is one, otherwise a full library load.
     /// Also what TRY AGAIN runs after two unfinished loads.
-    private func launchLoad() async {
+    /// `holdingTuningIn`: the app's own launch, whose TUNING IN card is held for `TuningInHold.minimum`. TRY AGAIN is not.
+    private func launchLoad(holdingTuningIn: Bool = false) async {
         if appState.hasCredentials && appState.channels.isEmpty {
             // A snapshot restore can die on a huge library too, so it carries the same marker.
             // It does not reset the count: only a finished foreground load proves the library
             // loads.
             LaunchGuard.loadStarted()
+            #if DEBUG
+            // `-nostalgex_debug_slow_launch <seconds>`: holds the launch this long before the saved guide is read, so the
+            // TUNING IN screen can be seen on the simulator at an Apple TV HD's pace. Debug builds only.
+            let slow = UserDefaults.standard.double(forKey: "nostalgex_debug_slow_launch")
+            if slow > 0 { try? await Task.sleep(nanoseconds: UInt64(slow * 1_000_000_000)) }
+            #endif
             let restored = await appState.restoreLibraryFromSnapshotIfNeeded()
             LaunchGuard.loadEnded(resetCount: false)
             if !restored {
                 await appState.loadLibrary()
             }
+            // The guide comes up filled, never as rows with no programmes: its grid is built behind the loading screen.
+            await appState.prepareGuideForHandOff(holdingTuningIn: holdingTuningIn)
             if ScheduleTiming.isRequested {
                 // A one-off bench (scripts/qa/appletv-schedule-timing.sh): times the schedule
                 // pack in a scratch folder, then the launch carries on as normal.
@@ -229,6 +239,11 @@ struct LoadingView: View {
             Color.black.ignoresSafeArea()
             if mode.showsStepRail {
                 fullLoadBody
+            } else if let channel = appState.tuningInChannel {
+                // The launch knows where it will land: tune in to it rather than show the bare logo.
+                TuningInView(label: channel)
+                    .transition(.opacity)
+                    .onAppear { appState.noteTuningInShown() }
             } else {
                 splashBody
             }
