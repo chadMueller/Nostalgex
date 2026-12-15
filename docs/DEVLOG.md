@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-15 (blog: winter break movie marathon)
+
+**Why.** Today's post: a winter break movie marathon for the kids, from your own Plex library. SAT MORNING CARTOONS and the KIDZ ZONE channels fill from the cartoons and family movies you already own, with TIS THE SEASON for holiday stuff if you want it. The copy was already approved (`draft: false`, date 2026-12-15); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/winter-break-movie-marathon.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp, sat-morning-cartoons.webp and holiday-kids-guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. The four R2 URLs returned 404; images are not on R2 yet and were not measured. None committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/winter-break-movie-marathon` with lastmod 2026-12-15. `/blog` lastmod is 2026-12-15.
+
+**Half-done.** Screenshots are not on R2. Needed: header.webp and cover.jpg (same frame: the guide on SAT MORNING CARTOONS, full screen, a real kids title in the info panel, channel row highlighted), sat-morning-cartoons.webp (the same SAT MORNING CARTOONS frame is fine), holiday-kids-guide.webp (the guide in the TIS THE SEASON range, 190s, with SANTA'S LIST or KIDS CHRISTMAS TV highlighted, bundle on). They go to `site/blog/winter-break-movie-marathon/` separately. Full uncropped 16:9, no third-party logos. Not opened against the production URL. This PR is open only, waiting for Chad's OK.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
+
 ## 2026-12-13 (Apple TV: a faster launch)
 
 **Why.** Reading the saved guide back takes 2 to 6 s on an Apple TV HD and about 4 s on a 4K 1st gen, against about half a second on the simulator. Profiling the launch on a simulator copy of a signed-in install (11,878 items, 46 channels) found three costs worth taking out without a new snapshot format.
