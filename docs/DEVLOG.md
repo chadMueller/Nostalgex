@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-17 (blog: Die Hard Christmas movie channel)
+
+**Why.** Today's post: is Die Hard a Christmas movie? Nostalgex plays it on the TIS THE SEASON holiday channels in December and on the regular movie channels it fits the rest of the year, from your own library. The copy was already approved (`draft: false`, date 2026-12-17); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/die-hard-christmas-movie-channel.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp and naughty-list-guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. The three R2 URLs returned 404; images are not on R2 yet and were not measured. None committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/die-hard-christmas-movie-channel` with lastmod 2026-12-17. `/blog` lastmod is 2026-12-17.
+
+**Half-done.** Screenshots are not on R2. Needed: header.webp and cover.jpg (same frame: the guide on the TIS THE SEASON channels with Die Hard playing in the preview on NAUGHTY LIST (CH 192) or HOLIDAZE (CH 190); needs Die Hard in the capture library and TIS THE SEASON on), naughty-list-guide.webp (the same guide at a second moment, or Die Hard full screen with the CH 192 NAUGHTY LIST banner showing). They go to `site/blog/die-hard-christmas-movie-channel/` separately. Full uncropped 16:9, no third-party logos. Not opened against the production URL. This PR is open only, waiting for Chad's OK.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
+
 ## 2026-12-13 (Apple TV: a faster launch)
 
 **Why.** Reading the saved guide back takes 2 to 6 s on an Apple TV HD and about 4 s on a 4K 1st gen, against about half a second on the simulator. Profiling the launch on a simulator copy of a signed-in install (11,878 items, 46 channels) found three costs worth taking out without a new snapshot format.
