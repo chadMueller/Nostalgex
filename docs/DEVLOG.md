@@ -30,7 +30,7 @@ Commits carry the detail of *what*; this carries the *why*.
 - `source/util/Countries.brs`: the golden file's name table, verbatim (the six non-ASCII characters written as `Chr()`), `NxCountryCode`, `NxCountryName` (the first name per code, for the requirements screen).
 - `source/filter/ChannelFilter.brs`: `countries` is an AND gate straight after the item's profile, before the manifest and every other way in. A show passes on any of its country (the server's, else TMDB origin); a film only when every one is in the list (TMDB origin first, else the server's); a name the table cannot read counts as not in the list; an empty or missing list is no gate.
 - Readers: Plex `Country` tags (a show's for its episodes), Jellyfin and Emby `ProductionLocations` (appended to the end of `Fields=`, its own commit with the web request). Items hold the names the server gave and the key is left off a title with none. Enrichment keeps TMDB's `origin_country` (a film with none, `production_countries`) and reads Supabase `origin_countries`, beside the shared record, so the JS vectors still hold.
-- `source/util/LiveChannels.brs`: top-level `addOns` merged by `NxApplyAddOns` only when `NxSupportedAddOnKeys()` (`countries`) covers every key in `requires`; otherwise the add-on is left out whole, and so is one that is malformed or reuses a channel or bundle id. `formatVersion` stays 1.
+- `source/util/LiveChannels.brs`: top-level `addOns` merged by `NxApplyAddOns` only when `NxSupportedAddOnKeys()` (`countries`) covers every key in `requires`; otherwise the add-on is left out whole, and so is one with a missing, non-list or empty `requires`, one that is malformed, or one that reuses a channel or bundle id. `formatVersion` stays 1.
 - `source/guide/ChannelsMissing.brs`: "From: United Kingdom, Ireland, ..." after the Network line.
 - Tests: `tests/CountryRuleTests.brs` (the golden table and all 22 cases through the matcher and through `NxItemPasses`, the readers, enrichment, the add-on merge and skip cases, the saved and bundled configs). `tests/tools/AddOnsReleasedProof.brs` runs the shapes below against any tree.
 
@@ -38,6 +38,8 @@ Commits carry the detail of *what*; this carries the *why*.
 - THE TELLY put into `channels` and `bundles` with the unknown `countries` key: the file is accepted and the key ignored, so a channel whose rules are only `countries` takes every item (AUSSIE TV 20 of 20, PICTURE HOUSE every film, BRITCOM every comedy, US ones included) and the bundle counts as having content. Never do this.
 - `formatVersion: 2`: rejected ("formatVersion 2 is newer than this build reads"). Safe for the channels, but the old build then keeps its saved copy and stops taking every later live update.
 - Top-level `addOns`: accepted and ignored; no THE TELLY channel or bundle reaches the lineup and every other update still lands. This is the shape the spec uses.
+- The real `channels.json` v52 (with the `the-telly` add-on, 129 KB, `version` first in the head): the released build accepts it at `formatVersion` 1, the lineup config stays 142 channels and 14 bundles, no channel 426 to 433 and no `telly` bundle in it, and nothing in its source or components reads `addOns`. The harness is `tests/tools/AddOnsReleasedProof.brs`; the real-file run read `channels.json` through `NxLiveChannelsAccept`.
+- Constraint found: `NxLiveVersionOf` reads `version` from the first 120 characters of the text, so `version` must stay the first key of `channels.json`.
 
 **Half-done.**
 - Not run on a TV or the stick (the TV pause stands).
