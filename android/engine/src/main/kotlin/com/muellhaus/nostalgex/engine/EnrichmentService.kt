@@ -156,8 +156,10 @@ class EnrichmentService(
                 // A record kept without countries yields to a row that has them.
                 val have = records[key]
                 if (have != null && !(wantCountries && have.originCountries == null && e.originCountries != null)) continue
-                records[key] = e
-                toStore += CacheRow(id, type, nowMs, e)
+                // The row has the countries; the record on the device keeps the OMDb fields it already had.
+                val merged = if (have != null) withOMDbFrom(e, have) else e
+                records[key] = merged
+                toStore += CacheRow(id, type, nowMs, merged)
                 stats.supabase++
             }
         }
@@ -540,8 +542,8 @@ class EnrichmentService(
         /** A fresh TMDB record with the IMDb id and OMDb fields of the record it replaces (the web's withOMDbFrom). */
         fun withOMDbFrom(fresh: Enrichment, kept: Enrichment) = fresh.copy(
             imdbID = kept.imdbID ?: fresh.imdbID,
-            imdbRating = kept.imdbRating, imdbVotes = kept.imdbVotes, rtScore = kept.rtScore,
-            metacriticScore = kept.metacriticScore, awards = kept.awards,
+            imdbRating = kept.imdbRating ?: fresh.imdbRating, imdbVotes = kept.imdbVotes ?: fresh.imdbVotes, rtScore = kept.rtScore ?: fresh.rtScore,
+            metacriticScore = kept.metacriticScore ?: fresh.metacriticScore, awards = kept.awards ?: fresh.awards,
         )
 
         /** MediaEnrichment.merging(omdb:): OMDb's five values over the TMDB record. */

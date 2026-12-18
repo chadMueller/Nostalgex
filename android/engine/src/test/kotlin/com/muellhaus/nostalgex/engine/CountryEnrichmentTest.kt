@@ -98,4 +98,28 @@ class CountryEnrichmentTest {
         assertEquals("tt0000009", e.imdbID)
         assertEquals("Won 1 Oscar.", e.awards)
     }
+
+    /** The shared table has the countries but no OMDb fields; the device's cached record has the OMDb fields but no countries. */
+    @Test fun aSharedRowThatReplacesARecordForItsCountriesKeepsItsOMDbFields() {
+        val net = object : EnrichmentService.Net {
+            override fun get(url: String, headers: Map<String, String>) =
+                if (url.contains("/rest/v1/")) EnrichmentService.Response(200, """[{"tmdb_id":9,"media_type":"movie","origin_countries":["GB"]}]""")
+                else EnrichmentService.Response(500, "")
+            override fun post(url: String, headers: Map<String, String>, body: String) = EnrichmentService.Response(201, "")
+        }
+        val old = Enrichment(tmdbID = "9", mediaType = "movie", imdbID = "tt0000009", imdbRating = 8.1, imdbVotes = 1000.0, rtScore = 90.0, metacriticScore = 70.0, awards = "Won 1 Oscar.", originCountries = null)
+        val svc = EnrichmentService(cfg, net, Cache(EnrichmentService.CacheRow("9", "movie", now, old)), object : EnrichmentService.OmdbBackoff {
+            override fun blockedUntilMs() = 0L
+            override fun mark(nowMs: Long) {}
+        })
+        val r = svc.enrich(listOf(MediaItem("k", tmdbID = 9L)), channels = listOf(buildJsonObject { put("countries", JsonArray(listOf(JsonPrimitive("GB")))) }), nowMs = now)
+        val e = r.records["movie:9"]!!
+        assertEquals(listOf("GB"), e.originCountries)
+        assertEquals("tt0000009", e.imdbID)
+        assertEquals(8.1, e.imdbRating!!, 0.0)
+        assertEquals(1000.0, e.imdbVotes!!, 0.0)
+        assertEquals(90.0, e.rtScore!!, 0.0)
+        assertEquals(70.0, e.metacriticScore!!, 0.0)
+        assertEquals("Won 1 Oscar.", e.awards)
+    }
 }
