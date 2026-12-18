@@ -355,12 +355,6 @@ function episodeRulesMatch(item, r) {
   return false;
 }
 
-/**
- * @param {object} item — normalized pool item (title, genres[], type, tmdbID, …)
- * @param {{ id: number, rules?: object, category?: string }} channel
- * @param {{ manifest?: object, nowSec?: number, backend?: string }} [opts]
- * @returns {false | { pass: true, via: 'rules' | 'manifest' | 'editorial' }}
- */
 // ---------------------------------------------------------------------------
 // Country rule (`rules.countries`, docs/COUNTRY-RULE.md). A gate: a channel that
 // sets it takes only titles from those countries, whatever else matches.
@@ -369,18 +363,15 @@ function episodeRulesMatch(item, r) {
 //   - A show (its episodes): the country the server lists for the show (Plex
 //     `Country` tags, Jellyfin and Emby `ProductionLocations`), else TMDB's
 //     `origin_country` from enrichment (`originCountries`). Matches when ANY of
-//     them is in the list. On a real library the server's show country agreed
-//     with TMDB's origin country for 147 of 147 shows.
+//     them is in the list.
 //   - A film: TMDB's `origin_country` first, else the server's countries. Matches
 //     only when EVERY one of them is in the list. A server lists a film's
-//     production countries, which name a British studio for most US films shot
-//     in the UK (The Dark Knight, Interstellar, Barbie); measured on a real
-//     library, "any production country is GB, IE, AU or NZ" took 215 films,
-//     "every TMDB origin country is" took 48 (Paddington, Bond, Harry Potter).
+//     production countries, which credit a British studio on many US films shot
+//     in the UK (The Dark Knight, Barbie); "every TMDB origin country" keeps the
+//     channel to films like Paddington and the Bond films.
 //   - No country anywhere: no match. A name the table does not know never
 //     counts as a listed country.
-// Mirrors Nostalgex/Nostalgex/Models/CountryRule.swift; both read
-// scripts/country-golden.json.
+// The reference for every port; each runs scripts/country-golden.json.
 const COUNTRY_TABLE = [
   "AD:Andorra|AE:United Arab Emirates|AF:Afghanistan|AG:Antigua & Barbuda|AI:Anguilla|AL:Albania|",
   "AM:Armenia|AN:Netherlands Antilles|AO:Angola|AQ:Antarctica|AR:Argentina|AS:American Samoa|",
@@ -485,8 +476,9 @@ function countriesMatch(item, countries) {
 // channels.json `addOns` (docs/COUNTRY-RULE.md, section 6): channels and bundles
 // that need a rule key older builds do not know. A build takes an add-on only
 // when it implements every key in its `requires`; older builds never read the
-// list, so they never air a channel with a gate they would drop.
-// Mirrors ChannelConfigLoader.supportedAddOnKeys in Nostalgex/Nostalgex/Models/Channel.swift.
+// list, so they never air a channel with a gate they would drop. An add-on whose
+// `requires` is missing, not a list or empty is skipped: it must say what it needs.
+// Every port keeps the same rule and its own list of keys.
 const ADD_ON_KEYS = ["countries"];
 
 /**
@@ -503,7 +495,8 @@ function withAddOns(doc, supported = ADD_ON_KEYS) {
   const known = new Set(supported);
   for (const addOn of Array.isArray(doc?.addOns) ? doc.addOns : []) {
     if (!addOn || typeof addOn !== "object") continue;
-    const requires = Array.isArray(addOn.requires) ? addOn.requires : [];
+    const requires = addOn.requires;
+    if (!Array.isArray(requires) || requires.length === 0) continue;
     if (!requires.every((k) => known.has(k))) continue;
     if (Array.isArray(addOn.channels)) out.channels.push(...addOn.channels);
     if (Array.isArray(addOn.bundles)) out.bundles.push(...addOn.bundles);
@@ -512,6 +505,12 @@ function withAddOns(doc, supported = ADD_ON_KEYS) {
   return out;
 }
 
+/**
+ * @param {object} item — normalized pool item (title, genres[], type, tmdbID, …)
+ * @param {{ id: number, rules?: object, category?: string }} channel
+ * @param {{ manifest?: object, nowSec?: number, backend?: string }} [opts]
+ * @returns {false | { pass: true, via: 'rules' | 'manifest' | 'editorial' }}
+ */
 function itemPasses(item, channel, opts = {}) {
   // Emby Dolby Vision profile 5: on no channel, whatever the rules say.
   if (isLeftOffChannels(item, opts.backend)) return false;
