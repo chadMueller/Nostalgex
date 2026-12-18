@@ -90,4 +90,25 @@ ok("not an object, not a list", () => {
   assert.ok(validateChannels({ version: 1, bundles: [], channels: [] }, {}).length);
 });
 
+// Add-ons (docs/COUNTRY-RULE.md, section 6).
+const withAddOn = () => { const c = copy(); if (!c.addOns) c.addOns = [{ id: "lab", requires: ["countries"], bundles: [{ id: "lab", name: "LAB", description: "Lab", channelIDs: [9990] }],
+  channels: [{ id: 9990, number: 9990, name: "LAB", colorHex: "#123456", category: "lab", minItems: 1, rules: { type: "episode", countries: ["GB"] } }] }]; return c; };
+ok("an add-on whose key only the web engine knows passes", () => assert.deepEqual(run(withAddOn(), { loaderText: loaders() }).filter((p) => /rule key/.test(p)), []));
+d = withAddOn(); d.addOns[0].channels[0].rules.madeUpRule = true; d.addOns[0].requires.push("madeUpRule");
+mustFail("an add-on key the web engine does not know", d, /rule key "madeUpRule".*JS loader/, { loaderText: loaders() });
+d = withAddOn(); d.addOns[0].channels[0].id = d.channels[0].id;
+mustFail("an add-on channel reusing a main id", d, /id \d+ is also used by/);
+d = withAddOn(); d.addOns[0].channels[0].number = d.channels[0].number;
+mustFail("an add-on channel reusing a main number", d, /number \d+ is also used by/);
+d = withAddOn(); d.addOns[0].requires = [];
+mustFail("an add-on that requires nothing", d, /requires must be a non-empty list/);
+d = withAddOn(); d.addOns[0].requires.push("decades");
+mustFail("an add-on requiring a key none of its channels use", d, /requires "decades", which none of its channels use/);
+d = withAddOn(); d.addOns[0].colour = "red";
+mustFail("an unknown add-on field", d, /unknown field "colour"/);
+d = withAddOn(); d.channels[0].rules.countries = ["GB"];
+const noSwift = () => { const l = loaders(); l.files["Nostalgex/Nostalgex/Models/Channel.swift"] = ""; return l; };
+ok("an add-on key the Swift loader does not know is fine inside the add-on", () => assert.deepEqual(run(withAddOn(), { loaderText: noSwift() }).filter((p) => /rule key "countries"/.test(p)), []));
+mustFail("an add-on key used in the main lists is held to all four loaders", d, /rule key "countries".*is not known to the Swift loader/, { loaderText: noSwift() });
+
 console.log(`channels-json check smoke: ${passed} checks passed`);

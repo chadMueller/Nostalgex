@@ -180,7 +180,7 @@ const cfg = { supabaseURL: "https://example.supabase.co", anonKey: "anon", relay
   check("upsert: POST", f.calls[0].init.method, "POST");
   check("upsert: merge duplicates", f.calls[0].init.headers.Prefer, "resolution=merge-duplicates,return=minimal");
   check("upsert: columns pinned", f.calls[0].url,
-    "https://example.supabase.co/rest/v1/media_enrichments?columns=tmdb_id,media_type,keywords,networks,production_companies,tmdb_genres,franchise_id,franchise_name,fetched_at");
+    "https://example.supabase.co/rest/v1/media_enrichments?columns=tmdb_id,media_type,keywords,networks,production_companies,tmdb_genres,franchise_id,franchise_name,fetched_at,origin_countries");
   check("upsert: written", written, 250);
 }
 
@@ -204,6 +204,62 @@ const cfg = { supabaseURL: "https://example.supabase.co", anonKey: "anon", relay
     active--;
   });
   check("concurrency never above 6", peak, 6);
+}
+
+// ---- Origin countries (docs/COUNTRY-RULE.md, section 5) ----
+check("origin: a show's origin_country", E.parseTMDBResponse({ origin_country: ["gb"] }, "1", null, "tv", NOW).originCountries, ["GB"]);
+check("origin: a film's origin_country wins over production countries",
+  E.parseTMDBResponse({ origin_country: ["US"], production_countries: [{ iso_3166_1: "GB" }] }, "1", null, "movie", NOW).originCountries, ["US"]);
+check("origin: a film with no origin_country takes its production countries, no repeats",
+  E.parseTMDBResponse({ production_countries: [{ iso_3166_1: "GB" }, { iso_3166_1: "gb" }, { iso_3166_1: "IE" }] }, "1", null, "movie", NOW).originCountries, ["GB", "IE"]);
+check("origin: none is an empty list", E.parseTMDBResponse({}, "1", null, "movie", NOW).originCountries, []);
+check("origin: a row without the column reads as missing", E.fromSupabaseRow({ tmdb_id: "1", media_type: "tv" }).originCountries, null);
+check("origin: a row with it", E.fromSupabaseRow({ tmdb_id: "1", media_type: "tv", origin_countries: ["au"] }).originCountries, ["AU"]);
+check("origin: written as a list, [] when none", E.toSupabaseRow({ ...E.parseTMDBResponse({}, "1", null, "movie", NOW) }).origin_countries, []);
+check("origin: a guide with a country channel", E.usesCountries([{ rules: { genres: {} } }, { rules: { countries: ["GB"] } }]), true);
+check("origin: a guide without one", E.usesCountries([{ rules: { countries: [] } }, { rules: {} }]), false);
+{
+  // A kept record with no origin countries is read again only while the guide has a country channel.
+  const run = async (guideChannels) => {
+    const f = stubFetch(async (url, init) => {
+      if (url.includes("/rest/v1/") && (!init.method || init.method === "GET")) {
+        return { status: 200, body: [{ tmdb_id: "1", media_type: "movie", keywords: ["cached"] },
+          { tmdb_id: "2", media_type: "movie", keywords: ["kept"], origin_countries: ["GB"] }] };
+      }
+      if (url.includes("/rest/v1/")) return { status: 201, body: null };
+      if (url.endsWith("path=movie/1")) return { status: 200, body: { origin_country: ["GB"], keywords: { keywords: [] } } };
+      return { status: 429, body: {} };
+    });
+    const items = [{ title: "A", type: "movie", tmdbID: 1 }, { title: "B", type: "movie", tmdbID: 2 }];
+    await E.enrichLibrary(items, { config: cfg, fetch: f, cache: E.memoryCache(), now: () => NOW.getTime(), guideChannels });
+    return { relay: f.calls.filter((c) => c.url.includes("path=")).map((c) => c.url.split("path=")[1]), a: items[0].enrichment.originCountries };
+  };
+  check("origin: refetched with a country channel in the guide", await run([{ rules: { countries: ["GB"] } }]), { relay: ["movie/1"], a: ["GB"] });
+  check("origin: left alone without one", await run([{ rules: { type: "movie" } }]), { relay: [], a: null });
+}
+{
+  // A record read again for its origin keeps its IMDb id and OMDb fields, and a 404 leaves it as it was.
+  const run = async (relayStatus) => {
+    const cache = E.memoryCache();
+    const f = stubFetch(async (url, init) => {
+      if (url.includes("/rest/v1/") && (!init.method || init.method === "GET")) {
+        return { status: 200, body: [{ tmdb_id: "1", media_type: "movie", keywords: ["cached"], imdb_id: "tt0000001",
+          imdb_rating: 8.1, imdb_votes: 5000, rt_score: 90, metacritic_score: 70, awards: "Won 1 Oscar" }] };
+      }
+      if (url.includes("/rest/v1/")) return { status: 201, body: null };
+      if (url.endsWith("path=movie/1")) return { status: relayStatus, body: relayStatus === 200 ? { origin_country: ["GB"], keywords: { keywords: [] } } : {} };
+      return { status: 429, body: {} };
+    });
+    const items = [{ title: "A", type: "movie", tmdbID: 1 }];
+    await E.enrichLibrary(items, { config: cfg, fetch: f, cache, now: () => NOW.getTime(), guideChannels: [{ rules: { countries: ["GB"] } }], omdbLimit: 0 });
+    const e = items[0].enrichment;
+    // What this browser kept for the next load: never a "not on TMDB" mark over a known title.
+    const local = cache.rows.get("movie:1");
+    return { origin: e.originCountries, imdb: e.imdbID, rating: e.imdbRating, rt: e.rottenTomatoesScore, awards: e.awards,
+      keptLocally: local ? (local.record ? local.record.imdbRating : "miss") : "none" };
+  };
+  check("origin: a refetch keeps OMDb", await run(200), { origin: ["GB"], imdb: "tt0000001", rating: 8.1, rt: 90, awards: "Won 1 Oscar", keptLocally: 8.1 });
+  check("origin: a 404 on a refetch keeps the record", await run(404), { origin: null, imdb: "tt0000001", rating: 8.1, rt: 90, awards: "Won 1 Oscar", keptLocally: 8.1 });
 }
 
 // ---- enrichLibrary end to end ----

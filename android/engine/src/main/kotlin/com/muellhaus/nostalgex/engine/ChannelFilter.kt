@@ -213,6 +213,9 @@ object ChannelFilter {
     }
 
     /** Emby Dolby Vision profile 5: on no channel, whatever the rules say (ChannelEligibility.swift). */
+    /** True when a channel's rules carry a non-empty `countries` list. */
+    fun hasCountriesRule(rules: JsonObject?): Boolean = rules?.strings("countries")?.isNotEmpty() == true
+
     fun isLeftOffChannels(item: MediaItem, backend: String?) = backend == "emby" && item.doviProfile == 5
 
     private fun hasEpisodeRules(r: JsonObject) =
@@ -293,6 +296,8 @@ object ChannelFilter {
         val unwatchedOnly = truthy(r["unwatchedOnly"])
         val rewatched = truthy(r["rewatched"])
         val keywordsExclude = r.strings("keywordsExclude")?.map { it.lowercase() }
+        /** `countries`: the gate of docs/COUNTRY-RULE.md. Null when the rule is missing or empty (no gate). */
+        val countries = r.strings("countries")?.takeIf { it.isNotEmpty() }
         val imdbRatingMin = r.num("imdbRatingMin")
         val imdbVotesMin = r.num("imdbVotesMin")
         val rtScoreMin = r.num("rtScoreMin")
@@ -388,6 +393,8 @@ object ChannelFilter {
 
     private fun itemPasses(item: MediaItem, c: ChannelFacts, opts: Options): String? {
         if (isLeftOffChannels(item, opts.backend)) return null
+        // The country rule is a gate before every way in, the manifest included (docs/COUNTRY-RULE.md).
+        if (c.countries != null && !CountryRule.matches(item, c.countries)) return null
         val f = opts.facts(item)
         val manifest = opts.manifest
         val titleLower = f.titleLower
@@ -629,7 +636,16 @@ class ChannelConfig(root: JsonObject) {
     init {
         with(ChannelFilter) {
             version = root.int("version")
-            channels = (root["channels"]?.jsonArray ?: JsonArray(emptyList())).map { e ->
+            // Add-ons: channels that need a rule key older builds drop (docs/COUNTRY-RULE.md section 6). Merged after the file's own, only
+            // when this build knows every key in `requires`; otherwise the whole add-on is skipped.
+            val addOns = (root["addOns"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.filter { a ->
+                // A missing, non-list or empty `requires` is skipped, not read: an add-on must name the keys it needs.
+                val requires = (a["requires"] as? JsonArray)?.map { (it as? JsonPrimitive)?.content ?: it.toString() }
+                !requires.isNullOrEmpty() && requires.all { it in SUPPORTED_ADD_ON_KEYS }
+            } ?: emptyList()
+            fun merged(key: String): JsonArray =
+                JsonArray(((root[key] as? JsonArray)?.toList() ?: emptyList()) + addOns.flatMap { (it[key] as? JsonArray)?.toList() ?: emptyList() })
+            channels = merged("channels").map { e ->
                 val c = e.jsonObject
                 StockChannel(
                     id = c.int("id")!!,
@@ -644,11 +660,11 @@ class ChannelConfig(root: JsonObject) {
                     isPremiereChannel = truthy(c["isPremiereChannel"]),
                 )
             }
-            bundles = (root["bundles"]?.jsonArray ?: JsonArray(emptyList())).map { e ->
+            bundles = merged("bundles").map { e ->
                 val b = e.jsonObject
                 Bundle.fromJson(b)
             }
-            exclusiveRules = (root["exclusiveRules"]?.jsonArray ?: JsonArray(emptyList())).map { ChannelFilter.ExclusiveRule.fromJson(it.jsonObject) }
+            exclusiveRules = merged("exclusiveRules").map { ChannelFilter.ExclusiveRule.fromJson(it.jsonObject) }
         }
     }
 
@@ -701,6 +717,9 @@ class ChannelConfig(root: JsonObject) {
     }
 
     companion object {
+        /** The rule keys this build implements, which an add-on may name in `requires` (web: ADD_ON_KEYS; Swift: supportedAddOnKeys). */
+        val SUPPORTED_ADD_ON_KEYS = setOf("countries")
+
         /** The hour Watershed holds adult titles until: 9 PM, VHS VAULT's own window. */
         const val WATERSHED_HOUR = 21
         /** GB-15 and GB-18 reach these through usContentRating, so they need no entry. */

@@ -140,6 +140,7 @@ class MediaBrowserLibrary(
                     val shows = fetchItems(view.str("Id") ?: "", itemTypes(type)!!)
                     for ((done, show) in shows.withIndex()) {
                         val showGenres = show.strings("Genres")
+                        val showCountries = show.strings("ProductionLocations")
                         val showTmdb = tmdbFromProviderIds(show.obj("ProviderIds"))
                         val episodes = try { fetchItems(show.str("Id") ?: "", "Episode") } catch (e: ScanCancelled) { throw e } catch (e: Exception) { emptyList() }
                         for (ep in episodes) {
@@ -166,6 +167,7 @@ class MediaBrowserLibrary(
                                 originallyAvailableAt = (ep.str("PremiereDate")?.ifEmpty { null } ?: show.str("PremiereDate")?.ifEmpty { null })?.take(10),
                                 contentRating = show.str("OfficialRating")?.ifEmpty { null } ?: ep.str("OfficialRating") ?: "",
                                 genres = showGenres,
+                                countries = showCountries,
                                 rating = show.num("CommunityRating"),
                                 viewCount = ep.obj("UserData")?.long("PlayCount")?.toInt() ?: 0,
                                 studio = show.arr("Studios").firstOrNull()?.str("Name") ?: "",
@@ -221,6 +223,7 @@ class MediaBrowserLibrary(
                                 year = jf.long("ProductionYear")?.toInt()?.takeIf { it != 0 },
                                 contentRating = jf.str("OfficialRating") ?: "",
                                 genres = genres,
+                                countries = jf.strings("ProductionLocations"),
                                 rating = jf.num("CommunityRating"),
                                 viewCount = jf.obj("UserData")?.long("PlayCount")?.toInt() ?: 0,
                                 studio = jf.arr("Studios").firstOrNull()?.str("Name") ?: "",
@@ -272,7 +275,7 @@ class MediaBrowserLibrary(
         var start = 0
         while (true) {
             val path = "/Items?userId=${enc(userId)}&ParentId=${enc(parentId)}&Recursive=true&IncludeItemTypes=$types" +
-                "&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating" +
+                "&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations" +
                 "&StartIndex=$start&Limit=200&SortBy=SortName"
             val (status, body) = fetch.get(path)
             if (status !in 200..299) throw IllegalStateException("HTTP $status for items under $parentId")
