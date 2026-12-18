@@ -292,3 +292,69 @@ final class CountryRuleTests: XCTestCase {
         XCTAssertEqual(original.withPartKey("p2").countries, ["United Kingdom", "France"])
     }
 }
+
+/// A country package switched on after the library's enrichment pass reads the rows with no origin countries again
+/// (docs/COUNTRY-RULE.md, section 5): that pass reads them only while such a channel is already on, and THE TELLY is
+/// off by default. The web tuner's `refetchOriginsForGuide` is the same (scripts/country-origin-refetch-smoke.mjs).
+@MainActor
+final class CountryOriginRefetchTests: XCTestCase {
+    private var savedBundles: Any?
+
+    override func setUp() {
+        savedBundles = UserDefaults.standard.object(forKey: PreferenceSync.enabledBundlesKey)
+    }
+
+    override func tearDown() {
+        if let savedBundles {
+            UserDefaults.standard.set(savedBundles, forKey: PreferenceSync.enabledBundlesKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: PreferenceSync.enabledBundlesKey)
+        }
+    }
+
+    func testSwitchingOnACountryPackageReadsMissingOriginsAgain() async {
+        let suite = UserDefaults(suiteName: "CountryOriginRefetchTests.\(UUID().uuidString)")!
+        let sync = PreferenceSync(cloud: InMemoryKeyValueStore(), defaults: suite,
+                                  observeNotifications: false, keys: PreferenceSync.syncedKeys)
+        let state = AppState(preferenceSync: sync)
+        let film = PlexMediaItem(
+            id: "peep", title: "Peep Show", artist: nil, episodeTitle: nil, seTag: nil,
+            summary: "", year: 2003, originallyAvailableAt: nil, contentRating: nil,
+            duration: 30, ratingKey: "peep", partKey: nil, container: nil,
+            videoCodec: nil, audioCodec: nil, videoProfile: nil, bitrate: nil,
+            genres: ["Comedy"], rating: 0, userRating: 0, type: .movie, thumb: nil, art: nil,
+            viewCount: 0, addedAt: 0, studio: nil, tmdbID: "815", imdbID: nil, librarySource: .movie)
+        state.allItems = [film]
+        var plain = ChannelRules(); plain.titleContains = ["Peep"]
+        var british = ChannelRules(); british.titleContains = ["Peep"]; british.countries = ["GB", "IE", "AU", "NZ"]
+        state.channelConfigChannels = [
+            Channel(id: 1, number: 1, name: "COMEDY", color: .blue, category: nil, rules: plain,
+                    timeRestrictions: nil, minItems: 1, itemPool: []),
+            Channel(id: 2, number: 2, name: "MORE COMEDY", color: .blue, category: nil, rules: plain,
+                    timeRestrictions: nil, minItems: 1, itemPool: []),
+            Channel(id: 426, number: 140, name: "BRITCOM", color: .blue, category: nil, rules: british,
+                    timeRestrictions: nil, minItems: 1, itemPool: []),
+        ]
+        let base = ChannelBundle(id: "nostalgex", name: "NOSTALGEX", description: "", channelIDs: [1], activeMonths: nil, enabled: true)
+        let more = ChannelBundle(id: "more", name: "MORE", description: "", channelIDs: [2], activeMonths: nil, enabled: false)
+        let telly = ChannelBundle(id: "the-telly", name: "THE TELLY", description: "", channelIDs: [426], activeMonths: nil, enabled: false)
+        state.bundles = [base, more, telly]
+        state.enabledBundleIDs = ["nostalgex"]
+        state.allChannels = []
+        // The pass already ran with THE TELLY off: the shared row has no origin countries.
+        state.enrichmentService.seedCache([MediaEnrichment(
+            tmdbID: "815", imdbID: nil, mediaType: "movie", keywords: [], networks: [], productionCompanies: [],
+            tmdbGenres: [], imdbRating: nil, imdbVotes: nil, rottenTomatoesScore: nil, metacriticScore: nil,
+            awards: nil, fetchedAt: Date())])
+        var asked: [[String]] = []
+        state.originRefetchHook = { items in asked.append(items.map(\.id)) }
+
+        state.toggleBundle(more)
+        await state.enrichmentRefillTask?.value
+        XCTAssertTrue(asked.isEmpty, "a package with no country channel reads nothing again")
+
+        state.toggleBundle(telly)
+        await state.enrichmentRefillTask?.value
+        XCTAssertEqual(asked, [["peep"]], "switching THE TELLY on reads the library's rows with no origin again")
+    }
+}

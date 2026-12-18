@@ -167,7 +167,11 @@ class EnrichmentService {
     ///
     /// `refreshMissingOrigin`: a channel with a country rule is in the guide, so rows kept without origin
     /// countries are read again (`needingOrigin`).
-    func enrichItems(_ items: [PlexMediaItem], omdbGates: [OMDBGate]? = nil, refreshMissingOrigin: Bool = false) async {
+    ///
+    /// `originOnly`: only those rows, from TMDB, against the rows already in memory: no Supabase read and no OMDb.
+    /// For a country package switched on after this library's pass (`AppState.refetchOriginsAfterEnableIfNeeded`).
+    func enrichItems(_ items: [PlexMediaItem], omdbGates: [OMDBGate]? = nil, refreshMissingOrigin: Bool = false,
+                     originOnly: Bool = false) async {
         let missing = Self.missingConfiguration(
             tmdbAPIKey: TMDBConfig.tmdbAPIKey,
             tmdbProxyURL: TMDBConfig.tmdbProxyURL,
@@ -211,7 +215,7 @@ class EnrichmentService {
         let total = workItemsByTMDB.count
         let backoff = OMDBBackoff()
         let omdbBlocked = backoff.isBlocked()
-        let omdbEnabled = omdb.isConfigured && !omdbBlocked
+        let omdbEnabled = !originOnly && omdb.isConfigured && !omdbBlocked
         let withIMDB = workItemsByTMDB.values.filter { $0.imdbID != nil }.count
         let omdbState = omdbBlocked
             ? "paused until UTC midnight (daily limit)"
@@ -224,25 +228,27 @@ class EnrichmentService {
             return
         }
 
-        // Step 2: Check Supabase cache
-        statusMessage = "Checking metadata cache"
-        // The table is asked by number; it can answer with two rows for one (a film and a show).
-        let allIDs = Array(Set(workItemsByTMDB.values.map(\.tmdbID)))
+        // Step 2: Check Supabase cache (an origin refetch reads only what is in memory)
         var cached: [MediaEnrichment] = []
-        do {
-            cached = try await supabase.fetchEnrichments(tmdbIDs: allIDs) { done, total in
-                guard total > 1 else { return }
-                Task { @MainActor [weak self] in
-                    self?.statusMessage = "Checking metadata cache \(done)/\(total)"
+        if !originOnly {
+            statusMessage = "Checking metadata cache"
+            // The table is asked by number; it can answer with two rows for one (a film and a show).
+            let allIDs = Array(Set(workItemsByTMDB.values.map(\.tmdbID)))
+            do {
+                cached = try await supabase.fetchEnrichments(tmdbIDs: allIDs) { done, total in
+                    guard total > 1 else { return }
+                    Task { @MainActor [weak self] in
+                        self?.statusMessage = "Checking metadata cache \(done)/\(total)"
+                    }
                 }
+                for enrichment in cached {
+                    cache[enrichment.cacheKey] = enrichment
+                }
+                let withOMDBCached = cached.filter { $0.imdbRating != nil }.count
+                print("[Enrichment] \(cached.count)/\(total) cached in Supabase (\(withOMDBCached) with OMDb)")
+            } catch {
+                print("[Enrichment] Supabase cache check failed: \(error)")
             }
-            for enrichment in cached {
-                cache[enrichment.cacheKey] = enrichment
-            }
-            let withOMDBCached = cached.filter { $0.imdbRating != nil }.count
-            print("[Enrichment] \(cached.count)/\(total) cached in Supabase (\(withOMDBCached) with OMDb)")
-        } catch {
-            print("[Enrichment] Supabase cache check failed: \(error)")
         }
         // A cancelled pass (a load started while a restore's refill ran) stops here: a
         // cancelled Supabase fetch throws, and carrying on would ask TMDB for every id.
@@ -255,8 +261,8 @@ class EnrichmentService {
 
         // Step 3: TMDB for every id with no cache row. OMDb is decided afterwards, once
         // the keywords that say whether a title could land on a gated channel are known.
-        var needsTMDB = Self.needingFetch(work: Array(workItemsByTMDB.values), cached: cached)
-        if refreshMissingOrigin {
+        var needsTMDB = originOnly ? [] : Self.needingFetch(work: Array(workItemsByTMDB.values), cached: cached)
+        if refreshMissingOrigin || originOnly {
             let asked = Set(needsTMDB.map(\.key))
             let origin = Self.needingOrigin(work: Array(workItemsByTMDB.values), cached: cache).filter { !asked.contains($0.key) }
             if !origin.isEmpty { print("[Enrichment] \(origin.count) kept rows have no origin countries; reading them again") }

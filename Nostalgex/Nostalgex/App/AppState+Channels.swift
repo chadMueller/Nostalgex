@@ -102,6 +102,10 @@ extension AppState {
 
         saveBundlePreferences(byViewer: byViewer)
 
+        // A package with a country channel switched on after this library's enrichment pass: that pass read the
+        // rows with no origin countries again only if such a channel was already on (docs/COUNTRY-RULE.md, 5).
+        refetchOriginsAfterEnableIfNeeded(newlyEnabled)
+
         // Collection category bundles: scan if enabling and no collections discovered yet
         let needsCollectionScan = discoveredCollections.isEmpty
             && newlyEnabled.contains { $0.id.hasPrefix("collections-") }
