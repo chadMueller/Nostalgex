@@ -163,6 +163,28 @@ final class CountryRuleTests: XCTestCase {
         XCTAssertFalse(without.bundles.contains { $0.id == "telly" })
     }
 
+    /// The golden file's add-on cases: an add-on is merged only when its `requires` is a non-empty list of keys
+    /// the engine implements.
+    func testEveryGoldenAddOnCaseIsMergedTheSameWay() throws {
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: Self.repoRoot
+            .appendingPathComponent("scripts/country-golden.json"))) as? [String: Any])
+        let cases = try XCTUnwrap(root["addOns"] as? [[String: Any]])
+        XCTAssertEqual(cases.count, 6)
+        for c in cases {
+            let name = c["name"] as? String ?? "?"
+            let addOn = try XCTUnwrap(c["addOn"] as? [String: Any])
+            let supported = Set(c["supported"] as? [String] ?? [])
+            let doc: [String: Any] = [
+                "version": 1, "bundles": [["id": "a", "name": "A", "channelIDs": [1]]], "exclusiveRules": [],
+                "channels": [["id": 1, "number": 1, "name": "ONE", "colorHex": "#FFFFFF"]], "addOns": [addOn],
+            ]
+            let config = try XCTUnwrap(ChannelConfigLoader.loadConfig(
+                from: JSONSerialization.data(withJSONObject: doc), supported: supported), name)
+            let id = try XCTUnwrap((addOn["channels"] as? [[String: Any]])?.first?["id"] as? Int)
+            XCTAssertEqual(config.channels.contains { $0.id == id }, c["merged"] as? Bool, name)
+        }
+    }
+
     /// An add-on this build cannot decode is left out; the rest of the file still loads.
     func testABrokenAddOnNeverCostsTheFile() throws {
         let json = #"""
