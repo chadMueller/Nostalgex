@@ -129,6 +129,7 @@ class EnrichmentVectorTest {
             "keywords" to JsonArray(e.keywords.map(::JsonPrimitive)), "networks" to JsonArray(e.networks.map(::JsonPrimitive)),
             "productionCompanies" to JsonArray(e.productionCompanies.map(::JsonPrimitive)),
             "tmdbGenres" to JsonArray(e.tmdbGenres.map(::JsonPrimitive)),
+            "originCountries" to (e.originCountries?.let { JsonArray(it.map(::JsonPrimitive)) } ?: JsonNull),
             "imdbRating" to num(e.imdbRating), "imdbVotes" to num(e.imdbVotes), "rottenTomatoesScore" to num(e.rtScore),
             "metacriticScore" to num(e.metacriticScore), "awards" to JsonPrimitive(e.awards),
             "franchiseID" to num(e.franchiseID), "franchiseName" to JsonPrimitive(e.franchiseName), "fetchedAt" to JsonPrimitive(e.fetchedAt),

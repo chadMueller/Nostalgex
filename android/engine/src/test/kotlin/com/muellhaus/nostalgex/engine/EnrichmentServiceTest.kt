@@ -109,7 +109,8 @@ class EnrichmentServiceTest {
         assertEquals(listOf(200, 50), ups.map { Json.parseToJsonElement(it.body!!).jsonArray.size })
         assertEquals("resolution=merge-duplicates,return=minimal", ups[0].headers["Prefer"])
         // The relay's answer names no franchise, so no row has one: the columns are the TMDB ones it has a value for, never a null.
-        assertEquals("https://example.supabase.co/rest/v1/media_enrichments?columns=tmdb_id,media_type,keywords,networks,production_companies,tmdb_genres,fetched_at", ups[0].url)
+        // It names no country either, and a record TMDB has no country for is written with [] (docs/COUNTRY-RULE.md section 5), so the column is there.
+        assertEquals("https://example.supabase.co/rest/v1/media_enrichments?columns=tmdb_id,media_type,keywords,networks,production_companies,tmdb_genres,fetched_at,origin_countries", ups[0].url)
         assertEquals(250, r.stats.upserted)
     }
 
@@ -291,9 +292,9 @@ class EnrichmentServiceTest {
             omdb = false,
         )
         assertEquals(2, groups.size)
-        assertEquals(listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "fetched_at"), groups[0].columns)
+        assertEquals(listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "fetched_at", "origin_countries"), groups[0].columns)
         assertEquals(listOf("1", "3"), groups[0].rows.map { it["tmdb_id"]!!.jsonPrimitive.content })
-        assertEquals(listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "franchise_id", "franchise_name", "fetched_at"), groups[1].columns)
+        assertEquals(listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "franchise_id", "franchise_name", "fetched_at", "origin_countries"), groups[1].columns)
         assertEquals(listOf("2", "4"), groups[1].rows.map { it["tmdb_id"]!!.jsonPrimitive.content })
         for (g in groups) for (row in g.rows) {
             assertEquals("every row of a group has the group's keys", g.columns, row.keys.toList())

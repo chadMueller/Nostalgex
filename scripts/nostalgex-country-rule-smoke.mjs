@@ -24,6 +24,11 @@ for (const c of golden.cases) {
   const channel = { id: 9001, rules: { type: c.type, countries: c.rule } };
   check(c.name + " (itemPasses)", () => strictEqual(!!F.itemPasses(item, channel), c.expect));
 }
+// The addOns guard: which add-ons an engine merges.
+for (const c of golden.addOns) {
+  const merged = F.withAddOns({ channels: [], bundles: [], exclusiveRules: [], addOns: [c.addOn] }, c.supported);
+  check("addOn: " + c.name, () => strictEqual(merged.channels.some((ch) => ch.id === c.addOn.channels[0].id), c.merged));
+}
 // A channel without the rule is unchanged.
 check("no rule, no gate", () => deepStrictEqual(F.itemPasses({ type: "movie", title: "T", genres: [] }, { id: 1, rules: { type: "movie" } }), { pass: true, via: "rules" }));
 console.log(`country rule: ${n} checks passed`);
