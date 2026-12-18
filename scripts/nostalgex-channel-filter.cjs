@@ -437,6 +437,16 @@ const COUNTRY_BY_NAME = (() => {
   return m;
 })();
 
+const COUNTRY_FIRST_NAME = new Map(COUNTRY_TABLE.split("|").map((e) => {
+  const [code, names] = e.split(":");
+  return [code, names.split("/")[0]];
+}));
+
+/** The table's first name for a code ("GB" is "United Kingdom"), or null. */
+function countryName(code) {
+  return COUNTRY_FIRST_NAME.get(String(code || "").trim().toUpperCase()) || null;
+}
+
 /** ISO 3166-1 code for a country name or code ("United Kingdom", "UK", "gb"), or null. */
 function countryCode(raw) {
   if (raw == null) return null;
@@ -469,6 +479,37 @@ function countriesMatch(item, countries) {
   }
   const list = tmdb.length ? tmdb : server;
   return list.length > 0 && list.every((c) => c != null && want.has(c));
+}
+
+// ---------------------------------------------------------------------------
+// channels.json `addOns` (docs/COUNTRY-RULE.md, section 6): channels and bundles
+// that need a rule key older builds do not know. A build takes an add-on only
+// when it implements every key in its `requires`; older builds never read the
+// list, so they never air a channel with a gate they would drop.
+// Mirrors ChannelConfigLoader.supportedAddOnKeys in Nostalgex/Nostalgex/Models/Channel.swift.
+const ADD_ON_KEYS = ["countries"];
+
+/**
+ * The file's channels, bundles and exclusive rules with every add-on this engine
+ * can read appended (channels after channels, bundles after bundles). The file is
+ * not changed. `supported` is for tests.
+ */
+function withAddOns(doc, supported = ADD_ON_KEYS) {
+  const out = {
+    channels: Array.isArray(doc?.channels) ? doc.channels.slice() : [],
+    bundles: Array.isArray(doc?.bundles) ? doc.bundles.slice() : [],
+    exclusiveRules: Array.isArray(doc?.exclusiveRules) ? doc.exclusiveRules.slice() : [],
+  };
+  const known = new Set(supported);
+  for (const addOn of Array.isArray(doc?.addOns) ? doc.addOns : []) {
+    if (!addOn || typeof addOn !== "object") continue;
+    const requires = Array.isArray(addOn.requires) ? addOn.requires : [];
+    if (!requires.every((k) => known.has(k))) continue;
+    if (Array.isArray(addOn.channels)) out.channels.push(...addOn.channels);
+    if (Array.isArray(addOn.bundles)) out.bundles.push(...addOn.bundles);
+    if (Array.isArray(addOn.exclusiveRules)) out.exclusiveRules.push(...addOn.exclusiveRules);
+  }
+  return out;
 }
 
 function itemPasses(item, channel, opts = {}) {
@@ -976,8 +1017,11 @@ const api = {
   releaseYear,
   usContentRating,
   countryCode,
+  countryName,
   countriesMatch,
   countryTable: COUNTRY_TABLE,
+  ADD_ON_KEYS,
+  withAddOns,
   ratingTables: { bands: RATING_BANDS, us: US_RATINGS, words: RATING_WORDS, bare: RATING_BARE },
   enrichedValue,
   titleContainsWord,

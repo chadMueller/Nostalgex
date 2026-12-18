@@ -44,7 +44,7 @@ only name the channel's own defining genre.
 
 **`rewatched` means `viewCount >= 3`** in both implementations.
 
-**Config version:** 50 · **142 channels** across **14 bundles** · 123 channels whose `id` differs from their `number`.
+**Config version:** 51 · **142 channels** across **14 bundles** · 123 channels whose `id` differs from their `number`.
 
 ---
 
@@ -476,4 +476,4 @@ _Music videos by genre_
 
 ---
 
-_Generated from `channels.json` v50 by `scripts/render-channels-doc.mjs`. Do not edit by hand._
+_Generated from `channels.json` v51 by `scripts/render-channels-doc.mjs`. Do not edit by hand._
