@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-18 (blog: refresh apple tv channel surfing apps)
+
+**Why.** Light refresh of the live post at `/blog/apple-tv-channel-surfing-apps`. Same slug, same URL: a refresh, not a second post. Chad approved the draft on Dec 7 2026.
+
+**Changed.**
+- `content/blog/apple-tv-channel-surfing-apps.md` replaced with the approved draft. Structure, title, seo_title, description and headings unchanged. Check dates moved to December 7, 2026. Nostalgex other screens now name Roku, Android TV and Google TV open beta and the web tuner. Bunny Ears TV compatibility line updated. Stale SCREAM "this month" paragraph replaced with the seasonal bundles sentence. Internal links carry `utm_campaign=channel_surfing_refresh`. `date` stays 2026-10-20; `updated: 2026-12-18` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added.
+- `npm run blog:render` set `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18 and `/blog` lastmod to 2026-12-18. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until Chad OKs this PR.
+
 ## 2026-12-13 (Apple TV: a faster launch)
 
 **Why.** Reading the saved guide back takes 2 to 6 s on an Apple TV HD and about 4 s on a 4K 1st gen, against about half a second on the simulator. Profiling the launch on a simulator copy of a signed-in install (11,878 items, 46 channels) found three costs worth taking out without a new snapshot format.
