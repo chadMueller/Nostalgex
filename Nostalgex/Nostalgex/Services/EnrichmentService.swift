@@ -152,12 +152,22 @@ class EnrichmentService {
         return work.filter { !cachedKeys.contains($0.key) }
     }
 
+    /// Titles whose kept row has no origin countries (written before they were kept), to read again from TMDB.
+    /// Only asked for while a channel with a country rule is in the guide (docs/COUNTRY-RULE.md, section 5): a
+    /// film's country comes from them first. A row TMDB does not answer for stays as it is.
+    nonisolated static func needingOrigin(work: [OMDBWorkItem], cached: [String: MediaEnrichment]) -> [OMDBWorkItem] {
+        work.filter { cached[$0.key].map { $0.originCountries == nil } ?? false }
+    }
+
     /// Enrich all items in the library. Runs in background, updates progress.
     ///
     /// `omdbGates` decides which titles are worth an OMDb lookup (see `OMDBGate`). The
     /// library load passes the gates from the channel config it just loaded; nil reads
     /// them from the bundled channels.json.
-    func enrichItems(_ items: [PlexMediaItem], omdbGates: [OMDBGate]? = nil) async {
+    ///
+    /// `refreshMissingOrigin`: a channel with a country rule is in the guide, so rows kept without origin
+    /// countries are read again (`needingOrigin`).
+    func enrichItems(_ items: [PlexMediaItem], omdbGates: [OMDBGate]? = nil, refreshMissingOrigin: Bool = false) async {
         let missing = Self.missingConfiguration(
             tmdbAPIKey: TMDBConfig.tmdbAPIKey,
             tmdbProxyURL: TMDBConfig.tmdbProxyURL,
@@ -245,7 +255,13 @@ class EnrichmentService {
 
         // Step 3: TMDB for every id with no cache row. OMDb is decided afterwards, once
         // the keywords that say whether a title could land on a gated channel are known.
-        let needsTMDB = Self.needingFetch(work: Array(workItemsByTMDB.values), cached: cached)
+        var needsTMDB = Self.needingFetch(work: Array(workItemsByTMDB.values), cached: cached)
+        if refreshMissingOrigin {
+            let asked = Set(needsTMDB.map(\.key))
+            let origin = Self.needingOrigin(work: Array(workItemsByTMDB.values), cached: cache).filter { !asked.contains($0.key) }
+            if !origin.isEmpty { print("[Enrichment] \(origin.count) kept rows have no origin countries; reading them again") }
+            needsTMDB += origin
+        }
 
         totalToEnrich = needsTMDB.count
         enrichedCount = 0
@@ -288,7 +304,8 @@ class EnrichmentService {
                 // Drain + refill (throttle UI updates to every 5 items to prevent SwiftUI lag)
                 var pendingCount = 0
                 for await result in group {
-                    if let enrichment = result {
+                    if var enrichment = result {
+                        if let kept = cache[enrichment.cacheKey] { enrichment = enrichment.keepingOMDb(from: kept) }
                         newByID[enrichment.cacheKey] = enrichment
                         cache[enrichment.cacheKey] = enrichment
                     }

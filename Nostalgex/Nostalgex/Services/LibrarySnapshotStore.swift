@@ -159,8 +159,11 @@ enum LibrarySnapshotStore {
     /// ask for (#205, #206; a playlist, a track or a box set was a "film" before).
     /// 3 = Jellyfin and Emby items also carry their real runtime in seconds (`exactDurationSeconds`, from
     /// `RunTimeTicks`), which the schedule gives a programme as its slot (#315); Plex always kept it.
+    /// 4 = Jellyfin and Emby are also asked for `ProductionLocations`, the countries the country rule reads
+    /// (`PlexMediaItem.countries`, docs/COUNTRY-RULE.md). Plex's listing always carried `Country`; a Plex snapshot
+    /// picks the countries up at its next ordinary refresh, and until then the rule falls back to TMDB's origin.
     /// A snapshot with no number was read by the first scan.
-    static let scanFieldsVersion = 3
+    static let scanFieldsVersion = 4
 
     /// True when a snapshot has to be refreshed because the scan that made it read the library
     /// the old way, and what it holds is wrong on this backend: Emby (no ratings, playlists as

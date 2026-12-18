@@ -44,7 +44,8 @@ extension ChannelRules {
             metacriticMin: metacriticMin,
             wonOscar: wonOscar,
             manifestOnly: manifestOnly,
-            manifestOnlyGenreFallback: manifestOnlyGenreFallback
+            manifestOnlyGenreFallback: manifestOnlyGenreFallback,
+            countries: countries
         )
     }
 }

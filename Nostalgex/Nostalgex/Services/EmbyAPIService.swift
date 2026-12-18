@@ -378,7 +378,8 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
             videoWidth: source?.videoWidth, videoHeight: source?.videoHeight,
             exactDurationSeconds: JellyfinAPIService.seconds(fromTicks: ep.RunTimeTicks),
             showKey: show.Id,
-            parentRatingKey: ep.SeasonId
+            parentRatingKey: ep.SeasonId,
+            countries: show.countryNames
         )
     }
 
@@ -442,7 +443,8 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
             videoBitDepth: source?.videoBitDepth,
             doviProfile: Self.doviProfile(extendedVideoSubType: source?.videoExtendedSubType),
             videoWidth: source?.videoWidth, videoHeight: source?.videoHeight,
-            exactDurationSeconds: JellyfinAPIService.seconds(fromTicks: stack?.totalRunTimeTicks ?? item.RunTimeTicks)
+            exactDurationSeconds: JellyfinAPIService.seconds(fromTicks: stack?.totalRunTimeTicks ?? item.RunTimeTicks),
+            countries: item.countryNames
         )
         if let stack, stack.parts.count > 1 {
             built.additionalPartKeys = Array(stack.parts.dropFirst().map(\.id))

@@ -484,7 +484,8 @@ extension AppState {
             await pulseLibraryPhase(.enrichingMetadata, detail: "\(enrichableCount) titles")
             await enrichmentService.enrichItems(
                 allItems,
-                omdbGates: OMDBGate.gates(from: config.channels.compactMap(\.rules))
+                omdbGates: OMDBGate.gates(from: config.channels.compactMap(\.rules)),
+                refreshMissingOrigin: enabledPackagesUseCountries(config.channels)
             )
             await briefUILBeat()
             LibraryLoadProbe.mark("enrichment")
@@ -929,10 +930,11 @@ extension AppState {
         let session = librarySessionGeneration
         let items = allItems
         let gates = OMDBGate.gates(from: channelConfigChannels.compactMap(\.rules))
+        let refreshOrigin = enabledPackagesUseCountries(channelConfigChannels)
         print("[Plex90] ENRICHMENT: no cached rows after restore, refilling in the background")
         let task = Task { [weak self] in
             guard let self else { return }
-            await self.enrichmentService.enrichItems(items, omdbGates: gates)
+            await self.enrichmentService.enrichItems(items, omdbGates: gates, refreshMissingOrigin: refreshOrigin)
             guard !Task.isCancelled, session == self.librarySessionGeneration, !self.isLoading else { return }
             guard !self.enrichmentService.cache.isEmpty else { return }
             // The two slow passes run off the main actor and are applied in one step each (a launch used to hold

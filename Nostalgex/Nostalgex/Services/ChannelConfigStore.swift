@@ -51,7 +51,8 @@ enum ChannelConfigStore {
         guard let header = try? JSONDecoder().decode(Header.self, from: data), let version = header.version else { return .invalid }
         let format = header.formatVersion ?? 1
         guard format <= maxFormatVersion else { return .unsupportedFormat(format) }
-        guard let result = ChannelConfigLoader.loadConfig(from: data) else { return .invalid }
+        // The file's own channels, add-ons left out: add-on channels never make up for an empty main list.
+        guard let result = ChannelConfigLoader.loadConfig(from: data, supported: []) else { return .invalid }
         guard !result.channels.isEmpty else { return .noChannels }
         guard version >= bundledVersion else { return .olderThanBundled(live: version, bundled: bundledVersion) }
         return .accepted(version: version)

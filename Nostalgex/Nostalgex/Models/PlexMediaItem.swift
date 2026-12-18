@@ -103,6 +103,10 @@ struct PlexMediaItem: Identifiable, Hashable {
     /// poster of its own. The Now Playing poster asks for it first (`PlexPosterChain`). Optional so older snapshots
     /// still decode; nil until the next full library scan, and then the poster falls to the series.
     var parentRatingKey: String? = nil
+    /// The countries the server lists for the title, as it names them ("United Kingdom", "UK"): Plex `Country` tags,
+    /// Jellyfin and Emby `ProductionLocations`. An episode carries its show's. Read only by the country rule
+    /// (`CountryRule`, docs/COUNTRY-RULE.md). Optional so older snapshots still decode; nil until the next scan.
+    var countries: [String]? = nil
 }
 
 extension PlexMediaItem {
@@ -133,7 +137,8 @@ extension PlexMediaItem {
             doviCompatibilityID: part == nil ? doviCompatibilityID : part?.doviCompatibilityID,
             audioStreamID: part == nil ? audioStreamID : part?.audioStreamID,
             hasHDR10ColorMetadata: part == nil ? hasHDR10ColorMetadata : part?.hasHDR10ColorMetadata,
-            parentRatingKey: parentRatingKey
+            parentRatingKey: parentRatingKey,
+            countries: countries
         )
     }
 
@@ -169,7 +174,7 @@ extension PlexMediaItem: Codable {
         case viewCount, addedAt, studio, tmdbID, imdbID, librarySource, serverID
         case additionalPartKeys
         case videoBitDepth, doviProfile, videoWidth, videoHeight, mediaIndex, partIndex, playbackParts, exactDurationSeconds
-        case showKey, parentRatingKey
+        case showKey, parentRatingKey, countries
     }
 
     init(from decoder: Decoder) throws {
@@ -219,6 +224,7 @@ extension PlexMediaItem: Codable {
         exactDurationSeconds = try c.decodeIfPresent(Double.self, forKey: .exactDurationSeconds)
         showKey = try c.decodeIfPresent(String.self, forKey: .showKey)
         parentRatingKey = try c.decodeIfPresent(String.self, forKey: .parentRatingKey)
+        countries = try c.decodeIfPresent([String].self, forKey: .countries)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -268,5 +274,6 @@ extension PlexMediaItem: Codable {
         try c.encodeIfPresent(exactDurationSeconds, forKey: .exactDurationSeconds)
         try c.encodeIfPresent(showKey, forKey: .showKey)
         try c.encodeIfPresent(parentRatingKey, forKey: .parentRatingKey)
+        try c.encodeIfPresent(countries, forKey: .countries)
     }
 }

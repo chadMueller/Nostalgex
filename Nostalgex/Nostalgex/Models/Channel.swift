@@ -309,6 +309,10 @@ struct ChannelRules {
     var wonOscar: Bool = false           // Awards string contains "won" + "oscar" (case-insensitive)
     var manifestOnly: Bool = false       // membership comes ONLY from the TMDB manifest, no genre/title fallback (for keyword-precise channels like ANIME, CRITERION)
     var manifestOnlyGenreFallback: Bool = false // opt-in, per channel: on a manifestOnly channel, also run the normal genre/keyword content-matching block below as a second, additive claim path. Only set this when the channel's own genres/keywords/keywordGatedGenres are reviewed to be tight, this flag does not itself guard against a catch-all; the channel's rules do. STAND-UP opts in (Comedy/Documentary stay keyword-gated via keywordGatedGenres; the narrower "Stand-Up" server genre tag is specific enough to stand alone). See AppState+Channels.swift.
+    /// ISO country codes: a gate in front of every way onto the channel (manifest included). Shows match when any
+    /// of their countries is listed, films when every one is; no country never matches. `CountryRule`,
+    /// docs/COUNTRY-RULE.md. Channels that use it ship in channels.json `addOns`, which older builds never read.
+    var countries: [String]?
 }
 
 extension ChannelRules {
@@ -329,6 +333,8 @@ extension ChannelRules {
         // ratingMin falls back to the IMDb rating when neither native rating clears the bar,
         // and on Emby the native rating can be null for a whole library.
         if ratingMin != nil { return true }
+        // A film's country is TMDB's origin first.
+        if !(countries ?? []).isEmpty { return true }
         return matchTmdbGenres
     }
 
@@ -364,6 +370,10 @@ extension ChannelRules {
 
         if let networks, !networks.isEmpty {
             lines.append("Network: \(networks.joined(separator: " or "))")
+        }
+
+        if let countries, !countries.isEmpty {
+            lines.append("From: \(countries.map { CountryRule.name(forCode: $0) ?? $0.uppercased() }.joined(separator: ", "))")
         }
 
         if let yearRange {
@@ -622,6 +632,45 @@ struct ChannelConfig: Codable {
     let exclusiveRules: [ExclusiveRuleJSON]?
     let bundles: [ChannelBundleDefinition]?
     let channels: [ChannelDefinition]
+    /// Channels and packages that need a rule key older builds do not know (docs/COUNTRY-RULE.md, section 6).
+    /// Read leniently: an add-on this build cannot decode is left out, never the file.
+    var addOns: [ChannelAddOnJSON]? = nil
+
+    enum CodingKeys: String, CodingKey { case version, exclusiveRules, bundles, channels, addOns }
+
+    init(version: Int, exclusiveRules: [ExclusiveRuleJSON]?, bundles: [ChannelBundleDefinition]?,
+         channels: [ChannelDefinition], addOns: [ChannelAddOnJSON]? = nil) {
+        self.version = version
+        self.exclusiveRules = exclusiveRules
+        self.bundles = bundles
+        self.channels = channels
+        self.addOns = addOns
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(Int.self, forKey: .version)
+        exclusiveRules = try c.decodeIfPresent([ExclusiveRuleJSON].self, forKey: .exclusiveRules)
+        bundles = try c.decodeIfPresent([ChannelBundleDefinition].self, forKey: .bundles)
+        channels = try c.decode([ChannelDefinition].self, forKey: .channels)
+        let lossy = (try? c.decodeIfPresent([LossyAddOn].self, forKey: .addOns)) ?? nil
+        addOns = lossy?.compactMap(\.value)
+    }
+
+    /// One `addOns` entry, nil when it does not decode.
+    private struct LossyAddOn: Decodable {
+        let value: ChannelAddOnJSON?
+        init(from decoder: Decoder) throws { value = try? ChannelAddOnJSON(from: decoder) }
+    }
+}
+
+/// A channels.json add-on: channels, packages and exclusive rules that need every rule key in `requires`.
+struct ChannelAddOnJSON: Codable {
+    let id: String
+    let requires: [String]
+    let channels: [ChannelDefinition]?
+    let bundles: [ChannelBundleDefinition]?
+    let exclusiveRules: [ExclusiveRuleJSON]?
 }
 
 struct ChannelDefinition: Codable {
@@ -731,6 +780,7 @@ struct ChannelRulesJSON: Codable {
     let wonOscar: Bool?
     let manifestOnly: Bool?
     let manifestOnlyGenreFallback: Bool?
+    let countries: [String]?
 
     func toChannelRules() -> ChannelRules {
         var mediaType: MediaType?
@@ -774,7 +824,8 @@ struct ChannelRulesJSON: Codable {
             metacriticMin: metacriticMin,
             wonOscar: wonOscar ?? false,
             manifestOnly: manifestOnly ?? false,
-            manifestOnlyGenreFallback: manifestOnlyGenreFallback ?? false
+            manifestOnlyGenreFallback: manifestOnlyGenreFallback ?? false,
+            countries: countries
         )
     }
 }
@@ -813,15 +864,28 @@ struct ChannelConfigResult {
 
 enum ChannelConfigLoader {
 
-    /// Load channels and bundles from JSON data
-    static func loadConfig(from data: Data) -> ChannelConfigResult? {
+    /// The rule keys this build implements that channels.json add-ons can require. An add-on is merged only when
+    /// every key in its `requires` is here; one whose `requires` is missing, not a list or empty is skipped. The same list as `ADD_ON_KEYS` in scripts/nostalgex-channel-filter.cjs.
+    static let supportedAddOnKeys: Set<String> = ["countries"]
+
+    /// Load channels and bundles from JSON data, with every add-on this build can read appended (channels after
+    /// channels, packages after packages). `supported` is for tests.
+    static func loadConfig(from data: Data, supported: Set<String> = supportedAddOnKeys) -> ChannelConfigResult? {
         guard let config = try? JSONDecoder().decode(ChannelConfig.self, from: data) else {
             return nil
         }
+        var channels = config.channels
+        var bundles = config.bundles ?? []
+        var exclusiveRules = config.exclusiveRules ?? []
+        for addOn in config.addOns ?? [] where !addOn.requires.isEmpty && addOn.requires.allSatisfy(supported.contains) {
+            channels += addOn.channels ?? []
+            bundles += addOn.bundles ?? []
+            exclusiveRules += addOn.exclusiveRules ?? []
+        }
         return ChannelConfigResult(
-            channels: config.channels.map { $0.toChannel() },
-            bundles: config.bundles ?? [],
-            exclusiveRules: (config.exclusiveRules ?? []).map { $0.toExclusiveRule() }
+            channels: channels.map { $0.toChannel() },
+            bundles: bundles,
+            exclusiveRules: exclusiveRules.map { $0.toExclusiveRule() }
         )
     }
 
