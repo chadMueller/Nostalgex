@@ -3,6 +3,25 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-18 (Web tuner: a country rule and THE TELLY)
+
+**Why.** Viewers on Discord asked for a British and Aussie TV bundle (Trello yNw4xl0x). No rule could tell a British show from an American one, and the country must come from the title, never from where the viewer is.
+
+**Changed.**
+- A `countries` rule key (ISO codes). Spec in `docs/COUNTRY-RULE.md`; shared cases every engine runs in `scripts/country-golden.json` (22 cases, 25 name lookups).
+  - Shows and episodes: the server's country for the show first, else TMDB's origin country. Matches when any of them is in the list.
+  - Films: TMDB's origin country first, else the server's production countries. Matches only when every one is in the list, so a Hollywood film shot in London stays off. Measured on a real library, "any production country" let in more than four times as many films as "every origin", most of them American.
+  - No country anywhere never matches. It is a gate in front of every way onto a channel, the manifest included.
+- Country names to codes: one table built from TMDB's country list, embedded the same way in every engine.
+- The web tuner reads Plex `Country` tags (episodes take the show's), and asks Jellyfin and Emby for `ProductionLocations`. The library scan revision goes to 4 so saved libraries pick up the field. TMDB enrichment stores `origin_countries` (the Supabase column already existed) and refetches rows without it only while a country channel is in the guide.
+- A guard for old apps: a top-level `addOns` list in channels.json. Each add-on names the rule keys it `requires`, and an engine merges it only if it implements all of them. Released apps ignore the unknown key, so formatVersion stays 1. Proven on released code: the Apple TV app (1.0.35, simulator) and the web engine take a file with `addOns` and show none of its channels, while a country channel put straight into `channels` would be accepted with the key dropped and fill with every comedy. `scripts/channels-json-check.mjs` holds add-on rule keys to the engines that implement them.
+- THE TELLY, the first add-on: eight free channels, CH 140 to 147 (ids 426 to 433), for the UK, Ireland, Australia and New Zealand: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV (Australia and New Zealand only) and PICTURE HOUSE (films). The house genre locks still apply. Channel requirements gain a "From:" line.
+- channels.json version 52.
+
+**Proof.** `npm test` passes (country rule 71 checks, channels.json checker 30, enrichment 169, requirements 163). The tuner loads headless with 150 channels and THE TELLY in the bundle list, no page errors.
+
+**Half-done.** The Apple TV, Roku and Android engines do not read the rule yet, so they keep ignoring THE TELLY until they do. Jellyfin and Emby were not measured for country coverage. Plex's library listing gives at most two countries per film; the rule treats those as the whole list.
+
 ## 2026-12-13 (Apple TV: a faster launch)
 
 **Why.** Reading the saved guide back takes 2 to 6 s on an Apple TV HD and about 4 s on a 4K 1st gen, against about half a second on the simulator. Profiling the launch on a simulator copy of a signed-in install (11,878 items, 46 channels) found three costs worth taking out without a new snapshot format.
