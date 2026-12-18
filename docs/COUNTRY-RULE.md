@@ -74,6 +74,8 @@ both nullable, no check constraint. Most rows already have `origin_countries`; r
   from TMDB, but only while a channel with a `countries` rule is in the viewer's guide, and through the normal
   enrichment queue at its normal pace. Without such a channel nothing changes. Shows mostly do not need it (the server
   country comes first); films do, because TMDB's origin comes first for them.
+- **Known gap.** Not every engine has the refresh. One without it leaves a null row as it is, so a film on such a
+  row falls back to the server's countries (the rule's own fallback) until something else refetches the row.
 
 ## 6. The live channels.json guard
 

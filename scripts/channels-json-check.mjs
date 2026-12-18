@@ -76,6 +76,8 @@ export function validateChannels(doc, { loaderText, previous, previousError, req
   const warn = (m) => warnings.push(m);
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) { bad("channels.json is not an object"); return out; }
   for (const k of Object.keys(doc)) if (!TOP_FIELDS.includes(k)) bad(`unknown top-level key "${k}" (known: ${TOP_FIELDS.join(", ")})`);
+  // Roku's NxLiveVersionOf reads the version from the first 120 characters of the text, so it has to be the first key.
+  if (Object.keys(doc)[0] !== "version") bad(`version must be the first key (Roku reads it from the head of the file), found "${Object.keys(doc)[0]}" first`);
   if (!Number.isInteger(doc.version) || doc.version < 1) bad(`version must be a whole number from 1 up, got ${JSON.stringify(doc.version)}`);
   if (!Array.isArray(doc.channels) || !doc.channels.length) bad("channels must be a non-empty list");
   if (!Array.isArray(doc.bundles) || !doc.bundles.length) bad("bundles must be a non-empty list");
@@ -239,7 +241,9 @@ async function previousCopy() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   let doc = null;
-  try { doc = JSON.parse(readFileSync(join(repo, "channels.json"), "utf8")); } catch (e) { fail(`channels.json does not parse: ${e.message}`); }
+  let text = "";
+  try { text = readFileSync(join(repo, "channels.json"), "utf8"); doc = JSON.parse(text); } catch (e) { fail(`channels.json does not parse: ${e.message}`); }
+  if (doc && !/"version"\s*:\s*\d/.test(text.slice(0, 120))) fail(`"version" is not in the first 120 characters of channels.json (Roku reads only that much to find it)`);
   if (doc) {
     const requirePrevious = process.env.NX_CHANNELS_REQUIRE_PREVIOUS === "1";
     const { doc: previous, error } = await previousCopy();
