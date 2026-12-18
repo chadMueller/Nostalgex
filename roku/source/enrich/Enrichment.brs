@@ -148,7 +148,7 @@ function NxEnrichFromSupabaseRow(row as Dynamic, nowSec as LongInteger) as Dynam
     if NxIsString(row.franchise_name) then franchiseName = row.franchise_name
     fetchedAt = row.fetched_at
     if not NxIsString(fetchedAt) then fetchedAt = NxEnrichIsoTime(nowSec)
-    return {
+    record = {
         "tmdbID": NxToStr(row.tmdb_id), "imdbID": imdbID, "mediaType": row.media_type,
         "keywords": NxEnrichStringList(row.keywords), "networks": NxEnrichStringList(row.networks),
         "productionCompanies": NxEnrichStringList(row.production_companies), "tmdbGenres": NxEnrichStringList(row.tmdb_genres),
@@ -157,6 +157,39 @@ function NxEnrichFromSupabaseRow(row as Dynamic, nowSec as LongInteger) as Dynam
         "awards": awards, "franchiseID": NxEnrichNumOrNull(row.franchise_id), "franchiseName": franchiseName,
         "fetchedAt": fetchedAt
     }
+    ' TMDB's origin countries (docs/COUNTRY-RULE.md section 5), only when the row has the column set: a row
+    ' with none reads as it always did, so a title the shared table has no countries for has none here.
+    if type(row.origin_countries) = "roArray" then record.originCountries = NxEnrichStringList(row.origin_countries)
+    return record
+end function
+
+' A TMDB document's origin countries as upper case codes in TMDB's order: origin_country, and for a film
+' that has none, its production_countries. invalid when the document has neither key, so a stub answer
+' that carries no countries adds nothing; a real answer with none gives [] (written back as [], so the row
+' is not fetched again for it).
+function NxEnrichOriginCountries(doc as Dynamic, mediaType as String) as Dynamic
+    if type(doc) <> "roAssociativeArray" then return invalid
+    hasOrigin = type(doc.origin_country) = "roArray"
+    hasProduction = type(doc.production_countries) = "roArray"
+    if not hasOrigin and not hasProduction then return invalid
+    out = []
+    if hasOrigin then
+        for each c in doc.origin_country
+            if NxIsString(c) then
+                if c <> "" then out.Push(UCase(c))
+            end if
+        end for
+    end if
+    if out.Count() = 0 and mediaType = "movie" and hasProduction then
+        for each pc in doc.production_countries
+            if type(pc) = "roAssociativeArray" then
+                if NxIsString(pc.iso_3166_1) then
+                    if pc.iso_3166_1 <> "" then out.Push(UCase(pc.iso_3166_1))
+                end if
+            end if
+        end for
+    end if
+    return out
 end function
 
 ' The TMDB upsert body for one record: the TMDB columns only, so it never
@@ -167,6 +200,14 @@ function NxEnrichToSupabaseRow(e as Object) as Object
         production_companies: e.productionCompanies, tmdb_genres: e.tmdbGenres,
         franchise_id: e.franchiseID, franchise_name: e.franchiseName, fetched_at: e.fetchedAt
     }
+end function
+
+' NxEnrichToSupabaseRow, and origin_countries when the record has them (a record read from a row with none, or
+' fetched from an answer with none to read, leaves the key out, never null).
+function NxEnrichToSupabaseRowWithOrigin(e as Object) as Object
+    row = NxEnrichToSupabaseRow(e)
+    if type(e.originCountries) = "roArray" then row.origin_countries = e.originCountries
+    return row
 end function
 
 ' The OMDb upsert body: the OMDb columns plus the key.
@@ -655,13 +696,15 @@ end function
 ' first appears; a group is not cut into requests here (NxEnrichUpsertSupabase does that).
 function NxEnrichUpsertGroups(records as Object, omdb as Boolean) as Object
     k = NxEnrichConstants()
-    columns = k.tmdbColumns
+    columns = []
+    columns.Append(k.tmdbColumns)
+    columns.Push("origin_countries")
     if omdb then columns = k.omdbColumns
     order = []
     groups = {}
     for each e in records
         full = invalid
-        if omdb then full = NxEnrichToOMDbRow(e) else full = NxEnrichToSupabaseRow(e)
+        if omdb then full = NxEnrichToOMDbRow(e) else full = NxEnrichToSupabaseRowWithOrigin(e)
         row = {}
         have = []
         for each c in columns
@@ -994,7 +1037,10 @@ function NxEnrichFromRemote(state as Object, items as Object, opts as Object) as
                 w = round[i]
                 res = results[i]
                 if res.status = 200 then
-                    e = NxParseTMDBResponse(NxEnrichParseBody(res.body), w.tmdbID, invalid, w.mediaType, fetchedAt)
+                    body = NxEnrichParseBody(res.body)
+                    e = NxParseTMDBResponse(body, w.tmdbID, invalid, w.mediaType, fetchedAt)
+                    origin = NxEnrichOriginCountries(body, w.mediaType)
+                    if origin <> invalid then e.originCountries = origin
                     state.records[NxEnrichKey(w.mediaType, w.tmdbID)] = e
                     fresh.Push(e)
                     freshStore.Push({ tmdbID: w.tmdbID, mediaType: w.mediaType, savedAt: nowSec&, record: e })
