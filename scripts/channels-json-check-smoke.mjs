@@ -30,7 +30,9 @@ ok("the real file passes, with the real loaders (the script as CI runs it)", () 
 });
 ok("the real file has a version and passes with no loaders and no deployed copy", () => assert.deepEqual(validateChannels(real, {}), []));
 
-let d = copy(); delete d.channels[3].name;
+let d = copy(); delete d.version; d = { formatVersion: 1, version: real.version, ...d };
+mustFail("version not the first key", d, /version must be the first key/);
+d = copy(); delete d.channels[3].name;
 mustFail("a channel with no name", d, /missing "name"/);
 d = copy(); d.channels[5].minItems = "5";
 mustFail("minItems that is not a number", d, /"minItems" should be a integer/);

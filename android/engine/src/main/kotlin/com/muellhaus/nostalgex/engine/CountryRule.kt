@@ -2,8 +2,8 @@ package com.muellhaus.nostalgex.engine
 
 /**
  * The `countries` channel rule (docs/COUNTRY-RULE.md, THE TELLY): a gate. A channel that sets it takes only titles from
- * those countries, whatever else matches. Mirrors Nostalgex/Nostalgex/Models/CountryRule.swift and the web engine's
- * `countriesMatch` (scripts/nostalgex-channel-filter.cjs); all read scripts/country-golden.json (CountryRuleGoldenTest).
+ * those countries, whatever else matches. Mirrors the web engine's `countriesMatch` (scripts/nostalgex-channel-filter.cjs);
+ * both read scripts/country-golden.json (CountryRuleGoldenTest).
  *
  *  - A show (its episodes): the countries the server lists for the show, else TMDB's origin countries. Any one in the list passes.
  *  - A film: TMDB's origin countries first, else the server's. Every one must be in the list.
