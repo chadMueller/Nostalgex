@@ -261,6 +261,34 @@ check("origin: a guide without one", E.usesCountries([{ rules: { countries: [] }
   check("origin: a refetch keeps OMDb", await run(200), { origin: ["GB"], imdb: "tt0000001", rating: 8.1, rt: 90, awards: "Won 1 Oscar", keptLocally: 8.1 });
   check("origin: a 404 on a refetch keeps the record", await run(404), { origin: null, imdb: "tt0000001", rating: 8.1, rt: 90, awards: "Won 1 Oscar", keptLocally: 8.1 });
 }
+{
+  // A record kept in this browser past its 7 days, with OMDb fields and no origin countries, is replaced by the shared
+  // row. A row that has the countries but no OMDb values (OMDb never written back) must not wipe what the record had;
+  // a value the row does carry is kept where the record has none. The Android port has the same fix.
+  const kept = { ...E.parseTMDBResponse({ keywords: { keywords: [{ name: "old" }] } }, "1", "tt0000001", "movie", new Date(NOW.getTime() - 8 * 86400000)),
+    imdbRating: 8.1, imdbVotes: 5000, rottenTomatoesScore: null, metacriticScore: 70, awards: "Won 1 Oscar", originCountries: null };
+  const run = async (row) => {
+    const cache = E.memoryCache();
+    await cache.putMany([{ key: "movie:1", tmdbID: "1", savedAt: NOW.getTime() - 8 * 86400000, record: kept }]);
+    const f = stubFetch(async (url, init) => {
+      if (url.includes("/rest/v1/") && (!init.method || init.method === "GET")) return { status: 200, body: [row] };
+      if (url.includes("/rest/v1/")) return { status: 201, body: null };
+      return { status: 429, body: {} };
+    });
+    const items = [{ title: "A", type: "movie", tmdbID: 1 }];
+    await E.enrichLibrary(items, { config: cfg, fetch: f, cache, now: () => NOW.getTime(), guideChannels: [{ rules: { countries: ["GB"] } }], omdbLimit: 0 });
+    const e = items[0].enrichment;
+    const local = cache.rows.get("movie:1");
+    return { origin: e.originCountries, keywords: e.keywords, imdb: e.imdbID, rating: e.imdbRating, rt: e.rottenTomatoesScore, meta: e.metacriticScore,
+      awards: e.awards, keptLocally: local && local.record ? local.record.imdbRating : "none" };
+  };
+  check("origin: a shared row with countries and no OMDb keeps the expired record's OMDb",
+    await run({ tmdb_id: "1", media_type: "movie", keywords: ["new"], origin_countries: ["GB"] }),
+    { origin: ["GB"], keywords: ["new"], imdb: "tt0000001", rating: 8.1, rt: null, meta: 70, awards: "Won 1 Oscar", keptLocally: 8.1 });
+  check("origin: a value the row carries fills what the record lacks",
+    await run({ tmdb_id: "1", media_type: "movie", keywords: ["new"], origin_countries: ["GB"], rt_score: 88 }),
+    { origin: ["GB"], keywords: ["new"], imdb: "tt0000001", rating: 8.1, rt: 88, meta: 70, awards: "Won 1 Oscar", keptLocally: 8.1 });
+}
 
 // ---- enrichLibrary end to end ----
 function library() {
