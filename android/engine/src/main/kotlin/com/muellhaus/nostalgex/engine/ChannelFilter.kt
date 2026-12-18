@@ -717,7 +717,7 @@ class ChannelConfig(root: JsonObject) {
     }
 
     companion object {
-        /** The rule keys this build implements, which an add-on may name in `requires` (web: ADD_ON_KEYS; Swift: supportedAddOnKeys). */
+        /** The rule keys this build implements, which an add-on may name in `requires` (the same rule as the web engine's ADD_ON_KEYS in scripts/nostalgex-channel-filter.cjs). */
         val SUPPORTED_ADD_ON_KEYS = setOf("countries")
 
         /** The hour Watershed holds adult titles until: 9 PM, VHS VAULT's own window. */

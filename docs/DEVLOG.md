@@ -18,9 +18,9 @@ Commits carry the detail of *what*; this carries the *why*.
 - THE TELLY, the first add-on: eight free channels, CH 140 to 147 (ids 426 to 433), for the UK, Ireland, Australia and New Zealand: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV (Australia and New Zealand only) and PICTURE HOUSE (films). The house genre locks still apply. Channel requirements gain a "From:" line.
 - channels.json version 52.
 
-**Proof.** `npm test` passes (country rule 77 checks, channels.json checker 30, enrichment 171, requirements 163). The tuner loads headless with 150 channels and THE TELLY in the bundle list, no page errors.
+**Proof.** `npm test` passes (country rule 77 checks, channels.json checker 30, enrichment 171, requirements 163). The tuner loads headless with 150 channels and THE TELLY in the bundle list, no page errors. Android: `:engine:test` passes, with `CountryRuleGoldenTest` (the golden table, names and cases), `ChannelAddOnsTest` (the guard) and `CountryEnrichmentTest` (origin countries, the refetch keeping OMDb).
 
-**Half-done.** The Apple TV, Roku and Android engines do not read the rule yet, so they keep ignoring THE TELLY until they do. Jellyfin and Emby were not measured for country coverage. Plex's library listing gives at most two countries per film; the rule treats those as the whole list.
+**Half-done.** Android reads the rule and merges THE TELLY (it ports the engine, the guard, Plex `Country`, `ProductionLocations`, origin countries and the "From:" line). The Apple TV and Roku engines do not read it yet, so they keep ignoring THE TELLY until they do. Jellyfin and Emby were not measured for country coverage. Plex's library listing gives at most two countries per film; the rule treats those as the whole list.
 
 ## 2026-12-13 (Apple TV: a faster launch)
 
