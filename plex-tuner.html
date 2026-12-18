@@ -4970,6 +4970,14 @@
     if (bundleId === FRANCHISES_BUNDLE_ID) refreshDynamicChannels();
 
     applyBundleFilter();
+    // A package with a country channel switched on after this library's enrichment pass: that pass read the
+    // records with no origin countries again only if such a channel was already in the guide.
+    if (!wasEnabled && enabledBundleIDs.has(bundleId)) {
+      const bundle = bundles.find(b => b.id === bundleId);
+      const ids = new Set((bundle && bundle.channelIDs) || []);
+      const EN = globalThis.NostalgexEnrichment;
+      if (EN && EN.usesCountries(allChannelsUnfiltered.filter(ch => ids.has(ch.id)))) refetchOriginsForGuide();
+    }
     renderBundleList();
     renderConfig();
     renderActiveGuide();
@@ -12214,6 +12222,8 @@
   let enrichmentRecords = null;      // Map `type:tmdbID` -> record, re-attached after any item copy
   let enrichmentLocalCache = null;
   let enrichmentStatus = '';
+  let enrichmentItems = null;        // the library the last enrichment pass ran over
+  let enrichmentRun = null;          // that pass (or the origin refetch after it), settled or not
 
   function setEnrichmentStatus(text) {
     enrichmentStatus = text;
@@ -12232,11 +12242,30 @@
     // group the rest arrive with enrichment, below, and make them again.
     restoreCollectionsFromCache();
     refreshDynamicChannels();
-    runEnrichment(items, gen).catch(err => console.warn('[Enrichment] Failed:', err));
+    enrichmentItems = items;
+    enrichmentRun = runEnrichment(items, gen).catch(err => console.warn('[Enrichment] Failed:', err));
     scanServerCollections(gen).catch(err => console.warn('[Collections] Scan failed:', err));
   }
 
-  async function runEnrichment(items, gen) {
+  /**
+   * Reads again from TMDB the records with no origin countries, once the pass for this library (or a refetch
+   * before this one) has settled, then refilters. For a channel with a country rule that reaches the guide after
+   * that pass looked (docs/COUNTRY-RULE.md, section 5). TMDB only: it asks OMDb nothing. Returns the run.
+   */
+  function refetchOriginsForGuide() {
+    const EN = globalThis.NostalgexEnrichment;
+    if (!EN || !enrichmentItems || !EN.usesCountries(CHANNELS)) return null;
+    const gen = libraryExtrasGeneration;
+    const items = enrichmentItems;
+    enrichmentRun = (enrichmentRun || Promise.resolve()).then(() => {
+      if (gen !== libraryExtrasGeneration || !enrichmentRecords) return;
+      if (![...enrichmentRecords.values()].some(e => e && !Array.isArray(e.originCountries))) return;
+      return runEnrichment(items, gen, { originsOnly: true });
+    }).catch(err => console.warn('[Enrichment] Origin refetch failed:', err));
+    return enrichmentRun;
+  }
+
+  async function runEnrichment(items, gen, { originsOnly = false } = {}) {
     const EN = globalThis.NostalgexEnrichment;
     if (!EN) return;
     const isCancelled = () => gen !== libraryExtrasGeneration;
@@ -12245,8 +12274,8 @@
     const result = await EN.enrichLibrary(items, {
       config: EN.configFromPage(document, location),
       cache: enrichmentLocalCache || undefined,
-      // The OMDb pass only asks about titles that could land on an IMDb-gated channel.
-      channels: allChannelsUnfiltered,
+      // The OMDb pass only asks about titles that could land on an IMDb-gated channel (none for an origin refetch).
+      channels: originsOnly ? [] : allChannelsUnfiltered,
       // A record with no origin countries is read again only while the guide has a country channel.
       guideChannels: CHANNELS,
       isCancelled,
