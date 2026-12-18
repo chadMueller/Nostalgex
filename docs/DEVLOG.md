@@ -22,6 +22,30 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Half-done.** The Apple TV, Roku and Android engines do not read the rule yet, so they keep ignoring THE TELLY until they do. Jellyfin and Emby were not measured for country coverage. Plex's library listing gives at most two countries per film; the rule treats those as the whole list.
 
+## 2026-12-18 (Roku: the countries rule and THE TELLY's add-on guard)
+
+**Why.** Two Discord users want British and Australian TV. The Apple TV and web tuner got a `countries` rule and the THE TELLY bundle (CH 140 to 147) in `appletv/country-rule`; the Roku takes the same spec (`docs/COUNTRY-RULE.md`) and the same golden cases (`scripts/country-golden.json`). Branch `roku/country-rule`, local and on probackup, not on origin, not released.
+
+**Changed (`roku/`).**
+- `source/util/Countries.brs`: the golden file's name table, verbatim (the six non-ASCII characters written as `Chr()`), `NxCountryCode`, `NxCountryName` (the first name per code, for the requirements screen).
+- `source/filter/ChannelFilter.brs`: `countries` is an AND gate straight after the item's profile, before the manifest and every other way in. A show passes on any of its country (the server's, else TMDB origin); a film only when every one is in the list (TMDB origin first, else the server's); a name the table cannot read counts as not in the list; an empty or missing list is no gate.
+- Readers: Plex `Country` tags (a show's for its episodes), Jellyfin and Emby `ProductionLocations` (appended to the end of `Fields=`, its own commit with the web request). Items hold the names the server gave and the key is left off a title with none. Enrichment keeps TMDB's `origin_country` (a film with none, `production_countries`) and reads Supabase `origin_countries`, beside the shared record, so the JS vectors still hold.
+- `source/util/LiveChannels.brs`: top-level `addOns` merged by `NxApplyAddOns` only when `NxSupportedAddOnKeys()` (`countries`) covers every key in `requires`; otherwise the add-on is left out whole, and so is one that is malformed or reuses a channel or bundle id. `formatVersion` stays 1.
+- `source/guide/ChannelsMissing.brs`: "From: United Kingdom, Ireland, ..." after the Network line.
+- Tests: `tests/CountryRuleTests.brs` (the golden table and all 22 cases through the matcher and through `NxItemPasses`, the readers, enrichment, the add-on merge and skip cases, the saved and bundled configs). `tests/tools/AddOnsReleasedProof.brs` runs the shapes below against any tree.
+
+**Proof of what released builds do (brs interpreter, the pure functions, not a TV).** Roku 1.0.16 (`roku-v1.0.16`) and `roku/1.0.17-candidate` give the same answers; their `ChannelFilter.brs` and `Lineup.brs` are identical.
+- THE TELLY put into `channels` and `bundles` with the unknown `countries` key: the file is accepted and the key ignored, so a channel whose rules are only `countries` takes every item (AUSSIE TV 20 of 20, PICTURE HOUSE every film, BRITCOM every comedy, US ones included) and the bundle counts as having content. Never do this.
+- `formatVersion: 2`: rejected ("formatVersion 2 is newer than this build reads"). Safe for the channels, but the old build then keeps its saved copy and stops taking every later live update.
+- Top-level `addOns`: accepted and ignored; no THE TELLY channel or bundle reaches the lineup and every other update still lands. This is the shape the spec uses.
+
+**Half-done.**
+- Not run on a TV or the stick (the TV pause stands).
+- The spec's narrow refresh of Supabase rows with a null `origin_countries`, while a countries channel is in the guide, is not ported: a film whose row has none falls back to the server's countries.
+- The saved library format stays 11. A library saved today lacks `countries` until its next scan (a rescan on update is Chad's call).
+- Plex lists at most 2 countries per title.
+- `scripts/sca.sh` not run (needs Java).
+
 ## 2026-12-13 (Apple TV: a faster launch)
 
 **Why.** Reading the saved guide back takes 2 to 6 s on an Apple TV HD and about 4 s on a 4K 1st gen, against about half a second on the simulator. Profiling the launch on a simulator copy of a signed-in install (11,878 items, 46 channels) found three costs worth taking out without a new snapshot format.

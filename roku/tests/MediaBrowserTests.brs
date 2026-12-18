@@ -52,6 +52,9 @@ function NxRunMediaBrowserTests(vectorsPath as String, fixturePath as String) as
                 ' The web's loader writes a seTag on an episode; the port keeps seasonNumber and episodeNumber and NxEpisodeTag makes the tag from them.
                 if LCase(k) = "setag" then
                     NxCheck(r, label + " " + k, NxEpisodeTag(it), NxToStr(want[k]))
+                else if LCase(k) = "countries" then
+                    ' The web always writes the list; the port leaves the key off a title with none (one array less per item in the saved library).
+                    NxCheck(r, label + " " + k, FormatJson(NxList(it.countries)), FormatJson(NxList(want[k])))
                 else if LCase(k) <> "audiostreams" then
                     NxCheck(r, label + " " + k, FormatJson(NxMbJsonValue(it[k])), FormatJson(NxMbJsonValue(want[k])))
                 end if
