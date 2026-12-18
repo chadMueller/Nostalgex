@@ -237,6 +237,30 @@ check("origin: a guide without one", E.usesCountries([{ rules: { countries: [] }
   check("origin: refetched with a country channel in the guide", await run([{ rules: { countries: ["GB"] } }]), { relay: ["movie/1"], a: ["GB"] });
   check("origin: left alone without one", await run([{ rules: { type: "movie" } }]), { relay: [], a: null });
 }
+{
+  // A record read again for its origin keeps its IMDb id and OMDb fields, and a 404 leaves it as it was.
+  const run = async (relayStatus) => {
+    const cache = E.memoryCache();
+    const f = stubFetch(async (url, init) => {
+      if (url.includes("/rest/v1/") && (!init.method || init.method === "GET")) {
+        return { status: 200, body: [{ tmdb_id: "1", media_type: "movie", keywords: ["cached"], imdb_id: "tt0000001",
+          imdb_rating: 8.1, imdb_votes: 5000, rt_score: 90, metacritic_score: 70, awards: "Won 1 Oscar" }] };
+      }
+      if (url.includes("/rest/v1/")) return { status: 201, body: null };
+      if (url.endsWith("path=movie/1")) return { status: relayStatus, body: relayStatus === 200 ? { origin_country: ["GB"], keywords: { keywords: [] } } : {} };
+      return { status: 429, body: {} };
+    });
+    const items = [{ title: "A", type: "movie", tmdbID: 1 }];
+    await E.enrichLibrary(items, { config: cfg, fetch: f, cache, now: () => NOW.getTime(), guideChannels: [{ rules: { countries: ["GB"] } }], omdbLimit: 0 });
+    const e = items[0].enrichment;
+    // What this browser kept for the next load: never a "not on TMDB" mark over a known title.
+    const local = cache.rows.get("movie:1");
+    return { origin: e.originCountries, imdb: e.imdbID, rating: e.imdbRating, rt: e.rottenTomatoesScore, awards: e.awards,
+      keptLocally: local ? (local.record ? local.record.imdbRating : "miss") : "none" };
+  };
+  check("origin: a refetch keeps OMDb", await run(200), { origin: ["GB"], imdb: "tt0000001", rating: 8.1, rt: 90, awards: "Won 1 Oscar", keptLocally: 8.1 });
+  check("origin: a 404 on a refetch keeps the record", await run(404), { origin: null, imdb: "tt0000001", rating: 8.1, rt: 90, awards: "Won 1 Oscar", keptLocally: 8.1 });
+}
 
 // ---- enrichLibrary end to end ----
 function library() {

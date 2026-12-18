@@ -229,6 +229,19 @@
     return { ...record, imdbID: record.imdbID ?? imdbID, ...omdb };
   }
 
+  /** A fresh TMDB record with the IMDb id and OMDb fields of the record it replaces. */
+  function withOMDbFrom(fresh, kept) {
+    return {
+      ...fresh,
+      imdbID: kept.imdbID ?? fresh.imdbID,
+      imdbRating: kept.imdbRating,
+      imdbVotes: kept.imdbVotes,
+      rottenTomatoesScore: kept.rottenTomatoesScore,
+      metacriticScore: kept.metacriticScore,
+      awards: kept.awards,
+    };
+  }
+
   /** Whether any of these channels has a country rule. */
   function usesCountries(channels) {
     return Array.isArray(channels) && channels.some((c) => c && c.rules && Array.isArray(c.rules.countries) && c.rules.countries.length > 0);
@@ -704,13 +717,18 @@
       stats.peak = await mapWithConcurrency(toFetch, opts.concurrency || RELAY_CONCURRENCY, async (w) => {
         if (cancelled()) return;
         const { status, json } = await fetchRelay(w, cfg, fetchImpl);
+        // A kept record read again only for its origin countries keeps what OMDb gave it: a TMDB
+        // document has none of that, and dropping it would ask OMDb again and take the title off
+        // IMDb-gated channels until it did.
+        const kept = records.get(keyOf(w));
         if (status === 200) {
-          const e = parseTMDBResponse(json, w.tmdbID, null, w.mediaType, new Date(nowMs));
+          const parsed = parseTMDBResponse(json, w.tmdbID, null, w.mediaType, new Date(nowMs));
+          const e = kept ? withOMDbFrom(parsed, kept) : parsed;
           records.set(keyOf(w), e);
           fresh.push(e);
           freshStore.push({ key: keyOf(w), tmdbID: w.tmdbID, savedAt: nowMs, record: e });
           stats.fetched++;
-        } else if (status === 404) {
+        } else if (status === 404 && !kept) {
           freshStore.push({ key: keyOf(w), tmdbID: w.tmdbID, savedAt: nowMs, record: null });
           stats.misses++;
         } else {
