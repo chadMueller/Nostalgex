@@ -262,7 +262,7 @@ await check("Emby scan: every file is in the library, with Emby's profile", () =
 
 await check("Emby scan asks for nothing new for Dolby Vision (the two rating fields are from #204)", () => {
   const fields = new Set(emby.server.requests.filter((u) => u.pathname === "/Items").map((u) => u.searchParams.get("Fields")));
-  same([...fields], ["ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating"], "Fields");
+  same([...fields], ["ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations"], "Fields");
 });
 
 await check("Emby scan logs one count line, no titles", () => {

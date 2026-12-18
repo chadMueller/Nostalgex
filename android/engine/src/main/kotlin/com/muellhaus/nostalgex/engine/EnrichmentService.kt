@@ -113,6 +113,9 @@ class EnrichmentService(
     ): Result {
         val stats = Stats()
         val records = LinkedHashMap<String, Enrichment>()
+        // A record with no origin countries is asked for again only while a channel with a countries rule is among the channels
+        // (docs/COUNTRY-RULE.md section 5), through this same queue. With none, nothing changes.
+        val wantCountries = channels.any { ChannelFilter.hasCountriesRule(it) }
         val work = workItems(items.map { it.tmdbID?.toString() to it.type })
         stats.ids = work.size
         if (work.isEmpty()) return Result(records, stats)
@@ -127,6 +130,7 @@ class EnrichmentService(
                 if (row.record != null) {
                     records[w.key] = row.record
                     stats.local++
+                    if (wantCountries && row.record.originCountries == null) needRemote += w
                 } else {
                     stats.misses++
                 }
@@ -148,7 +152,10 @@ class EnrichmentService(
                 val type = e.mediaType ?: continue
                 val key = recordKey(type, id)
                 // The row of the type the library asked for. A film's row for a number a show asked for is not it.
-                if (key !in wanted || records.containsKey(key)) continue
+                if (key !in wanted) continue
+                // A record kept without countries yields to a row that has them.
+                val have = records[key]
+                if (have != null && !(wantCountries && have.originCountries == null && e.originCountries != null)) continue
                 records[key] = e
                 toStore += CacheRow(id, type, nowMs, e)
                 stats.supabase++
@@ -157,7 +164,7 @@ class EnrichmentService(
         if (toStore.isNotEmpty()) runCatching { cache.putMany(toStore) }
 
         // 3. The relay, for whatever neither cache had.
-        val toFetch = needRemote.filter { !records.containsKey(it.key) }
+        val toFetch = needRemote.filter { !records.containsKey(it.key) || (wantCountries && records[it.key]?.originCountries == null) }
         val fresh = ArrayList<Enrichment>()
         val freshStore = ArrayList<CacheRow>()
         if (toFetch.isNotEmpty()) {
@@ -171,13 +178,16 @@ class EnrichmentService(
                     when {
                         res.status == 200 -> {
                             val doc = parseOrNull(res.body)
-                            val e = parseTMDBResponse(doc, w.tmdbID, null, w.mediaType, nowMs)
+                            val parsed = parseTMDBResponse(doc, w.tmdbID, null, w.mediaType, nowMs)
+                            // A kept record read again for its origin countries keeps what OMDb gave it: a TMDB document has none of that.
+                            val kept = records[w.key]
+                            val e = if (kept != null) withOMDbFrom(parsed, kept) else parsed
                             records[w.key] = e
                             fresh += e
                             freshStore += CacheRow(w.tmdbID, w.mediaType, nowMs, e)
                             stats.fetched++
                         }
-                        res.status == 404 -> {
+                        res.status == 404 && records[w.key] == null -> {
                             freshStore += CacheRow(w.tmdbID, w.mediaType, nowMs, null)
                             stats.misses++
                         }
@@ -317,7 +327,7 @@ class EnrichmentService(
         const val CLIENT_VALUE = "android"
         /** The apex answers with a redirect. */
         const val RELAY_URL = "https://www.nostalgex.app/api/tmdb"
-        val TMDB_COLUMNS = listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "franchise_id", "franchise_name", "fetched_at")
+        val TMDB_COLUMNS = listOf("tmdb_id", "media_type", "keywords", "networks", "production_companies", "tmdb_genres", "franchise_id", "franchise_name", "fetched_at", "origin_countries")
         val OMDB_COLUMNS = listOf("tmdb_id", "media_type", "imdb_id", "imdb_rating", "imdb_votes", "rt_score", "metacritic_score", "awards")
         val IMDB_ID = Regex("^tt\\d{7,9}$")
         private val TMDB_ID = Regex("^\\d{1,10}$")
@@ -371,10 +381,22 @@ class EnrichmentService(
                 networks = names(doc["networks"]),
                 productionCompanies = names(doc["production_companies"]),
                 tmdbGenres = names(doc["genres"]),
+                originCountries = originCountries(doc),
                 franchiseID = franchiseID,
                 franchiseName = collection?.str("name"),
                 fetchedAt = isoTime(nowMs),
             )
+        }
+
+        /**
+         * TMDB's `origin_country` as upper-case codes in TMDB's order; a film with none has its `production_countries` codes
+         * (`[{iso_3166_1, name}]`). Empty when TMDB has neither, so the row says "asked" and is not fetched again for it.
+         */
+        internal fun originCountries(doc: JsonObject): List<String> {
+            fun up(l: List<String>) = l.map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+            val origin = up(stringList(doc["origin_country"]))
+            if (origin.isNotEmpty()) return origin
+            return up((doc["production_countries"] as? JsonArray)?.mapNotNull { it.obj()?.str("iso_3166_1") } ?: emptyList())
         }
 
         /** A Supabase row as a record (MediaEnrichment's resilient decoder). */
@@ -391,6 +413,8 @@ class EnrichmentService(
                 networks = stringList(r["networks"]),
                 productionCompanies = stringList(r["production_companies"]),
                 tmdbGenres = stringList(r["tmdb_genres"]),
+                // Null when the row has none yet (the column is nullable): that is what the narrow refresh looks for.
+                originCountries = (r["origin_countries"] as? JsonArray)?.let { stringList(it).map { c -> c.trim().uppercase() }.filter { c -> c.isNotEmpty() } },
                 imdbRating = r.num("imdb_rating"),
                 imdbVotes = r.num("imdb_votes"),
                 rtScore = r.num("rt_score"),
@@ -412,6 +436,8 @@ class EnrichmentService(
             put("networks", buildJsonArray { e.networks.forEach { add(JsonPrimitive(it)) } })
             put("production_companies", buildJsonArray { e.productionCompanies.forEach { add(JsonPrimitive(it)) } })
             put("tmdb_genres", buildJsonArray { e.tmdbGenres.forEach { add(JsonPrimitive(it)) } })
+            // Always a list, as the web writes it: [] when TMDB has none (or the record never asked), so the row is not asked for again.
+            put("origin_countries", buildJsonArray { (e.originCountries ?: emptyList()).forEach { add(JsonPrimitive(it)) } })
             put("franchise_id", jsonNumber(e.franchiseID))
             put("franchise_name", e.franchiseName)
             put("fetched_at", e.fetchedAt)
@@ -510,6 +536,13 @@ class EnrichmentService(
 
         fun isOMDbLimit(json: JsonElement?): Boolean =
             json.obj()?.str("Error")?.lowercase()?.contains("limit reached") == true
+
+        /** A fresh TMDB record with the IMDb id and OMDb fields of the record it replaces (the web's withOMDbFrom). */
+        fun withOMDbFrom(fresh: Enrichment, kept: Enrichment) = fresh.copy(
+            imdbID = kept.imdbID ?: fresh.imdbID,
+            imdbRating = kept.imdbRating, imdbVotes = kept.imdbVotes, rtScore = kept.rtScore,
+            metacriticScore = kept.metacriticScore, awards = kept.awards,
+        )
 
         /** MediaEnrichment.merging(omdb:): OMDb's five values over the TMDB record. */
         fun mergeOMDb(record: Enrichment, omdb: Enrichment, imdbID: String?) = record.copy(
