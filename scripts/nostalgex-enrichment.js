@@ -51,7 +51,7 @@
   const CLIENT_VALUE = 'web';
   const TMDB_COLUMNS = [
     'tmdb_id', 'media_type', 'keywords', 'networks', 'production_companies',
-    'tmdb_genres', 'franchise_id', 'franchise_name', 'fetched_at',
+    'tmdb_genres', 'franchise_id', 'franchise_name', 'fetched_at', 'origin_countries',
   ];
   const DEFAULT_RELAY = 'https://nostalgex.app/api/tmdb';
   // The apex answers with a redirect, and a CORS preflight cannot follow one.
@@ -84,6 +84,19 @@
    * (movies only). A movie document's `imdb_id` stands in when no IMDb id was
    * passed. OMDb fields stay null; OMDb is asked separately.
    */
+  /**
+   * TMDB's `origin_country` (both kinds of document carry it), else a film's
+   * `production_countries`: ISO 3166-1 codes, upper case, in TMDB's order, no repeats.
+   * Mirrors TMDBService.extractOriginCountries (docs/COUNTRY-RULE.md, section 5).
+   */
+  function originCountries(doc) {
+    let codes = Array.isArray(doc.origin_country) ? doc.origin_country.filter((c) => typeof c === 'string') : [];
+    if (!codes.length && Array.isArray(doc.production_countries)) {
+      codes = doc.production_countries.map((c) => (c && typeof c.iso_3166_1 === 'string' ? c.iso_3166_1 : '')).filter(Boolean);
+    }
+    return [...new Set(codes.map((c) => c.trim().toUpperCase()).filter(Boolean))];
+  }
+
   function parseTMDBResponse(json, tmdbID, imdbID, mediaType, now = new Date()) {
     const doc = json && typeof json === 'object' ? json : {};
     const kwObj = doc.keywords && typeof doc.keywords === 'object' ? doc.keywords : null;
@@ -107,6 +120,7 @@
       awards: null,
       franchiseID,
       franchiseName,
+      originCountries: originCountries(doc),
       fetchedAt: now.toISOString(),
     };
   }
@@ -136,6 +150,8 @@
       awards: typeof row.awards === 'string' ? row.awards : null,
       franchiseID: numOrNull(row.franchise_id),
       franchiseName: typeof row.franchise_name === 'string' ? row.franchise_name : null,
+      // null: the row was written before origin countries were kept (see needsOrigin below).
+      originCountries: Array.isArray(row.origin_countries) ? stringList(row.origin_countries).map((c) => c.toUpperCase()) : null,
       fetchedAt: typeof row.fetched_at === 'string' ? row.fetched_at : new Date().toISOString(),
     };
   }
@@ -152,6 +168,8 @@
       franchise_id: e.franchiseID,
       franchise_name: e.franchiseName,
       fetched_at: e.fetchedAt,
+      // Always a list: [] when TMDB has none, so the row is not asked for again.
+      origin_countries: Array.isArray(e.originCountries) ? e.originCountries : [],
     };
   }
 
@@ -209,6 +227,24 @@
   /** MediaEnrichment.merging(omdb:). */
   function mergeOMDb(record, omdb, imdbID) {
     return { ...record, imdbID: record.imdbID ?? imdbID, ...omdb };
+  }
+
+  /** A fresh TMDB record with the IMDb id and OMDb fields of the record it replaces. */
+  function withOMDbFrom(fresh, kept) {
+    return {
+      ...fresh,
+      imdbID: kept.imdbID ?? fresh.imdbID,
+      imdbRating: kept.imdbRating,
+      imdbVotes: kept.imdbVotes,
+      rottenTomatoesScore: kept.rottenTomatoesScore,
+      metacriticScore: kept.metacriticScore,
+      awards: kept.awards,
+    };
+  }
+
+  /** Whether any of these channels has a country rule. */
+  function usesCountries(channels) {
+    return Array.isArray(channels) && channels.some((c) => c && c.rules && Array.isArray(c.rules.countries) && c.rules.countries.length > 0);
   }
 
   function needsOMDb(rules) {
@@ -663,8 +699,16 @@
     attach(items, records);
     if (records.size && opts.onCacheReady && !cancelled()) opts.onCacheReady(records);
 
-    // 3. Relay for whatever neither cache had.
+    // 3. Relay for whatever neither cache had. While a channel with a country rule is in the
+    // lineup, also for a kept record with no origin countries (written before they were kept):
+    // a film's country comes from them first (docs/COUNTRY-RULE.md, section 5).
     const toFetch = needRemote.filter((w) => !records.has(keyOf(w)));
+    if (usesCountries(opts.guideChannels)) {
+      for (const w of work) {
+        const e = records.get(keyOf(w));
+        if (e && !Array.isArray(e.originCountries)) toFetch.push(w);
+      }
+    }
     const fresh = [];
     const freshStore = [];
     if (toFetch.length && !cancelled()) {
@@ -673,13 +717,18 @@
       stats.peak = await mapWithConcurrency(toFetch, opts.concurrency || RELAY_CONCURRENCY, async (w) => {
         if (cancelled()) return;
         const { status, json } = await fetchRelay(w, cfg, fetchImpl);
+        // A kept record read again only for its origin countries keeps what OMDb gave it: a TMDB
+        // document has none of that, and dropping it would ask OMDb again and take the title off
+        // IMDb-gated channels until it did.
+        const kept = records.get(keyOf(w));
         if (status === 200) {
-          const e = parseTMDBResponse(json, w.tmdbID, null, w.mediaType, new Date(nowMs));
+          const parsed = parseTMDBResponse(json, w.tmdbID, null, w.mediaType, new Date(nowMs));
+          const e = kept ? withOMDbFrom(parsed, kept) : parsed;
           records.set(keyOf(w), e);
           fresh.push(e);
           freshStore.push({ key: keyOf(w), tmdbID: w.tmdbID, savedAt: nowMs, record: e });
           stats.fetched++;
-        } else if (status === 404) {
+        } else if (status === 404 && !kept) {
           freshStore.push({ key: keyOf(w), tmdbID: w.tmdbID, savedAt: nowMs, record: null });
           stats.misses++;
         } else {
@@ -760,6 +809,8 @@
     OMDB_CONCURRENCY,
     OMDB_BLOCK_KEY,
     parseTMDBResponse,
+    originCountries,
+    usesCountries,
     parseOMDbResponse,
     isOMDbLimit,
     mergeOMDb,

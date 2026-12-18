@@ -152,6 +152,9 @@ function NxFilterChannel(channel as Object) as Object
     c.hasAddedWithin = NxIsNumber(r.addedWithinDays)
     c.hasReleasedWithin = NxIsNumber(r.releasedWithinMonths)
     c.hasRatingMin = NxIsNumber(r.ratingMin)
+    ' `countries`: ISO codes, any case (docs/COUNTRY-RULE.md). A list with no code in it is no gate.
+    c.countryWant = NxCountryRuleSet(r.countries)
+    c.hasCountryRule = c.countryWant.Count() > 0
 
     dr = r.durationRange
     c.durMin = invalid
@@ -370,6 +373,9 @@ function NxItemPasses(item as Object, c as Object, manifest as Dynamic, exclusiv
     if NxIsLeftOffChannels(item, backend) then return ""
     r = c.r
     p = NxFilterItem(item)
+    ' The country rule is a gate before every way onto a channel, the manifest included (the web engine's
+    ' itemPasses reads it first; nothing before this line can return a match).
+    if c.hasCountryRule and not NxCountriesMatch(item, p, c.countryWant) then return ""
     titleLower = p.titleLower
     ' `g` has the genres this channel reads and their genre locks: the
     ' server's, or with `matchTmdbGenres` the TMDB ones added. An exclusive
@@ -647,6 +653,72 @@ function NxItemPasses(item as Object, c as Object, manifest as Dynamic, exclusiv
 end function
 
 ' ── Rule helpers ────────────────────────────────────────────────────────────
+
+' The `countries` rule's codes as a set: trimmed, upper case, none empty. Mirrors countriesMatch's `want`.
+function NxCountryRuleSet(list as Dynamic) as Object
+    want = {}
+    want.SetModeCaseSensitive()
+    for each x in NxList(list)
+        code = UCase(NxToStr(x).Trim())
+        if code <> "" then want[code] = true
+    end for
+    return want
+end function
+
+' A title's country lists as codes, worked out once and kept on its filter profile `p`: the server's own
+' (item.countries, the names it listed; a show's for an episode) and TMDB's origin (enrichment originCountries).
+' A name or code the table does not know is invalid in its place, as the web engine's null.
+function NxItemCountryLists(item as Object, p as Object) as Object
+    lists = p.countryLists
+    if lists = invalid then
+        server = []
+        for each name in NxList(item.countries)
+            server.Push(NxCountryCode(name))
+        end for
+        tmdb = []
+        for each name in NxList(NxEnriched(item, "originCountries"))
+            tmdb.Push(NxCountryCode(name))
+        end for
+        lists = { server: server, tmdb: tmdb }
+        p.countryLists = lists
+    end if
+    return lists
+end function
+
+' Mirrors countriesMatch (docs/COUNTRY-RULE.md section 2), `want` from NxCountryRuleSet.
+'   - A show's episode: the server's countries when it listed any the table can read, else TMDB's origin;
+'     any one of them in the list passes.
+'   - Anything else (a film): TMDB's origin when it has any, else the server's; every one of them must be in
+'     the list, an unreadable one counting as not in it.
+'   - No country anywhere: no match.
+function NxCountriesMatch(item as Object, p as Object, want as Object) as Boolean
+    ' An empty or missing list is no gate.
+    if want.Count() = 0 then return true
+    lists = NxItemCountryLists(item, p)
+    if item.type = "episode" then
+        use = lists.tmdb
+        for each code in lists.server
+            if code <> invalid then
+                use = lists.server
+                exit for
+            end if
+        end for
+        for each code in use
+            if code <> invalid then
+                if want.DoesExist(code) then return true
+            end if
+        end for
+        return false
+    end if
+    use = lists.tmdb
+    if use.Count() = 0 then use = lists.server
+    if use.Count() = 0 then return false
+    for each code in use
+        if code = invalid then return false
+        if not want.DoesExist(code) then return false
+    end for
+    return true
+end function
 
 function NxManifestClaims(entry as Dynamic, channelId as Dynamic) as Boolean
     if type(entry) <> "roAssociativeArray" then return false

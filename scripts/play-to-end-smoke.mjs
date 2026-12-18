@@ -189,7 +189,7 @@ check("without the catch-up the player falls much further behind (the control)",
 const html = readFileSync(new URL("../plex-tuner.html", import.meta.url), "utf8");
 check("the page's natural end asks for the catch-up", /advancePick\(channel, pool, endedItem \? endedItem\.ratingKey : null,\s*Date\.now\(\) \/ 1000, guideLineup\(\), manifestServerKey\(\), fromNaturalEnd, true\)/.test(html));
 check("all four loaders (Plex and Jellyfin and Emby, films and episodes) keep the runtime", (html.match(/exactDurationSeconds: NostalgexDailyManifest\.exactSecondsFrom(PlexMs|Ticks)\(/g) || []).length === 4);
-check("a saved library from before the runtimes is read again once", /const LIBRARY_SCAN_REVISION = 3;/.test(html));
+check("a saved library from before the runtimes is read again once", /const LIBRARY_SCAN_REVISION = ([3-9]|[1-9][0-9]+);/.test(html));
 
 if (savedTZ === undefined) delete process.env.TZ; else process.env.TZ = savedTZ;
 if (failures.length) {

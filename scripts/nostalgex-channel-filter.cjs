@@ -355,6 +355,156 @@ function episodeRulesMatch(item, r) {
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// Country rule (`rules.countries`, docs/COUNTRY-RULE.md). A gate: a channel that
+// sets it takes only titles from those countries, whatever else matches.
+//
+// Where the country comes from:
+//   - A show (its episodes): the country the server lists for the show (Plex
+//     `Country` tags, Jellyfin and Emby `ProductionLocations`), else TMDB's
+//     `origin_country` from enrichment (`originCountries`). Matches when ANY of
+//     them is in the list.
+//   - A film: TMDB's `origin_country` first, else the server's countries. Matches
+//     only when EVERY one of them is in the list. A server lists a film's
+//     production countries, which credit a British studio on many US films shot
+//     in the UK (The Dark Knight, Barbie); "every TMDB origin country" keeps the
+//     channel to films like Paddington and the Bond films.
+//   - No country anywhere: no match. A name the table does not know never
+//     counts as a listed country.
+// The reference for every port; each runs scripts/country-golden.json.
+const COUNTRY_TABLE = [
+  "AD:Andorra|AE:United Arab Emirates|AF:Afghanistan|AG:Antigua & Barbuda|AI:Anguilla|AL:Albania|",
+  "AM:Armenia|AN:Netherlands Antilles|AO:Angola|AQ:Antarctica|AR:Argentina|AS:American Samoa|",
+  "AT:Austria|AU:Australia|AW:Aruba|AZ:Azerbaijan|BA:Bosnia & Herzegovina|BB:Barbados|BD:Bangladesh|",
+  "BE:Belgium|BF:Burkina Faso|BG:Bulgaria|BH:Bahrain|BI:Burundi|BJ:Benin|BM:Bermuda|BN:Brunei|",
+  "BO:Bolivia|BR:Brazil|BS:Bahamas|BT:Bhutan|BU:Burma|BV:Bouvet Island|BW:Botswana|BY:Belarus|",
+  "BZ:Belize|CA:Canada|CC:Cocos (Keeling) Islands|CD:Democratic Republic of the Congo (Kinshasa)|",
+  "CF:Central African Republic|CG:Republic of the Congo (Brazzaville)|CH:Switzerland|CI:Côte d’Ivoire|",
+  "CK:Cook Islands|CL:Chile|CM:Cameroon|CN:China|CO:Colombia|CR:Costa Rica|CS:Serbia and Montenegro|",
+  "CU:Cuba|CV:Cape Verde|CX:Christmas Island|CY:Cyprus|CZ:Czech Republic/Czechia|DE:Germany|",
+  "DJ:Djibouti|DK:Denmark|DM:Dominica|DO:Dominican Republic|DZ:Algeria|EC:Ecuador|EE:Estonia|EG:Egypt|",
+  "EH:Western Sahara|ER:Eritrea|ES:Spain|ET:Ethiopia|FI:Finland|FJ:Fiji|FK:Falkland Islands|",
+  "FM:Micronesia|FO:Faroe Islands|FR:France|GA:Gabon|",
+  "GB:United Kingdom/UK/U.K./Great Britain/Britain/England/Scotland/Wales/Northern Ireland|GD:Grenada|",
+  "GE:Georgia|GF:French Guiana|GH:Ghana|GI:Gibraltar|GL:Greenland|GM:Gambia|GN:Guinea|GP:Guadeloupe|",
+  "GQ:Equatorial Guinea|GR:Greece|GS:South Georgia & South Sandwich Islands|GT:Guatemala|GU:Guam|",
+  "GW:Guinea-Bissau|GY:Guyana|HK:Hong Kong SAR China/Hong Kong|HM:Heard & McDonald Islands|HN:Honduras|",
+  "HR:Croatia|HT:Haiti|HU:Hungary|ID:Indonesia|IE:Ireland/Republic of Ireland/Éire/Eire|IL:Israel|",
+  "IN:India|IO:British Indian Ocean Territory|IQ:Iraq|IR:Iran/Iran, Islamic Republic of|IS:Iceland|",
+  "IT:Italy|JM:Jamaica|JO:Jordan|JP:Japan|KE:Kenya|KG:Kyrgyzstan|KH:Cambodia|KI:Kiribati|KM:Comoros|",
+  "KN:St. Kitts & Nevis|KP:North Korea/Democratic People's Republic of Korea|",
+  "KR:South Korea/Republic of Korea/Korea/Korea, Republic of|KW:Kuwait|KY:Cayman Islands|KZ:Kazakhstan|",
+  "LA:Laos|LB:Lebanon|LC:St. Lucia|LI:Liechtenstein|LK:Sri Lanka|LR:Liberia|LS:Lesotho|LT:Lithuania|",
+  "LU:Luxembourg|LV:Latvia|LY:Libya|MA:Morocco|MC:Monaco|MD:Moldova|ME:Montenegro|MG:Madagascar|",
+  "MH:Marshall Islands|MK:Macedonia/North Macedonia|ML:Mali|MM:Myanmar (Burma)|MN:Mongolia|",
+  "MO:Macau SAR China/Macau/Macao|MP:Northern Mariana Islands|MQ:Martinique|MR:Mauritania|",
+  "MS:Montserrat|MT:Malta|MU:Mauritius|MV:Maldives|MW:Malawi|MX:Mexico|MY:Malaysia|MZ:Mozambique|",
+  "NA:Namibia|NC:New Caledonia|NE:Niger|NF:Norfolk Island|NG:Nigeria|NI:Nicaragua|NL:Netherlands|",
+  "NO:Norway|NP:Nepal|NR:Nauru|NU:Niue|NZ:New Zealand|OM:Oman|PA:Panama|PE:Peru|PF:French Polynesia|",
+  "PG:Papua New Guinea|PH:Philippines|PK:Pakistan|PL:Poland|PM:St. Pierre & Miquelon|",
+  "PN:Pitcairn Islands|PR:Puerto Rico|PS:Palestinian Territories/Palestine/Palestinian Territory|",
+  "PT:Portugal|PW:Palau|PY:Paraguay|QA:Qatar|RE:Réunion|RO:Romania|RS:Serbia|",
+  "RU:Russia/Russian Federation|RW:Rwanda|SA:Saudi Arabia|SB:Solomon Islands|SC:Seychelles|SD:Sudan|",
+  "SE:Sweden|SG:Singapore|SH:St. Helena|SI:Slovenia|SJ:Svalbard & Jan Mayen|SK:Slovakia|",
+  "SL:Sierra Leone|SM:San Marino|SN:Senegal|SO:Somalia|SR:Suriname|SS:South Sudan|",
+  "ST:São Tomé & Príncipe|SU:Soviet Union/USSR|SV:El Salvador|SY:Syria|SZ:Eswatini (Swaziland)|",
+  "TC:Turks & Caicos Islands|TD:Chad|TF:French Southern Territories|TG:Togo|TH:Thailand|TJ:Tajikistan|",
+  "TK:Tokelau|TL:Timor-Leste|TM:Turkmenistan|TN:Tunisia|TO:Tonga|TP:East Timor|TR:Turkey|",
+  "TT:Trinidad & Tobago|TV:Tuvalu|TW:Taiwan/Taiwan, Province of China|TZ:Tanzania|UA:Ukraine|UG:Uganda|",
+  "UM:U.S. Outlying Islands|US:United States/United States of America/USA/U.S.A./U.S./America|",
+  "UY:Uruguay|UZ:Uzbekistan|VA:Vatican City|VC:St. Vincent & Grenadines|VE:Venezuela|",
+  "VG:British Virgin Islands|VI:U.S. Virgin Islands|VN:Vietnam/Viet Nam|VU:Vanuatu|WF:Wallis & Futuna|",
+  "WS:Samoa|XC:Czechoslovakia|XG:East Germany|XK:Kosovo|YE:Yemen|YT:Mayotte|YU:Yugoslavia|",
+  "ZA:South Africa|ZM:Zambia|ZR:Zaire|ZW:Zimbabwe",
+].join("");
+
+const COUNTRY_BY_NAME = (() => {
+  const m = new Map();
+  for (const entry of COUNTRY_TABLE.split("|")) {
+    const [code, names] = entry.split(":");
+    m.set(code.toLowerCase(), code);
+    for (const n of names.split("/")) m.set(n.toLowerCase(), code);
+  }
+  return m;
+})();
+
+const COUNTRY_FIRST_NAME = new Map(COUNTRY_TABLE.split("|").map((e) => {
+  const [code, names] = e.split(":");
+  return [code, names.split("/")[0]];
+}));
+
+/** The table's first name for a code ("GB" is "United Kingdom"), or null. */
+function countryName(code) {
+  return COUNTRY_FIRST_NAME.get(String(code || "").trim().toUpperCase()) || null;
+}
+
+/** ISO 3166-1 code for a country name or code ("United Kingdom", "UK", "gb"), or null. */
+function countryCode(raw) {
+  if (raw == null) return null;
+  const key = String(raw).trim().replace(/\s+/g, " ").toLowerCase();
+  if (!key) return null;
+  return COUNTRY_BY_NAME.get(key) || null;
+}
+
+/** The server's countries for the item as codes, unknown names as null, in order. */
+function serverCountryCodes(item) {
+  const list = Array.isArray(item.countries) ? item.countries : [];
+  return list.map(countryCode);
+}
+
+/** TMDB origin countries from enrichment, as codes. */
+function tmdbOriginCodes(item) {
+  const v = enrichedValue(item, "originCountries");
+  return Array.isArray(v) ? v.map(countryCode) : [];
+}
+
+/** True when the item's country passes `rules.countries` (see the block comment above). */
+function countriesMatch(item, countries) {
+  const want = new Set((countries || []).map((c) => String(c).trim().toUpperCase()).filter(Boolean));
+  if (!want.size) return true;
+  const server = serverCountryCodes(item).filter((c) => c !== undefined);
+  const tmdb = tmdbOriginCodes(item);
+  if (item.type === "episode") {
+    const known = (server.some(Boolean) ? server : tmdb).filter(Boolean);
+    return known.some((c) => want.has(c));
+  }
+  const list = tmdb.length ? tmdb : server;
+  return list.length > 0 && list.every((c) => c != null && want.has(c));
+}
+
+// ---------------------------------------------------------------------------
+// channels.json `addOns` (docs/COUNTRY-RULE.md, section 6): channels and bundles
+// that need a rule key older builds do not know. A build takes an add-on only
+// when it implements every key in its `requires`; older builds never read the
+// list, so they never air a channel with a gate they would drop. An add-on whose
+// `requires` is missing, not a list or empty is skipped: it must say what it needs.
+// Every port keeps the same rule and its own list of keys.
+const ADD_ON_KEYS = ["countries"];
+
+/**
+ * The file's channels, bundles and exclusive rules with every add-on this engine
+ * can read appended (channels after channels, bundles after bundles). The file is
+ * not changed. `supported` is for tests.
+ */
+function withAddOns(doc, supported = ADD_ON_KEYS) {
+  const out = {
+    channels: Array.isArray(doc?.channels) ? doc.channels.slice() : [],
+    bundles: Array.isArray(doc?.bundles) ? doc.bundles.slice() : [],
+    exclusiveRules: Array.isArray(doc?.exclusiveRules) ? doc.exclusiveRules.slice() : [],
+  };
+  const known = new Set(supported);
+  for (const addOn of Array.isArray(doc?.addOns) ? doc.addOns : []) {
+    if (!addOn || typeof addOn !== "object") continue;
+    const requires = addOn.requires;
+    if (!Array.isArray(requires) || requires.length === 0) continue;
+    if (!requires.every((k) => known.has(k))) continue;
+    if (Array.isArray(addOn.channels)) out.channels.push(...addOn.channels);
+    if (Array.isArray(addOn.bundles)) out.bundles.push(...addOn.bundles);
+    if (Array.isArray(addOn.exclusiveRules)) out.exclusiveRules.push(...addOn.exclusiveRules);
+  }
+  return out;
+}
+
 /**
  * @param {object} item — normalized pool item (title, genres[], type, tmdbID, …)
  * @param {{ id: number, rules?: object, category?: string }} channel
@@ -365,6 +515,8 @@ function itemPasses(item, channel, opts = {}) {
   // Emby Dolby Vision profile 5: on no channel, whatever the rules say.
   if (isLeftOffChannels(item, opts.backend)) return false;
   const r = channel.rules || {};
+  // The country rule is a gate before every way in, the manifest included.
+  if (Array.isArray(r.countries) && r.countries.length && !countriesMatch(item, r.countries)) return false;
   const category = channel.category || null;
   const manifest = opts.manifest || null;
   const nowSec = opts.nowSec ?? Math.floor(Date.now() / 1000);
@@ -863,6 +1015,12 @@ const api = {
   passesYearRange,
   releaseYear,
   usContentRating,
+  countryCode,
+  countryName,
+  countriesMatch,
+  countryTable: COUNTRY_TABLE,
+  ADD_ON_KEYS,
+  withAddOns,
   ratingTables: { bands: RATING_BANDS, us: US_RATINGS, words: RATING_WORDS, bare: RATING_BARE },
   enrichedValue,
   titleContainsWord,
