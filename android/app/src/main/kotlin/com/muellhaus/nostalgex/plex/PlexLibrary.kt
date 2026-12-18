@@ -139,6 +139,7 @@ class PlexLibrary(private val client: PlexClient) {
 
     private suspend fun showEpisodes(server: PlexServer, show: JsonObject, isMusicVideoSection: Boolean): List<MediaItem> {
         val showGenres = show.array("Genre").mapNotNull { it.str("tag") }
+        val showCountries = show.array("Country").mapNotNull { it.str("tag") }
         // Episodes take the show's TMDB id, as PlexMediaItem does on tvOS.
         val showTmdb = tmdbId(show, false)
         return try {
@@ -164,6 +165,7 @@ class PlexLibrary(private val client: PlexClient) {
                     originallyAvailableAt = ep.str("originallyAvailableAt") ?: show.str("originallyAvailableAt"),
                     contentRating = show.str("contentRating")?.ifEmpty { null } ?: ep.str("contentRating") ?: "",
                     genres = showGenres,
+                    countries = showCountries,
                     rating = show.num("rating"),
                     userRating = show.num("userRating"),
                     viewCount = ep.long("viewCount")?.toInt() ?: 0,
@@ -196,6 +198,7 @@ class PlexLibrary(private val client: PlexClient) {
 
     private fun movieItem(server: PlexServer, item: JsonObject, sectionType: String, isMusicVideoSection: Boolean): MediaItem? {
         val genres = item.array("Genre").mapNotNull { it.str("tag") }.toMutableList()
+        val countries = item.array("Country").mapNotNull { it.str("tag") }
         if (isMusicVideoSection && genres.none { MUSIC.containsMatchIn(it) }) genres.add("Music Video")
         val minutes = DailyManifest.minutesFromPlexMs(item.long("duration"))
         if (minutes <= 0) { skippedNoRuntime.incrementAndGet(); return null }
@@ -219,6 +222,7 @@ class PlexLibrary(private val client: PlexClient) {
             originallyAvailableAt = item.str("originallyAvailableAt"),
             contentRating = item.str("contentRating") ?: "",
             genres = genres,
+            countries = countries,
             rating = item.num("rating"),
             userRating = item.num("userRating"),
             viewCount = item.long("viewCount")?.toInt() ?: 0,

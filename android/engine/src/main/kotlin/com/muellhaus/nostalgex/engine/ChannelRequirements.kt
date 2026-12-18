@@ -35,6 +35,8 @@ object ChannelRequirements {
 
         strings(r, "studios").takeIf { it.isNotEmpty() }?.let { lines += "Studio: ${it.joinToString(" or ")}" }
         strings(r, "networks").takeIf { it.isNotEmpty() }?.let { lines += "Network: ${it.joinToString(" or ")}" }
+        // The country table's first name for each code, as the Apple TV and the web say it.
+        strings(r, "countries").takeIf { it.isNotEmpty() }?.let { codes -> lines += "From: ${codes.joinToString(", ") { CountryRule.name(it) ?: it.uppercase() }}" }
 
         (r["yearRange"] as? JsonObject)?.let { y ->
             val lo = num(y, "min")
