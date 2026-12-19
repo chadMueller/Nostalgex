@@ -3,6 +3,23 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-19 (blog: simple plex app for parents)
+
+**Why.** Today's post: set up the living room TV for parents this holiday visit. Sign in once, set GUIDE TEXT SIZE to LARGER, hand them the remote. The copy was already approved (`draft: false`, date 2026-12-19); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/simple-plex-app-for-parents.md`: added exactly as approved. Copy was not rewritten. Front matter matches the live set used by the recent posts: title, seo_title, description, slug, date, draft: false, keyword, cover, cover_alt, og_image, og_image_alt, author, excerpt.
+- `scripts/media-sizes.json`: header.webp, guide-larger-text.webp and guide-text-size-settings.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. These are the capture spec, not a measured file: all four R2 URLs returned 404. Images stay on R2; none committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/simple-plex-app-for-parents` with lastmod 2026-12-19. `/blog` lastmod is 2026-12-19. Block order is unchanged.
+
+**Half-done.** Screenshots are not on R2 yet. Needed, all full uncropped 16:9 Apple TV 1.0.33 captures with GUIDE TEXT SIZE set to LARGER, no third-party channel logos or watermarks, uploaded to `site/blog/simple-plex-app-for-parents/` separately:
+- header.webp and cover.jpg (same frame is fine): the guide at GUIDE TEXT SIZE LARGER, full screen, channel names and programme titles readable
+- guide-larger-text.webp: the LARGER guide frame (same as above is fine)
+- guide-text-size-settings.webp: Settings, PLAYBACK & PICTURE, with the GUIDE TEXT SIZE row visible and set to LARGER
+After they land, run `npm run media:measure` so the listed sizes match the files.
+
+**Next.** Hold merge until screenshots are in and Chad OKs. Not opened against the production URL.
+
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
 **Why.** Viewers on Discord asked for a British and Aussie TV bundle (Trello yNw4xl0x). No rule could tell a British show from an American one, and the country must come from the title, never from where the viewer is.
