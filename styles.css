@@ -3113,6 +3113,12 @@ sup.tm { font-size: 0.32em; vertical-align: top; position: relative; top: 0.35em
 .page-home .hero-android .btn { position: relative; }
 .page-home .hero-android .cta-sticker { top: -21px; right: -22px; }
 .page-home .hero-tuner { justify-self: start; }
+/* While the hero is split in two columns (1025px up to about 1180px) the copy column
+   is too narrow for the web tuner button beside the Android one, so the tuner goes
+   back to its own row. */
+@media (min-width: 1025px) and (max-width: 1180px) {
+  .page-home .hero-tuner { grid-column: 1 / -1; }
+}
 /* A phone gets one column: Apple TV, Roku, Android TV, the web tuner. The buttons
    run full width, so the sticker hangs inside the Android one. */
 @media (max-width: 560px) {
