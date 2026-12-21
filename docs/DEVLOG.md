@@ -3,6 +3,15 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-21 (site: Android launch copy tweaks)
+
+**Why.** The launch copy for Android release 18 came back with a few small site fixes. Not merged until Chad says so.
+
+**Changed.**
+- `android.html`: the hero lines say 130+ live channels and "Free and open source on Google Play. Sign in to your server and start flipping.", the region note says "Available in", the install answer tells people to open the Play link on a phone or computer and pick the TV, the three core channel bullets lead the feature list, and the duplicate `og:image:width` and `og:image:height` tags are gone.
+- `index.html`: the Roku tile loses its New sticker so only Android TV has one, and the Android tile reads "Plug and play on Google Play".
+- `content/changelog.json`: "bundle list" instead of "package list" in the Android release 18 entry (the Android app calls it CHANNEL BUNDLES), re-rendered into the home page.
+
 ## 2026-12-21 (site: Android TV is on Google Play, off Beta)
 
 **Shipped.** Android release 18 (1.0.0, versionCode 18) is live in production on Google Play. It is the Android app's first production release; until now it was an open beta. Tag `android-v1.0.0-18` on `94c69e87` (lightweight, a GitHub release that is not marked Latest). The code came to main in #383.
