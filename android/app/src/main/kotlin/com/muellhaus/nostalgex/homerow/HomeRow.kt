@@ -53,7 +53,12 @@ object HomeRow {
     fun publish(context: Context, nowMs: Long = System.currentTimeMillis()) {
         val tiles = read(context)?.tiles(nowMs).orEmpty().filter { it.channelId.toString() !in removed(context) }
         try {
-            val channelId = ensureChannel(context) ?: return
+            val channelId = ensureChannel(context)
+            if (channelId == null) {
+                // The provider answered the insert with nothing: the launcher's TvProvider did not take the channel. Say so (it used to return silently).
+                Log.i(TAG, "HOME ROW channel insert returned null: the TV's provider did not create the channel")
+                return
+            }
             val existing = existingPrograms(context, channelId)
             val wanted = tiles.associateBy { PROVIDER_PREFIX + it.channelId }
             // Gone: a tile whose channel is no longer on now. Changed or new: written again with the same id, so the launcher keeps its place.
@@ -125,7 +130,7 @@ object HomeRow {
         val uri = context.contentResolver.insert(TvContractCompat.Channels.CONTENT_URI, channel.toContentValues()) ?: return null
         val id = ContentUris.parseId(uri)
         p.edit().putLong(CHANNEL_KEY, id).apply()
-        BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)?.let { ChannelLogoUtils.storeChannelLogo(context, id, it) }
+        BitmapFactory.decodeResource(context.resources, R.drawable.channel_logo)?.let { ChannelLogoUtils.storeChannelLogo(context, id, it) }
         TvContractCompat.requestChannelBrowsable(context, id)
         return id
     }

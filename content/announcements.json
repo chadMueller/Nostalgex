@@ -25,9 +25,9 @@
   ],
   "messages": [
     {
-      "id": "android-open-beta",
+      "id": "android-on-google-play",
       "enabled": true,
-      "text": "The Nostalgex open beta is live on Google Play for Android TV and Google TV. Anyone can jump in right now with no invite needed.",
+      "text": "Nostalgex is on Google Play for Android TV and Google TV.",
       "link": "/android"
     },
     {

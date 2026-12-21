@@ -229,16 +229,20 @@
     return { ...record, imdbID: record.imdbID ?? imdbID, ...omdb };
   }
 
-  /** A fresh TMDB record with the IMDb id and OMDb fields of the record it replaces. */
+  /**
+   * A fresh record (a TMDB answer or a shared row) with the IMDb id and OMDb fields of the record it replaces,
+   * field by field: a value the replaced record had wins, one it lacked comes from the fresh record. Android's
+   * EnrichmentService.withOMDbFrom is the same.
+   */
   function withOMDbFrom(fresh, kept) {
     return {
       ...fresh,
       imdbID: kept.imdbID ?? fresh.imdbID,
-      imdbRating: kept.imdbRating,
-      imdbVotes: kept.imdbVotes,
-      rottenTomatoesScore: kept.rottenTomatoesScore,
-      metacriticScore: kept.metacriticScore,
-      awards: kept.awards,
+      imdbRating: kept.imdbRating ?? fresh.imdbRating,
+      imdbVotes: kept.imdbVotes ?? fresh.imdbVotes,
+      rottenTomatoesScore: kept.rottenTomatoesScore ?? fresh.rottenTomatoesScore,
+      metacriticScore: kept.metacriticScore ?? fresh.metacriticScore,
+      awards: kept.awards ?? fresh.awards,
     };
   }
 
@@ -667,6 +671,7 @@
     const keyOf = (w) => recordKey(w.mediaType, w.tmdbID);
     const local = await cache.getMany(work.map(keyOf));
     const needRemote = [];
+    const expired = new Map();   // a record kept here past its 7 days: what OMDb gave it outlives it
     for (const w of work) {
       const row = local.get(keyOf(w));
       const ttl = row && row.record ? CACHE_TTL_MS : MISS_TTL_MS;
@@ -674,6 +679,7 @@
         if (row.record) { records.set(keyOf(w), row.record); stats.local++; }
         else stats.misses++;
       } else {
+        if (row && row.record) expired.set(keyOf(w), row.record);
         needRemote.push(w);
       }
     }
@@ -690,8 +696,12 @@
         const key = recordKey(e.mediaType, e.tmdbID);
         // The row of the type the library asked for. A film's row for a number a show asked for is not it.
         if (!wanted.has(key) || records.has(key)) continue;
-        records.set(key, e);
-        toStore.push({ key, tmdbID: e.tmdbID, savedAt: nowMs, record: e });
+        // The shared row replaces a record kept here; one that has no OMDb values (they were never written back)
+        // must not wipe the IMDb id and ratings this browser already had.
+        const old = expired.get(key);
+        const rec = old ? withOMDbFrom(e, old) : e;
+        records.set(key, rec);
+        toStore.push({ key, tmdbID: rec.tmdbID, savedAt: nowMs, record: rec });
         stats.supabase++;
       }
     }

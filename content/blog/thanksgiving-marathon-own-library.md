@@ -17,7 +17,7 @@ excerpt: "The best part of Thanksgiving TV was never the parade. It was landing 
 
 # A Thanksgiving TV marathon from your own library
 
-> Nostalgex has a TURKEY DAY channel that finds the Thanksgiving episodes in your own Plex, Jellyfin or Emby library and runs them back to back, like a holiday marathon on cable. It's part of the TIS THE SEASON bundle, which Nostalgex offers from a week before US Thanksgiving. You can also turn the bundle on yourself in Settings, and it fills itself from the shows you already own. It's free on Apple TV, Roku and in the web tuner, and in open beta on Android TV and Google TV.
+> Nostalgex has a TURKEY DAY channel that finds the Thanksgiving episodes in your own Plex, Jellyfin or Emby library and runs them back to back, like a holiday marathon on cable. It's part of the TIS THE SEASON bundle, which Nostalgex offers from a week before US Thanksgiving. You can also turn the bundle on yourself in Settings, and it fills itself from the shows you already own. It's free on Apple TV, Roku and in the web tuner, and on Android TV and Google TV.
 
 Every family has a Thanksgiving TV tradition. In my house it was the parade for about eleven minutes, then football for the uncles, then whoever got the remote first flipping until they landed on a sitcom's Thanksgiving episode. Somebody's turkey was always on fire. Somebody was always stuck in a car on the way to dinner. It was comfort food for your eyes.
 
@@ -68,7 +68,7 @@ TIS THE SEASON also has the Christmas channels, like MISTLETOE for holiday roman
 
 * **Apple TV:** [free on the App Store](https://apps.apple.com/app/apple-store/id6762563534?pt=128802261&ct=blog_thanksgiving&mt=8), tvOS 18 or later.
 * **Roku:** free on the Roku Channel Store, code NOSTALGEX. See the [Roku page](https://www.nostalgex.app/roku?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=roku).
-* **Android TV and Google TV:** open beta on Google Play, Android 9 and up, in the US, Canada, the UK, Ireland, Australia and New Zealand. See the [Android page](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=android).
+* **Android TV and Google TV:** on Google Play, Android 9 and up, in the US, Canada, the UK, Ireland, Australia and New Zealand. See the [Android page](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=android).
 * **Any browser:** the [web tuner at nostalgex.app](https://www.nostalgex.app/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=web_tuner_2), no account needed, or as a [Docker container](https://www.nostalgex.app/blog/docker-web-tuner-1-0-1-how-to?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=docker) at home.
 
 More marathon ideas: [the 90s slasher marathon](https://www.nostalgex.app/blog/90s-slasher-movies-halloween-marathon?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=related) and [franchise marathons from your own collections](https://www.nostalgex.app/blog/franchise-channels-your-collections?utm_source=blog&utm_medium=internal&utm_campaign=thanksgiving_post&utm_content=related).
