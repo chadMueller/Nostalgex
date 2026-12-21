@@ -1,0 +1,526 @@
+{
+ "_doc": "Shared cases for the `countries` channel rule (docs/COUNTRY-RULE.md). `table` is the country name table every engine embeds verbatim: entries split on |, code before the colon, names split on /, matched lower case with runs of spaces collapsed; a bare code matches too. `names` maps a raw server value to the code it must read as (null: unknown). In `cases`, `server` is what the server lists for the title (a show's for an episode), `tmdbOrigin` is enrichment originCountries, `rule` is rules.countries. `addOns` (docs/COUNTRY-RULE.md, section 6): each case is one add-on read by an engine that implements `supported`; `merged` says whether its channel joins the lineup.",
+ "table": "AD:Andorra|AE:United Arab Emirates|AF:Afghanistan|AG:Antigua & Barbuda|AI:Anguilla|AL:Albania|AM:Armenia|AN:Netherlands Antilles|AO:Angola|AQ:Antarctica|AR:Argentina|AS:American Samoa|AT:Austria|AU:Australia|AW:Aruba|AZ:Azerbaijan|BA:Bosnia & Herzegovina|BB:Barbados|BD:Bangladesh|BE:Belgium|BF:Burkina Faso|BG:Bulgaria|BH:Bahrain|BI:Burundi|BJ:Benin|BM:Bermuda|BN:Brunei|BO:Bolivia|BR:Brazil|BS:Bahamas|BT:Bhutan|BU:Burma|BV:Bouvet Island|BW:Botswana|BY:Belarus|BZ:Belize|CA:Canada|CC:Cocos (Keeling) Islands|CD:Democratic Republic of the Congo (Kinshasa)|CF:Central African Republic|CG:Republic of the Congo (Brazzaville)|CH:Switzerland|CI:Côte d’Ivoire|CK:Cook Islands|CL:Chile|CM:Cameroon|CN:China|CO:Colombia|CR:Costa Rica|CS:Serbia and Montenegro|CU:Cuba|CV:Cape Verde|CX:Christmas Island|CY:Cyprus|CZ:Czech Republic/Czechia|DE:Germany|DJ:Djibouti|DK:Denmark|DM:Dominica|DO:Dominican Republic|DZ:Algeria|EC:Ecuador|EE:Estonia|EG:Egypt|EH:Western Sahara|ER:Eritrea|ES:Spain|ET:Ethiopia|FI:Finland|FJ:Fiji|FK:Falkland Islands|FM:Micronesia|FO:Faroe Islands|FR:France|GA:Gabon|GB:United Kingdom/UK/U.K./Great Britain/Britain/England/Scotland/Wales/Northern Ireland|GD:Grenada|GE:Georgia|GF:French Guiana|GH:Ghana|GI:Gibraltar|GL:Greenland|GM:Gambia|GN:Guinea|GP:Guadeloupe|GQ:Equatorial Guinea|GR:Greece|GS:South Georgia & South Sandwich Islands|GT:Guatemala|GU:Guam|GW:Guinea-Bissau|GY:Guyana|HK:Hong Kong SAR China/Hong Kong|HM:Heard & McDonald Islands|HN:Honduras|HR:Croatia|HT:Haiti|HU:Hungary|ID:Indonesia|IE:Ireland/Republic of Ireland/Éire/Eire|IL:Israel|IN:India|IO:British Indian Ocean Territory|IQ:Iraq|IR:Iran/Iran, Islamic Republic of|IS:Iceland|IT:Italy|JM:Jamaica|JO:Jordan|JP:Japan|KE:Kenya|KG:Kyrgyzstan|KH:Cambodia|KI:Kiribati|KM:Comoros|KN:St. Kitts & Nevis|KP:North Korea/Democratic People's Republic of Korea|KR:South Korea/Republic of Korea/Korea/Korea, Republic of|KW:Kuwait|KY:Cayman Islands|KZ:Kazakhstan|LA:Laos|LB:Lebanon|LC:St. Lucia|LI:Liechtenstein|LK:Sri Lanka|LR:Liberia|LS:Lesotho|LT:Lithuania|LU:Luxembourg|LV:Latvia|LY:Libya|MA:Morocco|MC:Monaco|MD:Moldova|ME:Montenegro|MG:Madagascar|MH:Marshall Islands|MK:Macedonia/North Macedonia|ML:Mali|MM:Myanmar (Burma)|MN:Mongolia|MO:Macau SAR China/Macau/Macao|MP:Northern Mariana Islands|MQ:Martinique|MR:Mauritania|MS:Montserrat|MT:Malta|MU:Mauritius|MV:Maldives|MW:Malawi|MX:Mexico|MY:Malaysia|MZ:Mozambique|NA:Namibia|NC:New Caledonia|NE:Niger|NF:Norfolk Island|NG:Nigeria|NI:Nicaragua|NL:Netherlands|NO:Norway|NP:Nepal|NR:Nauru|NU:Niue|NZ:New Zealand|OM:Oman|PA:Panama|PE:Peru|PF:French Polynesia|PG:Papua New Guinea|PH:Philippines|PK:Pakistan|PL:Poland|PM:St. Pierre & Miquelon|PN:Pitcairn Islands|PR:Puerto Rico|PS:Palestinian Territories/Palestine/Palestinian Territory|PT:Portugal|PW:Palau|PY:Paraguay|QA:Qatar|RE:Réunion|RO:Romania|RS:Serbia|RU:Russia/Russian Federation|RW:Rwanda|SA:Saudi Arabia|SB:Solomon Islands|SC:Seychelles|SD:Sudan|SE:Sweden|SG:Singapore|SH:St. Helena|SI:Slovenia|SJ:Svalbard & Jan Mayen|SK:Slovakia|SL:Sierra Leone|SM:San Marino|SN:Senegal|SO:Somalia|SR:Suriname|SS:South Sudan|ST:São Tomé & Príncipe|SU:Soviet Union/USSR|SV:El Salvador|SY:Syria|SZ:Eswatini (Swaziland)|TC:Turks & Caicos Islands|TD:Chad|TF:French Southern Territories|TG:Togo|TH:Thailand|TJ:Tajikistan|TK:Tokelau|TL:Timor-Leste|TM:Turkmenistan|TN:Tunisia|TO:Tonga|TP:East Timor|TR:Turkey|TT:Trinidad & Tobago|TV:Tuvalu|TW:Taiwan/Taiwan, Province of China|TZ:Tanzania|UA:Ukraine|UG:Uganda|UM:U.S. Outlying Islands|US:United States/United States of America/USA/U.S.A./U.S./America|UY:Uruguay|UZ:Uzbekistan|VA:Vatican City|VC:St. Vincent & Grenadines|VE:Venezuela|VG:British Virgin Islands|VI:U.S. Virgin Islands|VN:Vietnam/Viet Nam|VU:Vanuatu|WF:Wallis & Futuna|WS:Samoa|XC:Czechoslovakia|XG:East Germany|XK:Kosovo|YE:Yemen|YT:Mayotte|YU:Yugoslavia|ZA:South Africa|ZM:Zambia|ZR:Zaire|ZW:Zimbabwe",
+ "names": {
+  "United Kingdom": "GB",
+  "UK": "GB",
+  "U.K.": "GB",
+  "Great Britain": "GB",
+  "England": "GB",
+  "Scotland": "GB",
+  "Wales": "GB",
+  "Northern Ireland": "GB",
+  "gb": "GB",
+  "Ireland": "IE",
+  "Republic of Ireland": "IE",
+  "Australia": "AU",
+  "New Zealand": "NZ",
+  "United States of America": "US",
+  "United States": "US",
+  "USA": "US",
+  "Canada": "CA",
+  "Republic of Korea": "KR",
+  "South Korea": "KR",
+  "Russian Federation": "RU",
+  "Hong Kong": "HK",
+  "Czech Republic": "CZ",
+  "  united   kingdom ": "GB",
+  "Narnia": null,
+  "": null
+ },
+ "cases": [
+  {
+   "name": "UK show, server country",
+   "type": "episode",
+   "server": [
+    "United Kingdom"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "AU show, server country",
+   "type": "episode",
+   "server": [
+    "Australia"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "US show, server country",
+   "type": "episode",
+   "server": [
+    "United States of America"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Show with no country anywhere",
+   "type": "episode",
+   "server": [],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Show, no server country, TMDB origin AU",
+   "type": "episode",
+   "server": [],
+   "tmdbOrigin": [
+    "AU"
+   ],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "Show, server says US, TMDB says GB: the server wins",
+   "type": "episode",
+   "server": [
+    "United States of America"
+   ],
+   "tmdbOrigin": [
+    "GB"
+   ],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Show from two countries, one listed",
+   "type": "episode",
+   "server": [
+    "United Kingdom",
+    "United States of America"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "Show, server name the table does not know: TMDB origin GB is used",
+   "type": "episode",
+   "server": [
+    "Narnia"
+   ],
+   "tmdbOrigin": [
+    "GB"
+   ],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "Show, server gives a code",
+   "type": "episode",
+   "server": [
+    "gb"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "Show, alias Great Britain",
+   "type": "episode",
+   "server": [
+    "Great Britain"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "UK film, TMDB origin GB",
+   "type": "movie",
+   "server": [
+    "France",
+    "United Kingdom"
+   ],
+   "tmdbOrigin": [
+    "GB"
+   ],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "US film shot in the UK: TMDB origin US",
+   "type": "movie",
+   "server": [
+    "United Kingdom",
+    "United States of America"
+   ],
+   "tmdbOrigin": [
+    "US"
+   ],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "UK-US co-origin film",
+   "type": "movie",
+   "server": [
+    "United Kingdom",
+    "United States of America"
+   ],
+   "tmdbOrigin": [
+    "GB",
+    "US"
+   ],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Film, no TMDB origin, server lists only UK",
+   "type": "movie",
+   "server": [
+    "United Kingdom"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "Film, no TMDB origin, server lists UK and US",
+   "type": "movie",
+   "server": [
+    "United Kingdom",
+    "United States of America"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Film, no TMDB origin, server lists UK and an unknown name",
+   "type": "movie",
+   "server": [
+    "United Kingdom",
+    "Narnia"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Film with no country anywhere",
+   "type": "movie",
+   "server": [],
+   "tmdbOrigin": [],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Film, TMDB origin GB and AU",
+   "type": "movie",
+   "server": [],
+   "tmdbOrigin": [
+    "GB",
+    "AU"
+   ],
+   "rule": [
+    "GB",
+    "IE",
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "AU and NZ only list: NZ show",
+   "type": "episode",
+   "server": [
+    "New Zealand"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "AU",
+    "NZ"
+   ],
+   "expect": true
+  },
+  {
+   "name": "AU and NZ only list: UK show",
+   "type": "episode",
+   "server": [
+    "United Kingdom"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "AU",
+    "NZ"
+   ],
+   "expect": false
+  },
+  {
+   "name": "Lower-case rule codes",
+   "type": "episode",
+   "server": [
+    "Ireland"
+   ],
+   "tmdbOrigin": [],
+   "rule": [
+    "gb",
+    "ie"
+   ],
+   "expect": true
+  },
+  {
+   "name": "Empty rule list: no gate",
+   "type": "movie",
+   "server": [],
+   "tmdbOrigin": [],
+   "rule": [],
+   "expect": true
+  }
+ ],
+ "addOns": [
+  {
+   "name": "requires a key the engine implements",
+   "supported": [
+    "countries"
+   ],
+   "addOn": {
+    "id": "lab",
+    "requires": [
+     "countries"
+    ],
+    "channels": [
+     {
+      "id": 9001,
+      "number": 9001,
+      "name": "LAB",
+      "colorHex": "#123456",
+      "category": "lab",
+      "minItems": 1,
+      "rules": {
+       "countries": [
+        "GB"
+       ]
+      }
+     }
+    ]
+   },
+   "merged": true
+  },
+  {
+   "name": "requires a key the engine does not implement",
+   "supported": [
+    "countries"
+   ],
+   "addOn": {
+    "id": "lab",
+    "requires": [
+     "countries",
+     "somethingNew"
+    ],
+    "channels": [
+     {
+      "id": 9001,
+      "number": 9001,
+      "name": "LAB",
+      "colorHex": "#123456",
+      "category": "lab",
+      "minItems": 1,
+      "rules": {
+       "countries": [
+        "GB"
+       ]
+      }
+     }
+    ]
+   },
+   "merged": false
+  },
+  {
+   "name": "requires is empty",
+   "supported": [
+    "countries"
+   ],
+   "addOn": {
+    "id": "lab",
+    "requires": [],
+    "channels": [
+     {
+      "id": 9001,
+      "number": 9001,
+      "name": "LAB",
+      "colorHex": "#123456",
+      "category": "lab",
+      "minItems": 1,
+      "rules": {
+       "countries": [
+        "GB"
+       ]
+      }
+     }
+    ]
+   },
+   "merged": false
+  },
+  {
+   "name": "requires is missing",
+   "supported": [
+    "countries"
+   ],
+   "addOn": {
+    "id": "lab",
+    "channels": [
+     {
+      "id": 9001,
+      "number": 9001,
+      "name": "LAB",
+      "colorHex": "#123456",
+      "category": "lab",
+      "minItems": 1,
+      "rules": {
+       "countries": [
+        "GB"
+       ]
+      }
+     }
+    ]
+   },
+   "merged": false
+  },
+  {
+   "name": "requires is null",
+   "supported": [
+    "countries"
+   ],
+   "addOn": {
+    "id": "lab",
+    "requires": null,
+    "channels": [
+     {
+      "id": 9001,
+      "number": 9001,
+      "name": "LAB",
+      "colorHex": "#123456",
+      "category": "lab",
+      "minItems": 1,
+      "rules": {
+       "countries": [
+        "GB"
+       ]
+      }
+     }
+    ]
+   },
+   "merged": false
+  },
+  {
+   "name": "requires is a string, not a list",
+   "supported": [
+    "countries"
+   ],
+   "addOn": {
+    "id": "lab",
+    "requires": "countries",
+    "channels": [
+     {
+      "id": 9001,
+      "number": 9001,
+      "name": "LAB",
+      "colorHex": "#123456",
+      "category": "lab",
+      "minItems": 1,
+      "rules": {
+       "countries": [
+        "GB"
+       ]
+      }
+     }
+    ]
+   },
+   "merged": false
+  }
+ ]
+}

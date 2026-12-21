@@ -3,6 +3,51 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-18 (Web tuner: a country rule and THE TELLY)
+
+**Why.** Viewers on Discord asked for a British and Aussie TV bundle (Trello yNw4xl0x). No rule could tell a British show from an American one, and the country must come from the title, never from where the viewer is.
+
+**Changed.**
+- A `countries` rule key (ISO codes). Spec in `docs/COUNTRY-RULE.md`; shared cases every engine runs in `scripts/country-golden.json` (22 cases, 25 name lookups, 6 add-on cases).
+  - Shows and episodes: the server's country for the show first, else TMDB's origin country. Matches when any of them is in the list.
+  - Films: TMDB's origin country first, else the server's production countries. Matches only when every one is in the list, so a Hollywood film shot in London stays off. "Any production country" would let in big US films that credit a British studio.
+  - No country anywhere never matches. It is a gate in front of every way onto a channel, the manifest included.
+- Country names to codes: one table built from TMDB's country list, embedded the same way in every engine.
+- The web tuner reads Plex `Country` tags (episodes take the show's), and asks Jellyfin and Emby for `ProductionLocations`. The library scan revision goes to 4 so saved libraries pick up the field. TMDB enrichment stores `origin_countries` (the Supabase column already existed) and refetches rows without it only while a country channel is in the guide. A row read again keeps its IMDb id and OMDb ratings, and a TMDB 404 on it never marks the title unknown.
+- A guard for old apps: a top-level `addOns` list in channels.json. Each add-on names the rule keys it `requires`, and an engine merges it only if it implements all of them; an add-on with no `requires` list, or an empty one, is skipped. Released apps ignore the unknown key, so formatVersion stays 1. Proven on released code: the Apple TV app (1.0.35, simulator) and the web engine take a file with `addOns` and show none of its channels, while a country channel put straight into `channels` would be accepted with the key dropped and fill with every comedy. `scripts/channels-json-check.mjs` holds add-on rule keys to the engines that implement them, and keeps `version` the first key of the file (Roku reads it from the first 120 characters).
+- THE TELLY, the first add-on: eight free channels, CH 140 to 147 (ids 426 to 433), for the UK, Ireland, Australia and New Zealand: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV (Australia and New Zealand only) and PICTURE HOUSE (films). The house genre locks still apply. Channel requirements gain a "From:" line.
+- channels.json version 52.
+
+**Proof.** `npm test` passes (country rule 77 checks, channels.json checker 30, enrichment 171, requirements 163). The tuner loads headless with 150 channels and THE TELLY in the bundle list, no page errors. Android: `:engine:test` passes, with `CountryRuleGoldenTest` (the golden table, names and cases), `ChannelAddOnsTest` (the guard) and `CountryEnrichmentTest` (origin countries, the refetch keeping OMDb). Roku: `roku/tests/run.sh` passes, with `CountryRuleTests.brs` (see the Roku entry below).
+
+**Half-done.** Android and Roku read the rule and merge THE TELLY (each ports the engine, the guard, Plex `Country`, `ProductionLocations`, origin countries and the "From:" line). The Apple TV engine does not read it yet, so it keeps ignoring THE TELLY until it does. Jellyfin and Emby were not measured for country coverage. Plex's library listing gives at most two countries per film; the rule treats those as the whole list.
+
+## 2026-12-18 (Roku: the countries rule and THE TELLY's add-on guard)
+
+**Why.** The same ask as the web entry above: British and Australian TV. The Roku takes the web engine's `countries` rule and THE TELLY add-on (CH 140 to 147) from the same spec (`docs/COUNTRY-RULE.md`) and the same golden cases (`scripts/country-golden.json`).
+
+**Changed (`roku/`).**
+- `source/util/Countries.brs`: the golden file's name table, verbatim (the six non-ASCII characters written as `Chr()`), `NxCountryCode`, `NxCountryName` (the first name per code, for the requirements screen).
+- `source/filter/ChannelFilter.brs`: `countries` is an AND gate straight after the item's profile, before the manifest and every other way in. A show passes on any of its country (the server's, else TMDB origin); a film only when every one is in the list (TMDB origin first, else the server's); a name the table cannot read counts as not in the list; an empty or missing list is no gate.
+- Readers: Plex `Country` tags (a show's for its episodes), Jellyfin and Emby `ProductionLocations` (appended to the end of `Fields=`, its own commit with the web request). Items hold the names the server gave and the key is left off a title with none. Enrichment keeps TMDB's `origin_country` (else `production_countries`) in the record and reads and writes Supabase `origin_countries` exactly as the web engine does; the shared enrichment vectors check it.
+- `source/util/LiveChannels.brs`: top-level `addOns` merged by `NxApplyAddOns` only when `NxSupportedAddOnKeys()` (`countries`) covers every key in `requires`; otherwise the add-on is left out whole, and so is one with a missing, non-list or empty `requires`, one that is malformed, or one that reuses a channel or bundle id. `formatVersion` stays 1.
+- `source/guide/ChannelsMissing.brs`: "From: United Kingdom, Ireland, ..." after the Network line.
+- Tests: `tests/CountryRuleTests.brs` (the golden table and all 22 cases through the matcher and through `NxItemPasses`, the readers, enrichment, the add-on merge and skip cases, the saved and bundled configs). `tests/tools/AddOnsReleasedProof.brs` runs the shapes below against any tree.
+
+**Proof of what released builds do (brs interpreter, the pure functions, not a TV).** Run against Roku 1.0.16 (`roku-v1.0.16`).
+- THE TELLY put into `channels` and `bundles` with the unknown `countries` key: the file is accepted and the key ignored, so a channel whose rules are only `countries` takes every item (AUSSIE TV 20 of 20, PICTURE HOUSE every film, BRITCOM every comedy, US ones included) and the bundle counts as having content. Never do this.
+- `formatVersion: 2`: rejected ("formatVersion 2 is newer than this build reads"). Safe for the channels, but the old build then keeps its saved copy and stops taking every later live update.
+- Top-level `addOns`: accepted and ignored; no THE TELLY channel or bundle reaches the lineup and every other update still lands. This is the shape the spec uses.
+- The real `channels.json` v52 (with the `the-telly` add-on, 129 KB, `version` first in the head): the released build accepts it at `formatVersion` 1, the lineup config stays 142 channels and 14 bundles, no channel 426 to 433 and no `telly` bundle in it, and nothing in its source or components reads `addOns`. The harness is `tests/tools/AddOnsReleasedProof.brs`; the real-file run read `channels.json` through `NxLiveChannelsAccept`.
+- Constraint found: `NxLiveVersionOf` reads `version` from the first 120 characters of the text, so `version` must stay the first key of `channels.json`.
+
+**Half-done.**
+- Not run on a TV or the stick (the TV pause stands).
+- The spec's narrow refresh of Supabase rows with a null `origin_countries`, while a countries channel is in the guide, is not ported: a film whose row has none falls back to the server's countries.
+- The saved library format stays 11. A library saved today lacks `countries` until its next scan.
+- Plex lists at most 2 countries per title.
+- `scripts/sca.sh` not run (needs Java).
+
 ## 2026-12-13 (Android: the TV banner and icon Google flagged on release 17)
 
 **Shipped.** Nowhere yet. Branch `android/tv-banner-fix`, one commit on top of `android/release-18-candidate`; not in a store build or on origin.
@@ -12,6 +57,104 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.** `drawable-xhdpi/banner.png` is 320x180 with a solid Paper (`#FAF4E8`) background and the black wordmark at 75% of the width (480x270 and 640x360 for the denser TVs); `drawable/banner.xml` is gone. The launcher icon is an adaptive icon (`mipmap-anydpi-v26`, background `#0D0C1F`, the TV at 58 dp, inside the 66 dp safe circle), with square legacy PNGs and a 512x512 `ic_launcher-playstore.png`. `android:roundIcon` added. The home row's channel logo read `R.mipmap.ic_launcher`, which BitmapFactory cannot decode once that is an XML; it reads `R.drawable.channel_logo` now (the old PNG, unchanged). Generator: `projects/nostalgex-internal/android/tv-banner-2026-12-13/make-assets.py`.
 
 **Checked.** Android TV emulator (API 36, 1080p): the Apps row shows the new banner as a solid cream card; the old one was dark on dark. The launcher caches banners per version, so the emulator needed `pm clear com.google.android.tvlauncher` to show it. Engine 722, app 55, 0 failures, lint release without errors. Not on the Google TV.
+
+## 2026-12-13 (Apple TV: a faster launch)
+
+**Why.** Reading the saved guide back takes 2 to 6 s on an Apple TV HD and about 4 s on a 4K 1st gen, against about half a second on the simulator. Profiling the launch on a simulator copy of a signed-in install (11,878 items, 46 channels) found three costs worth taking out without a new snapshot format.
+
+**Changed.**
+- The first channel's schedule is built off the main actor (`AppState.openFirstChannelOffMain`). On the first launch of a day that build packs the whole lineup's day; it ran inside `selectChannel` on the main actor during the restore and froze the loading screen. The channel is now tuned after the restore has settled the lineup; if the lineup changes while its day is packed (a rebuild to the saved bundles puts new pools under the same ids), it is built again. Test `testAPoolChangedWhileTheFirstDayIsPackedIsNotTunedFromTheOldPool` (failed before that check, found in code review).
+- The background refresh of a stale library waits until the guide has landed and the first channel has played for 2 s, or 15 s at most (`LaunchRefreshDeferral`, `AppState.refreshLibraryOnceSettled`). It started the moment the guide was handed over, and on a two-core Apple TV HD its scan competed with the guide's first draw and the first channel's start. It is skipped if the viewer signed out or switched server while it waited (even if signed in again since: `librarySessionGeneration`, as the other load paths check), a load is already running, or the library was refreshed meanwhile. Test `testASessionChangeWhileTheRefreshWaitsCancelsIt` (failed before that check, found in code review).
+- A pool's fingerprint is remembered for the pool it was worked out for (`DailyManifestStore.FingerprintMemo`). The key is every item's id and slot in order, the count and the EPISODE ORDER, so any change to the pool works it out again. In memory only.
+- Tests `LaunchSpeedTests`.
+
+**Proof (simulator only, three cold launches each, same library copy).**
+- First launch of a day (today's stored days removed): the longest main-thread stall during the restore went from 372 to 436 ms to none over 100 ms; the guide's grid was ready at 537 to 578 ms after launch against 609 to 783 ms.
+- Steady launch: the grid ready at 361 to 370 ms against 385 to 406 ms. Fingerprints in the hand-off grid build 28 ms against 41 ms; the guide's later rebuilds get every fingerprint from memory.
+- The refresh no longer starts at the hand-off (2.9 to 3.1 s before). With no server reachable from the simulator nothing plays, and it started at the 15 s cap, 18.1 s after launch.
+
+**Half-done.** Not checked on a real Apple TV, where the gains should be several times larger. The refresh starting on playback was proven by unit test only; the simulator had no reachable server. The snapshot decode (about 180 ms here, the largest cost left) is untouched.
+
+## 2026-12-13 (Apple TV: fixes to the launch hand-off, from code review)
+
+- **The card follows the launch rules alone.** A channel tuned partway through the load could turn the logo into the TUNING IN card even with OPEN ON LAST CHANNEL off, OPEN ON WEATHER on, in demo mode, or with nothing saved. `tuningInChannel` now checks those rules first; once a card is up it still names the channel actually on. Tests `TuningInLabelTests` (four of them failed before the fix).
+- **A lineup that changes during the grid build still hands over a full guide.** It used to hand over an empty grid, and the guide opened with rows and no programmes. The grid is built again for the lineup now in (twice off the main actor, then once on it). Test `GuideHandOffTests.testALineupThatChangesWhileTheGridIsBuiltStillHandsOverAFullGuide` (failed before the fix).
+- **The guide's window moves with its schedules.** A rebuild moved the window to the current half hour as it started, while the grid from before stayed up until the rebuild landed; across a half-hour boundary that grid was drawn against the new window for a moment. The window and the schedules now land together (`GuideGridLanding`). Its test pins the pairing; the view change itself is not reachable from a unit test.
+- **A pool changed under the same channel ids is caught too.** The check compared channel ids only, so a pool refiltered while the grid was built or the card was held (enrichment landing) handed over programmes from a pool that was gone. It now compares a revision bumped on every change to the lineup. Test `GuideHandOffTests.testAPoolChangedUnderTheSameIdsIsBuiltAgainBeforeTheHandOff` (failed before the fix).
+- **Only the first guide opens on the prepared grid.** A guide made later in the session (after an empty lineup, or a full-screen load) opened on the launch-time grid and window until its own build landed. The guide marks the grid taken when it appears. Test `GuideHandOffTests.testOnlyTheFirstGuideOpensOnThePreparedGrid` (failed before the fix).
+
+## 2026-12-13 (Apple TV: the TUNING IN card stays up at least 3 seconds)
+
+**Why.** On a fast Apple TV the saved guide reads in under a second, so the TUNING IN card opened from its line, flashed, and was gone before it could be read. That looks like a glitch.
+
+**Changed.** `TuningInHold`: once the launch's card first shows, the guide waits for the rest of 3 s before it takes over. The hold only fills time the card has not been up already, so a launch that takes longer than 3 s (an Apple TV HD, and a 4K 1st gen most launches) gets nothing added. Only the launch's card is held: the logo splash, TRY AGAIN and the loads after a sign-in hand over as soon as the guide is built. Tests `TuningInHoldTests`.
+
+**Proof (simulator only).** Three cold launches with CH 05 saved: the card from 0.57 to 1.12 s, the guide filled at 3.52 to 3.76 s, so about 3 s from the warm-up each time. Three launches held 4 s by the debug switch: the guide at 5.12 to 5.50 s, against 5.09 s before the hold, so nothing added.
+
+## 2026-12-13 (Apple TV: a TUNING IN screen while the guide loads)
+
+**Why.** On a slow Apple TV the launch sits on the logo splash for several seconds while the saved guide is read and the grid is built. A screen that looks like a TV warming up and tuning in to the channel you left on makes that wait feel like part of the show.
+
+**What it does.** When the launch knows where it will land, the loading screen shows a TUNING IN card in place of the logo: a picture-tube warm-up (a thin line that opens to full height with a flash), coarse snow under scanlines, TUNING IN, the channel number large in BrandCyan, the channel name, and a signal meter that climbs. The Nostalgex logo sits small at the bottom. When the grid is built the guide fades in on that channel.
+
+**Kept honest.**
+- Before the lineup is read it names the channel OPEN ON LAST CHANNEL will open on, from the one line that setting already saves. That line now keeps the channel number too.
+- Once a channel is on, it names that channel, so a saved channel that is gone from the lineup is replaced by the one actually opened before the guide shows.
+- It shows the plain logo whenever the name would be a guess: OPEN ON LAST CHANNEL off, OPEN ON WEATHER on, demo mode, nothing saved yet, or a save from a build that did not keep the number (the next tune saves it).
+- The full first-load screen with its steps is unchanged.
+
+**Proof (simulator only).** A signed-in simulator copy with CH 05 90S SITCOMS saved: at real simulator speed TUNING IN CH 05 90S SITCOMS from 0.50 s, then the guide on CH 05 with its programmes at 0.87 s. With the launch held 4 s (a debug-only switch, `-nostalgex_debug_slow_launch`, to see it at an Apple TV HD's pace) the card held from 0.72 s to 4.97 s, then the filled guide at 5.09 s.
+
+**Changed.** `Views/TuningInView.swift` (new). `AppState.tuningInChannel` picks the label. `LaunchChannelMemory.Saved` gains an optional `number`. `LoadingView` shows the card in its splash mode.
+
+**Half-done.** A design mock for review; not checked on a real Apple TV.
+
+## 2026-12-13 (Apple TV: the guide never comes up with empty rows)
+
+**Why.** The guide could come up with its channels listed and no programmes in the rows, then fill a moment later. A first load handed over to the guide as soon as the channels were in; the guide then built every channel's schedule in the background and filled the rows when that build landed.
+
+**Proof, before.** On an Apple TV HD (frames captured 2026-12-12), after a launch from the saved guide the rows stayed empty for about 7.5 to 8.3 s while a background library refresh ran, then filled. On a tvOS simulator copy of a signed-in install, cold launches drew the empty rows for 0.10 to 0.16 s: the guide on screen at 0.70 s, the schedules built and on screen at 0.80 to 0.88 s, matched to timing logs around the build.
+
+**Proof, after (simulator only).** Five cold launches: the first guide frame already had its programmes every time (0.81 to 1.67 s, the slowest the first launch after install).
+
+**Changed.**
+- `ChannelScheduleBuilder.buildAll` builds the whole grid; the guide's own rebuilds use it too.
+- A first load (the launch, TRY AGAIN, and the first load after a sign-in) now builds the grid before it ends: `AppState.prepareGuideForHandOff`. Until it is built, `isPreparingFirstGuide` keeps the loading screen up, and the guide opens on that grid (`TunerView(prepared:)`), then rebuilds on its own clock as before.
+- A new first load drops the grid from before, so a later sign-in never opens on an old lineup's programmes. Demo mode and any load outside a first load open the guide as before.
+- Tests `GuideHandOffTests`: the loading screen holds until the grid is built and every row has a programme on now; a new first load waits for its own grid; demo mode is never held.
+
+**Half-done.** Verified on the simulator only; the check on a real Apple TV is still to do. On a slow Apple TV the loading screen now stays up for the time the empty rows used to show.
+
+## 2026-12-12 (Apple TV: no "NO CHANNELS FOUND" while the guide is still loading)
+
+**Why.** On an Apple TV 4K (1st gen) every launch showed NO CHANNELS FOUND for about four seconds before the guide came up (Trello N-107). At launch the app reads the sign-in, then reads the saved guide back from disk. That read does not set `isLoading`, so for its whole length the root view saw signed in, not loading, no channels, and drew the empty screen. A sign-in had the same gap: after SIGN IN the app reads the server's libraries before its first load sets `isLoading`.
+
+**Proof, before.** On an Apple TV HD, four launches of the current build timed from screen captures: NO CHANNELS FOUND from about 2 s to 6 s (3.7 s to 22.5 s on the first launch after install), then the guide at 8.5 to 9.4 s (23.4 s first), as the app logged the saved guide restored. On a tvOS simulator copy of a signed-in install with a saved guide, four launches: NO CHANNELS FOUND at 0.47 to 0.81 s, then the guide at 0.61 to 0.96 s. The simulator reads the guide in about half a second, which is why the gap is short there.
+
+**Proof, after (simulator only).** Nine cold launches with a saved guide: the launch splash (logo and three squares) until the guide at 0.63 to 0.80 s, never the empty screen. TRY AGAIN after two unfinished loads: the splash at 0.4 to 0.6 s, then the guide from 0.8 s, never the empty screen. A Jellyfin sign-in to a server whose only library is empty: before the sign-in fix NO CHANNELS FOUND flashed 0.4 s after SIGN IN, then the first-setup screen, then NO CHANNELS FOUND again; after it, the first-setup screen until NO CHANNELS FOUND at 2.8 s, which then stays. That last screen is the right one for an empty library.
+
+**Changed.**
+- `AppState.firstLoadHolds` counts first loads still on their way with nothing on screen: the launch's sign-in read and first load (the saved guide, or the full library load when there is none), TRY AGAIN after two unfinished loads, and the library read and first load after a sign-in or a server or library pick. A count, so a load started inside another cannot end the outer one's wait.
+- `AppState.showsEmptyChannels` is the one rule for the empty screen: no channels and no first load still on its way. Until then the root view shows the same loading splash as during the sign-in read. CONNECTION FAILED and NO CHANNELS FOUND still show once a load has really finished with nothing; their look is unchanged.
+- While a sign-in reads the server's libraries, the loading screen carries the headline FINDING YOUR SERVERS..., so it shows the step rail and START OVER from the first frame. Without a headline it was the bare logo, and a server that stopped answering right after sign-in (60 s per request for Emby and Jellyfin) left no way out. The same headline already covered a relaunch that resumes CHOOSE YOUR LIBRARIES; both now go through one place.
+- A library read abandoned by START OVER checks the library session when its server finally answers. If a newer sign-in has started meanwhile, it does nothing: it no longer clears that sign-in's headline, and no longer shows a picker built from the old server's libraries.
+- Tests `LaunchEmptyChannelsTests`: the empty screen waits for the launch load, and an inner load finishing does not end the outer wait. `PickerOwedTests.testAFreshSignInsServerReadShowsTheStepRailSoSTARTOVERIsThere` and `testAReadAbandonedByStartOverLeavesTheNextSignInAlone`: each failed before its fix and passes with it. Those two classes were run, plus the other classes that drive a sign-in's library read (library selection, hidden libraries, backend switch, snapshot upgrade, Emby ratings).
+
+**Half-done.** Verified on the simulator only; the proof on a real Apple TV is still to do.
+
+**Next.** Ships with the next Apple TV build after a launch check on a real Apple TV. Web tuner, Roku and Android were checked by reading the code for the launch case: each shows its empty screen only after a load has finished. The sign-in case was found after that check and still needs the same read on each.
+
+## 2026-12-11 (blog: refresh plex virtual channels from own movies)
+
+**Why.** The live post at `/blog/plex-virtual-channels-own-movies` still used a generic "Plex Virtual Channels From Your Own Movies" snippet. Chad approved the R2 refresh so the snippet names why Plex Live TV cannot play your own movies, and the body now has the why and fix H2s plus a three route table. Same slug, same URL, same title: a refresh, not a second post.
+
+**Changed.**
+- `content/blog/plex-virtual-channels-own-movies.md` replaced with the approved draft. New seo_title ("Why Plex Live TV Can't Play Your Own Movies") and description. Answer box rewritten. New H2s for why Plex Live TV cannot play your own movies and the fix. New three route table (Plex Live TV, Tunarr or ErsatzTV, Nostalgex). Roku, Android TV open beta and tracked UTMs (`utm_campaign=plex_virtual_channels_refresh`). SCREAM "this month" paragraph removed; seasonal bundles named without dates. FAQ gains the why and fix questions, plus Roku and Fire TV. `date` stays 2026-10-26; `updated: 2026-12-11` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. Copy was not rewritten.
+- `npm run blog:render` set `/blog/plex-virtual-channels-own-movies` lastmod to 2026-12-11 and `/blog` lastmod to 2026-12-11. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until the parent OKs this PR.
 
 ## 2026-12-10 (Apple TV 1.0.36 prep: the guide's now line, and two franchise freeze gaps)
 

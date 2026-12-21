@@ -45,7 +45,11 @@ const BUNDLE_OPTIONAL = ["activeMonths", "seasonStart"];
 /** A channel's category is a bundle's id, or this: the franchise channels are gathered into their bundle by the app. */
 const EXTRA_CATEGORIES = ["franchise"];
 /** The top level of the file. */
-const TOP_FIELDS = ["version", "formatVersion", "exclusiveRules", "bundles", "channels"];
+const TOP_FIELDS = ["version", "formatVersion", "exclusiveRules", "bundles", "channels", "addOns"];
+/** An add-on (docs/COUNTRY-RULE.md, section 6): channels and bundles only builds that know every key in `requires` read. */
+const ADD_ON_FIELDS = ["id", "requires", "channels", "bundles", "exclusiveRules"];
+/** Loaders every add-on rule key must be in: the web engine ships in the same deploy as this file. Every other engine skips an add-on until it lists the key as one it implements. */
+const ADD_ON_REFERENCE_LOADERS = ["JS"];
 
 /** Where each loader reads a channel's rules. A rule key has to be in all four. */
 const RULE_LOADERS = {
@@ -72,6 +76,8 @@ export function validateChannels(doc, { loaderText, previous, previousError, req
   const warn = (m) => warnings.push(m);
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) { bad("channels.json is not an object"); return out; }
   for (const k of Object.keys(doc)) if (!TOP_FIELDS.includes(k)) bad(`unknown top-level key "${k}" (known: ${TOP_FIELDS.join(", ")})`);
+  // Roku's NxLiveVersionOf reads the version from the first 120 characters of the text, so it has to be the first key.
+  if (Object.keys(doc)[0] !== "version") bad(`version must be the first key (Roku reads it from the head of the file), found "${Object.keys(doc)[0]}" first`);
   if (!Number.isInteger(doc.version) || doc.version < 1) bad(`version must be a whole number from 1 up, got ${JSON.stringify(doc.version)}`);
   if (!Array.isArray(doc.channels) || !doc.channels.length) bad("channels must be a non-empty list");
   if (!Array.isArray(doc.bundles) || !doc.bundles.length) bad("bundles must be a non-empty list");
@@ -81,6 +87,42 @@ export function validateChannels(doc, { loaderText, previous, previousError, req
     else if (f > FORMAT_VERSION_MAX) bad(`formatVersion is ${f}, and the apps in the store read up to ${FORMAT_VERSION_MAX}: a newer format has to ship in the apps before the file uses it`);
   }
   if (!Array.isArray(doc.channels) || !Array.isArray(doc.bundles)) return out;
+
+  // Add-ons are checked as part of the file: their ids, numbers and bundles share the main lists' space.
+  const addOnKeys = new Map();   // rule key -> true while every use of it is inside an add-on that requires it
+  if (doc.addOns !== undefined) {
+    if (!Array.isArray(doc.addOns)) { bad("addOns must be a list"); return out; }
+    const main = doc;
+    doc = { ...main, channels: main.channels.slice(), bundles: main.bundles.slice(),
+      exclusiveRules: Array.isArray(main.exclusiveRules) ? main.exclusiveRules.slice() : main.exclusiveRules };
+    const addOnIds = new Set();
+    main.addOns.forEach((a, i) => {
+      const w = `addOns[${i}]${a && typeof a.id === "string" ? ` ("${a.id}")` : ""}`;
+      if (!a || typeof a !== "object" || Array.isArray(a)) return bad(`${w} is not an object`);
+      for (const f of Object.keys(a)) if (!ADD_ON_FIELDS.includes(f)) bad(`${w}: unknown field "${f}" (known: ${ADD_ON_FIELDS.join(", ")})`);
+      if (typeof a.id !== "string" || !a.id) bad(`${w}: id must be a non-empty string`);
+      else if (addOnIds.has(a.id)) bad(`${w}: id used twice`); else addOnIds.add(a.id);
+      if (!Array.isArray(a.requires) || !a.requires.length || !a.requires.every((k) => typeof k === "string" && k)) {
+        return bad(`${w}: requires must be a non-empty list of rule keys`);
+      }
+      if (!Array.isArray(a.channels) || !a.channels.length) return bad(`${w}: channels must be a non-empty list`);
+      if (a.bundles !== undefined && !Array.isArray(a.bundles)) return bad(`${w}: bundles must be a list`);
+      if (a.exclusiveRules !== undefined && !Array.isArray(a.exclusiveRules)) return bad(`${w}: exclusiveRules must be a list`);
+      doc.channels.push(...a.channels);
+      doc.bundles.push(...(a.bundles || []));
+      if (a.exclusiveRules) doc.exclusiveRules = (doc.exclusiveRules || []).concat(a.exclusiveRules);
+      for (const c of a.channels) {
+        if (!c || !c.rules || typeof c.rules !== "object") continue;
+        for (const k of Object.keys(c.rules)) if (a.requires.includes(k) && !addOnKeys.has(k)) addOnKeys.set(k, true);
+      }
+      for (const k of a.requires) {
+        const used = a.channels.some((c) => c && c.rules && typeof c.rules === "object" && k in c.rules);
+        if (!used) bad(`${w}: requires "${k}", which none of its channels use`);
+      }
+    });
+    // A key the main lists use is held to all four loaders, add-on or not.
+    for (const c of main.channels) if (c && c.rules && typeof c.rules === "object") for (const k of Object.keys(c.rules)) addOnKeys.delete(k);
+  }
 
   const kind = { integer: Number.isInteger, string: (v) => typeof v === "string" && v.trim() !== "", boolean: (v) => typeof v === "boolean",
     object: (v) => v && typeof v === "object" && !Array.isArray(v), color: (v) => typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v), any: () => true };
@@ -137,7 +179,8 @@ export function validateChannels(doc, { loaderText, previous, previousError, req
   if (loaderText) {
     const knows = (text, key) => new RegExp(`(^|[^A-Za-z0-9_])${key}([^A-Za-z0-9_]|$)`).test(text);
     for (const [key, firstSeen] of ruleKeys) {
-      const missing = Object.keys(RULE_LOADERS).filter((p) => !RULE_LOADERS[p].some((f) => loaderText.files[f] !== undefined && knows(loaderText.files[f], key)));
+      const held = addOnKeys.has(key) ? ADD_ON_REFERENCE_LOADERS : Object.keys(RULE_LOADERS);
+      const missing = held.filter((p) => !RULE_LOADERS[p].some((f) => loaderText.files[f] !== undefined && knows(loaderText.files[f], key)));
       if (missing.length) bad(`rule key "${key}" (first used by ${firstSeen}) is not known to the ${missing.join(", ")} loader${missing.length > 1 ? "s" : ""}: it would be ignored there. Add it to the loader first`);
     }
     const optional = [["timeRestrictions", "channel field", (d) => d.channels.some((c) => c && "timeRestrictions" in c)],
@@ -198,7 +241,9 @@ async function previousCopy() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   let doc = null;
-  try { doc = JSON.parse(readFileSync(join(repo, "channels.json"), "utf8")); } catch (e) { fail(`channels.json does not parse: ${e.message}`); }
+  let text = "";
+  try { text = readFileSync(join(repo, "channels.json"), "utf8"); doc = JSON.parse(text); } catch (e) { fail(`channels.json does not parse: ${e.message}`); }
+  if (doc && !/"version"\s*:\s*\d/.test(text.slice(0, 120))) fail(`"version" is not in the first 120 characters of channels.json (Roku reads only that much to find it)`);
   if (doc) {
     const requirePrevious = process.env.NX_CHANNELS_REQUIRE_PREVIOUS === "1";
     const { doc: previous, error } = await previousCopy();
@@ -207,7 +252,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     problems.push(...validateChannels(doc, { loaderText: readLoaders(), previous, previousError: error, requirePrevious, warnings }));
     for (const w of warnings) console.log(`channels-json-check: note: ${w}`);
     if (!problems.length) {
-      console.log(`channels-json-check: channels.json version ${doc.version}${doc.formatVersion ? `, format ${doc.formatVersion}` : ""}: ${doc.channels.length} channels, ${doc.bundles.length} bundles, ids and numbers unique, every rule key known to Swift, JS, Roku and Android${previous ? `, not lower than the deployed ${previous.version}` : ""}`);
+      console.log(`channels-json-check: channels.json version ${doc.version}${doc.formatVersion ? `, format ${doc.formatVersion}` : ""}: ${doc.channels.length} channels, ${doc.bundles.length} bundles${doc.addOns ? `, ${doc.addOns.length} add-on${doc.addOns.length > 1 ? "s" : ""} (${doc.addOns.reduce((n, a) => n + (a.channels || []).length, 0)} channels, read only by builds that know their keys)` : ""}, ids and numbers unique, every rule key known to Swift, JS, Roku and Android${previous ? `, not lower than the deployed ${previous.version}` : ""}`);
     }
   }
   if (problems.length) {
