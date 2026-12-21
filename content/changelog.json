@@ -1,6 +1,27 @@
 {
   "entries": [
     {
+      "platform": "android",
+      "version": "release 18",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "Nostalgex is on Google Play for Android TV",
+      "bullets": [
+        "Nostalgex for Android TV and Google TV is on Google Play for everyone, no beta invite needed.",
+        "A can't reach your server screen lists what to check and has a TRY AGAIN button.",
+        "Franchise channels follow the Apple TV's rules: a franchise needs 12 hours of programming to get a channel, its number stays put, and a short one stays listed in Settings, off by default.",
+        "Your own collections are named MY COLLECTIONS in the guide stripe and the package list."
+      ],
+      "newChannels": [
+        "None in this one."
+      ],
+      "fixes": [
+        "The TV banner and the app icon are full size, as Google asks for Android TV.",
+        "Changing EPISODE ORDER no longer freezes the app while it waits.",
+        "Full screen has black bars at the sides, as on the Apple TV."
+      ]
+    },
+    {
       "platform": "roku",
       "version": "1.0.16",
       "date": "DEC 2026",
