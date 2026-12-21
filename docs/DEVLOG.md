@@ -3,6 +3,12 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-21 (site: hero web tuner button fits the split hero)
+
+**Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
+
+**Changed.** `styles.css`: from 1025px to 1180px the web tuner button goes back to its own row under Android. Everywhere else the layout is as before. Checked at 320, 360, 390, 768, 1024, 1025 to 1181, 1200, 1280 and 1440: no button or sticker past the copy column, no page overflow.
+
 ## 2026-12-21 (site: Android launch copy tweaks)
 
 **Why.** The launch copy for Android release 18 came back with a few small site fixes. Chad asked for the hero button on top of these.
