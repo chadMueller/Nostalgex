@@ -7729,7 +7729,7 @@
           + `&X-Plex-Platform=Web&X-Plex-Platform-Version=1.0`
           + `&X-Plex-Device=Browser&X-Plex-Device-Name=Plex90`
           + (audioPick ? `&audioStreamID=${audioPick.index}` : '')
-          + (subtitleBurned ? `&subtitles=burn&subtitleStreamID=${subtitlePick.index}` : '')
+          + plexSubtitleQuery(subtitleBurned, subtitlePick)
           + NostalgexStreamQuality.plexTranscodeQuery(effectiveQualityFor(item));
 
       }
@@ -9709,6 +9709,13 @@
   // The Plex subtitle track to show: the viewer's language, not forced first, then forced; never the wrong language.
   // A track beside the film is only usable as SRT (the page draws it); a track inside the file is burned in by the server,
   // so any of its formats will do.
+  // The subtitle part of a Plex HLS transcode URL. A burned pick says so and names the track. Everything else says
+  // `none`: left out, Plex falls back to the account's own subtitle setting (always on, or a forced or ASS track) and
+  // burns a subtitle into the picture that nobody asked for (#382).
+  function plexSubtitleQuery(burned, pick) {
+    return burned && pick ? `&subtitles=burn&subtitleStreamID=${pick.index}` : '&subtitles=none';
+  }
+
   function pickPlexSubtitle(subs) {
     const usable = (Array.isArray(subs) ? subs : []).filter(s => !s.external || ['srt', 'subrip'].includes(s.codec));
     if (usable.length === 0) return null;

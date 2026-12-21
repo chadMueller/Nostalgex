@@ -21,6 +21,15 @@ Commits carry the detail of *what*; this carries the *why*.
 **Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
 
 **Changed.** `styles.css`: from 1025px to 1180px the web tuner button goes back to its own row under Android. Everywhere else the layout is as before. Checked at 320, 360, 390, 768, 1024, 1025 to 1181, 1200, 1280 and 1440: no button or sticker past the copy column, no page overflow.
+## 2026-12-21 (web tuner: stop Plex burning in subtitles nobody asked for, #382)
+
+**Why.** The tuner's Plex HLS URL left the `subtitles` parameter out unless the viewer had picked a subtitle. Left out, Plex uses the account's own subtitle setting, so an account with subtitles always on, or a title with a forced or ASS track, got a subtitle burned into the picture. Measured on a Plex server with The Princess Switch 3 and Man Vs Bee Chapter 1: the URL the tuner built before gave burn on the English ASS track, the same URL with `subtitles=none` gave ignore. The browser transcodes these titles anyway, so the harm was a subtitle on screen that nobody picked.
+
+**Changed.**
+- `plex-tuner.html`: new `plexSubtitleQuery()` builds the subtitle part of the Plex HLS transcode URL. A subtitle picked from inside the file still sends `subtitles=burn&subtitleStreamID=N`, unchanged. Everything else, including a subtitle file the page draws itself, now sends `subtitles=none`. The Docker image runs the same page, so it gets the same change.
+- `scripts/web-tuner-player-smoke.mjs`: checks the helper returns `none` with no pick and for a page-drawn subtitle, and `burn` plus the stream id for an embedded pick, and that the URL builder uses it.
+
+**State.** On branch `web/plex-subs-none`, not merged. Same fix as the Apple TV one for the same issue.
 
 ## 2026-12-21 (site: Android launch copy tweaks)
 
