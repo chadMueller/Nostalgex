@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-21 (Apple TV 1.0.36: Plex no longer burns in subtitles, #382)
+
+**Why.** tydude001 found on Roku (#382) that asking Plex for `subtitles=auto` lets it burn in a forced or previously picked ASS track, and burning re-encodes the picture. The Apple TV asks the same way. Measured against a real Plex on two 1080p HEVC MKVs with an English ASS track: the Generic hls/mp4 remux (#344) gave `video=transcode` with `auto` and `video=copy` with `none`, so with `auto` the app dropped the remux for an H.264 re-encode with the subtitle burned in. Plex's HLS stream carried no subtitle tracks either way, so the app's SUBTITLES setting never applied to Plex. Chad approved the trade.
+
+**Changed (branch `appletv/plex-subs-none`, off `appletv/1.0.36-next`).** `PlexAPIService.transcodeQueryItems` sends `subtitles=none`. The HEVC remux, the original-video requests, the preservation retry and the decision request are built from it, so they all say `none`. Subtitles Plex burned in before (forced tracks, a track picked in another Plex app) no longer show on Plex. Jellyfin and Emby are unchanged.
+
+**Tested.** `PlexSubtitlesNoneTests` (base, remux, original video, preservation retry, decision URL: `subtitles=none` exactly once; fails with `auto`), plus `PlaybackDecisionTests`, `HEVCRemuxRouteTests` and `AutomaticOriginalVideoTests`. The URLs the built code makes for the two titles, sent to Plex's decision endpoint: remux `video=copy hevc`, subtitle ignored.
+
+**Next.** Proper Plex subtitles (subtitle tracks the app can switch on, or one explicit burn when the viewer asks) is a separate card. Web tuner and Android ports are queued separately.
+
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
 **Why.** PR #373 conflicted with main on `docs/DEVLOG.md`. Android release 18 is live on Google Play, so the post's open beta lines were stale.

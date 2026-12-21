@@ -921,7 +921,14 @@ struct PlexAPIService: MediaBackend {
             // copyts=0 the same files started in under three seconds on the same Apple TV.
             // The player's clock then starts at zero; hlsBaseOffset adds the offset back.
             .init(name: "copyts",                    value: "0"),
-            .init(name: "subtitles",                 value: "auto"),
+            // subtitles=none (#382). With `auto` Plex burns in any subtitle the account or the
+            // item has chosen (a forced track, a track picked in another Plex app), and burning
+            // means re-encoding the picture: measured 2026-12-21 on two 1080p HEVC MKVs with an
+            // English ASS track, the Generic remux went from video=copy to video=transcode and
+            // the app fell back to an H.264 re-encode. Plex offers no subtitle tracks in this
+            // HLS stream either way, so the SUBTITLES setting never applied to Plex. Every
+            // variant (HEVC remux, original video, preservation retry) is built from this query.
+            .init(name: "subtitles",                 value: "none"),
             .init(name: "subtitleSize",              value: "100"),
             .init(name: "audioBoost",                value: "100"),
             .init(name: "hasMDE",                    value: "1"),
