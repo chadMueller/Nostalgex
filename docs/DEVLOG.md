@@ -5,15 +5,21 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-21 (merge main into the parents blog post)
 
-**Why.** Main landed the Android Play release (#384) then the launch copy tweaks (#385). Both wrote `docs/DEVLOG.md`, so #380 conflicted twice.
+**Why.** Main landed the Android Play release (#384), the launch copy tweaks (#385), then the hero tuner overflow fix (#387). Each wrote `docs/DEVLOG.md`, so #380 conflicted again.
 
 **Changed.**
-- Merged `origin/main` (`a4052b21`, including #385) into `cursor/simple-plex-app-for-parents-a3e9`. Kept the Android Play and launch-copy DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
+- Merged `origin/main` (`5b58b21d`, including #387) into `cursor/simple-plex-app-for-parents-a3e9`. Kept the Android Play, launch-copy, and hero overflow DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
 - `npm run blog:render` rewrote the generated blog sitemap block so the new post is present. Blog post wording was not changed.
 
 **Half-done.** Same as the post entry below: screenshots are not on R2. Hold merge until they are in and Chad OKs.
 
 **Next.** CI. Do not merge from this branch.
+
+## 2026-12-21 (site: hero web tuner button fits the split hero)
+
+**Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
+
+**Changed.** `styles.css`: from 1025px to 1180px the web tuner button goes back to its own row under Android. Everywhere else the layout is as before. Checked at 320, 360, 390, 768, 1024, 1025 to 1181, 1200, 1280 and 1440: no button or sticker past the copy column, no page overflow.
 
 ## 2026-12-21 (site: Android launch copy tweaks)
 
