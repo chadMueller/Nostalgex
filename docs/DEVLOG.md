@@ -3,6 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-21 (site: Android TV is on Google Play, off Beta)
+
+**Shipped.** Android release 18 (1.0.0, versionCode 18) is live in production on Google Play. It is the Android app's first production release; until now it was an open beta. Tag `android-v1.0.0-18` on `94c69e87` (lightweight, a GitHub release that is not marked Latest). The code came to main in #383.
+
+**Changed.**
+- `android.html`: the Beta sticker is New, the open beta lines are gone (status, region note, FAQ, closing line, meta descriptions), and the feature list has the can't reach your server screen. The Play button was checked and the listing answers.
+- `index.html`: the Android tile reads "On Google Play" with a New sticker, and the meta and JSON-LD descriptions drop "open beta". `plex.html`, `jellyfin.html`, `emby.html` and `public/llms.txt` say "on Google Play" instead of "open beta on Google Play".
+- `content/announcements.json`: the bar says "Nostalgex is on Google Play for Android TV and Google TV." under a new id, so a visitor who closed the beta message sees it. Re-rendered into the static pages.
+- `content/changelog.json` and the home "What's new" box: an Android "release 18" entry. The Apple TV version check still reads only Apple TV entries, so the App Store version stays the only version the site speaks for Apple TV.
+- `README.md`: the Android heading reads `release 18`, and the open beta wording is gone from the table and the section.
+- `scripts/android-section-check.mjs` and `content/android.json`: the check now wants the page to say no beta and to carry a New sticker.
+
+**Checked.** The generators, `npm run build` and the repo checks. The tuner pages and the Docker output are unchanged.
+
+**Not claimed.** The ON NOW home row stays off the site, because it did not show on a real Google TV. The Play release notes for release 17 and 18 still mention it.
+
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
 **Why.** Viewers on Discord asked for a British and Aussie TV bundle (Trello yNw4xl0x). No rule could tell a British show from an American one, and the country must come from the title, never from where the viewer is.
@@ -50,7 +66,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-13 (Android: the TV banner and icon Google flagged on release 17)
 
-**Shipped.** Nowhere yet. Branch `android/tv-banner-fix`, one commit on top of `android/release-18-candidate`; not in a store build or on origin.
+**State.** Live in production on Google Play as Android release 18 (1.0.0, versionCode 18), tag `android-v1.0.0-18` on `94c69e87`, merged to main in #383. It replaced the rejected release 17 in production and open testing. Built from `android/tv-banner-fix`, one commit on top of `android/release-18-candidate`.
 
 **Why.** Play rejected release 17 in production (Dec 13) under Android TV App Quality Guidelines, "No full-size app banner and/or icon": the launcher icon was a 512x455 PNG with no adaptive icon, so it read as cropped on all four sides, and the banner was an XML layer-list around a transparent wordmark PNG, with no banner file in `drawable-xhdpi`. Open testing 17 carries the same assets.
 
