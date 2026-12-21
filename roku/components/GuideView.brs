@@ -139,6 +139,11 @@ sub init()
     m.video.ObserveField("availableAudioTracks", "onAudioTracks")
     m.subs = NxSubtitleSettings()
     m.hasSubs = false
+    ' What the tuned Plex server stream asked for subtitles ("auto" or "none",
+    ' NxPlexSubtitlesParam); invalid for any other stream.
+    m.subsAsked = invalid
+    ' The /decision address resubtitle leaves for the next stop, else invalid.
+    m.decideUrl = invalid
     ' The forced track the app draws itself (#237): its cues, the text on
     ' screen, and whether the player's own subtitles are showing instead.
     m.forcedCues = invalid
@@ -1394,6 +1399,7 @@ sub startTune(idx as Integer)
     ' A start that isn't a hand-over counts unplayed ends afresh; the one
     ' retry still bounds a loop through it.
     m.sawPlaying = false
+    m.subsAsked = invalid
     if m.nextAiring = invalid then m.unplayedEnds = 0
     ch = m.channels[idx]
     t = nowSec()
@@ -1478,6 +1484,7 @@ sub startTune(idx as Integer)
     ' The Jellyfin/Emby pick on a direct play; on every other stream, AUDIO
     ' LANGUAGE among the tracks the player lists (issue #62).
     m.tuneAudio = stream.audioTrack
+    m.subsAsked = stream.subtitles
     startForcedSub(stream.forcedUrl)
     if m.tuneAudio = invalid then m.tuneAudio = { language: NxAudioPreferredLanguage(), byLanguage: true }
     m.deadlineTimer.duration = NxPictureDeadline(m.attempt.rung, b.videoWidth, b.videoHeight)
@@ -1640,6 +1647,9 @@ sub stopPrevious()
     m.stopTask = CreateObject("roSGNode", "PlexStopTask")
     m.stopTask.stopUrl = m.stopUrl
     m.stopTask.serverIndex = m.stopServer
+    ' A restart for new subtitles (resubtitle) asks Plex to decide again.
+    m.stopTask.decisionUrl = NxToStr(m.decideUrl)
+    m.decideUrl = invalid
     m.stopTask.ObserveField("state", "onStopDone")
     m.stopTask.control = "run"
     m.stopUrl = ""
@@ -2251,6 +2261,42 @@ sub applySubtitles()
     refreshNowPlaying()
 end sub
 
+' CC is offered on every Plex server stream, track or not (#382): one that
+' asked for no subtitles lists none though the airing may have one, and one
+' Plex burned into the picture lists none though it shows. Either way CC
+' changes what is asked for, which resubtitle does.
+function subsOffered() as Boolean
+    return m.hasSubs or m.subsAsked <> invalid
+end function
+
+' After a subtitle setting changed: a Plex server stream that asked for what
+' SUBTITLES no longer wants (NxPlexSubtitlesParam) starts again with the new
+' request, so a burned-in track goes, or Plex's track comes, now rather than
+' at the next programme. The same airing at the same point, as a step down
+' the ladder restarts it (stepDown): an item link's airing isn't the one the
+' channel's schedule has now.
+sub resubtitle()
+    if m.subsAsked = invalid or m.stopped = true then return
+    want = NxPlexSubtitlesParam(m.subs)
+    if want = m.subsAsked then return
+    if m.playing = invalid or m.attempt = invalid then return
+    offset& = m.tuneOffset
+    played = m.video.position
+    if NxIsNumber(played) and played > offset& then offset& = Int(played)
+    print "player: subtitles "; want; " for this Plex stream, restarting it at "; offset&; " s"
+    ' Plex keeps a session's stream choices when it is restarted, and refuses
+    ' a new session for the file it just stopped (400). Asked through
+    ' /decision between the stop and the start (stopPrevious), it takes the
+    ' new subtitles: measured on Plex 1.43.6 (2026-12-21), the same session
+    ' restarted with "none" still burned in, and with a decision first the
+    ' video was copied.
+    stream = NxStreamContent(m.playing, offset&, m.attempt.rung)
+    if stream <> invalid then m.decideUrl = NxPlexDecisionUrl(stream.content.url)
+    m.pendingAttempt = { b: m.playing, offset: offset&, attempt: NxFirstAttempt(m.attempt.rung) }
+    m.retrying = true
+    tune(m.tuned)
+end sub
+
 ' ── A forced track drawn by the app (#237, option A of #117) ────────────────
 
 ' Roku shows its captions only while the TV's caption mode is on, and that
@@ -2357,10 +2403,11 @@ end sub
 ' flips ALWAYS, and says NONE when the airing has no subtitles.
 sub toggleCaptions()
     text = "CC  NONE"
-    if m.hasSubs then
+    if subsOffered() then
         m.subs.always = not m.subs.always
         NxSaveSubtitleSettings(m.subs)
         applySubtitles()
+        resubtitle()
         text = "CC  OFF"
         if m.subs.always then text = "CC  ON"
     end if
@@ -2461,7 +2508,7 @@ function npState() as Object
     st = {
         number: ch.number, name: ch.name, color: colorOf(ch.color, "FF"),
         nowLine: "", title: "", rating: "", upNext: "", upNextIn: 0, poster: invalid,
-        hasSubs: m.hasSubs, ccOn: m.subs.always, autoOn: m.subs.foreign,
+        hasSubs: subsOffered(), ccOn: m.subs.always, autoOn: m.subs.foreign,
         audio: [], retro: NxRetroMode(), sleepMinutes: 0, sleepLeft: -1, info: [],
         subsLanguage: NxSavedLanguage("subsLanguage"), audioLanguage: NxSavedLanguage("audioLanguage"),
         languages: NxLanguagePresets(),
@@ -2507,15 +2554,17 @@ sub onNpAction()
     if m.np = invalid then return
     a = m.np.action
     if a = "cc" then
-        if m.hasSubs then
+        if subsOffered() then
             m.subs.always = not m.subs.always
             NxSaveSubtitleSettings(m.subs)
             applySubtitles()
+            resubtitle()
         end if
     else if a = "auto" then
         m.subs.foreign = not m.subs.foreign
         NxSaveSubtitleSettings(m.subs)
         applySubtitles()
+        resubtitle()
     else if Left(a, 6) = "audio:" then
         tracks = NxList(m.video.availableAudioTracks)
         n = Mid(a, 7).ToInt()
@@ -3159,6 +3208,7 @@ sub onSettingsResult()
     m.top.SetFocus(true)
     m.subs = NxSubtitleSettings()
     applySubtitles()
+    if result <> "rebuild" and result <> "signOut" and not linkWaiting then resubtitle()
     applyRetro()
     applyReportPrefs()
     if applyGuideText() and m.channels <> invalid then
