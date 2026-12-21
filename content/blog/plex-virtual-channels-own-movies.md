@@ -14,7 +14,7 @@ draft: false
 
 # Does Plex Live TV Play Your Own Movies? How to Get Pluto Style Virtual Channels From Your Library
 
-> No. Plex Live TV can't play your own movies, because its guide only lists Plex's free streaming channels and channels from a tuner you connect, like an antenna. The fix is a separate tool that builds channels from your library: a channel server like Tunarr that pretends to be a tuner, or an app like [Nostalgex](/?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh) that builds 130+ channels from your Plex library on its own, free, on Apple TV, Roku, Android TV (open beta) and in a browser.
+> No. Plex Live TV can't play your own movies, because its guide only lists Plex's free streaming channels and channels from a tuner you connect, like an antenna. The fix is a separate tool that builds channels from your library: a channel server like Tunarr that pretends to be a tuner, or an app like [Nostalgex](/?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh) that builds 130+ channels from your Plex library on its own, free, on Apple TV, Roku, Android TV and in a browser.
 
 I get some version of this question every week, usually from someone who just found the Live TV tab in Plex and got excited for about thirty seconds. You've got a server with hundreds of movies on it. Plex has a Live TV section with a guide. Surely you can put your movies in the guide?
 
@@ -42,7 +42,7 @@ Not with Plex Live TV on its own. Here are the three routes, side by side:
 |---|---|---|
 | Plex Live TV | Plex's free streaming channels and antenna TV | Nothing, but your own movies never show up |
 | Tunarr or ErsatzTV added to Plex as a tuner | Your own channels inside Plex's guide | A separate server, schedules you build, and Plex's tuner setup |
-| An app like Nostalgex | 130+ channels built from your library | Install the app on Apple TV, Roku or Android TV (open beta), or open the web tuner, and sign in |
+| An app like Nostalgex | 130+ channels built from your library | Install the app on Apple TV, Roku or Android TV, or open the web tuner, and sign in |
 
  The guide in Plex fills from two places: Plex's free streaming channels, and a tuner you connect to your server. A tuner usually means an HDHomeRun and an antenna for broadcast TV.
 
@@ -54,7 +54,7 @@ The workaround people have used for years is to fake a tuner. Tools like Tunarr 
 
 Use an app that builds the channels itself instead of going through Plex Live TV at all. The app reads your library, makes a schedule, and asks your Plex server for each file when it's time to play. Nothing to install on the server, no fake tuner.
 
-That's the gap I built Nostalgex for. If what you're after is the feeling of flipping past a sitcom rerun and landing on a movie you haven't seen in years, this is the easy way to get it. You install it on your Apple TV, sign in with a code at plex.tv/link, and it builds 130+ channels in 14 bundles from what you own. It's also on [Roku](/roku?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh) (add it with code NOSTALGEX) and in [open beta on Android TV and Google TV](/android?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh). You don't choose what goes on each channel. It sorts things by genre, decade, studio and franchise on its own, so you get stuff like SAT MORNING CARTOONS, 90S SITCOMS, VHS VAULT and BUDDIES (home of our [Friday buddy cop lineup](/blog/best-90s-buddy-cop-movies-channel?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh)). Every channel keeps running even when nobody's watching, so you land in the middle of something like real TV.
+That's the gap I built Nostalgex for. If what you're after is the feeling of flipping past a sitcom rerun and landing on a movie you haven't seen in years, this is the easy way to get it. You install it on your Apple TV, sign in with a code at plex.tv/link, and it builds 130+ channels in 14 bundles from what you own. It's also on [Roku](/roku?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh) (add it with code NOSTALGEX) and on [Android TV and Google TV](/android?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh). You don't choose what goes on each channel. It sorts things by genre, decade, studio and franchise on its own, so you get stuff like SAT MORNING CARTOONS, 90S SITCOMS, VHS VAULT and BUDDIES (home of our [Friday buddy cop lineup](/blog/best-90s-buddy-cop-movies-channel?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh)). Every channel keeps running even when nobody's watching, so you land in the middle of something like real TV.
 
 It's basically Pluto, except every channel is made of movies and shows you already own. It's free, open source under MIT, and needs no account. On Apple TV it needs tvOS 18 or later. The [Nostalgex for Plex](/plex?utm_source=blog&utm_medium=internal&utm_campaign=plex_virtual_channels_refresh) page has the one minute setup.
 
@@ -98,7 +98,7 @@ Plex Live TV can't play your own movies because its guide only lists Plex's free
 
 ### What's the fix for Plex Live TV not playing your own movies?
 
-Use a tool that builds channels from your library. A channel server like Tunarr or ErsatzTV can pose as a tuner inside Plex, or an app like Nostalgex builds 130+ channels from your library on its own, on Apple TV, Roku, Android TV (open beta) or in a browser.
+Use a tool that builds channels from your library. A channel server like Tunarr or ErsatzTV can pose as a tuner inside Plex, or an app like Nostalgex builds 130+ channels from your library on its own, on Apple TV, Roku, Android TV or in a browser.
 
 ### Can I add my own movies to Plex Live TV?
 
@@ -114,7 +114,7 @@ No. NostalgiaTV is a separate app for Plex, Jellyfin and Emby that runs on Andro
 
 ### Does Nostalgex work on Roku or Fire TV?
 
-Yes on Roku, and yes on Android TV. Nostalgex is on the Roku Channel Store (add code NOSTALGEX), on Apple TV with tvOS 18 or later, in open beta on Google Play for Android TV and Google TV, and in a browser through the web tuner. There is no Fire TV version.
+Yes on Roku, and yes on Android TV. Nostalgex is on the Roku Channel Store (add code NOSTALGEX), on Apple TV with tvOS 18 or later, on Google Play for Android TV and Google TV, and in a browser through the web tuner. There is no Fire TV version.
 
 <!--
 Build notes for publish (do not change yet):

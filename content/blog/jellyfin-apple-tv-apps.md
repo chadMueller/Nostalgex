@@ -67,7 +67,7 @@ What it doesn't do, so you know: no library browsing, no search, no downloads, n
 
 If your server has more than one library, you choose which ones load, and you can change it later in Settings. The [Nostalgex for Jellyfin page](https://www.nostalgex.app/jellyfin?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=jellyfin_page) has more, and the [Jellyfin TV guide post](https://www.nostalgex.app/blog/jellyfin-tv-guide-own-library?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=related) explains why Jellyfin's own Live TV guide stays empty without a tuner.
 
-Not on Apple TV? Nostalgex is also on [Roku](https://www.nostalgex.app/blog/jellyfin-emby-live-tv-roku?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=roku_post), in [open beta on Android TV and Google TV](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=android), and in the free [web tuner](https://www.nostalgex.app/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=web_tuner).
+Not on Apple TV? Nostalgex is also on [Roku](https://www.nostalgex.app/blog/jellyfin-emby-live-tv-roku?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=roku_post), on [Android TV and Google TV](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=android), and in the free [web tuner](https://www.nostalgex.app/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_appletv_post&utm_content=web_tuner).
 
 ## FAQ
 

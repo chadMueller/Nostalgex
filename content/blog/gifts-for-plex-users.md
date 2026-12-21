@@ -81,7 +81,7 @@ Nostalgex itself isn't a gift you buy. It's free. Don't pay a listing that claim
 
 I also wouldn't buy them a giant hard drive without asking. Capacities and street prices bounce around too much for me to pick one model here and feel honest about the number. If you know they need storage, ask what they already use, then buy that.
 
-And I wouldn't promise that a Fire TV or a cheap no-name stick will run Nostalgex. There's no Fire TV app. Android TV and Google TV have a free open beta on [Google Play](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=plex_gifts&utm_content=android), and it works well, but it's still a beta, so I'd buy the box for a Roku or an Apple TV and treat Google TV as a bonus.
+And I wouldn't promise that a Fire TV or a cheap no-name stick will run Nostalgex. There's no Fire TV app. Android TV and Google TV have a free app on [Google Play](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=plex_gifts&utm_content=android), and it works well, but it's still a beta, so I'd buy the box for a Roku or an Apple TV and treat Google TV as a bonus.
 
 ## Where they can start, once the box is plugged in
 
@@ -109,5 +109,5 @@ If you want to spend less, get a Roku Streaming Stick Plus or a Streaming Stick 
 
 ### Is there a Fire TV or Android TV app I can put in the box?
 
-There's no Fire TV app. Android TV and Google TV have a free open beta on Google Play, so a Google TV box will run it, but I'd still pick a Roku or an Apple TV for a gift.
+There's no Fire TV app. Android TV and Google TV have a free app on Google Play, so a Google TV box will run it, but I'd still pick a Roku or an Apple TV for a gift.
 

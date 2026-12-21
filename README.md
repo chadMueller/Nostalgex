@@ -16,10 +16,10 @@ Nostalgex turns your library into 130+ channels in 14 bundles, plus a channel fo
 <a id="works-with"></a>
 ## Pick your way to watch
 
-| | Apple TV app | Roku channel | Android TV app (open beta) | Web tuner | Docker container |
+| | Apple TV app | Roku channel | Android TV app | Web tuner | Docker container |
 |---|---|---|---|---|---|
 | **Get it** | <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="44"></a> | <a href="https://www.nostalgex.app/roku"><img src="https://cdn.simpleicons.org/roku/662D91" alt="Roku logo" height="44"></a><br>[Add it on Roku](https://www.nostalgex.app/roku) | <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play logo" height="44"></a><br>[Get it on Google Play](https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex) | <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Open the web tuner" height="44"></a><br>[Open the web tuner](https://www.nostalgex.app/web-tuner) | <a href="https://www.nostalgex.app/self-host"><img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="44"></a><br>[Docker container guide](https://www.nostalgex.app/self-host) |
-| **What it is** | An app for your TV and Siri Remote | An app for your Roku TV or streaming stick | An app for Android TV and Google TV, open beta on Google Play, no invite needed | Nostalgex in your browser | The web tuner, running on a computer at home |
+| **What it is** | An app for your TV and Siri Remote | An app for your Roku TV or streaming stick | An app for Android TV and Google TV, on Google Play | Nostalgex in your browser | The web tuner, running on a computer at home |
 | **Best for** | Watching on a TV | Watching on a TV that is not an Apple TV | Watching on a TV that is not an Apple TV or a Roku | Trying it right now, on a laptop or phone | Jellyfin or Emby setups the web tuner can't reach |
 | **Works with** | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby |
 
@@ -41,9 +41,9 @@ An app for Roku TVs and players. Connect one or more servers, then flip channels
 **Quick start:** add [Nostalgex from the Roku Channel Store](https://channelstore.roku.com/details/78a8bf8bdef46a9723940dcc2c2b7b28:8f1b9fc7f18549fa95ef9198511d2e13/nostalgex), or from your Roku account at [my.roku.com/account/add/NOSTALGEX](https://my.roku.com/account/add/NOSTALGEX) with the access code `NOSTALGEX`, then connect your server and pick a channel. The source is in [`roku/`](roku/).
 
 <a id="android-app"></a>
-## <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play" height="28" align="center"></a> Android TV app (open beta)
+## <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play" height="28" align="center"></a> Android TV app `release 18`
 
-An app for Android TV and Google TV. Connect one or more servers, then flip channels with the remote. Works with Plex, Jellyfin and Emby. The open beta is on Google Play in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand, with no invite needed. Needs Android 9 or newer.
+An app for Android TV and Google TV. Connect one or more servers, then flip channels with the remote. Works with Plex, Jellyfin and Emby. It is on Google Play in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand. Needs Android 9 or newer.
 
 **Quick start:** open [Nostalgex on Google Play](https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex) on your TV, install it, connect your server and pick a channel. The source is in [`android/`](android/), built by [owenvoke](https://github.com/owenvoke).
 
