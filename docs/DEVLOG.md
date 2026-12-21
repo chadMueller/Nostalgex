@@ -5,15 +5,25 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-21 (merge main into the parents blog post)
 
-**Why.** PR #384 landed the Android Play release wording and also wrote `docs/DEVLOG.md` and `public/sitemap.xml`, so #380 conflicted with main.
+**Why.** Main landed the Android Play release (#384) then the launch copy tweaks (#385). Both wrote `docs/DEVLOG.md`, so #380 conflicted twice.
 
 **Changed.**
-- Merged `origin/main` into `cursor/simple-plex-app-for-parents-a3e9`. Kept #384's DEVLOG entry. Kept this branch's parents-post DEVLOG entry.
+- Merged `origin/main` (`a4052b21`, including #385) into `cursor/simple-plex-app-for-parents-a3e9`. Kept the Android Play and launch-copy DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
 - `npm run blog:render` rewrote the generated blog sitemap block so the new post is present. Blog post wording was not changed.
 
 **Half-done.** Same as the post entry below: screenshots are not on R2. Hold merge until they are in and Chad OKs.
 
 **Next.** CI. Do not merge from this branch.
+
+## 2026-12-21 (site: Android launch copy tweaks)
+
+**Why.** The launch copy for Android release 18 came back with a few small site fixes. Chad asked for the hero button on top of these.
+
+**Changed.**
+- `android.html`: the hero lines say 130+ live channels and "Free and open source on Google Play. Sign in to your server and start flipping.", the region note says "Available in", the install answer tells people to open the Play link on a phone or computer and pick the TV, the three core channel bullets lead the feature list, and the duplicate `og:image:width` and `og:image:height` tags are gone.
+- `index.html`: the Roku tile loses its New sticker so only Android TV has one, and the Android tile reads "Plug and play on Google Play".
+- `index.html` and `styles.css`: the home hero gets an "Android TV app" button (links to `/android`, same outline style as Roku) with the New sticker, and the Roku hero button loses its sticker. The hero buttons now sit Apple TV and Roku on the first row, Android TV and the web tuner on the second, and stack to one column on phones. The row gap is a little taller so the sticker clears the button above.
+- `content/changelog.json`: "bundle list" instead of "package list" in the Android release 18 entry (the Android app calls it CHANNEL BUNDLES), re-rendered into the home page.
 
 ## 2026-12-21 (site: Android TV is on Google Play, off Beta)
 
