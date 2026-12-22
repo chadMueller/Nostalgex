@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-21 (merge main into the parents blog post)
+
+**Why.** Main landed the Android Play release (#384), the launch copy tweaks (#385), the hero tuner overflow fix (#387), then the apple-tv-channel-surfing-apps refresh (#377). Each wrote `docs/DEVLOG.md`, so #380 conflicted again.
+
+**Changed.**
+- Merged `origin/main` (`befe4238`, including #377) into `cursor/simple-plex-app-for-parents-a3e9`. Kept the Android Play, launch-copy, hero overflow, and channel-surfing refresh DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
+- `npm run blog:render` rewrote the generated blog sitemap block so the new post is present. Blog post wording was not changed.
+
+**Half-done.** Same as the post entry below: screenshots are not on R2. Hold merge until they are in and Chad OKs.
+
+**Next.** CI. Do not merge from this branch.
+
 ## 2026-12-21 (site: hero web tuner button fits the split hero)
 
 **Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
@@ -34,6 +46,23 @@ Commits carry the detail of *what*; this carries the *why*.
 **Checked.** The generators, `npm run build` and the repo checks. The tuner pages and the Docker output are unchanged.
 
 **Not claimed.** The ON NOW home row stays off the site, because it did not show on a real Google TV. The Play release notes for release 17 and 18 still mention it.
+
+## 2026-12-19 (blog: simple plex app for parents)
+
+**Why.** Today's post: set up the living room TV for parents this holiday visit. Sign in once, set GUIDE TEXT SIZE to LARGER, hand them the remote. The copy was already approved (`draft: false`, date 2026-12-19); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/simple-plex-app-for-parents.md`: added exactly as approved. Copy was not rewritten. Front matter matches the live set used by the recent posts: title, seo_title, description, slug, date, draft: false, keyword, cover, cover_alt, og_image, og_image_alt, author, excerpt.
+- `scripts/media-sizes.json`: header.webp, guide-larger-text.webp and guide-text-size-settings.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. These are the capture spec, not a measured file: all four R2 URLs returned 404. Images stay on R2; none committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/simple-plex-app-for-parents` with lastmod 2026-12-19. `/blog` lastmod is 2026-12-19. Block order is unchanged.
+
+**Half-done.** Screenshots are not on R2 yet. Needed, all full uncropped 16:9 Apple TV 1.0.33 captures with GUIDE TEXT SIZE set to LARGER, no third-party channel logos or watermarks, uploaded to `site/blog/simple-plex-app-for-parents/` separately:
+- header.webp and cover.jpg (same frame is fine): the guide at GUIDE TEXT SIZE LARGER, full screen, channel names and programme titles readable
+- guide-larger-text.webp: the LARGER guide frame (same as above is fine)
+- guide-text-size-settings.webp: Settings, PLAYBACK & PICTURE, with the GUIDE TEXT SIZE row visible and set to LARGER
+After they land, run `npm run media:measure` so the listed sizes match the files.
+
+**Next.** Hold merge until screenshots are in and Chad OKs. Not opened against the production URL.
 
 ## 2026-12-18 (blog: refresh apple tv channel surfing apps)
 
