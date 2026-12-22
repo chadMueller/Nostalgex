@@ -8,9 +8,9 @@ Commits carry the detail of *what*; this carries the *why*.
 **Why.** PR #373 conflicted with main on `docs/DEVLOG.md`. Android release 18 is live on Google Play, so the post's open beta lines were stale.
 
 **Changed.**
-- Merged `origin/main` into `cursor/blog-refresh-jellyfin-tv-guide-own-library-29da`. Kept main's newer DEVLOG entries and sitemap URLs. Kept this branch's 2026-12-14 lastmod on `/blog/jellyfin-tv-guide-own-library` and `/blog`.
+- Merged `origin/main` into `cursor/blog-refresh-jellyfin-tv-guide-own-library-29da`, including after PR #377. Kept main's newer DEVLOG entries (hero button, Android launch copy, Android off Beta, and the apple-tv-channel-surfing-apps refresh) and sitemap URLs. Kept this branch's 2026-12-14 lastmod on `/blog/jellyfin-tv-guide-own-library`.
 - `content/blog/jellyfin-tv-guide-own-library.md`: Android TV is named as live on Google Play (release 18), not open beta, in the answer box, the Android TV H2, and the FAQ.
-- `npm run blog:render` set `/blog/jellyfin-tv-guide-own-library` lastmod to 2026-12-14 and `/blog` lastmod to 2026-12-14. Block order is unchanged.
+- `npm run blog:render` set `/blog/jellyfin-tv-guide-own-library` lastmod to 2026-12-14, `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18, and `/blog` lastmod to 2026-12-18. Block order is unchanged.
 
 **Half-done.** Same as the refresh entry below: not opened against the production URL.
 
@@ -47,6 +47,18 @@ Commits carry the detail of *what*; this carries the *why*.
 **Checked.** The generators, `npm run build` and the repo checks. The tuner pages and the Docker output are unchanged.
 
 **Not claimed.** The ON NOW home row stays off the site, because it did not show on a real Google TV. The Play release notes for release 17 and 18 still mention it.
+
+## 2026-12-18 (blog: refresh apple tv channel surfing apps)
+
+**Why.** Light refresh of the live post at `/blog/apple-tv-channel-surfing-apps`. Same slug, same URL: a refresh, not a second post. Chad approved the draft on Dec 7 2026.
+
+**Changed.**
+- `content/blog/apple-tv-channel-surfing-apps.md` replaced with the approved draft. Structure, title, seo_title, description and headings unchanged. Check dates moved to December 7, 2026. Nostalgex other screens now name Roku, Android TV and Google TV on Google Play (release 18) and the web tuner. Bunny Ears TV compatibility line updated. Stale SCREAM "this month" paragraph replaced with the seasonal bundles sentence. Internal links carry `utm_campaign=channel_surfing_refresh`. `date` stays 2026-10-20; `updated: 2026-12-18` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. After Android release 18 went live, the table, the other-screens paragraph and the FAQ drop "open beta" and say live on Google Play (release 18).
+- `npm run blog:render` set `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18 and `/blog` lastmod to 2026-12-18. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until Chad OKs this PR.
 
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
