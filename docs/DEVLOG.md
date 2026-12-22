@@ -35,6 +35,18 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Not claimed.** The ON NOW home row stays off the site, because it did not show on a real Google TV. The Play release notes for release 17 and 18 still mention it.
 
+## 2026-12-18 (blog: refresh apple tv channel surfing apps)
+
+**Why.** Light refresh of the live post at `/blog/apple-tv-channel-surfing-apps`. Same slug, same URL: a refresh, not a second post. Chad approved the draft on Dec 7 2026.
+
+**Changed.**
+- `content/blog/apple-tv-channel-surfing-apps.md` replaced with the approved draft. Structure, title, seo_title, description and headings unchanged. Check dates moved to December 7, 2026. Nostalgex other screens now name Roku, Android TV and Google TV on Google Play (release 18) and the web tuner. Bunny Ears TV compatibility line updated. Stale SCREAM "this month" paragraph replaced with the seasonal bundles sentence. Internal links carry `utm_campaign=channel_surfing_refresh`. `date` stays 2026-10-20; `updated: 2026-12-18` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. After Android release 18 went live, the table, the other-screens paragraph and the FAQ drop "open beta" and say live on Google Play (release 18).
+- `npm run blog:render` set `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18 and `/blog` lastmod to 2026-12-18. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until Chad OKs this PR.
+
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
 **Why.** Viewers on Discord asked for a British and Aussie TV bundle (Trello yNw4xl0x). No rule could tell a British show from an American one, and the country must come from the title, never from where the viewer is.
