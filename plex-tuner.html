@@ -4970,6 +4970,14 @@
     if (bundleId === FRANCHISES_BUNDLE_ID) refreshDynamicChannels();
 
     applyBundleFilter();
+    // A package with a country channel switched on after this library's enrichment pass: that pass read the
+    // records with no origin countries again only if such a channel was already in the guide.
+    if (!wasEnabled && enabledBundleIDs.has(bundleId)) {
+      const bundle = bundles.find(b => b.id === bundleId);
+      const ids = new Set((bundle && bundle.channelIDs) || []);
+      const EN = globalThis.NostalgexEnrichment;
+      if (EN && EN.usesCountries(allChannelsUnfiltered.filter(ch => ids.has(ch.id)))) refetchOriginsForGuide();
+    }
     renderBundleList();
     renderConfig();
     renderActiveGuide();
@@ -5629,7 +5637,8 @@
     try {
       const resp = await fetch('channels.json');
       if (!resp.ok) throw new Error('channels.json HTTP ' + resp.status);
-      const data = await resp.json();
+      // Add-ons this engine knows the rule keys of join the lists (docs/COUNTRY-RULE.md).
+      const data = window.NostalgexChannelFilter.withAddOns(await resp.json());
       if (data.channels && data.channels.length > 0) {
         STOCK_CHANNELS = data.channels;
 
@@ -11951,8 +11960,9 @@
   // unrated until the day was up. 3: every title also carries its real runtime in seconds
   // (exactDurationSeconds), which the schedule gives a programme as its slot, so a file plays to its
   // own end (#315). A library saved before that has none: it still plays (the slot is the floored
-  // minutes) and is read again once behind the guide.
-  const LIBRARY_SCAN_REVISION = 3;
+  // minutes) and is read again once behind the guide. 4: titles carry their server countries
+  // (`countries`) for the country rule (docs/COUNTRY-RULE.md).
+  const LIBRARY_SCAN_REVISION = 4;
 
   // IndexedDB (scripts/nostalgex-storage.js), not localStorage and not sessionStorage.
   //
@@ -12212,6 +12222,8 @@
   let enrichmentRecords = null;      // Map `type:tmdbID` -> record, re-attached after any item copy
   let enrichmentLocalCache = null;
   let enrichmentStatus = '';
+  let enrichmentItems = null;        // the library the last enrichment pass ran over
+  let enrichmentRun = null;          // that pass (or the origin refetch after it), settled or not
 
   function setEnrichmentStatus(text) {
     enrichmentStatus = text;
@@ -12230,11 +12242,30 @@
     // group the rest arrive with enrichment, below, and make them again.
     restoreCollectionsFromCache();
     refreshDynamicChannels();
-    runEnrichment(items, gen).catch(err => console.warn('[Enrichment] Failed:', err));
+    enrichmentItems = items;
+    enrichmentRun = runEnrichment(items, gen).catch(err => console.warn('[Enrichment] Failed:', err));
     scanServerCollections(gen).catch(err => console.warn('[Collections] Scan failed:', err));
   }
 
-  async function runEnrichment(items, gen) {
+  /**
+   * Reads again from TMDB the records with no origin countries, once the pass for this library (or a refetch
+   * before this one) has settled, then refilters. For a channel with a country rule that reaches the guide after
+   * that pass looked (docs/COUNTRY-RULE.md, section 5). TMDB only: it asks OMDb nothing. Returns the run.
+   */
+  function refetchOriginsForGuide() {
+    const EN = globalThis.NostalgexEnrichment;
+    if (!EN || !enrichmentItems || !EN.usesCountries(CHANNELS)) return null;
+    const gen = libraryExtrasGeneration;
+    const items = enrichmentItems;
+    enrichmentRun = (enrichmentRun || Promise.resolve()).then(() => {
+      if (gen !== libraryExtrasGeneration || !enrichmentRecords) return;
+      if (![...enrichmentRecords.values()].some(e => e && !Array.isArray(e.originCountries))) return;
+      return runEnrichment(items, gen, { originsOnly: true });
+    }).catch(err => console.warn('[Enrichment] Origin refetch failed:', err));
+    return enrichmentRun;
+  }
+
+  async function runEnrichment(items, gen, { originsOnly = false } = {}) {
     const EN = globalThis.NostalgexEnrichment;
     if (!EN) return;
     const isCancelled = () => gen !== libraryExtrasGeneration;
@@ -12243,8 +12274,10 @@
     const result = await EN.enrichLibrary(items, {
       config: EN.configFromPage(document, location),
       cache: enrichmentLocalCache || undefined,
-      // The OMDb pass only asks about titles that could land on an IMDb-gated channel.
-      channels: allChannelsUnfiltered,
+      // The OMDb pass only asks about titles that could land on an IMDb-gated channel (none for an origin refetch).
+      channels: originsOnly ? [] : allChannelsUnfiltered,
+      // A record with no origin countries is read again only while the guide has a country channel.
+      guideChannels: CHANNELS,
       isCancelled,
       onProgress: (done, total, phase) => {
         if (isCancelled()) return;
@@ -12838,7 +12871,7 @@
       const pageUrl = (start) => `${plexServerUrl}/Items?userId=${encodeURIComponent(jellyfinUserId)}`
         + `&ParentId=${encodeURIComponent(parentId)}&Recursive=true`
         + `&IncludeItemTypes=${includeItemTypes}`
-        + `&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating`
+        + `&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations`
         + `&StartIndex=${start}&Limit=${ITEM_PAGE}&SortBy=SortName`;
       // One page: { items, total }, or { thrown } / { status } for a page that did not come. Never rejects.
       const getPage = async (start) => {
@@ -13042,6 +13075,8 @@
                     viewCount: (ep.UserData && ep.UserData.PlayCount) || 0,
                     addedAt: unixSecondsFromISO(ep.DateCreated),
                     studio: (show.Studios && show.Studios[0] ? show.Studios[0].Name : '') || '',
+                    // The series' countries, for the country rule (docs/COUNTRY-RULE.md).
+                    countries: Array.isArray(show.ProductionLocations) ? show.ProductionLocations : [],
                     librarySource: isMusicVideoSection ? 'musicVideo' : 'tv',
                     tmdbID: showTmdb,
                     subtitles: mi.subtitles,
@@ -13110,6 +13145,7 @@
               viewCount: (jf.UserData && jf.UserData.PlayCount) || 0,
               addedAt: unixSecondsFromISO(jf.DateCreated),
               studio: (jf.Studios && jf.Studios[0] ? jf.Studios[0].Name : '') || '',
+              countries: Array.isArray(jf.ProductionLocations) ? jf.ProductionLocations : [],
               librarySource: isMusicVideo ? 'musicVideo' : 'movie',
               tmdbID: tmdbFromProviderIds(jf.ProviderIds),
               subtitles: mi.subtitles,
@@ -13460,6 +13496,8 @@
                       viewCount: ep.viewCount || 0,
                       addedAt: ep.addedAt || 0,
                       studio: show.studio || '',
+                      // The show's Country tags, for the country rule (docs/COUNTRY-RULE.md).
+                      countries: (show.Country || []).map((c) => c.tag).filter(Boolean),
                       librarySource,
                       tmdbID: showTmdb ?? (CF ? CF.parseTmdbIdFromPlex(ep, true) : null),
                       serverUrl: server.url,
@@ -13558,6 +13596,7 @@
             viewCount: item.viewCount || 0,
             addedAt: item.addedAt || 0,
             studio: item.studio || '',
+            countries: (item.Country || []).map((c) => c.tag).filter(Boolean),
             librarySource,
             tmdbID: CF ? CF.parseTmdbIdFromPlex(item, false) : null,
             serverUrl: server.url,

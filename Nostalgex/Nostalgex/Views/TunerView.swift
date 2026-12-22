@@ -5,8 +5,8 @@ import Combine
 struct TunerView: View {
     @Environment(AppState.self) var appState
     @Binding var navigationPath: NavigationPath
-    @State private var schedules: [Int: ChannelSchedule] = [:]
-    @State private var windowStart: Date = Date()
+    @State private var schedules: [Int: ChannelSchedule]
+    @State private var windowStart: Date
     /// Guards against an older schedule rebuild landing after a newer one.
     @State private var scheduleBuildToken: Int = 0
     @State private var previewChannelID: Int? = nil
@@ -16,6 +16,15 @@ struct TunerView: View {
     let scheduleTimer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
     /// GUIDE TIMEOUT's check. Every 5 seconds, so a 5-minute timeout fires within 5 seconds of it.
     let guideTimeoutTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+
+    /// `prepared` is the grid a first load built before handing over (AppState.preparedGuide), so the guide's first
+    /// frame has its programmes. Without one the guide starts empty and fills when its first build lands.
+    init(navigationPath: Binding<NavigationPath>, prepared: AppState.PreparedGuide? = nil) {
+        _navigationPath = navigationPath
+        let landed = GuideGridLanding(schedules: prepared?.schedules ?? [:], builtAt: prepared?.builtAt ?? Date())
+        _schedules = State(initialValue: landed.schedules)
+        _windowStart = State(initialValue: landed.windowStart)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -117,6 +126,7 @@ struct TunerView: View {
             RemoteActivityMonitor.install()
             RemoteActivityMonitor.noteActivity()
             appState.noteGuideOnScreen(navigationPath.isEmpty && !appState.isFullScreen)
+            appState.notePreparedGuideTaken()
             buildAllSchedules()
             // Resume playback if player exists but isn't playing (e.g., returning from Settings)
             if let player = appState.player,
@@ -215,7 +225,6 @@ struct TunerView: View {
     /// the one-off channel rebuild had long finished.
     private func buildAllSchedules() {
         let now = Date()
-        windowStart = ChannelScheduleBuilder.windowStart(at: now)
 
         let channels = appState.channels
         let fingerprint = appState.scheduleCredentialFingerprint
@@ -223,24 +232,17 @@ struct TunerView: View {
         let token = scheduleBuildToken
 
         Task.detached(priority: .userInitiated) {
-            var newSchedules: [Int: ChannelSchedule] = [:]
-            for channel in channels {
-                if let schedule = ChannelScheduleBuilder.buildSchedule(
-                    for: channel,
-                    at: now,
-                    credentialFingerprint: fingerprint
-                ) {
-                    newSchedules[channel.id] = schedule
-                }
-            }
-            ChannelScheduleBuilder.resolveConflicts(&newSchedules)
-            let built = newSchedules
+            let built = ChannelScheduleBuilder.buildAll(channels: channels, at: now, credentialFingerprint: fingerprint)
             await MainActor.run {
                 // A later rebuild may have started while this one ran — the timer and a
                 // program change can overlap. Only the newest result may land, or the
                 // guide would flick back to a stale window.
                 guard token == scheduleBuildToken else { return }
-                schedules = built
+                // The window moves with the schedules built for it, never ahead of them: a guide opened on a grid
+                // built before a half-hour boundary keeps that grid's window until the new one lands.
+                let landed = GuideGridLanding(schedules: built, builtAt: now)
+                schedules = landed.schedules
+                windowStart = landed.windowStart
             }
         }
     }

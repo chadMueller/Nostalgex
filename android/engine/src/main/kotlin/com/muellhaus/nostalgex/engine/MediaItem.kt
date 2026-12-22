@@ -24,6 +24,12 @@ data class MediaItem(
     val originallyAvailableAt: String? = null,
     val contentRating: String? = null,
     val genres: List<String> = emptyList(),
+    /**
+     * The server's own countries for the title, as it names them in server order (Plex `Country` tags, Jellyfin and Emby
+     * `ProductionLocations`); the `countries` rule reads them as codes when it runs (CountryRule). Empty when the server lists none,
+     * and for a copy saved before they were kept. An episode carries its show's.
+     */
+    val countries: List<String> = emptyList(),
     val rating: Double = 0.0,
     val userRating: Double = 0.0,
     val viewCount: Int = 0,
@@ -102,6 +108,11 @@ data class Enrichment(
     val productionCompanies: List<String> = emptyList(),
     val networks: List<String> = emptyList(),
     val tmdbGenres: List<String> = emptyList(),
+    /**
+     * TMDB's origin countries as upper-case codes in TMDB's order (the shared table's `origin_countries`); a film with no origin has its
+     * production countries. Empty when TMDB has none; null when the record has not been asked for them (a row from before the column).
+     */
+    val originCountries: List<String>? = null,
     val imdbRating: Double? = null,
     val imdbVotes: Double? = null,
     /** Rotten Tomatoes, the web record's `rottenTomatoesScore`. */

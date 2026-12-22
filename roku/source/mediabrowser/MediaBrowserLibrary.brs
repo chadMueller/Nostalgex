@@ -46,7 +46,7 @@ end function
 
 ' One page of items under a parent, with the fields the channel rules read.
 function NxMbItemsPath(userId as String, parentId as String, types as String, start as Integer) as String
-    return "/Items?userId=" + NxUrlEncode(userId) + "&ParentId=" + NxUrlEncode(parentId) + "&Recursive=true" + "&IncludeItemTypes=" + types + "&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating" + "&StartIndex=" + start.ToStr() + "&Limit=200&SortBy=SortName"
+    return "/Items?userId=" + NxUrlEncode(userId) + "&ParentId=" + NxUrlEncode(parentId) + "&Recursive=true" + "&IncludeItemTypes=" + types + "&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations" + "&StartIndex=" + start.ToStr() + "&Limit=200&SortBy=SortName"
 end function
 
 ' A library's CollectionType, as the server sends it, as the kind of section
@@ -406,6 +406,11 @@ function NxMbAirDate(ep as Object, show as Object) as Dynamic
     return Left(NxToStr(d), 10)
 end function
 
+' The names in an item's ProductionLocations (the list itself, so a show's episodes share it); [] when it has none.
+function NxMbCountryNames(item as Object) as Object
+    return NxList(item.ProductionLocations)
+end function
+
 function NxMbStudio(item as Object) as String
     list = NxList(item.Studios)
     if list.Count() = 0 or type(list[0]) <> "roAssociativeArray" then return ""
@@ -447,7 +452,7 @@ function NxMbMovieItem(jf as Object, isMusicVideoSection as Boolean, musicGenre 
     end if
     librarySource = "movie"
     if isMusicVideo then librarySource = "musicVideo"
-    return {
+    it = {
         title: displayTitle,
         artist: artist,
         summary: NxOr(jf.Overview, ""),
@@ -481,6 +486,10 @@ function NxMbMovieItem(jf as Object, isMusicVideoSection as Boolean, musicGenre 
         videoWidth: mi.videoWidth,
         videoHeight: mi.videoHeight
     }
+    ' ProductionLocations, as the server names the countries: the `countries` rule reads them.
+    countries = NxMbCountryNames(jf)
+    if countries.Count() > 0 then it.countries = countries
+    return it
 end function
 
 ' An episode, with its show's fields; invalid when it has no running time.
@@ -494,7 +503,7 @@ function NxMbEpisodeItem(ep as Object, show as Object, showGenres as Object, sho
     mi = NxMbMediaInfo(ep)
     librarySource = "tv"
     if isMusicVideoSection then librarySource = "musicVideo"
-    return {
+    it = {
         title: NxOr(show.Name, "Unknown"),
         episodeTitle: NxOr(ep.Name, ""),
         summary: NxOr(ep.Overview, NxOr(show.Overview, "")),
@@ -538,6 +547,10 @@ function NxMbEpisodeItem(ep as Object, show as Object, showGenres as Object, sho
         videoWidth: mi.videoWidth,
         videoHeight: mi.videoHeight
     }
+    ' The series' ProductionLocations: the one list of the show, held by each of its episodes.
+    countries = NxMbCountryNames(show)
+    if countries.Count() > 0 then it.countries = countries
+    return it
 end function
 
 ' How many items of these types a parent holds, from a request for none

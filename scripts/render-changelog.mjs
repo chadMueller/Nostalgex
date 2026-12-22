@@ -15,8 +15,8 @@ function escapeHtml(text) {
 
 // Each entry has a `platform`: appletv (the default when the field is missing), roku,
 // web (the web tuner and the Docker container) or android. The label is shown next to
-// the version. Android has no version number on the site: its entry carries the version
-// "beta" and shows that as the chip.
+// the version. Android entries carry "beta" (the open beta, release 16 and 17) or
+// "release 18" (the Google Play production releases) and show that as the chip.
 const PLATFORM_LABELS = {
   appletv: "Apple TV",
   roku: "Roku",
