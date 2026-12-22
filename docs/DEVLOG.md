@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-22 (blog: sitcom Christmas episodes channel)
+
+**Why.** Today's post: sitcom Christmas episodes playing back to back on CHRISTMAS SPECIALS, channel 195. The copy was already approved (`draft: false`, date 2026-12-22); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/sitcom-christmas-episodes-channel.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp and christmas-specials-guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. The three R2 URLs currently 404; screenshots will be uploaded later. Images stay on R2; none committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/sitcom-christmas-episodes-channel` with lastmod 2026-12-22. `/blog` lastmod is 2026-12-22. Block order is unchanged.
+
+**Half-done.** Screenshots are not on R2 yet (header.webp, cover.jpg, christmas-specials-guide.webp). Hold merge until they are uploaded and Chad OKs.
+
+**Next.** Upload the three screenshots to R2 at site/blog/sitcom-christmas-episodes-channel/, then run `npm run media:measure` so the recorded sizes match the files. Do not merge from this branch.
+
 ## 2026-12-21 (site: hero web tuner button fits the split hero)
 
 **Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
