@@ -5,10 +5,10 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-21 (merge main into the parents blog post)
 
-**Why.** Main landed the Android Play release (#384), the launch copy tweaks (#385), then the hero tuner overflow fix (#387). Each wrote `docs/DEVLOG.md`, so #380 conflicted again.
+**Why.** Main landed the Android Play release (#384), the launch copy tweaks (#385), the hero tuner overflow fix (#387), then the apple-tv-channel-surfing-apps refresh (#377). Each wrote `docs/DEVLOG.md`, so #380 conflicted again.
 
 **Changed.**
-- Merged `origin/main` (`5b58b21d`, including #387) into `cursor/simple-plex-app-for-parents-a3e9`. Kept the Android Play, launch-copy, and hero overflow DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
+- Merged `origin/main` (`befe4238`, including #377) into `cursor/simple-plex-app-for-parents-a3e9`. Kept the Android Play, launch-copy, hero overflow, and channel-surfing refresh DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
 - `npm run blog:render` rewrote the generated blog sitemap block so the new post is present. Blog post wording was not changed.
 
 **Half-done.** Same as the post entry below: screenshots are not on R2. Hold merge until they are in and Chad OKs.
@@ -63,6 +63,18 @@ Commits carry the detail of *what*; this carries the *why*.
 After they land, run `npm run media:measure` so the listed sizes match the files.
 
 **Next.** Hold merge until screenshots are in and Chad OKs. Not opened against the production URL.
+
+## 2026-12-18 (blog: refresh apple tv channel surfing apps)
+
+**Why.** Light refresh of the live post at `/blog/apple-tv-channel-surfing-apps`. Same slug, same URL: a refresh, not a second post. Chad approved the draft on Dec 7 2026.
+
+**Changed.**
+- `content/blog/apple-tv-channel-surfing-apps.md` replaced with the approved draft. Structure, title, seo_title, description and headings unchanged. Check dates moved to December 7, 2026. Nostalgex other screens now name Roku, Android TV and Google TV on Google Play (release 18) and the web tuner. Bunny Ears TV compatibility line updated. Stale SCREAM "this month" paragraph replaced with the seasonal bundles sentence. Internal links carry `utm_campaign=channel_surfing_refresh`. `date` stays 2026-10-20; `updated: 2026-12-18` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. After Android release 18 went live, the table, the other-screens paragraph and the FAQ drop "open beta" and say live on Google Play (release 18).
+- `npm run blog:render` set `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18 and `/blog` lastmod to 2026-12-18. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until Chad OKs this PR.
 
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
