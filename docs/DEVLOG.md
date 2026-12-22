@@ -3,6 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-21 (site: hero web tuner button fits the split hero)
+
+**Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
+
+**Changed.** `styles.css`: from 1025px to 1180px the web tuner button goes back to its own row under Android. Everywhere else the layout is as before. Checked at 320, 360, 390, 768, 1024, 1025 to 1181, 1200, 1280 and 1440: no button or sticker past the copy column, no page overflow.
+
+## 2026-12-21 (site: Android launch copy tweaks)
+
+**Why.** The launch copy for Android release 18 came back with a few small site fixes. Chad asked for the hero button on top of these.
+
+**Changed.**
+- `android.html`: the hero lines say 130+ live channels and "Free and open source on Google Play. Sign in to your server and start flipping.", the region note says "Available in", the install answer tells people to open the Play link on a phone or computer and pick the TV, the three core channel bullets lead the feature list, and the duplicate `og:image:width` and `og:image:height` tags are gone.
+- `index.html`: the Roku tile loses its New sticker so only Android TV has one, and the Android tile reads "Plug and play on Google Play".
+- `index.html` and `styles.css`: the home hero gets an "Android TV app" button (links to `/android`, same outline style as Roku) with the New sticker, and the Roku hero button loses its sticker. The hero buttons now sit Apple TV and Roku on the first row, Android TV and the web tuner on the second, and stack to one column on phones. The row gap is a little taller so the sticker clears the button above.
+- `content/changelog.json`: "bundle list" instead of "package list" in the Android release 18 entry (the Android app calls it CHANNEL BUNDLES), re-rendered into the home page.
+
 ## 2026-12-21 (site: Android TV is on Google Play, off Beta)
 
 **Shipped.** Android release 18 (1.0.0, versionCode 18) is live in production on Google Play. It is the Android app's first production release; until now it was an open beta. Tag `android-v1.0.0-18` on `94c69e87` (lightweight, a GitHub release that is not marked Latest). The code came to main in #383.
