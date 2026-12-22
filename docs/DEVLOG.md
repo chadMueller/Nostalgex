@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
+
+**Why.** PR #373 conflicted with main on `docs/DEVLOG.md`. Android release 18 is live on Google Play, so the post's open beta lines were stale.
+
+**Changed.**
+- Merged `origin/main` into `cursor/blog-refresh-jellyfin-tv-guide-own-library-29da`, including after PR #377. Kept main's newer DEVLOG entries (hero button, Android launch copy, Android off Beta, and the apple-tv-channel-surfing-apps refresh) and sitemap URLs. Kept this branch's 2026-12-14 lastmod on `/blog/jellyfin-tv-guide-own-library`.
+- `content/blog/jellyfin-tv-guide-own-library.md`: Android TV is named as live on Google Play (release 18), not open beta, in the answer box, the Android TV H2, and the FAQ.
+- `npm run blog:render` set `/blog/jellyfin-tv-guide-own-library` lastmod to 2026-12-14, `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18, and `/blog` lastmod to 2026-12-18. Block order is unchanged.
+
+**Half-done.** Same as the refresh entry below: not opened against the production URL.
+
+**Next.** Do not merge from this branch.
+
 ## 2026-12-21 (site: hero web tuner button fits the split hero)
 
 **Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
@@ -91,6 +104,18 @@ Commits carry the detail of *what*; this carries the *why*.
 - The saved library format stays 11. A library saved today lacks `countries` until its next scan.
 - Plex lists at most 2 countries per title.
 - `scripts/sca.sh` not run (needs Java).
+
+## 2026-12-14 (blog: refresh jellyfin tv guide own library)
+
+**Why.** The live post at `/blog/jellyfin-tv-guide-own-library` still used a generic "Jellyfin TV Guide for Your Own Library" snippet and spoke only to Apple TV plus a short browser catch. The refresh is how to get a TV guide for your own library on Apple TV, Roku and Android TV. Same slug, same URL: a refresh, not a second post.
+
+**Changed.**
+- `content/blog/jellyfin-tv-guide-own-library.md` replaced with the approved draft. New title ("How to Get a Jellyfin TV Guide for Your Own Library on Apple TV, Roku and Android TV"), seo_title ("How to Get a Jellyfin TV Guide for Your Library") and description. Answer box rewritten to lead with the app route. Apple TV H2 retitled as how to get a TV guide. New H2s for Roku, Android TV or Google TV, and the web tuner (the old "Can I use it in a web browser?" H2 is gone). Tunarr vs ErsatzTV link updated to the vs title. SCREAM "this month" paragraph removed. Tracked UTMs (`utm_campaign=jellyfin_tv_guide_refresh`). FAQ gains the how-to question at the top; plugin, web tuner and NostalgiaTV answers name Roku, Android TV and Docker. NostalgiaTV "as of" date is December 2026. `date` stays 2026-10-19; `updated: 2026-12-14` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. Copy was not rewritten. Android TV wording on this branch now matches the live Google Play release (release 18); see the 2026-12-22 entry above.
+- `npm run blog:render` set `/blog/jellyfin-tv-guide-own-library` lastmod to 2026-12-14 and `/blog` lastmod to 2026-12-14. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until the parent OKs this PR.
 
 ## 2026-12-13 (Android: the TV banner and icon Google flagged on release 17)
 
