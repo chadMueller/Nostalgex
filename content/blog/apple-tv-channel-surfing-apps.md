@@ -40,7 +40,7 @@ It depends on your server and your Apple TV more than anything else, which is wh
 
 | App | Servers | Apple TV needs | Build your own channels | Other screens | Price on the App Store (as of December 2026) |
 |---|---|---|---|---|---|
-| Nostalgex | Plex, Jellyfin, Emby | tvOS 18 or later | No, it builds them | Roku, Android TV and Google TV (open beta), web browser | Free, optional tips |
+| Nostalgex | Plex, Jellyfin, Emby | tvOS 18 or later | No, it builds them | Roku, Android TV and Google TV, web browser | Free, optional tips |
 | Coax | Plex, Jellyfin, Emby | tvOS 18.6 or later | Yes (Lineups) | iPhone, iPad, Mac, Vision Pro | Free download, then $2.99 a month or $29.99 a year after a free week, or $74.99 lifetime |
 | Bunny Ears TV | Plex | tvOS 26 or later | Yes, with Plus | iPhone and iPad | 26 channels free. Plus is $2.99 a month, $17.99 a year or $29.99 lifetime |
 | TubeTime+ | Plex | tvOS 18 or later | Builds them from your libraries | iPhone, iPad, Mac | Free for 1 hour of watch time. Premium is $1.99 a month, $19.99 a year or $49.99 lifetime |
@@ -56,7 +56,7 @@ That's where Nostalgex fits, and it's why I built it. It's free on the [App Stor
 
 You connect your Plex, Jellyfin or Emby server ([how it works on Plex](/plex?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh), [on Jellyfin](/jellyfin?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh), [on Emby](/emby?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh)) and it builds 130+ channels in 14 bundles from your library automatically. You don't pick what goes where. You open the guide and something is already on, halfway through, like cable used to be. There are seasonal bundles too, like SCREAM for horror and TIS THE SEASON for the holidays, and you switch them on in settings. Here's [what a night on the horror channels looks like](/blog/90s-slasher-movies-halloween-marathon?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh).
 
-It needs tvOS 18 or later. Not on Apple TV? Nostalgex is also on [Roku](/roku?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) (add it with code NOSTALGEX) and in [open beta on Android TV and Google TV](/android?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh), plus a free [web tuner](/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) that runs the same idea in a browser, as long as your server is reachable over https.
+It needs tvOS 18 or later. Not on Apple TV? Nostalgex is also on [Roku](/roku?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) (add it with code NOSTALGEX) and live on Google Play for [Android TV and Google TV](/android?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) (release 18), plus a free [web tuner](/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) that runs the same idea in a browser, as long as your server is reachable over https.
 
 If you're wondering why Plex Live TV won't play your own movies, I explained it in [this post about Plex virtual channels](/blog/plex-virtual-channels-own-movies?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh).
 
@@ -123,7 +123,7 @@ Nostalgex needs nothing paid at all, so no Plex Pass. Check each other app's own
 
 ### Can I channel surf my library without an Apple TV?
 
-With Nostalgex, yes. It's on the Roku Channel Store (add it with code NOSTALGEX), in open beta on Google Play for Android TV and Google TV, and in the free web tuner in a browser. The hosted web tuner needs your server reachable over https.
+With Nostalgex, yes. It's on the Roku Channel Store (add it with code NOSTALGEX), live on Google Play for Android TV and Google TV (release 18), and in the free web tuner in a browser. The hosted web tuner needs your server reachable over https.
 
 ### Is NostalgiaTV on Apple TV or iPhone?
 
