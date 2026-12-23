@@ -33,7 +33,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `NxMbItemsPath` (`source/mediabrowser/MediaBrowserLibrary.brs`) ends `&SortBy=SortName&CollapseBoxSetItems=false`, the web tuner's request, for every item read (movies, shows, episodes, every page). `tests/MediaBrowserTests.brs` checks that the scan's reads carry it.
 
-**Half-done.** The `mediabrowser` request vector is generated from `plex-tuner.html`, so that case is red against main until the web change (`web/jellyfin-boxsets`, 5ac54afd) lands; it passes with it applied. Not run on the lab Jellyfin from the Roku code, and not on a stick (the TV pause stands). A library saved before this fix keeps its missing films until its next scan.
+**Half-done.** The `mediabrowser` request vector is generated from `plex-tuner.html`; it goes in the same PR as the web change (#389), so it passes there. Not run on the lab Jellyfin from the Roku code, and not on a stick (the TV pause stands). A library saved before this fix keeps its missing films until its next scan.
 
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
@@ -75,15 +75,15 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-23 (Android: Jellyfin collections no longer hide movies, I-148)
 
-**Shipped.** Nowhere yet. Branch `android/country-rule`; not in a store build or on origin.
+**Shipped.** On main with the web 1.0.26 PR (#389); not in a store build yet.
 
 **Why.** With Jellyfin's "group movies into collections" on, a recursive Movie scan gets each collection back as one BoxSet row instead of the films inside it, and the scan keeps only the types it asked for, so every film in a collection went missing. The Apple TV agent proved it on a lab Jellyfin 12.2 (3 of 8 films plus 2 BoxSets with grouping on, 8 of 8 with `CollapseBoxSetItems=false`, 8 either way with grouping off). Emby is not affected.
 
-**Changed.** `MediaBrowserLibrary.fetchItems` sends `&CollapseBoxSetItems=false` on every library scan page. `MediaBrowserScanTest` asserts it on every scan request, and compares the request set with the web tuner's vector without that param, since the web's scan does not send it yet.
+**Changed.** `MediaBrowserLibrary.fetchItems` sends `&CollapseBoxSetItems=false` on every library scan page. It goes last, after SortBy, as the web tuner's request has it. `MediaBrowserScanTest` asserts it on every scan request, and the request set is compared with the web tuner's vector as is.
 
 ## 2026-12-21 (Android: no subtitle burn-in on the Plex server stream, #382)
 
-**Shipped.** Nowhere yet. Branch `android/country-rule`; not in a store build or on origin.
+**Shipped.** On main with the web 1.0.26 PR (#389); not in a store build yet.
 
 **Why.** A Plex server stream with no `subtitles` param uses the account's default, and with a selected ASS or SRT track that default burns the subtitle into the picture, so a video copy becomes a re-encode. Measured on the decision endpoint with the request the app sends: left out, `auto` and `none` all burned (The Princess Switch 3, Man Vs Bee Chapter 1, and an SRT on another title). Plex's profile for the `Android` platform forces the burn-in and ignores `none`; the `tvOS`, `Web` and `Roku` platforms honour it.
 
