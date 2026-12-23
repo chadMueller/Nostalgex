@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-23 (web tuner: Jellyfin "Group movies into collections" no longer hides films, I-148)
+
+**Why.** With that Jellyfin setting on, a recursive read of a movie library answers with the collection in place of its films. On a Jellyfin 12.2 lab server the scan got 3 of 8 films plus 2 collection rows, and the collection rows are dropped because they are not films. The Apple TV fix, which asks for the films, had the scan return 8 of 8; results with grouping off are unchanged.
+
+**Changed.**
+- `plex-tuner.html`: the Jellyfin library scan's item read adds `CollapseBoxSetItems=false`. The Docker image runs the same page, so it gets the same change.
+- `scripts/nostalgex-jellyfin-library-smoke.mjs`: checks every item read of the scan carries the parameter. It fails without the change.
+
+**State.** On branch `web/jellyfin-boxsets`, not merged. Not measured here against a server; the Apple TV measurement is the proof.
+
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
 **Why.** PR #373 conflicted with main on `docs/DEVLOG.md`. Android release 18 is live on Google Play, so the post's open beta lines were stale.
