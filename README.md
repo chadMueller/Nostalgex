@@ -49,7 +49,7 @@ An app for Android TV and Google TV. Connect one or more servers, then flip chan
 
 <a id="web-tuner-web-tunerhtml--plex-tunerhtml"></a>
 <a id="web-tuner"></a>
-## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.25`
+## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.26`
 
 Nothing to install. Works on computers and phones.
 
@@ -57,7 +57,7 @@ Nothing to install. Works on computers and phones.
 
 <a id="run-it-on-your-server"></a>
 <a id="docker-container"></a>
-## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.25`
+## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.26`
 
 The same web tuner, packaged as a Docker container that runs on a computer at home, so it can reach servers the website can't. Most Plex users don't need it.
 
@@ -69,7 +69,7 @@ docker run -d --name nostalgex -p 8080:8080 --restart unless-stopped ghcr.io/cha
 
 Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker container guide](https://www.nostalgex.app/self-host).
 
-**Latest: `tuner-v1.0.25`.** OPEN ON WEATHER: a row in Settings, LOCAL WEATHER, under LOCATION, that opens the tuner on CH 299 instead of the last channel (off until you turn it on). On the hosted tuner CH 299 now keeps the screen awake, and subtitles show as clean white text with an outline and no black box. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.25). Already running it? `docker compose pull && docker compose up -d`.
+**Latest: `tuner-v1.0.26`.** THE TELLY, eight channels of British, Irish, Aussie and Kiwi TV and films (CH 140 to 147). Franchise channels now need 12 hours of films and episodes before they air, and keep their numbers. A help screen when sign-in finds no server. Plex no longer burns in a subtitle you didn't pick, and Jellyfin libraries that group movies into collections list their films again. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.26). Already running it? `docker compose pull && docker compose up -d`.
 
 <a id="whats-new-in-1035"></a>
 ## What's new in 1.0.35

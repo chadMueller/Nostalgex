@@ -3,6 +3,12 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-23 (web tuner and Docker 1.0.26 prepared)
+
+**Changed.** `package.json` `tunerVersion` is 1.0.26 and the README headings and Latest line follow it, which `npm run readme:check` requires. `content/changelog.json` has the web 1.0.26 entry with `released: false`. The release carries what has been on main since 1.0.25 (THE TELLY and the country rule, the franchise 12 hour rule and sticky numbers, the can't reach your server screen, the named collections stripe) and the three changes above: Plex `subtitles=none`, Jellyfin `CollapseBoxSetItems=false`, the nginx docs.
+
+**State.** On main through one PR. The `tuner-v1.0.26` tag and the image come after it.
+
 ## 2026-12-23 (web tuner: Jellyfin "Group movies into collections" no longer hides films, I-148)
 
 **Why.** With that Jellyfin setting on, a recursive read of a movie library answers with the collection in place of its films. On a Jellyfin 12.2 lab server the scan got 3 of 8 films plus 2 collection rows, and the collection rows are dropped because they are not films. The Apple TV fix, which asks for the films, had the scan return 8 of 8; results with grouping off are unchanged.
@@ -11,7 +17,7 @@ Commits carry the detail of *what*; this carries the *why*.
 - `plex-tuner.html`: the Jellyfin library scan's item read adds `CollapseBoxSetItems=false`. The Docker image runs the same page, so it gets the same change.
 - `scripts/nostalgex-jellyfin-library-smoke.mjs`: checks every item read of the scan carries the parameter. It fails without the change.
 
-**State.** On branch `web/jellyfin-boxsets`, not merged. Not measured here against a server; the Apple TV measurement is the proof.
+**State.** In web and Docker 1.0.26. Not measured here against a server; the Apple TV measurement is the proof.
 
 ## 2026-12-23 (self-host docs: nginx in front of the container)
 
@@ -20,7 +26,7 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.**
 - `README.md` and `self-host.html`: a tested nginx block for the root and for a subpath, the trailing slash and redirect, and a note that sign-in is per address.
 
-**State.** On branch `web/nginx-proxy`, not merged. Docs only, no code change.
+**State.** Docs only, no code change.
 
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
@@ -48,7 +54,7 @@ Commits carry the detail of *what*; this carries the *why*.
 - `plex-tuner.html`: new `plexSubtitleQuery()` builds the subtitle part of the Plex HLS transcode URL. A subtitle picked from inside the file still sends `subtitles=burn&subtitleStreamID=N`, unchanged. Everything else, including a subtitle file the page draws itself, now sends `subtitles=none`. The Docker image runs the same page, so it gets the same change.
 - `scripts/web-tuner-player-smoke.mjs`: checks the helper returns `none` with no pick and for a page-drawn subtitle, and `burn` plus the stream id for an embedded pick, and that the URL builder uses it.
 
-**State.** On branch `web/plex-subs-none`, not merged. Same fix as the Apple TV one for the same issue.
+**State.** In web and Docker 1.0.26. Same fix as the Apple TV one for the same issue.
 
 ## 2026-12-21 (site: Android launch copy tweaks)
 
