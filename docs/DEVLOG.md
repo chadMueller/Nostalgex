@@ -27,6 +27,13 @@ Commits carry the detail of *what*; this carries the *why*.
 - `README.md` and `self-host.html`: a tested nginx block for the root and for a subpath, the trailing slash and redirect, and a note that sign-in is per address.
 
 **State.** Docs only, no code change.
+## 2026-12-23 (Roku: Jellyfin collections no longer hide movies, I-148)
+
+**Why.** With Jellyfin's "Group movies into collections" on, a recursive item read answers each collection as one BoxSet row in place of its films. The scan keeps only the types it asked for (`NxMbAskedOnly`), so it dropped the BoxSet row and every film in a collection with it. The Apple TV and the web tuner proved the fix on a lab Jellyfin 12.2 (8 films, 5 in two collections): 3 films and 2 BoxSets before, 8 films after, and 8 with grouping off either way. Emby has no such setting.
+
+**Changed.** `NxMbItemsPath` (`source/mediabrowser/MediaBrowserLibrary.brs`) ends `&SortBy=SortName&CollapseBoxSetItems=false`, the web tuner's request, for every item read (movies, shows, episodes, every page). `tests/MediaBrowserTests.brs` checks that the scan's reads carry it.
+
+**Half-done.** The `mediabrowser` request vector is generated from `plex-tuner.html`, so that case is red against main until the web change (`web/jellyfin-boxsets`, 5ac54afd) lands; it passes with it applied. Not run on the lab Jellyfin from the Roku code, and not on a stick (the TV pause stands). A library saved before this fix keeps its missing films until its next scan.
 
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
