@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-23 (roku: BACK on the guide asks before leaving)
+
+**Why.** People bounce out of the Roku app by pressing BACK once on the live channel (I-140; also asked in two GitHub threads). Chad asked for a warning.
+
+**Changed.**
+- `roku/source/guide/GuideNav.brs`: `NxGuideBack` takes a `confirmed` flag. Off the live channel or off the live time, BACK still goes back to live. On live it now answers "ask", and only a confirmed BACK leaves (or stops the encode first). New helpers for the prompt words ("Exit Nostalgex?", STAY, EXIT) and the arrow focus move.
+- `roku/components/GuideView.brs`: the "Exit Nostalgex?" prompt reuses the seasonal prompt group and key path. Focus starts on STAY. BACK on the prompt means stay. OK on EXIT runs the same leave path as before (stop the encode, flush reports, leave).
+- `roku/tests/GuideNavTests.brs`: twelve cases for the BACK routing and prompt focus.
+
+**Not changed.** Fullscreen BACK still goes to the guide, setup screens and the can't-reach screen keep their own BACK. Apple TV has no exit prompt (Menu goes to Home), so this is a Roku-only addition.
+
+**Half-done.** Not yet looked at on the stick. guide-nav (89) and settings-channels (75) pass headless.
 ## 2026-12-23 (web tuner and Docker 1.0.26 prepared)
 
 **Changed.** `package.json` `tunerVersion` is 1.0.26 and the README headings and Latest line follow it, which `npm run readme:check` requires. `content/changelog.json` has the web 1.0.26 entry with `released: false`. The release carries what has been on main since 1.0.25 (THE TELLY and the country rule, the franchise 12 hour rule and sticky numbers, the can't reach your server screen, the named collections stripe) and the three changes above: Plex `subtitles=none`, Jellyfin `CollapseBoxSetItems=false`, the nginx docs.
