@@ -245,21 +245,11 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
         var collected: [JellyfinItem] = []
         var start = 0
         while true {
-            let queryItems: [URLQueryItem] = [
-                .init(name: "userId", value: userId),
-                .init(name: "ParentId", value: parentId),
-                .init(name: "Recursive", value: "true"),
-                .init(name: "IncludeItemTypes", value: includeItemTypes),
-                // DateCreated is what parseMovieItem reads for addedAt. Without it in
-                // this list Emby items all came back with addedAt 0, so the schedule's
-                // premiere promotion could never fire on an Emby server. OfficialRating
-                // and CommunityRating are the same story (#204): Emby 4.10 sends them
-                // only when named, and every title read as unrated without them.
-                .init(name: "Fields", value: JellyfinAPIService.scanFields),
-                .init(name: "StartIndex", value: "\(start)"),
-                .init(name: "Limit", value: "\(Self.pageSize)"),
-                .init(name: "SortBy", value: "SortName"),
-            ]
+            // Same query as the Jellyfin scan, CollapseBoxSetItems=false included (I-148).
+            let queryItems = MediaBrowserPaging.scanQuery(
+                userId: userId, parentId: parentId, includeItemTypes: includeItemTypes,
+                start: start, limit: Self.pageSize
+            )
             guard let req = request(path: "/Items", queryItems: queryItems) else {
                 throw PlexAPIService.APIError.invalidResponse
             }

@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-23 (Apple TV: Jellyfin collections no longer hide movies, I-148)
+
+**Why.** A Jellyfin user had far fewer movies in Nostalgex than on the server. TV shows were fine. He found the cause: Jellyfin's "group movies into collections" setting. Turning it off brought every movie back, but nobody should have to change their server for us.
+
+**Proved first.** A lab Jellyfin 12.2 with eight films, five of them in two collections. The app's own library query, with grouping off, returned 8 films. With grouping on, it returned 5 rows: 3 films and 2 collection (BoxSet) rows. The scan keeps only films, so the 5 films inside collections went missing. The same query with `CollapseBoxSetItems=false` returned all 8 films with grouping on, and the same 8 with it off. No collection rows and no duplicates either way. Reading the films inside a collection gave the same counts with or without the flag, so collection channels are unchanged.
+
+**Changed.**
+- `JellyfinAPIService.swift`: new `MediaBrowserPaging.scanQuery`, the library scan query. It now sends `CollapseBoxSetItems=false`.
+- `EmbyAPIService.swift`: the Emby scan uses the same query. Emby 4.10 has no server-side grouping and only groups when a client asks (`GroupItemsIntoCollections`, which we never send). A lab Emby gave 6 of 6 films either way, so on Emby the flag changes nothing.
+- `MediaBrowserBoxSetScanTests`: the scan query asks not to collapse.
+
+**Next.** Cherry-pick into the 1.0.36 wave next to `appletv/plex-subs-none`. Check the web tuner, Android and Roku scans for the same gap.
+
 ## 2026-12-21 (Apple TV 1.0.36: Plex no longer burns in subtitles, #382)
 
 **Why.** tydude001 found on Roku (#382) that asking Plex for `subtitles=auto` lets it burn in a forced or previously picked ASS track, and burning re-encodes the picture. The Apple TV asks the same way. Measured against a real Plex on two 1080p HEVC MKVs with an English ASS track: the Generic hls/mp4 remux (#344) gave `video=transcode` with `auto` and `video=copy` with `none`, so with `auto` the app dropped the remux for an H.264 re-encode with the subtitle burned in. Plex's HLS stream carried no subtitle tracks either way, so the app's SUBTITLES setting never applied to Plex. Chad approved the trade.

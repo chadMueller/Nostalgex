@@ -327,16 +327,10 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
         var collected: [JellyfinItem] = []
         var start = 0
         while true {
-            let queryItems: [URLQueryItem] = [
-                .init(name: "userId", value: userId),
-                .init(name: "ParentId", value: parentId),
-                .init(name: "Recursive", value: "true"),
-                .init(name: "IncludeItemTypes", value: includeItemTypes),
-                .init(name: "Fields", value: Self.scanFields),
-                .init(name: "StartIndex", value: "\(start)"),
-                .init(name: "Limit", value: "\(Self.pageSize)"),
-                .init(name: "SortBy", value: "SortName"),
-            ]
+            let queryItems = MediaBrowserPaging.scanQuery(
+                userId: userId, parentId: parentId, includeItemTypes: includeItemTypes,
+                start: start, limit: Self.pageSize
+            )
             guard let req = request(path: "/Items", queryItems: queryItems) else {
                 throw PlexAPIService.APIError.invalidResponse
             }
@@ -1062,6 +1056,31 @@ enum MediaBrowserPaging {
             }
         }
         return first.items + starts.flatMap { pages[$0] ?? [] }
+    }
+
+    /// One page of a library scan, shared by Jellyfin and Emby. `CollapseBoxSetItems=false`
+    /// because with the server's "group movies into collections" on, a recursive Movie query
+    /// hands back each collection as one BoxSet in place of the films inside it, and the scan
+    /// keeps only Movie rows, so every film in a collection went missing (I-148: a lab server
+    /// returned 3 of 8 films with grouping on, all 8 with this flag; off, 8 either way).
+    static func scanQuery(userId: String, parentId: String, includeItemTypes: String,
+                          start: Int, limit: Int) -> [URLQueryItem] {
+        [
+            .init(name: "userId", value: userId),
+            .init(name: "ParentId", value: parentId),
+            .init(name: "Recursive", value: "true"),
+            .init(name: "IncludeItemTypes", value: includeItemTypes),
+            .init(name: "CollapseBoxSetItems", value: "false"),
+            // DateCreated is what parseMovieItem reads for addedAt. Without it in
+            // this list Emby items all came back with addedAt 0, so the schedule's
+            // premiere promotion could never fire on an Emby server. OfficialRating
+            // and CommunityRating are the same story (#204): Emby 4.10 sends them
+            // only when named, and every title read as unrated without them.
+            .init(name: "Fields", value: JellyfinAPIService.scanFields),
+            .init(name: "StartIndex", value: "\(start)"),
+            .init(name: "Limit", value: "\(limit)"),
+            .init(name: "SortBy", value: "SortName"),
+        ]
     }
 
     static func collectionQuery(userId: String, start: Int, limit: Int) -> [URLQueryItem] {
