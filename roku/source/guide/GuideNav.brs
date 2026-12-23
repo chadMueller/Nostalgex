@@ -15,15 +15,34 @@ function NxGuideStep(focus as Integer, count as Integer, key as String) as Integ
 end function
 
 ' Back on the guide grid. Away from the live channel it returns there, as
-' Menu does on Apple TV (GuideExitAction). On the live channel it leaves the
-' app, but a stream the server is encoding is stopped first: Roku doesn't
-' pass Home to the app, so this is the one exit that can end the encode
-' (#81). Returns "live", "stop" (send the stop, then leave) or "leave"
-' (let Roku close the app).
-function NxGuideBack(focus as Integer, tuned as Integer, slotOffset as Integer, encoding as Boolean) as String
+' Menu does on Apple TV (GuideExitAction). On the live channel it asks
+' "Exit Nostalgex?" first (I-140), and `confirmed` is that question
+' answered EXIT: then it leaves the app, but a stream the server is encoding
+' is stopped first: Roku doesn't pass Home to the app, so this is the one
+' exit that can end the encode (#81). Returns "live", "ask" (open the
+' question), "stop" (send the stop, then leave) or "leave" (close the app).
+function NxGuideBack(focus as Integer, tuned as Integer, slotOffset as Integer, encoding as Boolean, confirmed as Boolean) as String
     if focus <> tuned or slotOffset <> 0 then return "live"
+    if not confirmed then return "ask"
     if encoding then return "stop"
     return "leave"
+end function
+
+' The exit question's words (Apple TV has none: its Menu goes to Home).
+function NxExitPromptTitle() as String
+    return "Exit Nostalgex?"
+end function
+
+' STAY first, which holds the focus when the question opens, then EXIT.
+function NxExitPromptAnswers() as Object
+    return ["STAY", "EXIT"]
+end function
+
+' The focus on the exit question after a direction: left and up STAY, right and down EXIT.
+function NxExitPromptMove(focus as Integer, key as String) as Integer
+    if key = "left" or key = "up" then return 0
+    if key = "right" or key = "down" then return 1
+    return focus
 end function
 
 ' The packages sidebar (Left on the live slot), as the Apple TV app's

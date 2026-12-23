@@ -3372,9 +3372,9 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         return true
     end if
     if m.channels.Count() = 0 and key = "back" then
-        ' Leaving: the caption setting goes back first, as below (#117).
-        restoreCaptionMode()
-        return false
+        ' The top level: BACK asks before it leaves (openExitPrompt).
+        openExitPrompt()
+        return true
     end if
     if m.channels.Count() = 0 and key = "play" then return true
     if key = "OK" then
@@ -3390,13 +3390,12 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         return true
     end if
     if key = "back" then
-        ' Back returns to the live channel, then leaves (NxGuideBack). A
-        ' stop already out for a channel change counts: leaving now would
-        ' cut it off.
-        stopping = m.tuneQueue.stopping = true
+        ' Back returns to the live channel; there it asks "Exit Nostalgex?"
+        ' (NxGuideBack), and EXIT leaves (leaveApp). A stop already out for a
+        ' channel change counts: leaving now would cut it off.
         offsetNow = m.slotOffset
         if m.cursor <> invalid and offsetNow = 0 then offsetNow = 1
-        action = NxGuideBack(m.focus, m.tuned, offsetNow, stopping or (m.stopUrl <> invalid and m.stopUrl <> ""))
+        action = NxGuideBack(m.focus, m.tuned, offsetNow, encodingNow(), false)
         if action = "live" then
             m.focus = m.tuned
             resetCursor()
@@ -3405,30 +3404,90 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
             renderInfo()
             return true
         end if
-        ' Every way on from here leaves the app, so the TV's caption setting
-        ' goes back now, while the app still can (#117). Home gives the app no
-        ' such chance; that case is put back on the next launch.
-        restoreCaptionMode()
-        if action = "stop" then
-            print "guide: back, stopping the server's stream before leaving"
-            m.leaving = true
-            NxTuneDrop(m.tuneQueue)
-            stopTracker()
-            if not stopping then stopPrevious()
-            return true
-        end if
-        ' Nothing for the server to stop, but a reported programme still
-        ' gets its stop and is put back before the app closes.
-        if action <> "live" and m.tracker <> invalid and reportingOn() then
-            print "guide: back, telling the server playback stopped before leaving"
-            m.leaving = true
-            NxTuneDrop(m.tuneQueue)
-            stopTracker()
-            leaveAfterReports()
-            return true
-        end if
+        openExitPrompt()
+        return true
     end if
     return false
+end function
+
+' Whether a server stream is running or being stopped, which a leave must stop first.
+function encodingNow() as Boolean
+    stopping = m.tuneQueue.stopping = true
+    return stopping or (m.stopUrl <> invalid and m.stopUrl <> "")
+end function
+
+' EXIT on the confirmation: what Back on the live channel did before it asked (NxGuideBack with the
+' question answered). The caption setting goes back now, while the app still can (#117); Home gives the
+' app no such chance, and that case is put back on the next launch. A stream the server is encoding is
+' stopped first (#81), a reported programme gets its stop, then the app closes.
+sub leaveApp()
+    stopping = m.tuneQueue.stopping = true
+    action = NxGuideBack(m.tuned, m.tuned, 0, encodingNow(), true)
+    restoreCaptionMode()
+    if action = "stop" then
+        print "guide: exit confirmed, stopping the server's stream before leaving"
+        m.leaving = true
+        NxTuneDrop(m.tuneQueue)
+        stopTracker()
+        if not stopping then stopPrevious()
+        return
+    end if
+    if m.tracker <> invalid and reportingOn() then
+        print "guide: exit confirmed, telling the server playback stopped before leaving"
+        m.leaving = true
+        NxTuneDrop(m.tuneQueue)
+        stopTracker()
+        leaveAfterReports()
+        return
+    end if
+    print "guide: exit confirmed"
+    m.top.getScene().leave = true
+end sub
+
+' ── Exit confirmation ───────────────────────────────────────────────────────
+
+' BACK at the top level asks before the app closes (Chad 2026-12-23, I-140: people bounced out of the
+' app too easily). Roku's Master UI guidance allows a confirmation as the way out of the home screen.
+' STAY holds the focus when it opens, and BACK again is STAY.
+sub openExitPrompt()
+    m.promptKind = "exit"
+    m.promptFocus = 0
+    m.promptOpen = true
+    renderExitPrompt()
+end sub
+
+sub renderExitPrompt()
+    g = m.top.FindNode("prompt")
+    g.RemoveChildrenIndex(g.GetChildCount(), 0)
+    g.AppendChild(newRect(0, 0, 1920, 1080, "0x000000CC"))
+    q = newLabel(NxExitPromptTitle(), "DMMono-Medium", 36, "0xFFFFFFFF", 260, 420, 1400)
+    q.horizAlign = "center"
+    g.AppendChild(q)
+    answers = NxExitPromptAnswers()
+    for i = 0 to 1
+        x = 660 + i * 310
+        focused = i = m.promptFocus
+        if focused then g.AppendChild(newRect(x, 520, 290, 72, "0xFFE500FF"))
+        tc = "0xFFFFFFBF"
+        if focused then tc = "0x000000FF"
+        a = newLabel(answers[i], "DMMono-Medium", 24, tc, x, 542, 290)
+        a.horizAlign = "center"
+        g.AppendChild(a)
+    end for
+    g.visible = true
+end sub
+
+function exitPromptKey(key as String) as Boolean
+    if key = "left" or key = "right" or key = "up" or key = "down" then
+        m.promptFocus = NxExitPromptMove(m.promptFocus, key)
+        renderExitPrompt()
+    else if key = "back" then
+        closePrompt()
+    else if key = "OK" then
+        closePrompt()
+        if m.promptFocus = 1 then leaveApp()
+    end if
+    return true
 end function
 
 ' The focused row in the middle of the rows, as tvOS scrolls it (anchor
@@ -3480,6 +3539,7 @@ end sub
 
 ' ChannelGuideView's confirmationDialog: three answers, up and down to choose.
 sub openPrompt()
+    m.promptKind = "season"
     m.promptFocus = 0
     m.promptOpen = true
     renderPrompt()
@@ -3510,6 +3570,7 @@ sub renderPrompt()
 end sub
 
 function promptKey(key as String) as Boolean
+    if m.promptKind = "exit" then return exitPromptKey(key)
     if key = "up" and m.promptFocus > 0 then
         m.promptFocus = m.promptFocus - 1
         renderPrompt()
