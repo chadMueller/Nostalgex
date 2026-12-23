@@ -60,6 +60,22 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Next.** Do not merge until Chad OKs this PR.
 
+## 2026-12-18 (Apple TV: the country rule and THE TELLY)
+
+**Why.** The Apple TV app ignored THE TELLY, because it did not implement the `countries` rule key the add-on requires (docs/COUNTRY-RULE.md).
+
+**Changed.**
+- `CountryRule` (Models/CountryRule.swift): the same table, name lookups and verdicts as the web engine. A gate at the top of `AppState.filterItems`, in front of editorial overrides and the manifest.
+- `ChannelConfigLoader.supportedAddOnKeys = ["countries"]`: add-ons whose `requires` is a non-empty list of known keys are merged; anything else in `addOns`, including one that does not decode, is left out without costing the file. `ChannelConfigStore.verdict` still rejects a file whose own channel list is empty, whatever its add-ons hold.
+- Items carry `countries`: Plex `Country` tags (episodes take the show's), Jellyfin and Emby `ProductionLocations` (`scanFields` gains it at the end; `scanFieldsVersion` 4 refreshes their saved libraries once). A Plex library picks the field up at its next ordinary refresh; until then films use TMDB's origin, which comes first for them anyway.
+- `MediaEnrichment.originCountries` (`origin_countries`), parsed from TMDB. Kept rows without it are read again only while a channel with a country rule is in a switched-on package, and a row read again keeps its IMDb id and OMDb fields.
+- Plain words: a "From:" line. `dependsOnEnrichment` counts the rule.
+- Package numbering: DECADES keeps 130-139, THE TELLY takes 140-149.
+
+**Proof (simulator).** `CountryRuleTests` (16): the golden table, names, cases and add-on cases, the same cases through `filterItems`, the gate in front of editorial overrides and the manifest, the bundled file merging THE TELLY, a broken add-on not costing the file, the requirement lines against the web engine's golden file, TMDB origin parsing, the snapshot round trip. The full NostalgexTests suite ran: the only failures were four tests that list packages or bundle names, updated for THE TELLY (stripe colour golden rewritten by the Swift writer: 5, the same as Android's).
+
+**Half-done.** Not run on a real Apple TV or against a real Jellyfin or Emby library.
+
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
 **Why.** Viewers on Discord asked for a British and Aussie TV bundle (Trello yNw4xl0x). No rule could tell a British show from an American one, and the country must come from the title, never from where the viewer is.

@@ -546,7 +546,8 @@ struct PlexAPIService: MediaBackend {
             audioStreamID: media?.audioStream?.id,
             hasHDR10ColorMetadata: media?.videoStream?.hasHDR10ColorMetadata,
             // Only when the season has art of its own, so the poster never asks for one that is not there.
-            parentRatingKey: ep.parentThumb == nil ? nil : ep.parentRatingKey
+            parentRatingKey: ep.parentThumb == nil ? nil : ep.parentRatingKey,
+            countries: Self.countryNames(show.Country)
         )
     }
 
@@ -561,6 +562,12 @@ struct PlexAPIService: MediaBackend {
             incompleteReads.add()   // the guide goes on without this show; the section is no longer whole
             return [] // skip shows that fail individually
         }
+    }
+
+    /// A title's `Country` tags as the server names them, nil when it lists none.
+    static func countryNames(_ tags: [PlexRawItem.Tagged]?) -> [String]? {
+        let names = (tags ?? []).map(\.tag).filter { !$0.isEmpty }
+        return names.isEmpty ? nil : names
     }
 
     func parseMovieItem(_ item: PlexRawItem, isMusicSection: Bool) -> PlexMediaItem? {
@@ -637,7 +644,8 @@ struct PlexAPIService: MediaBackend {
             audioChannelCount: media?.audioStream?.channels,
             doviCompatibilityID: media?.videoStream?.DOVIBLCompatID,
             audioStreamID: media?.audioStream?.id,
-            hasHDR10ColorMetadata: media?.videoStream?.hasHDR10ColorMetadata
+            hasHDR10ColorMetadata: media?.videoStream?.hasHDR10ColorMetadata,
+            countries: Self.countryNames(item.Country)
         )
     }
 
@@ -1972,6 +1980,8 @@ struct PlexRawItem: Decodable {
     let studio: String?
     let Genre: [Tagged]?
     let Director: [Tagged]?
+    /// Production countries ("United Kingdom"). The section listing names at most two; the country rule reads them.
+    let Country: [Tagged]?
     let Media: [PlexMedia]?
     let Guid: [GuidTag]?
     // Episode fields

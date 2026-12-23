@@ -457,7 +457,8 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             videoWidth: source?.videoWidth, videoHeight: source?.videoHeight,
             exactDurationSeconds: Self.seconds(fromTicks: ep.RunTimeTicks),
             showKey: show.Id,
-            parentRatingKey: ep.SeasonId
+            parentRatingKey: ep.SeasonId,
+            countries: show.countryNames
         )
     }
 
@@ -520,7 +521,8 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             serverID: serverID.isEmpty ? nil : serverID,
             videoBitDepth: source?.videoBitDepth,
             videoWidth: source?.videoWidth, videoHeight: source?.videoHeight,
-            exactDurationSeconds: Self.seconds(fromTicks: stack?.totalRunTimeTicks ?? item.RunTimeTicks)
+            exactDurationSeconds: Self.seconds(fromTicks: stack?.totalRunTimeTicks ?? item.RunTimeTicks),
+            countries: item.countryNames
         )
         if let stack, stack.parts.count > 1 {
             built.additionalPartKeys = Array(stack.parts.dropFirst().map(\.id))
@@ -535,7 +537,7 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
     /// certificate or a star rating (kids channels, the 9 PM hold, the `ratingMin` gate) needs
     /// them, so they are named for both (#204). The web tuner, the Roku and the Android app
     /// send the same list.
-    static let scanFields = "ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating"
+    static let scanFields = "ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations"
 
     /// The runtime in seconds, kept next to the floored minutes so the schedule can give a programme its real length.
     static func seconds(fromTicks ticks: Int64?) -> Double? {
@@ -1101,6 +1103,8 @@ struct JellyfinItem: Decodable {
     let SeasonId: String?
     let ProviderIds: [String: String]?
     let Studios: [Studio]?
+    /// Production countries ("United Kingdom"), asked for in `scanFields`. The country rule reads them.
+    let ProductionLocations: [String]?
     let MediaSources: [MediaSource]?
     let ImageTags: [String: String]?
     let UserData: UserData?
@@ -1110,11 +1114,17 @@ struct JellyfinItem: Decodable {
     enum CodingKeys: String, CodingKey {
         case Id, Name, SeriesName, Overview, ProductionYear, PremiereDate, DateCreated, ChildCount
         case OfficialRating, CommunityRating, RunTimeTicks, Genres, CollectionType, ParentIndexNumber
-        case IndexNumber, ProviderIds, Studios, MediaSources, ImageTags, UserData, SeasonId
+        case IndexNumber, ProviderIds, Studios, MediaSources, ImageTags, UserData, SeasonId, ProductionLocations
         case itemType = "Type"
     }
 
     struct Studio: Decodable { let Name: String? }
+
+    /// `ProductionLocations` as the server names them, nil when it lists none.
+    var countryNames: [String]? {
+        let names = (ProductionLocations ?? []).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return names.isEmpty ? nil : names
+    }
     struct UserData: Decodable {
         let Played: Bool?
         let PlayCount: Int?

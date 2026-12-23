@@ -62,6 +62,13 @@ extension AppState {
         return "v\(config.version), \(config.channels.count) ch, CH132=\(ch122), CH65 title rules=\(ch65Titles)"
     }
 
+    /// Whether a channel with a country rule is in a switched-on package, so enrichment reads again the kept rows
+    /// that have no origin countries (docs/COUNTRY-RULE.md, section 5). Off, nobody pays for a refetch they never see.
+    func enabledPackagesUseCountries(_ configChannels: [Channel]) -> Bool {
+        let ids = Set(bundles.filter { enabledBundleIDs.contains($0.id) }.flatMap(\.channelIDs))
+        return configChannels.contains { ids.contains($0.id) && !($0.rules?.countries ?? []).isEmpty }
+    }
+
     // MARK: - Bundle management
 
     func toggleBundle(_ bundle: ChannelBundle) {
@@ -94,6 +101,10 @@ extension AppState {
         }
 
         saveBundlePreferences(byViewer: byViewer)
+
+        // A package with a country channel switched on after this library's enrichment pass: that pass read the
+        // rows with no origin countries again only if such a channel was already on (docs/COUNTRY-RULE.md, 5).
+        refetchOriginsAfterEnableIfNeeded(newlyEnabled)
 
         // Collection category bundles: scan if enabling and no collections discovered yet
         let needsCollectionScan = discoveredCollections.isEmpty
@@ -1536,11 +1547,15 @@ extension AppState {
         let genresRequireAllLower = rules.genres?.requireAll.map { $0.lowercased() } ?? []
         let editorialOverridesLower = rules.editorialOverrides?.map { $0.lowercased() } ?? []
         let contentRatingsSet: Set<String>? = rules.contentRatings.map { Set($0) }
+        let countriesWanted = CountryRule.wanted(rules.countries)
 
         let matched = cached.compactMap { cache -> PlexMediaItem? in
             // Emby Dolby Vision profile 5: on no channel, whatever the rules say.
             if cache.leftOffChannels { return nil }
             let item = cache.item
+            // The country rule is a gate in front of every way in, the manifest and editorial overrides included.
+            if !countriesWanted.isEmpty,
+               !CountryRule.matches(item, enrichment: cache.enrichment, want: countriesWanted) { return nil }
             // Title used for matching is lowercased + has any trailing " (YYYY)"
             // suffix stripped (Plex's TMDB-Movie agent often appends release year
             // to disambiguate; rules like "Bluey" should still match "Bluey (2018)").
