@@ -276,7 +276,10 @@ class MediaBrowserLibrary(
         while (true) {
             val path = "/Items?userId=${enc(userId)}&ParentId=${enc(parentId)}&Recursive=true&IncludeItemTypes=$types" +
                 "&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations" +
-                "&StartIndex=$start&Limit=200&SortBy=SortName"
+                "&StartIndex=$start&Limit=200&SortBy=SortName" +
+                // With Jellyfin's "group movies into collections" on, a recursive Movie query returns each collection as one BoxSet
+                // row in place of its films, and only the asked type is kept below, so those films went missing (I-148). Last, as the web tuner has it.
+                "&CollapseBoxSetItems=false"
             val (status, body) = fetch.get(path)
             if (status !in 200..299) throw IllegalStateException("HTTP $status for items under $parentId")
             val d = body as? JsonObject ?: JsonObject(emptyMap())

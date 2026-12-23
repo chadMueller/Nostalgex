@@ -3,6 +3,66 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-23 (web tuner and Docker 1.0.26 prepared)
+
+**Changed.** `package.json` `tunerVersion` is 1.0.26 and the README headings and Latest line follow it, which `npm run readme:check` requires. `content/changelog.json` has the web 1.0.26 entry with `released: false`. The release carries what has been on main since 1.0.25 (THE TELLY and the country rule, the franchise 12 hour rule and sticky numbers, the can't reach your server screen, the named collections stripe) and the three changes above: Plex `subtitles=none`, Jellyfin `CollapseBoxSetItems=false`, the nginx docs.
+
+**State.** On main through one PR. The `tuner-v1.0.26` tag and the image come after it.
+
+## 2026-12-23 (web tuner: Jellyfin "Group movies into collections" no longer hides films, I-148)
+
+**Why.** With that Jellyfin setting on, a recursive read of a movie library answers with the collection in place of its films. On a Jellyfin 12.2 lab server the scan got 3 of 8 films plus 2 collection rows, and the collection rows are dropped because they are not films. The Apple TV fix, which asks for the films, had the scan return 8 of 8; results with grouping off are unchanged.
+
+**Changed.**
+- `plex-tuner.html`: the Jellyfin library scan's item read adds `CollapseBoxSetItems=false`. The Docker image runs the same page, so it gets the same change.
+- `scripts/nostalgex-jellyfin-library-smoke.mjs`: checks every item read of the scan carries the parameter. It fails without the change.
+
+**State.** In web and Docker 1.0.26. Not measured here against a server; the Apple TV measurement is the proof.
+
+## 2026-12-23 (self-host docs: nginx in front of the container)
+
+**Why.** A self-hosting user reported that behind nginx the page "just states connect with Plex" and the button does nothing, though it works at `192.168.x.x:8080`. Run against the 1.0.25 image behind nginx, at the root and under `/nostalgex/`, over http and https, with and without `Access-Control-Allow-*` lines: the page, sign-in and Jellyfin flow work in all of them, so CORS lines are not the cause. What does break: a bare `/nostalgex` (no trailing slash) loads the page with every script and style 404 (the buttons show and do nothing), and over https a plain http Jellyfin address is blocked by the browser. A new address also starts at the connect screen, because the saved login is per origin.
+
+**Changed.**
+- `README.md` and `self-host.html`: a tested nginx block for the root and for a subpath, the trailing slash and redirect, and a note that sign-in is per address.
+
+**State.** Docs only, no code change.
+## 2026-12-23 (Roku: Jellyfin collections no longer hide movies, I-148)
+
+**Why.** With Jellyfin's "Group movies into collections" on, a recursive item read answers each collection as one BoxSet row in place of its films. The scan keeps only the types it asked for (`NxMbAskedOnly`), so it dropped the BoxSet row and every film in a collection with it. The Apple TV and the web tuner proved the fix on a lab Jellyfin 12.2 (8 films, 5 in two collections): 3 films and 2 BoxSets before, 8 films after, and 8 with grouping off either way. Emby has no such setting.
+
+**Changed.** `NxMbItemsPath` (`source/mediabrowser/MediaBrowserLibrary.brs`) ends `&SortBy=SortName&CollapseBoxSetItems=false`, the web tuner's request, for every item read (movies, shows, episodes, every page). `tests/MediaBrowserTests.brs` checks that the scan's reads carry it.
+
+**Half-done.** The `mediabrowser` request vector is generated from `plex-tuner.html`; it goes in the same PR as the web change (#389), so it passes there. Not run on the lab Jellyfin from the Roku code, and not on a stick (the TV pause stands). A library saved before this fix keeps its missing films until its next scan.
+
+## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
+
+**Why.** PR #373 conflicted with main on `docs/DEVLOG.md`. Android release 18 is live on Google Play, so the post's open beta lines were stale.
+
+**Changed.**
+- Merged `origin/main` into `cursor/blog-refresh-jellyfin-tv-guide-own-library-29da`, including after PR #377. Kept main's newer DEVLOG entries (hero button, Android launch copy, Android off Beta, and the apple-tv-channel-surfing-apps refresh) and sitemap URLs. Kept this branch's 2026-12-14 lastmod on `/blog/jellyfin-tv-guide-own-library`.
+- `content/blog/jellyfin-tv-guide-own-library.md`: Android TV is named as live on Google Play (release 18), not open beta, in the answer box, the Android TV H2, and the FAQ.
+- `npm run blog:render` set `/blog/jellyfin-tv-guide-own-library` lastmod to 2026-12-14, `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18, and `/blog` lastmod to 2026-12-18. Block order is unchanged.
+
+**Half-done.** Same as the refresh entry below: not opened against the production URL.
+
+**Next.** Do not merge from this branch.
+
+## 2026-12-21 (site: hero web tuner button fits the split hero)
+
+**Why.** Cursor Bugbot flagged that the "Play on the Web Tuner" button, now beside the Android button, ran out of the copy column and crossed the hero divider when the hero is split in two columns. Measured on the live page: at 1025px and 1050px the button's right edge sat past the divider (518px against 501 and 513). Phones, 768 and 1024 (one column) were fine.
+
+**Changed.** `styles.css`: from 1025px to 1180px the web tuner button goes back to its own row under Android. Everywhere else the layout is as before. Checked at 320, 360, 390, 768, 1024, 1025 to 1181, 1200, 1280 and 1440: no button or sticker past the copy column, no page overflow.
+## 2026-12-21 (web tuner: stop Plex burning in subtitles nobody asked for, #382)
+
+**Why.** The tuner's Plex HLS URL left the `subtitles` parameter out unless the viewer had picked a subtitle. Left out, Plex uses the account's own subtitle setting, so an account with subtitles always on, or a title with a forced or ASS track, got a subtitle burned into the picture. Measured on a Plex server with The Princess Switch 3 and Man Vs Bee Chapter 1: the URL the tuner built before gave burn on the English ASS track, the same URL with `subtitles=none` gave ignore. The browser transcodes these titles anyway, so the harm was a subtitle on screen that nobody picked.
+
+**Changed.**
+- `plex-tuner.html`: new `plexSubtitleQuery()` builds the subtitle part of the Plex HLS transcode URL. A subtitle picked from inside the file still sends `subtitles=burn&subtitleStreamID=N`, unchanged. Everything else, including a subtitle file the page draws itself, now sends `subtitles=none`. The Docker image runs the same page, so it gets the same change.
+- `scripts/web-tuner-player-smoke.mjs`: checks the helper returns `none` with no pick and for a page-drawn subtitle, and `burn` plus the stream id for an embedded pick, and that the URL builder uses it.
+
+**State.** In web and Docker 1.0.26. Same fix as the Apple TV one for the same issue.
+
 ## 2026-12-21 (roku: SUBTITLES OFF asks Plex for no subtitles, #382)
 
 **Why.** The Roku's Plex server stream always sent `subtitles=auto`, so the Plex account's subtitle choice decided the track, whatever SUBTITLES said. Plex 1.43.6 burns ASS subtitles into the picture, as it does PGS and VobSub, and re-encodes the video to do it: a Family Guy episode with English ASS tracks, on an account set to always show subtitles, ran at 0.7x real time and the picture went black twice. A burned-in track is part of the picture, so OFF could not hide it.
@@ -27,6 +87,50 @@ Commits carry the detail of *what*; this carries the *why*.
 - `index.html` and `styles.css`: the home hero gets an "Android TV app" button (links to `/android`, same outline style as Roku) with the New sticker, and the Roku hero button loses its sticker. The hero buttons now sit Apple TV and Roku on the first row, Android TV and the web tuner on the second, and stack to one column on phones. The row gap is a little taller so the sticker clears the button above.
 - `content/changelog.json`: "bundle list" instead of "package list" in the Android release 18 entry (the Android app calls it CHANNEL BUNDLES), re-rendered into the home page.
 
+## 2026-12-23 (Android: Jellyfin collections no longer hide movies, I-148)
+
+**Shipped.** On main with the web 1.0.26 PR (#389); not in a store build yet.
+
+**Why.** With Jellyfin's "group movies into collections" on, a recursive Movie scan gets each collection back as one BoxSet row instead of the films inside it, and the scan keeps only the types it asked for, so every film in a collection went missing. The Apple TV agent proved it on a lab Jellyfin 12.2 (3 of 8 films plus 2 BoxSets with grouping on, 8 of 8 with `CollapseBoxSetItems=false`, 8 either way with grouping off). Emby is not affected.
+
+**Changed.** `MediaBrowserLibrary.fetchItems` sends `&CollapseBoxSetItems=false` on every library scan page. It goes last, after SortBy, as the web tuner's request has it. `MediaBrowserScanTest` asserts it on every scan request, and the request set is compared with the web tuner's vector as is.
+
+## 2026-12-21 (Android: no subtitle burn-in on the Plex server stream, #382)
+
+**Shipped.** On main with the web 1.0.26 PR (#389); not in a store build yet.
+
+**Why.** A Plex server stream with no `subtitles` param uses the account's default, and with a selected ASS or SRT track that default burns the subtitle into the picture, so a video copy becomes a re-encode. Measured on the decision endpoint with the request the app sends: left out, `auto` and `none` all burned (The Princess Switch 3, Man Vs Bee Chapter 1, and an SRT on another title). Plex's profile for the `Android` platform forces the burn-in and ignores `none`; the `tvOS`, `Web` and `Roku` platforms honour it.
+
+**Changed.** `PlexServerStream.params` (engine, with `PlexServerStreamTest`) builds the request's query, and `Playback` uses it: the platform goes out as `android` (not a name Plex's Android profile matches) and `subtitles=none` is added. On 14 titles of mixed codecs the video and audio decisions were the same as with `Android`; only the subtitle handling differs. The decision for the exact new request: Princess Switch 3 copies the video and ignores the subtitle; Man Vs Bee ignores it and copies the video. `PlexClient.headers` and the watch reporter still say `Android`; they do not touch the transcode decision.
+
+**Trade.** The subtitles Plex burned in before no longer show on the server stream (forced tracks included) until subtitles are built properly (N-110). Direct play is unchanged.
+
+**Proof.** `PlexServerStreamTest` (platform, `subtitles=none`, the rest of the request and its order, no token when there is none) and the touched engine and app tests pass.
+
+## 2026-12-17 (Android: Up inside the panel's lists)
+
+**Shipped.** Nowhere yet. Branch `android/panel-list-up`, one commit on top of `android/r8-shrink`; not in a store build or on origin.
+
+**Why.** A Google TV user could not move Up inside the Down panel's lists once a non-default option was saved, and it survived restarting the app and clearing the cache; only changing the setting back from main Settings cleared it. The panel's key handler took the Up key in every state: with a list open it skipped the close-the-panel step but still reported the key as handled, so focus never moved above the row the list opened on (the saved option). At the default option (the first row) nothing is above it, which is why it only showed with a saved value. Release 17 and 18 have the same panel code. The Apple TV's rule is that Up closes the panel only from the top row of a column and never from a list, and that inside a list Up moves between its rows; Android now does the same.
+
+**Changed.** `NowPlayingPanelKeys` (engine, with `NowPlayingPanelKeysTest`) holds the rule; `NowPlayingPanel` no longer takes Up while a list is open. A language list also opens on its first row when the saved language is not one of the presets (before, no row held focus and nothing showed it).
+
+**Checked.** Emulator: Up and Down inside the subtitle language, stream quality and sleep timer lists with saved values at the first, middle and last row and with a running timer, a saved language outside the presets, and Up through the plain panel rows up to the panel closing from the top row. Not checked on a Google TV.
+
+## 2026-12-15 (Android: R8 on for the release build, N-108)
+
+**Shipped.** Nowhere yet. Branch `android/r8-shrink`, one commit on top of release 18 (`94c69e87`); not in a store build or on origin. origin/main has no Android commits that 18 lacks.
+
+**Why.** Play's rule from Feb 15, 2027: an app with over 10 MB of DEX must reach 25% coverage on each of optimization, shrinking and obfuscation or its visibility and publishing can be limited (all form factors). Release 18's DEX was 31,223,788 bytes in three files, `isMinifyEnabled = false`. It also clears the "no deobfuscation file" warning Play has shown on every upload.
+
+**Changed.** `app/build.gradle.kts`: the release build type turns on `isMinifyEnabled` and `isShrinkResources` with `proguard-android-optimize.txt`. `app/proguard-rules.pro` has one rule, `-keep class * extends androidx.room.RoomDatabase { <init>(); }`: WorkManager builds its Room database by reflection (`WorkDatabase_Impl.<init>`), and the first minified build died at launch without it (`NoSuchMethodException` in `InitializationProvider`). Nothing else needed a rule: saved data uses string constants (SharedPreferences keys, enum ids, and the literal property names of the `@Serializable` models), there is no reflection, JNI, WebView or JS bridge, the manifest components are kept by AGP, and the library consumer rules (kotlinx-serialization, media3, compose, work) came through. The mapping file rides inside the bundle (`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, equal to `mapping.txt`); `~/.config/nostalgex/build-android-aab.sh` now refuses a build where it is missing and keeps a copy beside the AAB (`nostalgex-android-NAME-CODE.mapping.txt`, not committed).
+
+**Numbers.** DEX 31,223,788 bytes in 3 files to 4,887,716 in 1 (84% smaller), so it is also under the 10 MB line. 23,041 classes to 4,883. APK 37.3 MB to 10.6 MB; the debug-signed bundle is 12.7 MB (release 18's was 17.2 MB). The bundle's `r8.json` (the metadata Play reads) says noObfuscationPercentage 1.84, noOptimizationPercentage 2.57, noShrinkingPercentage 1.90, which is about 98% covered on each. The official figures are only in Play's App bundle explorer after an upload. The Supabase URL, anon key and relay URL are still in the dex.
+
+**Checked.** Headless Android TV emulator (API 36, 1080p), the minified release APK: upgrade install over the release 18 build with its data (still signed in, library and guide back, CC on, subtitle language ES, Spanish captions drawing, Retro and the sleep timer picker working), then clean installs on stand-in Plex (local server), Jellyfin and Emby servers: sign-in, library scan, guide, channel change, full-screen playback, subtitles and the language picker, Settings pages, process kill and relaunch (session and settings back), the home screen row. Logcat from the app clean of ClassNotFound, NoSuchMethod, NoSuchField, serialization and missing-class errors. Engine 722 and app 55 tests, 0 failures; lint release no errors; no engine change, so no vector moved. Not tested: a real Plex, Jellyfin or Emby server, the real Supabase and relay, the weather relay, 4K HDR or DTS passthrough, and the Google TV itself.
+
+**Left alone.** The home row's logs show the launcher failing to load a poster URI with an old resource id after an update (`android.resource://.../2131099730`); it fails the same on the release 18 build, so it is not R8, and the tiles show the card on the emulator.
+
 ## 2026-12-21 (site: Android TV is on Google Play, off Beta)
 
 **Shipped.** Android release 18 (1.0.0, versionCode 18) is live in production on Google Play. It is the Android app's first production release; until now it was an open beta. Tag `android-v1.0.0-18` on `94c69e87` (lightweight, a GitHub release that is not marked Latest). The code came to main in #383.
@@ -42,6 +146,18 @@ Commits carry the detail of *what*; this carries the *why*.
 **Checked.** The generators, `npm run build` and the repo checks. The tuner pages and the Docker output are unchanged.
 
 **Not claimed.** The ON NOW home row stays off the site, because it did not show on a real Google TV. The Play release notes for release 17 and 18 still mention it.
+
+## 2026-12-18 (blog: refresh apple tv channel surfing apps)
+
+**Why.** Light refresh of the live post at `/blog/apple-tv-channel-surfing-apps`. Same slug, same URL: a refresh, not a second post. Chad approved the draft on Dec 7 2026.
+
+**Changed.**
+- `content/blog/apple-tv-channel-surfing-apps.md` replaced with the approved draft. Structure, title, seo_title, description and headings unchanged. Check dates moved to December 7, 2026. Nostalgex other screens now name Roku, Android TV and Google TV on Google Play (release 18) and the web tuner. Bunny Ears TV compatibility line updated. Stale SCREAM "this month" paragraph replaced with the seasonal bundles sentence. Internal links carry `utm_campaign=channel_surfing_refresh`. `date` stays 2026-10-20; `updated: 2026-12-18` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. After Android release 18 went live, the table, the other-screens paragraph and the FAQ drop "open beta" and say live on Google Play (release 18).
+- `npm run blog:render` set `/blog/apple-tv-channel-surfing-apps` lastmod to 2026-12-18 and `/blog` lastmod to 2026-12-18. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until Chad OKs this PR.
 
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
@@ -87,6 +203,18 @@ Commits carry the detail of *what*; this carries the *why*.
 - The saved library format stays 11. A library saved today lacks `countries` until its next scan.
 - Plex lists at most 2 countries per title.
 - `scripts/sca.sh` not run (needs Java).
+
+## 2026-12-14 (blog: refresh jellyfin tv guide own library)
+
+**Why.** The live post at `/blog/jellyfin-tv-guide-own-library` still used a generic "Jellyfin TV Guide for Your Own Library" snippet and spoke only to Apple TV plus a short browser catch. The refresh is how to get a TV guide for your own library on Apple TV, Roku and Android TV. Same slug, same URL: a refresh, not a second post.
+
+**Changed.**
+- `content/blog/jellyfin-tv-guide-own-library.md` replaced with the approved draft. New title ("How to Get a Jellyfin TV Guide for Your Own Library on Apple TV, Roku and Android TV"), seo_title ("How to Get a Jellyfin TV Guide for Your Library") and description. Answer box rewritten to lead with the app route. Apple TV H2 retitled as how to get a TV guide. New H2s for Roku, Android TV or Google TV, and the web tuner (the old "Can I use it in a web browser?" H2 is gone). Tunarr vs ErsatzTV link updated to the vs title. SCREAM "this month" paragraph removed. Tracked UTMs (`utm_campaign=jellyfin_tv_guide_refresh`). FAQ gains the how-to question at the top; plugin, web tuner and NostalgiaTV answers name Roku, Android TV and Docker. NostalgiaTV "as of" date is December 2026. `date` stays 2026-10-19; `updated: 2026-12-14` so JSON-LD `dateModified` and sitemap lastmod follow. Existing R2 images kept; none added. Copy was not rewritten. Android TV wording on this branch now matches the live Google Play release (release 18); see the 2026-12-22 entry above.
+- `npm run blog:render` set `/blog/jellyfin-tv-guide-own-library` lastmod to 2026-12-14 and `/blog` lastmod to 2026-12-14. Block order is unchanged.
+
+**Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
+
+**Next.** Do not merge until the parent OKs this PR.
 
 ## 2026-12-13 (Android: the TV banner and icon Google flagged on release 17)
 
