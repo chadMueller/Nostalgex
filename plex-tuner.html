@@ -12879,7 +12879,10 @@
         + `&ParentId=${encodeURIComponent(parentId)}&Recursive=true`
         + `&IncludeItemTypes=${includeItemTypes}`
         + `&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations`
-        + `&StartIndex=${start}&Limit=${ITEM_PAGE}&SortBy=SortName`;
+        + `&StartIndex=${start}&Limit=${ITEM_PAGE}&SortBy=SortName`
+        // With "Group movies into collections" on, Jellyfin answers a recursive read with the collection in place of its
+        // films, so 3 of 8 films and 2 BoxSets came back and the BoxSet rows were dropped (I-148). Ask for the films.
+        + `&CollapseBoxSetItems=false`;
       // One page: { items, total }, or { thrown } / { status } for a page that did not come. Never rejects.
       const getPage = async (start) => {
         let r, d;
