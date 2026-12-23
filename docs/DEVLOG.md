@@ -66,6 +66,50 @@ Commits carry the detail of *what*; this carries the *why*.
 - `index.html` and `styles.css`: the home hero gets an "Android TV app" button (links to `/android`, same outline style as Roku) with the New sticker, and the Roku hero button loses its sticker. The hero buttons now sit Apple TV and Roku on the first row, Android TV and the web tuner on the second, and stack to one column on phones. The row gap is a little taller so the sticker clears the button above.
 - `content/changelog.json`: "bundle list" instead of "package list" in the Android release 18 entry (the Android app calls it CHANNEL BUNDLES), re-rendered into the home page.
 
+## 2026-12-23 (Android: Jellyfin collections no longer hide movies, I-148)
+
+**Shipped.** Nowhere yet. Branch `android/country-rule`; not in a store build or on origin.
+
+**Why.** With Jellyfin's "group movies into collections" on, a recursive Movie scan gets each collection back as one BoxSet row instead of the films inside it, and the scan keeps only the types it asked for, so every film in a collection went missing. The Apple TV agent proved it on a lab Jellyfin 12.2 (3 of 8 films plus 2 BoxSets with grouping on, 8 of 8 with `CollapseBoxSetItems=false`, 8 either way with grouping off). Emby is not affected.
+
+**Changed.** `MediaBrowserLibrary.fetchItems` sends `&CollapseBoxSetItems=false` on every library scan page. `MediaBrowserScanTest` asserts it on every scan request, and compares the request set with the web tuner's vector without that param, since the web's scan does not send it yet.
+
+## 2026-12-21 (Android: no subtitle burn-in on the Plex server stream, #382)
+
+**Shipped.** Nowhere yet. Branch `android/country-rule`; not in a store build or on origin.
+
+**Why.** A Plex server stream with no `subtitles` param uses the account's default, and with a selected ASS or SRT track that default burns the subtitle into the picture, so a video copy becomes a re-encode. Measured on the decision endpoint with the request the app sends: left out, `auto` and `none` all burned (The Princess Switch 3, Man Vs Bee Chapter 1, and an SRT on another title). Plex's profile for the `Android` platform forces the burn-in and ignores `none`; the `tvOS`, `Web` and `Roku` platforms honour it.
+
+**Changed.** `PlexServerStream.params` (engine, with `PlexServerStreamTest`) builds the request's query, and `Playback` uses it: the platform goes out as `android` (not a name Plex's Android profile matches) and `subtitles=none` is added. On 14 titles of mixed codecs the video and audio decisions were the same as with `Android`; only the subtitle handling differs. The decision for the exact new request: Princess Switch 3 copies the video and ignores the subtitle; Man Vs Bee ignores it and copies the video. `PlexClient.headers` and the watch reporter still say `Android`; they do not touch the transcode decision.
+
+**Trade.** The subtitles Plex burned in before no longer show on the server stream (forced tracks included) until subtitles are built properly (N-110). Direct play is unchanged.
+
+**Proof.** `PlexServerStreamTest` (platform, `subtitles=none`, the rest of the request and its order, no token when there is none) and the touched engine and app tests pass.
+
+## 2026-12-17 (Android: Up inside the panel's lists)
+
+**Shipped.** Nowhere yet. Branch `android/panel-list-up`, one commit on top of `android/r8-shrink`; not in a store build or on origin.
+
+**Why.** A Google TV user could not move Up inside the Down panel's lists once a non-default option was saved, and it survived restarting the app and clearing the cache; only changing the setting back from main Settings cleared it. The panel's key handler took the Up key in every state: with a list open it skipped the close-the-panel step but still reported the key as handled, so focus never moved above the row the list opened on (the saved option). At the default option (the first row) nothing is above it, which is why it only showed with a saved value. Release 17 and 18 have the same panel code. The Apple TV's rule is that Up closes the panel only from the top row of a column and never from a list, and that inside a list Up moves between its rows; Android now does the same.
+
+**Changed.** `NowPlayingPanelKeys` (engine, with `NowPlayingPanelKeysTest`) holds the rule; `NowPlayingPanel` no longer takes Up while a list is open. A language list also opens on its first row when the saved language is not one of the presets (before, no row held focus and nothing showed it).
+
+**Checked.** Emulator: Up and Down inside the subtitle language, stream quality and sleep timer lists with saved values at the first, middle and last row and with a running timer, a saved language outside the presets, and Up through the plain panel rows up to the panel closing from the top row. Not checked on a Google TV.
+
+## 2026-12-15 (Android: R8 on for the release build, N-108)
+
+**Shipped.** Nowhere yet. Branch `android/r8-shrink`, one commit on top of release 18 (`94c69e87`); not in a store build or on origin. origin/main has no Android commits that 18 lacks.
+
+**Why.** Play's rule from Feb 15, 2027: an app with over 10 MB of DEX must reach 25% coverage on each of optimization, shrinking and obfuscation or its visibility and publishing can be limited (all form factors). Release 18's DEX was 31,223,788 bytes in three files, `isMinifyEnabled = false`. It also clears the "no deobfuscation file" warning Play has shown on every upload.
+
+**Changed.** `app/build.gradle.kts`: the release build type turns on `isMinifyEnabled` and `isShrinkResources` with `proguard-android-optimize.txt`. `app/proguard-rules.pro` has one rule, `-keep class * extends androidx.room.RoomDatabase { <init>(); }`: WorkManager builds its Room database by reflection (`WorkDatabase_Impl.<init>`), and the first minified build died at launch without it (`NoSuchMethodException` in `InitializationProvider`). Nothing else needed a rule: saved data uses string constants (SharedPreferences keys, enum ids, and the literal property names of the `@Serializable` models), there is no reflection, JNI, WebView or JS bridge, the manifest components are kept by AGP, and the library consumer rules (kotlinx-serialization, media3, compose, work) came through. The mapping file rides inside the bundle (`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, equal to `mapping.txt`); `~/.config/nostalgex/build-android-aab.sh` now refuses a build where it is missing and keeps a copy beside the AAB (`nostalgex-android-NAME-CODE.mapping.txt`, not committed).
+
+**Numbers.** DEX 31,223,788 bytes in 3 files to 4,887,716 in 1 (84% smaller), so it is also under the 10 MB line. 23,041 classes to 4,883. APK 37.3 MB to 10.6 MB; the debug-signed bundle is 12.7 MB (release 18's was 17.2 MB). The bundle's `r8.json` (the metadata Play reads) says noObfuscationPercentage 1.84, noOptimizationPercentage 2.57, noShrinkingPercentage 1.90, which is about 98% covered on each. The official figures are only in Play's App bundle explorer after an upload. The Supabase URL, anon key and relay URL are still in the dex.
+
+**Checked.** Headless Android TV emulator (API 36, 1080p), the minified release APK: upgrade install over the release 18 build with its data (still signed in, library and guide back, CC on, subtitle language ES, Spanish captions drawing, Retro and the sleep timer picker working), then clean installs on stand-in Plex (local server), Jellyfin and Emby servers: sign-in, library scan, guide, channel change, full-screen playback, subtitles and the language picker, Settings pages, process kill and relaunch (session and settings back), the home screen row. Logcat from the app clean of ClassNotFound, NoSuchMethod, NoSuchField, serialization and missing-class errors. Engine 722 and app 55 tests, 0 failures; lint release no errors; no engine change, so no vector moved. Not tested: a real Plex, Jellyfin or Emby server, the real Supabase and relay, the weather relay, 4K HDR or DTS passthrough, and the Google TV itself.
+
+**Left alone.** The home row's logs show the launcher failing to load a poster URI with an old resource id after an update (`android.resource://.../2131099730`); it fails the same on the release 18 build, so it is not R8, and the tiles show the card on the emulator.
+
 ## 2026-12-21 (site: Android TV is on Google Play, off Beta)
 
 **Shipped.** Android release 18 (1.0.0, versionCode 18) is live in production on Google Play. It is the Android app's first production release; until now it was an open beta. Tag `android-v1.0.0-18` on `94c69e87` (lightweight, a GitHub release that is not marked Latest). The code came to main in #383.
