@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Stops a Plex transcode when the channel moves on, as upstream's
-     stopActiveTranscode does; best effort. The token is read from the
+     stopActiveTranscode does; best effort. With decisionUrl, then asks
+     Plex's /decision for the stream that replaces it (#382). The token is read from the
      registry here, never passed on a field. -->
 <component name="PlexStopTask" extends="Task">
   <interface>
     <field id="stopUrl" type="string" />
     <field id="serverIndex" type="integer" />
+    <field id="decisionUrl" type="string" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/util/Values.brs" />
   <script type="text/brightscript" uri="pkg:/source/util/StreamQuality.brs" />

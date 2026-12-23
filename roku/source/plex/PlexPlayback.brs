@@ -67,6 +67,8 @@ function NxPlexStreamContent(b as Object, offsetSec as LongInteger, rung = "auto
     quality = NxSqCurrent()
     if direct then direct = NxSqDirectPlayAllowed("plex", quality, b.bitrate, NxSqIsLocalHost(NxUrlHost(base)))
     if rung <> "auto" then direct = false
+    ' What the server stream asked Plex for, "auto" or "none"; invalid on a direct play.
+    subtitles = invalid
 
     if direct then
         rung = "direct"
@@ -88,7 +90,8 @@ function NxPlexStreamContent(b as Object, offsetSec as LongInteger, rung = "auto
         ' upstream's tvOS app asks (subtitles=auto). Without the target, Plex
         ' burns in a file's default subtitles and re-encodes the video to do it.
         ' Plex offers the one track that this Plex account has selected for the
-        ' file; image subtitles (PGS, VobSub) are still burned in.
+        ' file; image subtitles (PGS, VobSub) and ASS are still burned in. With
+        ' SUBTITLES off the app asks for none (NxPlexSubtitlesParam).
         extra = "add-transcode-target(type=subtitleProfile&context=streaming&protocol=hls&container=webvtt&subtitleCodec=webvtt)"
         if profile = "hevc" then
             extra = extra + "+add-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&videoCodec=hevc)"
@@ -99,7 +102,8 @@ function NxPlexStreamContent(b as Object, offsetSec as LongInteger, rung = "auto
         ac3 = NxDecodeAnswer(info.CanDecodeAudio({ Codec: "ac3" }))
         eac3 = NxDecodeAnswer(info.CanDecodeAudio({ Codec: "eac3" }))
         extra = extra + NxPlexAudioExtra(ac3, eac3)
-        q = q + "&subtitles=auto"
+        subtitles = NxPlexSubtitlesParam(NxSubtitleSettings())
+        q = q + "&subtitles=" + subtitles
         if rung <> "capped" then rung = "server"
         q = q + NxPlexRungQuery(rung)
         ' The level's ceiling; the 1080p rung keeps its own (NxSqPlexQuery).
@@ -117,7 +121,30 @@ function NxPlexStreamContent(b as Object, offsetSec as LongInteger, rung = "auto
         content.PlayStart = offsetSec
         stopUrl = base + "/video/:/transcode/universal/stop?session=" + session
     end if
-    return { content: content, stopUrl: stopUrl, route: route, rung: rung }
+    return { content: content, stopUrl: stopUrl, route: route, rung: rung, subtitles: subtitles }
+end function
+
+' The `subtitles` a Plex server stream asks for (#382): "none" when SUBTITLES
+' is off (neither ALWAYS nor FOREIGN AUDIO), else "auto". `subs` is
+' NxSubtitleSettings(). With "auto" Plex sends the track this Plex account has
+' selected for the file, and burns into the picture one it can't send as text,
+' which the app then can't hide. Measured on a Plex 1.43.6 server (2026-12-20):
+' an episode with English ASS tracks and an account set to always show
+' subtitles got a burn-in and a video re-encode at 0.7x real time with "auto",
+' and its video copied with "none". FOREIGN AUDIO asks for "auto": whether the
+' audio is foreign is known only once the player lists the tracks, because a
+' Plex scan's lists carry no streams (allLeaves never does, and a movie page
+' with includeElements=Stream was twice the bytes and 5x the time).
+function NxPlexSubtitlesParam(subs as Object) as String
+    if subs.always or subs.foreign then return "auto"
+    return "none"
+end function
+
+' A server stream's address (NxPlexStreamContent) as the same request to
+' Plex's /decision, which makes a new decision for the session without
+' starting a transcode (resubtitle).
+function NxPlexDecisionUrl(startUrl as String) as String
+    return startUrl.Replace("/video/:/transcode/universal/start.m3u8?", "/video/:/transcode/universal/decision?")
 end function
 
 ' The server stream's audio, as upstream's Plex client profile keeps AC3 and

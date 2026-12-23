@@ -1141,9 +1141,17 @@ at `6f05937` with 5,363 items on one server:
   Plex offers only the track the Plex account has selected for the file. It
   ignores `subtitleStreamID` on the request, and choosing a track is a PUT to
   `/library/parts` that changes the account's selection, so the app doesn't.
-  Image subtitles (PGS, VobSub) are still burned in. `/library/streams/<id>`
-  serves external subtitle files only (501 for embedded ones), and
-  direct-played files get no subtitles.
+  Image subtitles (PGS, VobSub) are still burned in, and so is ASS on Plex
+  1.43.6, with the video re-encoded (0.7x real time on a NAS, #382). So with
+  SUBTITLES off (neither ALWAYS nor FOREIGN AUDIO) the app asks for
+  `subtitles=none`. A change between off and on restarts the airing where
+  it was. Plex keeps a session's stream choices across a restart, and
+  refuses a new session for a file it has just stopped (400), so the app asks
+  `/video/:/transcode/universal/decision` with the new request between the
+  stop and the start, which Plex then follows.
+  FOREIGN AUDIO still asks for `auto`: a scan's lists carry no audio language.
+  `/library/streams/<id>` serves external subtitle files only (501 for
+  embedded ones), and direct-played files get no subtitles.
 - Roku draws subtitles only while the TV-wide caption mode is On. The app
   turns it on while they show and puts it back after, saving the old value
   (`captionModeBefore`) so a launch after leaving with Home restores it.

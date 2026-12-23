@@ -63,6 +63,20 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **State.** In web and Docker 1.0.26. Same fix as the Apple TV one for the same issue.
 
+## 2026-12-21 (roku: SUBTITLES OFF asks Plex for no subtitles, #382)
+
+**Why.** The Roku's Plex server stream always sent `subtitles=auto`, so the Plex account's subtitle choice decided the track, whatever SUBTITLES said. Plex 1.43.6 burns ASS subtitles into the picture, as it does PGS and VobSub, and re-encodes the video to do it: a Family Guy episode with English ASS tracks, on an account set to always show subtitles, ran at 0.7x real time and the picture went black twice. A burned-in track is part of the picture, so OFF could not hide it.
+
+**Changed.**
+- `source/plex/PlexPlayback.brs`: `NxPlexSubtitlesParam` sends `subtitles=none` when SUBTITLES is OFF, and `auto` for ALWAYS and FOREIGN AUDIO as before. FOREIGN AUDIO stays `auto` because the app learns the audio language only once the player lists the tracks: Plex's `allLeaves` carries no streams even when asked, and a movie page with `includeElements=Stream` was twice the bytes and about 5x the time (489 KB in 0.22 s against 1.0 MB in 1.08 s for 200 movies).
+- `components/GuideView.brs`: a change between off and on while a Plex server stream plays (Settings, or CC and AUTO SUBTITLES on the Now Playing panel) restarts the same airing where it was (`resubtitle`, as `stepDown` restarts one), rather than waiting for the next programme. CC is offered on every Plex server stream, since a burned-in track lists no track to the player.
+- `components/PlexStopTask.*`: for that restart, the stop is followed by `/video/:/transcode/universal/decision` with the new request. Measured on Plex 1.43.6: the same session restarted with `none` still burned in (Plex kept its stream choices), and a new session identifier for the file just stopped got HTTP 400 ("session lacking decision"). With the decision first, the video was copied for `none` under either identifier, and `none` back to `auto` (same identifier) burned in again.
+- `docs/PORTING.md` and the comment in `NxPlexStreamContent`: ASS is burned in too.
+
+**Checked.** On a 55R617 (Roku OS 16.0.4) against Plex 1.43.6, with Family Guy S9E7 (HEVC Main 10, E-AC-3 5.1, two English ASS tracks): OFF gave `subtitles=none` and the video and audio copied; CC on restarted at 44 s with `auto` and the video re-encoded; CC off restarted at 86 s with `none` and the video copied; AUTO SUBTITLES on restarted at 139 s with `auto`. Each restart's decision answered 200. A channel change afterwards played as before. `tests/run.sh` ends in ALL TESTS PASSED.
+
+**Not covered.** Fix 2 of #382 (ASS sent as text with SUBTITLES on) is left for now, as asked. The Apple TV side is Chad's. Jellyfin and Emby are unchanged.
+
 ## 2026-12-21 (site: Android launch copy tweaks)
 
 **Why.** The launch copy for Android release 18 came back with a few small site fixes. Chad asked for the hero button on top of these.
