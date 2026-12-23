@@ -3,6 +3,15 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-23 (self-host docs: nginx in front of the container)
+
+**Why.** A self-hosting user reported that behind nginx the page "just states connect with Plex" and the button does nothing, though it works at `192.168.x.x:8080`. Run against the 1.0.25 image behind nginx, at the root and under `/nostalgex/`, over http and https, with and without `Access-Control-Allow-*` lines: the page, sign-in and Jellyfin flow work in all of them, so CORS lines are not the cause. What does break: a bare `/nostalgex` (no trailing slash) loads the page with every script and style 404 (the buttons show and do nothing), and over https a plain http Jellyfin address is blocked by the browser. A new address also starts at the connect screen, because the saved login is per origin.
+
+**Changed.**
+- `README.md` and `self-host.html`: a tested nginx block for the root and for a subpath, the trailing slash and redirect, and a note that sign-in is per address.
+
+**State.** On branch `web/nginx-proxy`, not merged. Docs only, no code change.
+
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
 **Why.** PR #373 conflicted with main on `docs/DEVLOG.md`. Android release 18 is live on Google Play, so the post's open beta lines were stale.

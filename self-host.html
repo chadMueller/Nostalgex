@@ -438,6 +438,28 @@ docker run -d --name nostalgex -p 8080:8080 nostalgex</code></pre>
     <p>This is the one that catches people. If you put the tuner behind https at <code>https://nostalgex.mydomain.com</code> and your Jellyfin is still plain http, the browser blocks Jellyfin again, for exactly the reason you installed the container to avoid.</p>
     <p>Serve the tuner and your media server the same way. Both on plain http inside your network is the simple setup and the one this is built for. If you want https, put both behind it.</p>
 
+    <h3 id="nginx">Putting nginx in front of it</h3>
+    <p>The tuner is plain static files, so a proxy needs no CORS headers, no websocket or upgrade headers and no special timeouts. Adding <code>Access-Control-Allow-*</code> lines changes nothing, because the page and the container are the same origin. At the root of a host name this is all it takes:</p>
+    <pre><code>server {
+    listen 80;
+    server_name nostalgex.example.com;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}</code></pre>
+    <p>Under a path, such as <code>/nostalgex/</code>, the slashes matter. The container's pages find their scripts and styles by relative address, so the page has to be opened with the trailing slash. Without the redirect line, <code>/nostalgex</code> loads the page with every script and style missing (the buttons are there and do nothing):</p>
+    <pre><code>location = /nostalgex { return 301 $scheme://$http_host/nostalgex/; }
+location /nostalgex/ {
+    proxy_pass http://127.0.0.1:8080/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}</code></pre>
+    <p>Two things are easy to miss. Your sign-in lives in the browser, per address, so a new address (a host name instead of <code>192.168.x.x:8080</code>) starts at the connect screen: press JELLYFIN or EMBY under CONNECT TO PLEX and sign in again. And a proxy served over https can only reach https media servers, as above.</p>
+
     <h3>No armv7</h3>
     <p>amd64 and arm64 only. Older Raspberry Pi and Synology models won't pull the image. A Pi 4 or 5 on a 64-bit OS (<code>uname -m</code> says <code>aarch64</code>) is fine.</p>
 
