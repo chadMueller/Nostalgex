@@ -1,6 +1,32 @@
 {
   "entries": [
     {
+      "platform": "appletv",
+      "version": "1.0.36",
+      "date": "DEC 2026",
+      "released": false,
+      "title": "THE TELLY, five new franchise channels, and a TUNING IN screen",
+      "bullets": [
+        "THE TELLY, eight channels of British, Irish, Australian and New Zealand shows and films from your library. Turn it on in Settings, Channels & Bundles.",
+        "Franchise channels: a franchise found in your library needs 12 hours of programming to get a channel, keeps its channel number from CH 311, and a short one stays listed in Settings, off by default.",
+        "A TUNING IN screen while your guide loads, and a faster launch.",
+        "A \"can't reach your server\" screen with steps to try and a TRY AGAIN button.",
+        "Your own collections are named MY COLLECTIONS in the guide."
+      ],
+      "newChannels": [
+        "THE TELLY: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE, CH 140 to 147.",
+        "FRANCHISES: STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS and ROCKY with Creed, CH 306 to 310. JASON BOURNE is now found in your library like other franchises."
+      ],
+      "fixes": [
+        "On Jellyfin, movies inside a collection no longer go missing when the server groups movies into collections.",
+        "On Plex, a subtitle track no longer makes your server re-encode the whole picture. Subtitles Plex used to burn in, like forced tracks, no longer show.",
+        "On Plex, 1080p HEVC files in MKV play as a remux instead of a full transcode, so your server does far less work.",
+        "The guide's now line lines up with the shows.",
+        "No NO CHANNELS FOUND flash while your saved guide loads.",
+        "START OVER on the loading screen works while a sign-in is reading your libraries."
+      ]
+    },
+    {
       "platform": "android",
       "version": "release 18",
       "date": "DEC 2026",
