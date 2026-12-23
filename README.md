@@ -166,6 +166,34 @@ No analytics, no scripts or fonts from a CDN, and no MusicBrainz or Deezer looku
 **Known limits:**
 
 - **A reverse proxy puts the wall back.** If the tuner is behind https and Jellyfin is plain http, the browser blocks Jellyfin again. Serve both the same way.
+- **nginx in front of it.** No CORS headers, websocket or upgrade headers are needed, and adding `Access-Control-Allow-*` changes nothing (the page and the container are the same origin). At the root of a host name:
+
+  ```nginx
+  server {
+      listen 80;
+      server_name nostalgex.example.com;
+      location / {
+          proxy_pass http://127.0.0.1:8080;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+      }
+  }
+  ```
+
+  Under a path, keep the trailing slash on both the location and `proxy_pass`, and redirect the bare path. The pages load their scripts and styles by relative address, so `/nostalgex` without the slash shows the buttons with every script and style missing, and they do nothing:
+
+  ```nginx
+  location = /nostalgex { return 301 $scheme://$http_host/nostalgex/; }
+  location /nostalgex/ {
+      proxy_pass http://127.0.0.1:8080/;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+  }
+  ```
+
+  Your sign-in is kept in the browser per address, so a new address starts at the connect screen: press JELLYFIN or EMBY under CONNECT TO PLEX and sign in again.
 - **Surround audio on TV browsers.** Some can't decode 5.1. Try a laptop or phone first, and use the Apple TV app on a TV.
 - **Music video genres** from MusicBrainz and Deezer are off. Titles and artists still show.
 
