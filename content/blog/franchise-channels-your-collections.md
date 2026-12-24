@@ -32,11 +32,11 @@ That's the fun part. Turn on JASON BOURNE and you're an hour and a half into The
 
 Two kinds, and they sit side by side in the 300s.
 
-**The classics, from 300.** These are channels for the big series a lot of libraries have. In my guide right now that's 301 MARVEL, 302 HARRY POTTER, 303 JURASSIC PARK, 304 LORD OF THE RINGS, 305 MISSION IMPOSSIBLE and 306 JASON BOURNE. They fill from the films you actually own.
+**The classics, from 300.** These are channels for the big series a lot of libraries have. In my guide right now that's 301 MARVEL, 302 HARRY POTTER, 303 JURASSIC PARK, 304 LORD OF THE RINGS, 305 MISSION IMPOSSIBLE, 306 STAR TREK, 307 JAMES BOND, 308 FAST & FURIOUS, 309 TRANSFORMERS and 310 ROCKY. They fill from what you actually own, and a classic your library can't fill for 12 hours stays off until you switch it on.
 
-**Your own, from 310.** This is where it gets personal. Nostalgex looks through your movies, works out which ones belong to the same series using TMDB and IMDb data, and any series where you own 3 or more films gets a channel. My library came up with AMERICAN PIE, BAD BOYS, CAPTAIN AMERICA and FAST & FURIOUS. Yours will be different, because your shelf is different. That's the point.
+**Your own, from 311.** This is where it gets personal. Nostalgex looks through your movies, works out which ones belong to the same series using TMDB and IMDb data, and any series with 12 hours of films and episodes gets a channel, which keeps its number. My library came up with AMERICAN PIE, BAD BOYS and CAPTAIN AMERICA. Yours will be different, because your shelf is different. That's the point.
 
-Two films is a double feature, not a channel. Three or more and there's enough to keep a schedule going.
+Two short films are a double feature, not a channel. Twelve hours is enough to keep a schedule going, and a show from the same franchise counts toward it.
 
 ## Do TV spinoffs show up on franchise channels?
 
@@ -74,7 +74,7 @@ If you'd rather have a whole genre than one series, my posts on the [best 90s bu
 
 Usually one of three things:
 
-1. **You own fewer than three films from it.** Two isn't enough for a channel yet.
+1. **It doesn't add up to 12 hours.** The films and episodes you own from that series need to run 12 hours together.
 2. **A film isn't matched.** If a movie has an odd title or year on your server, it may not match its series. Fix the match on the server and let Nostalgex rescan.
 3. **The switch is off.** The series Nostalgex found only show up on the FRANCHISES page once the FRANCHISES switch is on.
 
