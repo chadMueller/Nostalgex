@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-24 (blog: rebase Die Hard post onto main)
+
+**Why.** PR #376 conflicted with main on `docs/DEVLOG.md` and `public/sitemap.xml` after later work landed.
+
+**Changed.**
+- Rebased `cursor/die-hard-christmas-movie-channel-3aa5` onto `origin/main`. Kept main's newer DEVLOG entries and sitemap lastmods. Kept this branch's Die Hard post, media-sizes, and `/blog/die-hard-christmas-movie-channel` lastmod 2026-12-17.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`. `/blog` lastmod stays 2026-12-18 (from the apple-tv-channel-surfing-apps refresh). `/blog/die-hard-christmas-movie-channel` lastmod is 2026-12-17.
+
+**Half-done.** Same as the post entry below: screenshots are not on R2. This PR is open only, waiting for Chad's OK.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
+
 ## 2026-12-23 (roku: BACK on the guide asks before leaving)
 
 **Why.** People bounce out of the Roku app by pressing BACK once on the live channel (I-140; also asked in two GitHub threads). Chad asked for a warning.
@@ -237,6 +249,19 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.** `drawable-xhdpi/banner.png` is 320x180 with a solid Paper (`#FAF4E8`) background and the black wordmark at 75% of the width (480x270 and 640x360 for the denser TVs); `drawable/banner.xml` is gone. The launcher icon is an adaptive icon (`mipmap-anydpi-v26`, background `#0D0C1F`, the TV at 58 dp, inside the 66 dp safe circle), with square legacy PNGs and a 512x512 `ic_launcher-playstore.png`. `android:roundIcon` added. The home row's channel logo read `R.mipmap.ic_launcher`, which BitmapFactory cannot decode once that is an XML; it reads `R.drawable.channel_logo` now (the old PNG, unchanged). Generator: `projects/nostalgex-internal/android/tv-banner-2026-12-13/make-assets.py`.
 
 **Checked.** Android TV emulator (API 36, 1080p): the Apps row shows the new banner as a solid cream card; the old one was dark on dark. The launcher caches banners per version, so the emulator needed `pm clear com.google.android.tvlauncher` to show it. Engine 722, app 55, 0 failures, lint release without errors. Not on the Google TV.
+
+## 2026-12-17 (blog: Die Hard Christmas movie channel)
+
+**Why.** Today's post: is Die Hard a Christmas movie? Nostalgex plays it on the TIS THE SEASON holiday channels in December and on the regular movie channels it fits the rest of the year, from your own library. The copy was already approved (`draft: false`, date 2026-12-17); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/die-hard-christmas-movie-channel.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp and naughty-list-guide.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. The three R2 URLs returned 404; images are not on R2 yet and were not measured. None committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/die-hard-christmas-movie-channel` with lastmod 2026-12-17. `/blog` lastmod is 2026-12-17.
+
+**Half-done.** Screenshots are not on R2. Needed: header.webp and cover.jpg (same frame: the guide on the TIS THE SEASON channels with Die Hard playing in the preview on NAUGHTY LIST (CH 192) or HOLIDAZE (CH 190); needs Die Hard in the capture library and TIS THE SEASON on), naughty-list-guide.webp (the same guide at a second moment, or Die Hard full screen with the CH 192 NAUGHTY LIST banner showing). They go to `site/blog/die-hard-christmas-movie-channel/` separately. Full uncropped 16:9, no third-party logos. Not opened against the production URL. This PR is open only, waiting for Chad's OK.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
 
 ## 2026-12-13 (Apple TV: a faster launch)
 
