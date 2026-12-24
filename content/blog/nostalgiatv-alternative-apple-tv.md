@@ -62,7 +62,7 @@ A few things I'm proud of:
 
 * **Retro mode.** CRT scanlines and a 4:3 picture, for when you want it to look like 1996.
 * **Swipe to surf.** Swipe on the Siri Remote to flip channels, with a channel bar along the bottom.
-* **Franchise channels.** Every film series in your library with three or more films gets its own channel, each with its own switch.
+* **Franchise channels.** Every film series in your library with 12 hours of films and episodes gets its own channel, each with its own switch.
 * **Collection channels.** The collections on your server can become channels too, filed under FRANCHISES or OTHER COLLECTIONS.
 * **Kids and family channels** with R rated content filtered out.
 * **Optional iCloud sync**, so every Apple TV in the house shares the same lineup.

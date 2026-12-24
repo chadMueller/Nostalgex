@@ -3,6 +3,20 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-24 (Apple TV 1.0.36 is live: site, README and changelog)
+
+**Shipped.** Apple TV 1.0.36 (build 61) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-24. Built from `4599640f`, which is the store branch point `f67b51e4` plus `channels.json` v53.
+
+**Changed.**
+- `content/changelog.json`: Apple TV 1.0.36 and web and Docker 1.0.26 are `released: true`. The web tuner has been live since 2026-12-23. `index.html`'s changelog region is re-rendered from it.
+- `README.md`: the Apple TV badge, "What's new in 1.0.36" and the Releases line.
+- `how-channels-work.html` and two blog posts: the franchise rule said three films. On Apple TV, the web tuner and Android it is 12 hours of films and episodes, and Roku still uses three films. The franchise post also has the classic channels at CH 300 to 310 and your own franchises from CH 311.
+- This file: the State line of the Apple TV 1.0.36 entries is live.
+
+**Not changed.** `channels.json` stays v52 on main, so the channel pages and lineup on the site don't list THE TELLY or the five new classics yet. They go live with v53, after Roku 1.0.17 is out. The site shows the App Store version only.
+
+**State.** On the branch `appletv/golive-1.0.36`, not pushed. The tag, the GitHub release and the merge are the orchestrator's.
+
 ## 2026-12-23 (roku: BACK on the guide asks before leaving)
 
 **Why.** People bounce out of the Roku app by pressing BACK once on the live channel (I-140; also asked in two GitHub threads). Chad asked for a warning.
@@ -46,6 +60,33 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.** `NxMbItemsPath` (`source/mediabrowser/MediaBrowserLibrary.brs`) ends `&SortBy=SortName&CollapseBoxSetItems=false`, the web tuner's request, for every item read (movies, shows, episodes, every page). `tests/MediaBrowserTests.brs` checks that the scan's reads carry it.
 
 **Half-done.** The `mediabrowser` request vector is generated from `plex-tuner.html`; it goes in the same PR as the web change (#389), so it passes there. Not run on the lab Jellyfin from the Roku code, and not on a stick (the TV pause stands). A library saved before this fix keeps its missing films until its next scan.
+
+## 2026-12-23 (Apple TV: Jellyfin collections no longer hide movies, I-148)
+
+**Why.** A Jellyfin user had far fewer movies in Nostalgex than on the server. TV shows were fine. He found the cause: Jellyfin's "group movies into collections" setting. Turning it off brought every movie back, but nobody should have to change their server for us.
+
+**Proved first.** A lab Jellyfin 12.2 with eight films, five of them in two collections. The app's own library query, with grouping off, returned 8 films. With grouping on, it returned 5 rows: 3 films and 2 collection (BoxSet) rows. The scan keeps only films, so the 5 films inside collections went missing. The same query with `CollapseBoxSetItems=false` returned all 8 films with grouping on, and the same 8 with it off. No collection rows and no duplicates either way. Reading the films inside a collection gave the same counts with or without the flag, so collection channels are unchanged.
+
+**Changed.**
+- `JellyfinAPIService.swift`: new `MediaBrowserPaging.scanQuery`, the library scan query. It now sends `CollapseBoxSetItems=false`.
+- `EmbyAPIService.swift`: the Emby scan uses the same query. Emby 4.10 has no server-side grouping and only groups when a client asks (`GroupItemsIntoCollections`, which we never send). A lab Emby gave 6 of 6 films either way, so on Emby the flag changes nothing.
+- `MediaBrowserBoxSetScanTests`: the scan query asks not to collapse.
+
+**Next.** Cherry-pick into the 1.0.36 wave next to `appletv/plex-subs-none`. Check the web tuner, Android and Roku scans for the same gap.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`.
+
+## 2026-12-21 (Apple TV 1.0.36: Plex no longer burns in subtitles, #382)
+
+**Why.** tydude001 found on Roku (#382) that asking Plex for `subtitles=auto` lets it burn in a forced or previously picked ASS track, and burning re-encodes the picture. The Apple TV asks the same way. Measured against a real Plex on two 1080p HEVC MKVs with an English ASS track: the Generic hls/mp4 remux (#344) gave `video=transcode` with `auto` and `video=copy` with `none`, so with `auto` the app dropped the remux for an H.264 re-encode with the subtitle burned in. Plex's HLS stream carried no subtitle tracks either way, so the app's SUBTITLES setting never applied to Plex. Chad approved the trade.
+
+**Changed (branch `appletv/plex-subs-none`, off `appletv/1.0.36-next`).** `PlexAPIService.transcodeQueryItems` sends `subtitles=none`. The HEVC remux, the original-video requests, the preservation retry and the decision request are built from it, so they all say `none`. Subtitles Plex burned in before (forced tracks, a track picked in another Plex app) no longer show on Plex. Jellyfin and Emby are unchanged.
+
+**Tested.** `PlexSubtitlesNoneTests` (base, remux, original video, preservation retry, decision URL: `subtitles=none` exactly once; fails with `auto`), plus `PlaybackDecisionTests`, `HEVCRemuxRouteTests` and `AutomaticOriginalVideoTests`. The URLs the built code makes for the two titles, sent to Plex's decision endpoint: remux `video=copy hevc`, subtitle ignored.
+
+**Next.** Proper Plex subtitles (subtitle tracks the app can switch on, or one explicit burn when the viewer asks) is a separate card. Web tuner and Android ports are queued separately.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`.
 
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
@@ -170,6 +211,24 @@ Commits carry the detail of *what*; this carries the *why*.
 **Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
 
 **Next.** Do not merge until Chad OKs this PR.
+
+## 2026-12-18 (Apple TV: the country rule and THE TELLY)
+
+**Why.** The Apple TV app ignored THE TELLY, because it did not implement the `countries` rule key the add-on requires (docs/COUNTRY-RULE.md).
+
+**Changed.**
+- `CountryRule` (Models/CountryRule.swift): the same table, name lookups and verdicts as the web engine. A gate at the top of `AppState.filterItems`, in front of editorial overrides and the manifest.
+- `ChannelConfigLoader.supportedAddOnKeys = ["countries"]`: add-ons whose `requires` is a non-empty list of known keys are merged; anything else in `addOns`, including one that does not decode, is left out without costing the file. `ChannelConfigStore.verdict` still rejects a file whose own channel list is empty, whatever its add-ons hold.
+- Items carry `countries`: Plex `Country` tags (episodes take the show's), Jellyfin and Emby `ProductionLocations` (`scanFields` gains it at the end; `scanFieldsVersion` 4 refreshes their saved libraries once). A Plex library picks the field up at its next ordinary refresh; until then films use TMDB's origin, which comes first for them anyway.
+- `MediaEnrichment.originCountries` (`origin_countries`), parsed from TMDB. Kept rows without it are read again only while a channel with a country rule is in a switched-on package, and a row read again keeps its IMDb id and OMDb fields.
+- Plain words: a "From:" line. `dependsOnEnrichment` counts the rule.
+- Package numbering: DECADES keeps 130-139, THE TELLY takes 140-149.
+
+**Proof (simulator).** `CountryRuleTests` (16): the golden table, names, cases and add-on cases, the same cases through `filterItems`, the gate in front of editorial overrides and the manifest, the bundled file merging THE TELLY, a broken add-on not costing the file, the requirement lines against the web engine's golden file, TMDB origin parsing, the snapshot round trip. The full NostalgexTests suite ran: the only failures were four tests that list packages or bundle names, updated for THE TELLY (stripe colour golden rewritten by the Swift writer: 5, the same as Android's).
+
+**Half-done.** Not run on a real Apple TV or against a real Jellyfin or Emby library.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`. THE TELLY's channels ride in `channels.json` v53, which is in the app's bundle but not on main: the live file stays v52 until Roku 1.0.17 is out.
 
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
@@ -338,7 +397,9 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-10 (Apple TV 1.0.36 prep: the guide's now line, and two franchise freeze gaps)
 
-**Shipped.** On main via PR #366. Not in a store build yet.
+**Shipped.** On main via PR #366.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`.
 
 **Now line.** On 1.0.35 the blue now line and the header's times sat left of the programme cells, so a show that had just started looked as if it hadn't. Measured on the simulator (demo guide, 1920 pt): the header's paddings sat outside its frames, so it was 68 pt wider than the screen and the whole guide grew to 1988 pt. The rows were centred in that, 31.5 pt to the right. Header ticks ran every 409 pt from 352, cells every 395 pt from 376.5, and the now line was placed from a flat 340 pt column: 38 pt (about 3 minutes) left of the cells. The 4:00 tick was 24.5 pt left of the 4:00 cell edge. The live row's cells sat 2 pt right of the others. Same numbers with and without the package stripe, so the stripe was not the cause.
 - `GuideGridGeometry` is the one place for the columns: stripe slot 31.5, channel column 344 with its accent bar, divider 1, and the two hours fill the rest of the screen. Header, rows and now line all read it. The accent bar comes out of the channel column, so every row's programmes start at 376.5.

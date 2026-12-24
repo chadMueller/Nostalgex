@@ -484,7 +484,8 @@ extension AppState {
             await pulseLibraryPhase(.enrichingMetadata, detail: "\(enrichableCount) titles")
             await enrichmentService.enrichItems(
                 allItems,
-                omdbGates: OMDBGate.gates(from: config.channels.compactMap(\.rules))
+                omdbGates: OMDBGate.gates(from: config.channels.compactMap(\.rules)),
+                refreshMissingOrigin: enabledPackagesUseCountries(config.channels)
             )
             await briefUILBeat()
             LibraryLoadProbe.mark("enrichment")
@@ -929,10 +930,11 @@ extension AppState {
         let session = librarySessionGeneration
         let items = allItems
         let gates = OMDBGate.gates(from: channelConfigChannels.compactMap(\.rules))
+        let refreshOrigin = enabledPackagesUseCountries(channelConfigChannels)
         print("[Plex90] ENRICHMENT: no cached rows after restore, refilling in the background")
         let task = Task { [weak self] in
             guard let self else { return }
-            await self.enrichmentService.enrichItems(items, omdbGates: gates)
+            await self.enrichmentService.enrichItems(items, omdbGates: gates, refreshMissingOrigin: refreshOrigin)
             guard !Task.isCancelled, session == self.librarySessionGeneration, !self.isLoading else { return }
             guard !self.enrichmentService.cache.isEmpty else { return }
             // The two slow passes run off the main actor and are applied in one step each (a launch used to hold
@@ -941,6 +943,46 @@ extension AppState {
             await self.rebuildFoundFranchisesOffMain()
             guard !Task.isCancelled, session == self.librarySessionGeneration, !self.isLoading else { return }
             self.materializeDynamicChannels()
+            self.applyBundleFilter()
+            self.saveLibrarySnapshotIfNeeded()
+        }
+        enrichmentRefillTask = task
+        return task
+    }
+
+    /// A package with a channel that has a country rule was switched on (THE TELLY is off by default). The library's
+    /// enrichment pass reads the rows with no origin countries again only while such a channel is on, so after it the
+    /// new channels would stay thin until the next load. Reads those rows again now from TMDB (no Supabase read, no
+    /// OMDb), after any refill still running, then refilters the lineup. A no-op when no row lacks its origin.
+    @discardableResult
+    func refetchOriginsAfterEnableIfNeeded(_ newlyEnabled: [ChannelBundle]) -> Task<Void, Never>? {
+        let ids = Set(newlyEnabled.flatMap(\.channelIDs))
+        guard !ids.isEmpty,
+              channelConfigChannels.contains(where: { ids.contains($0.id) && !($0.rules?.countries ?? []).isEmpty }),
+              !allItems.isEmpty, !isUITestStubLibrarySuccess else { return nil }
+        if originRefetchHook == nil {
+            guard EnrichmentService.missingConfiguration(
+                tmdbAPIKey: TMDBConfig.tmdbAPIKey, tmdbProxyURL: TMDBConfig.tmdbProxyURL,
+                supabaseURL: TMDBConfig.supabaseURL, supabaseAnonKey: TMDBConfig.supabaseAnonKey).isEmpty else { return nil }
+        }
+        let session = librarySessionGeneration
+        let previous = enrichmentRefillTask
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled, session == self.librarySessionGeneration, !self.isLoading else { return }
+            let items = self.allItems
+            guard items.contains(where: { item in
+                self.enrichmentService.enrichment(for: item).map { $0.originCountries == nil } ?? false
+            }) else { return }
+            print("[Plex90] ENRICHMENT: a country package was switched on; reading rows with no origin again")
+            if let hook = self.originRefetchHook {
+                await hook(items)
+            } else {
+                await self.enrichmentService.enrichItems(items, refreshMissingOrigin: true, originOnly: true)
+            }
+            guard !Task.isCancelled, session == self.librarySessionGeneration, !self.isLoading else { return }
+            guard await self.refilterChannelsWithEnrichmentOffMain() else { return }
+            guard !Task.isCancelled, session == self.librarySessionGeneration, !self.isLoading else { return }
             self.applyBundleFilter()
             self.saveLibrarySnapshotIfNeeded()
         }

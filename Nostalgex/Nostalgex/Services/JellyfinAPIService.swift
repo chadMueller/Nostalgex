@@ -327,16 +327,10 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
         var collected: [JellyfinItem] = []
         var start = 0
         while true {
-            let queryItems: [URLQueryItem] = [
-                .init(name: "userId", value: userId),
-                .init(name: "ParentId", value: parentId),
-                .init(name: "Recursive", value: "true"),
-                .init(name: "IncludeItemTypes", value: includeItemTypes),
-                .init(name: "Fields", value: Self.scanFields),
-                .init(name: "StartIndex", value: "\(start)"),
-                .init(name: "Limit", value: "\(Self.pageSize)"),
-                .init(name: "SortBy", value: "SortName"),
-            ]
+            let queryItems = MediaBrowserPaging.scanQuery(
+                userId: userId, parentId: parentId, includeItemTypes: includeItemTypes,
+                start: start, limit: Self.pageSize
+            )
             guard let req = request(path: "/Items", queryItems: queryItems) else {
                 throw PlexAPIService.APIError.invalidResponse
             }
@@ -457,7 +451,8 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             videoWidth: source?.videoWidth, videoHeight: source?.videoHeight,
             exactDurationSeconds: Self.seconds(fromTicks: ep.RunTimeTicks),
             showKey: show.Id,
-            parentRatingKey: ep.SeasonId
+            parentRatingKey: ep.SeasonId,
+            countries: show.countryNames
         )
     }
 
@@ -520,7 +515,8 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             serverID: serverID.isEmpty ? nil : serverID,
             videoBitDepth: source?.videoBitDepth,
             videoWidth: source?.videoWidth, videoHeight: source?.videoHeight,
-            exactDurationSeconds: Self.seconds(fromTicks: stack?.totalRunTimeTicks ?? item.RunTimeTicks)
+            exactDurationSeconds: Self.seconds(fromTicks: stack?.totalRunTimeTicks ?? item.RunTimeTicks),
+            countries: item.countryNames
         )
         if let stack, stack.parts.count > 1 {
             built.additionalPartKeys = Array(stack.parts.dropFirst().map(\.id))
@@ -535,7 +531,7 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
     /// certificate or a star rating (kids channels, the 9 PM hold, the `ratingMin` gate) needs
     /// them, so they are named for both (#204). The web tuner, the Roku and the Android app
     /// send the same list.
-    static let scanFields = "ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating"
+    static let scanFields = "ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations"
 
     /// The runtime in seconds, kept next to the floored minutes so the schedule can give a programme its real length.
     static func seconds(fromTicks ticks: Int64?) -> Double? {
@@ -1062,6 +1058,31 @@ enum MediaBrowserPaging {
         return first.items + starts.flatMap { pages[$0] ?? [] }
     }
 
+    /// One page of a library scan, shared by Jellyfin and Emby. `CollapseBoxSetItems=false`
+    /// because with the server's "group movies into collections" on, a recursive Movie query
+    /// hands back each collection as one BoxSet in place of the films inside it, and the scan
+    /// keeps only Movie rows, so every film in a collection went missing (I-148: a lab server
+    /// returned 3 of 8 films with grouping on, all 8 with this flag; off, 8 either way).
+    static func scanQuery(userId: String, parentId: String, includeItemTypes: String,
+                          start: Int, limit: Int) -> [URLQueryItem] {
+        [
+            .init(name: "userId", value: userId),
+            .init(name: "ParentId", value: parentId),
+            .init(name: "Recursive", value: "true"),
+            .init(name: "IncludeItemTypes", value: includeItemTypes),
+            .init(name: "CollapseBoxSetItems", value: "false"),
+            // DateCreated is what parseMovieItem reads for addedAt. Without it in
+            // this list Emby items all came back with addedAt 0, so the schedule's
+            // premiere promotion could never fire on an Emby server. OfficialRating
+            // and CommunityRating are the same story (#204): Emby 4.10 sends them
+            // only when named, and every title read as unrated without them.
+            .init(name: "Fields", value: JellyfinAPIService.scanFields),
+            .init(name: "StartIndex", value: "\(start)"),
+            .init(name: "Limit", value: "\(limit)"),
+            .init(name: "SortBy", value: "SortName"),
+        ]
+    }
+
     static func collectionQuery(userId: String, start: Int, limit: Int) -> [URLQueryItem] {
         [
             .init(name: "userId", value: userId),
@@ -1101,6 +1122,8 @@ struct JellyfinItem: Decodable {
     let SeasonId: String?
     let ProviderIds: [String: String]?
     let Studios: [Studio]?
+    /// Production countries ("United Kingdom"), asked for in `scanFields`. The country rule reads them.
+    let ProductionLocations: [String]?
     let MediaSources: [MediaSource]?
     let ImageTags: [String: String]?
     let UserData: UserData?
@@ -1110,11 +1133,17 @@ struct JellyfinItem: Decodable {
     enum CodingKeys: String, CodingKey {
         case Id, Name, SeriesName, Overview, ProductionYear, PremiereDate, DateCreated, ChildCount
         case OfficialRating, CommunityRating, RunTimeTicks, Genres, CollectionType, ParentIndexNumber
-        case IndexNumber, ProviderIds, Studios, MediaSources, ImageTags, UserData, SeasonId
+        case IndexNumber, ProviderIds, Studios, MediaSources, ImageTags, UserData, SeasonId, ProductionLocations
         case itemType = "Type"
     }
 
     struct Studio: Decodable { let Name: String? }
+
+    /// `ProductionLocations` as the server names them, nil when it lists none.
+    var countryNames: [String]? {
+        let names = (ProductionLocations ?? []).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return names.isEmpty ? nil : names
+    }
     struct UserData: Decodable {
         let Played: Bool?
         let PlayCount: Int?
