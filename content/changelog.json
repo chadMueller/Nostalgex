@@ -4,7 +4,7 @@
       "platform": "appletv",
       "version": "1.0.36",
       "date": "DEC 2026",
-      "released": false,
+      "released": true,
       "title": "THE TELLY, five new franchise channels, and a TUNING IN screen",
       "bullets": [
         "THE TELLY, eight channels of British, Irish, Australian and New Zealand shows and films from your library. Turn it on in Settings, Channels & Bundles.",
@@ -24,6 +24,27 @@
         "The guide's now line lines up with the shows.",
         "No NO CHANNELS FOUND flash while your saved guide loads.",
         "START OVER on the loading screen works while a sign-in is reading your libraries."
+      ]
+    },
+    {
+      "platform": "web",
+      "version": "1.0.26",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "THE TELLY, franchise channels that need 12 hours to air, and a help screen when your server can't be reached",
+      "bullets": [
+        "THE TELLY: eight channels of British, Irish, Aussie and Kiwi TV and films, CH 140 to 147. A show counts by the country it came from, not where you live. A film counts only when every country it was made in is on the list, so a Hollywood film shot in London stays off.",
+        "Franchise channels need 12 hours of films and episodes before they air. A franchise with two shows, or a show and a film, now counts. A new franchise starts off, takes the next free number from CH 311 and keeps it. Franchises you already had on stay on.",
+        "A can't reach your server screen. When a sign-in finds no server, it says what happened and gives numbered steps, with TRY AGAIN and BACK.",
+        "The guide stripe beside your own collections and franchise channels is named: MY COLLECTIONS and FRANCHISES."
+      ],
+      "newChannels": [
+        "THE TELLY: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE (CH 140 to 147). A channel airs once your library has enough for it."
+      ],
+      "fixes": [
+        "Plex no longer burns in a subtitle you didn't pick. If your Plex account has subtitles set to always on, or a title has a forced or ASS subtitle track, the picture could carry a subtitle you never chose. The tuner now tells Plex to leave subtitles out unless you pick one.",
+        "Jellyfin: with Group movies into collections on, a library lost the films that sit inside a collection. The scan now reads them all.",
+        "Switching on a country package reads missing origin countries again."
       ]
     },
     {
