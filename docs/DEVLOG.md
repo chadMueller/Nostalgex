@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-25 (repo: checkouts with CRLF or without symlinks)
+
+**Why.** Git for Windows can check text out with CRLF, and without Developer Mode it writes a symlink as a text file. Both were tried on Linux by cloning with those settings. With `core.autocrlf=true`, 13 of the 81 `npm test` steps failed and the self-host build stopped ("analytics left in the self-host build"). With `core.symlinks=false`, the tests and both builds passed, but `channels.json` in the output was 16 bytes: the text `../channels.json`.
+
+**Changed.**
+- `.gitattributes`: text is LF in every checkout. `OFL-DMMono.txt` is committed with CRLF and is left as it is.
+- `scripts/shared-data.mjs`: the hosted and self-host builds stop when `channels.json`, `channels-memberships.json` or `franchises.json` is not JSON, and say what to do. `npm run test:shared-data` checks it, in `npm test`.
+
+**Half-done.** Not tried on a Windows machine. The guard is in the builds only, so `npm run dev` without symlinks still serves the text file.
+
 ## 2026-12-24 (Apple TV 1.0.36 is live: site, README and changelog)
 
 **Shipped.** Apple TV 1.0.36 (build 61) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-24. Built from `4599640f`, which is the store branch point `f67b51e4` plus `channels.json` v53.
