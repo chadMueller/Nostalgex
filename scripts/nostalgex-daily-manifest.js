@@ -141,6 +141,14 @@
   }
 
   /**
+   * The name a stored day, and everything compared with one, knows a title by. A Plex ratingKey is only unique on its own server,
+   * so the server is part of it; Jellyfin and Emby items carry no server id and keep theirs. Mirrors PlexAPIService.compositeID.
+   */
+  function itemID(item) {
+    return item.serverID ? `${item.serverID}:${item.ratingKey}` : item.ratingKey;
+  }
+
+  /**
    * Which show an episode belongs to: the server's id for the show (`showKey`: Plex grandparentRatingKey,
    * Jellyfin and Emby SeriesId) where the item has one, else the title and year. A film is its own group.
    * Mirrors SchedulePoolOrdering.showIdentity.
@@ -171,13 +179,13 @@
     });
   }
 
-  /** The pairs in a day's ordering as it will air: the first's ratingKey to the second's. Mirrors SchedulePoolOrdering.pairs. */
+  /** The pairs in a day's ordering as it will air: the first's id to the second's. Mirrors SchedulePoolOrdering.pairs. */
   function pairsIn(ordered, follows) {
     const out = new Map();
     let i = 0;
     while (i + 1 < ordered.length) {
-      if (follows.get(ordered[i].ratingKey) === ordered[i + 1].ratingKey) {
-        out.set(ordered[i].ratingKey, ordered[i + 1].ratingKey);
+      if (follows.get(itemID(ordered[i])) === itemID(ordered[i + 1])) {
+        out.set(itemID(ordered[i]), itemID(ordered[i + 1]));
         i += 2;
       } else {
         i += 1;
@@ -204,7 +212,7 @@
   }
 
   /**
-   * For each episode in `pool`, the ratingKey of the one after it in its show's series order; the last is
+   * For each episode in `pool`, the id of the one after it in its show's series order; the last is
    * followed by the first. A show with one episode has no entry. Mirrors SchedulePoolOrdering.seriesNext.
    */
   function seriesNext(pool) {
@@ -220,7 +228,7 @@
       if (group.length < 2) continue;
       const ordered = inSeriesOrder(withoutSecondCopies(group));
       if (ordered.length < 2) continue;
-      ordered.forEach((item, i) => next.set(item.ratingKey, ordered[(i + 1) % ordered.length].ratingKey));
+      ordered.forEach((item, i) => next.set(itemID(item), itemID(ordered[(i + 1) % ordered.length])));
     }
     return next;
   }
@@ -277,7 +285,7 @@
 
       const group = orderedGroups[groupIndex];
       const pos = positions[groupIndex];
-      const take = classic && pos + 1 < group.length && follows.get(group[pos].ratingKey) === group[pos + 1].ratingKey ? 2 : 1;
+      const take = classic && pos + 1 < group.length && follows.get(itemID(group[pos])) === itemID(group[pos + 1]) ? 2 : 1;
       for (let i = 0; i < take; i++) result.push(group[pos + i]);
       positions[groupIndex] = pos + take;
       if (positions[groupIndex] >= group.length) exhausted++;
@@ -462,7 +470,7 @@
   // The keys of the pool, and how many of its items carry a usable runtime: a day packed while a library had no runtimes
   // (a saved one, before the rescan behind the guide) is packed again once they arrive, not kept until midnight.
   function poolFingerprint(pool) {
-    const keys = pool.map(i => i.ratingKey).sort().join(',');
+    const keys = pool.map(itemID).sort().join(',');
     let h = 0;
     for (let i = 0; i < keys.length; i++) {
       h = ((h << 5) - h + keys.charCodeAt(i)) | 0;
@@ -567,7 +575,7 @@
     let bestOverlap = Infinity;
     for (let i = 0; i < n; i++) {
       const item = queue[i];
-      if (n > 1 && avoidKey != null && item.ratingKey === avoidKey) continue;
+      if (n > 1 && avoidKey != null && itemID(item) === avoidKey) continue;
       if (i > 0 && waitsForEarlierPart(queue, i)) continue;
       // CLASSIC RERUNS (I-103): an episode never goes ahead of an earlier one of its show waiting before it.
       if (keepShowOrder && i > 0 && item.type === 'episode') {
@@ -578,7 +586,7 @@
       }
       // The show that just had its turn is passed over; the caller asks again without it when nothing else fits.
       if (avoidShow != null && item.type === 'episode' && showIdentity(item) === avoidShow) continue;
-      const ov = occupancy ? occupancy.overlap(item.ratingKey, t, t + playSec(i), channelId, skipGated) : 0;
+      const ov = occupancy ? occupancy.overlap(itemID(item), t, t + playSec(i), channelId, skipGated) : 0;
       if (ov === 0) return i;
       if (ov < bestOverlap) { bestOverlap = ov; best = i; }
     }
@@ -593,7 +601,8 @@
     const totalPoolSec = pool.reduce((s, i) => s + (i.duration || 0) * 60, 0);
     if (totalPoolSec <= 0) return [];
 
-    const unplayed = pool.filter(i => !yesterdayAired.has(i.ratingKey));
+    // A day stored before the server was part of a title's id names it by its ratingKey alone.
+    const unplayed = pool.filter(i => !yesterdayAired.has(itemID(i)) && !yesterdayAired.has(i.ratingKey));
     // Interleave for variety, then slot this week's additions at the prime-time
     // anchor so they air while people are watching, then reunite multi-part
     // stories — in that order, so a just-added Part 1 drags its Part 2 with it.
@@ -605,7 +614,7 @@
     const order = episodeOrder;
     const classic = order === 'classic';
     const follows = classic ? seriesNext(pool) : new Map();
-    const byKey = new Map(pool.map((i) => [i.ratingKey, i]));
+    const byKey = new Map(pool.map((i) => [itemID(i), i]));
     const blocks = [];
     // What airs next from `queue`. Under 'classic' the second of a pair airs straight after the first, wherever a
     // programme picked ahead of the pair left it in the queue and whatever another channel has on; and once a show
@@ -617,7 +626,7 @@
       if (classic && last && pairs.has(lastKey)) {
         const second = pairs.get(lastKey);
         const n = Math.min(LOOKAHEAD, queue.length);
-        for (let j = 0; j < n; j++) if (queue[j].ratingKey === second) return j;
+        for (let j = 0; j < n; j++) if (itemID(queue[j]) === second) return j;
       }
       if (classic && last && last.type === 'episode') {
         const other = pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, true, gated, true, showIdentity(last));
@@ -635,7 +644,7 @@
     // guard whatever leads off today has no idea it might be the exact title that
     // finished seconds before midnight.
     if (yesterdayLastRatingKey && unplayedOrdered.length > 1 &&
-        unplayedOrdered[0].ratingKey === yesterdayLastRatingKey) {
+        itemID(unplayedOrdered[0]) === yesterdayLastRatingKey) {
       unplayedOrdered.push(unplayedOrdered.shift());
     }
     const primaryPairs = classic ? pairsIn(unplayedOrdered, follows) : new Map();
@@ -653,7 +662,7 @@
       if (j < 0) break;
       const item = queue.splice(j, 1)[0];
       const dur = slotSeconds(item);
-      blocks.push({ ratingKey: item.ratingKey, startSec: t, endSec: t + dur });
+      blocks.push({ ratingKey: itemID(item), startSec: t, endSec: t + dur });
       t += dur;
     }
 
@@ -678,7 +687,7 @@
       // Wraparound seam: the cycle can land on the very item that just played.
       if (orderedFull.length > 1) {
         const lastPlayed = blocks.length ? blocks[blocks.length - 1].ratingKey : yesterdayLastRatingKey;
-        if (lastPlayed && orderedFull[cycleIndex].ratingKey === lastPlayed) {
+        if (lastPlayed && itemID(orderedFull[cycleIndex]) === lastPlayed) {
           cycleIndex = (cycleIndex + 1) % orderedFull.length;
         }
       }
@@ -697,7 +706,7 @@
         const playSec = playFor(j);
         const item = loop.splice(j, 1)[0];
         loop.push(item);
-        blocks.push({ ratingKey: item.ratingKey, startSec: t, endSec: t + playSec });
+        blocks.push({ ratingKey: itemID(item), startSec: t, endSec: t + playSec });
         t += playSec;
       }
     }
@@ -845,7 +854,8 @@
   }
 
   function resolveBlocks(storedBlocks, pool) {
-    const lookup = new Map(pool.map(i => [i.ratingKey, i]));
+    // By ratingKey alone too, for a day stored before the server was part of the id.
+    const lookup = new Map([...pool.map(i => [i.ratingKey, i]), ...pool.map(i => [itemID(i), i])]);
     return storedBlocks
       .map(b => {
         const item = lookup.get(b.ratingKey);
@@ -962,7 +972,7 @@
     for (const b of dayBlocks) {
       if (!(b.endSec > windowStart && b.startSec < windowEnd)) continue;
       const isNow = b.startSec <= nowSec && b.endSec > nowSec;
-      const entry = { id: `${b.item.ratingKey}_${b.startSec}`, item: b.item, startSec: b.startSec, endSec: b.endSec,
+      const entry = { id: `${itemID(b.item)}_${b.startSec}`, item: b.item, startSec: b.startSec, endSec: b.endSec,
         isNowPlaying: isNow, isConflict: false };
       entries.push(entry);
       if (isNow) nowPlaying = entry;

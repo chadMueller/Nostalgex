@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-26 (web tuner: two Plex servers whose titles share ids each keep their own programmes)
+
+**Why.** A Plex ratingKey is a small number that is only unique on its own server, so two servers in one guide have many titles that share one. The web tuner stored a day's programmes by that number alone. On a channel holding both, every shared number came back as the title of the server read last: the other server's title never aired, and the one that did sat in a slot of the wrong length. With 60 films on each of two servers under the same numbers, 9 of 15 programmes in the next 24 hours had the other film's slot, and only one server's films were on. The Apple TV has the server in the id (`PlexAPIService.compositeID`).
+
+**Changed.**
+- `scripts/nostalgex-daily-manifest.js`: `itemID`, the server's id and the ratingKey, where the Apple TV's scheduler uses `item.id`. Jellyfin and Emby items have no server id and are stored as before.
+- A day stored before this is still read, by ratingKey, so the programme running over midnight and what aired yesterday are not forgotten on the day of the update. With one server the same day is packed as before.
+- `scripts/nostalgex-schedule-two-servers-smoke.mjs`, `npm run test:schedule-two-servers`, in `npm test`. 3 of its 9 checks fail without the change.
+
+**Not changed.** The rule that one title is not on two channels at the same moment (`resolveConflicts`, `findConflict`) compares ratingKeys on the Apple TV too, so it can still take two different titles for one. Android's scheduler stores ratingKeys as well; whether its items already carry the server in them was not checked.
+
+**State.** Checked with generated libraries, not with two real servers. The golden files from the Apple TV still match byte for byte.
+
 ## 2026-12-24 (Apple TV 1.0.36 is live: site, README and changelog)
 
 **Shipped.** Apple TV 1.0.36 (build 61) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-24. Built from `4599640f`, which is the store branch point `f67b51e4` plus `channels.json` v53.
