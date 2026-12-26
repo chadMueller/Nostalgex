@@ -1,0 +1,6 @@
+# LF in every checkout. Git for Windows can check text out with CRLF, and then the render
+# checks, the smokes that read page source, and the self-host build all fail.
+* text=auto eol=lf
+
+# Committed with CRLF, as its source ships it.
+Nostalgex/Nostalgex/OFL-DMMono.txt -text

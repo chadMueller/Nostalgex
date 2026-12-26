@@ -10,6 +10,7 @@
 // browser would fetch to draw the page: stylesheets, preloads, icons, scripts,
 // images (src and srcset), video sources and posters. Links to other pages are
 // left alone, because clean URLs and rewrites decide those, not the file tree.
+// It also checks that the shared config in the output is JSON (shared-data.mjs).
 //
 //   node scripts/dist-asset-check.mjs            checks dist/
 //   node scripts/dist-asset-check.mjs <dir>      checks another output directory
@@ -17,10 +18,18 @@
 import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { checkSharedData } from "./shared-data.mjs";
 
 const root = path.resolve(process.argv[2] || "dist");
 if (!existsSync(root)) {
   console.error(`dist-asset-check: ${root} does not exist. Run the build first.`);
+  process.exit(1);
+}
+
+try {
+  checkSharedData(root);
+} catch (err) {
+  console.error(`dist-asset-check: ${err.message}`);
   process.exit(1);
 }
 

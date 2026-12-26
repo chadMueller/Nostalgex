@@ -27,7 +27,7 @@
  * rule key list here is read from the data and searched for in the loaders, not copied. Run: `npm run channels:json:check`.
  */
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
@@ -239,7 +239,7 @@ async function previousCopy() {
   } catch (e) { return { error: `${LIVE_URL}: ${e.message}` }; }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let doc = null;
   let text = "";
   try { text = readFileSync(join(repo, "channels.json"), "utf8"); doc = JSON.parse(text); } catch (e) { fail(`channels.json does not parse: ${e.message}`); }
