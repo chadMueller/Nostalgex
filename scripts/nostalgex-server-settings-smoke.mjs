@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, chmodSync, existsS
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import "./nostalgex-storage.js";
 import "./nostalgex-server-settings.js";
 
@@ -203,7 +204,7 @@ for (const read of ["failed"]) {
 }
 
 // ---- the container's side ----
-const root = new URL("../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../", import.meta.url));
 const conf = readFileSync(join(root, "docker/nginx.conf"), "utf8");
 const entry = readFileSync(join(root, "docker/40-config.sh"), "utf8");
 const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");

@@ -10,8 +10,9 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.**
 - `.gitattributes`: text is LF in every checkout. `OFL-DMMono.txt` is committed with CRLF and is left as it is.
 - `scripts/shared-data.mjs`: the hosted and self-host builds stop when `channels.json`, `channels-memberships.json` or `franchises.json` is not JSON, and say what to do. `npm run test:shared-data` checks it, in `npm test`.
+- `scripts/channels-json-check.mjs` and `scripts/nostalgex-server-settings-smoke.mjs` built file paths by hand. In a folder with a space in its name, and by Node's path rules on Windows, the first checked nothing and still exited 0, and the second could not find its files.
 
-**Half-done.** Not tried on a Windows machine. The guard is in the builds only, so `npm run dev` without symlinks still serves the text file.
+**Half-done.** Not tried on a Windows machine. `test:server-settings` and `test:tuner-version` run `docker/40-config.sh` with `sh`, and the first looks for it in `/usr/bin`, so it is expected to fail there still. The guard is in the builds only, so `npm run dev` without symlinks still serves the text file.
 
 ## 2026-12-24 (Apple TV 1.0.36 is live: site, README and changelog)
 
