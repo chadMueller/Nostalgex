@@ -715,6 +715,17 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
     }
 
     func buildTranscodeURL(for item: PlexMediaItem) -> URL? {
+        buildTranscodeURL(for: item, sessionID: UUID().uuidString)
+    }
+
+    /// The hand-built HLS stream: the runtime fallback after a failed direct play, and the
+    /// fallback when PlaybackInfo hands back no TranscodingUrl. It carries a client-made
+    /// `PlaySessionId`, as Emby's always has (`EmbyAPIService.buildTranscodeURL(for:sessionID:)`)
+    /// and as Jellyfin's own TranscodingUrl does. Jellyfin itself plays without one, but
+    /// servers that copy its API can require it: Silo answers the master HTTP 400 without it
+    /// (GitHub #396, every HEVC title on that server). The id also lets `stopTranscode` end
+    /// this encode on the next channel change.
+    func buildTranscodeURL(for item: PlexMediaItem, sessionID: String) -> URL? {
         guard var components = URLComponents(string: "\(serverURL)/Videos/\(item.ratingKey)/master.m3u8") else { return nil }
         // CRITICAL: AVPlayer only renders HEVC from fMP4 HLS segments. The old code shipped
         // MPEG-TS ("ts") AND told Jellyfin HEVC was acceptable, so an h265 source was copied
@@ -728,6 +739,7 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             .init(name: "MediaSourceId", value: item.partKey ?? item.ratingKey),
             .init(name: "api_key", value: accessToken),
             .init(name: "DeviceId", value: deviceID),
+            .init(name: "PlaySessionId", value: sessionID),
             .init(name: "VideoCodec", value: videoCodecs),
             .init(name: "AudioCodec", value: audioCodecs),
             .init(name: "VideoBitrate", value: "\(StreamQuality.current.maxBitrateBps)"),
@@ -861,9 +873,12 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
     /// zero and the caller seeks. Same as the first attempt.
     var cappedStreamStartsAtOffset: Bool { false }
 
+    /// Hand the session id back so the transcode it starts is stopped on the next channel
+    /// change, the same as a PlaybackInfo session (and as Emby does).
     private func fallbackResolution(for item: PlexMediaItem) -> PlaybackResolution? {
-        guard let url = buildTranscodeURL(for: item) else { return nil }
-        return PlaybackResolution(url: url, playSessionId: nil, isDirectPlay: false)
+        let sessionID = UUID().uuidString
+        guard let url = buildTranscodeURL(for: item, sessionID: sessionID) else { return nil }
+        return PlaybackResolution(url: url, playSessionId: sessionID, isDirectPlay: false)
     }
 
     func reportWatchActivity(
