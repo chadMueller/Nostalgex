@@ -121,6 +121,9 @@ object ChannelFilter {
             synchronized(itemFacts) { items.forEachIndexed { i, item -> itemFacts.putIfAbsent(item, computed[i]!!) } }
         }
 
+        /** Lets go of these items' facts once their slice is filtered (Lineup.filter, I-153). A later [facts] works them out again. */
+        fun forget(items: List<MediaItem>) { synchronized(itemFacts) { for (i in items) itemFacts.remove(i) } }
+
         internal fun facts(item: MediaItem): ItemFacts = itemFacts[item] ?: synchronized(itemFacts) {
             itemFacts.getOrPut(item) { ItemFacts(item, this) }
         }

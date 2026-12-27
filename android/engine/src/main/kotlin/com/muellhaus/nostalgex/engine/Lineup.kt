@@ -95,7 +95,7 @@ class Lineup(
     var channels: List<GuideChannel> = emptyList()
         private set
 
-    /** How long the last build spent on per-item facts, before any channel was filtered. */
+    /** How long the last build spent working out per-item facts (all its filter passes). */
     var prepareMs = 0L
         private set
 
@@ -120,9 +120,8 @@ class Lineup(
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Set<String> {
         this.collections = collections
-        val t0 = System.nanoTime()
-        val opts = ChannelFilter.Options(memberships, config.exclusiveRules, backend).also { it.prepare(items) }
-        prepareMs = (System.nanoTime() - t0) / 1_000_000
+        val opts = ChannelFilter.Options(memberships, config.exclusiveRules, backend)
+        prepareMs = 0
         this.items = items
         this.opts = opts
         pools.clear()
@@ -295,6 +294,12 @@ class Lineup(
             FRANCHISES_BUNDLE, FRANCHISE_COLLECTIONS_BUNDLE,
         )
 
+    /**
+     * Every def's pool over [items], filtered a slice at a time: a slice's item facts are worked out, every def runs
+     * over the slice, and the facts are let go before the next slice (I-153: facts for a whole big library were
+     * about 1.5 KB an item and held for the session, an OutOfMemoryError on a TV with a 50,000-item library). A pool
+     * is per item, so the slices joined in order are the pool the whole library gives. [prepareMs] adds up the facts time.
+     */
     private fun filter(
         items: List<MediaItem>,
         defs: List<ChannelConfig.StockChannel>,
@@ -303,10 +308,23 @@ class Lineup(
         onProgress: (Int, Int) -> Unit,
     ) {
         val done = AtomicInteger()
-        defs.parallelStream().forEach { def ->
-            into[def.id] = ChannelFilter.filterPool(items, ChannelFilter.Channel(def.id, def.rules, def.category), opts)
-            onProgress(done.incrementAndGet(), defs.size)
-        }
+        val slices = maxOf(1, (items.size + FILTER_SLICE - 1) / FILTER_SLICE)
+        val acc = defs.associate { it.id to ArrayList<MediaItem>() }
+        val channels = defs.associate { it.id to ChannelFilter.Channel(it.id, it.rules, it.category) }
+        var from = 0
+        do {
+            val slice = items.subList(from, minOf(items.size, from + FILTER_SLICE))
+            val t0 = System.nanoTime()
+            opts.prepare(slice)
+            prepareMs += (System.nanoTime() - t0) / 1_000_000
+            defs.parallelStream().forEach { def ->
+                acc.getValue(def.id).addAll(ChannelFilter.filterPool(slice, channels.getValue(def.id), opts))
+                onProgress(done.incrementAndGet(), defs.size * slices)
+            }
+            opts.forget(slice)
+            from += FILTER_SLICE
+        } while (from < items.size)
+        for (def in defs) into[def.id] = acc.getValue(def.id)
     }
 
     private fun bundleChannelIds(bundles: Set<String>) = config.bundles.filter { it.id in bundles }.flatMap { it.channelIDs }.toSet()
@@ -442,6 +460,9 @@ class Lineup(
     }
 
     companion object {
+        /** Items filtered at a time, so only one slice's facts are held (I-153). */
+        private const val FILTER_SLICE = 4096
+
         /** The stock FRANCHISES package (ids 100-106, CH 300-306); found franchises ride on its switch. */
         const val FRANCHISES_BUNDLE = "franchises"
         /** The sidebar's entry for the other collections (CollectionCategory.custom's bundle). */

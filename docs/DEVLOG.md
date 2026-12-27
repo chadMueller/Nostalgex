@@ -253,6 +253,18 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **State.** Checked with generated libraries, not with two real servers. The golden files from the Apple TV still match byte for byte.
 
+## 2026-12-26 (Android: the channel filter lets go of item facts a slice at a time, I-153)
+
+**Shipped.** Nowhere yet. Branch `android/i153-slice-filter`, one commit on main; not in a store build.
+
+**Why.** Play vitals showed an OutOfMemoryError in `ChannelFilter.itemPasses`. `Lineup.build` worked out the filter's facts for every item up front (lowercased copies of the title, summary and company names, and several lists, about 1.5 KB an item) and the lineup kept them for the whole session. On the JVM with a synthetic 50,000-item library that is 74 MB on top of the 114 MB library, and the build needs about 210 MB of heap to finish.
+
+**Changed.** `Lineup.filter` filters 4,096 items at a time: it works out that slice's facts, runs every channel over the slice, then lets the facts go (`ChannelFilter.Options.forget`). A pool is per item, so the slices joined in order are the pool one pass gives. The upfront `prepare` in `build` is gone and `prepareMs` adds up the facts time of every pass. The facts kept after a build fall from about 74 MB to about 2 MB at 50,000 items, and the smallest heap that builds drops from about 210 MB to about 140 MB. Roku slices per server for the same reason (I-065); the web filter keeps no per-item cache.
+
+**Proof.** `SlicedLineupFilterTest` compares every channel's pool from `Lineup.build` over 9,000 items with one pass over the whole library, and checks facts that were let go are worked out again. The lineup, filter, franchise and country goldens pass.
+
+**Next.** Ship it with the next Android release.
+
 ## 2026-12-25 (repo: checkouts with CRLF or without symlinks)
 
 **Why.** Git for Windows can check text out with CRLF, and without Developer Mode it writes a symlink as a text file. Both were tried on Linux by cloning with those settings. With `core.autocrlf=true`, 13 of the 81 `npm test` steps failed and the self-host build stopped ("analytics left in the self-host build"). With `core.symlinks=false`, the tests and both builds passed, but `channels.json` in the output was 16 bytes: the text `../channels.json`.
