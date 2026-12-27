@@ -430,6 +430,18 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 
 **Next.** Cut with the next Android release.
 
+## 2026-12-27 (web tuner: a Plex title with two files plays the one that was chosen)
+
+**Why.** The scan keeps the version with the highest bitrate, as the Apple TV does. When a title needed a server stream, the request always said `mediaIndex=0`, and the audio and subtitle tracks were always read from the first version. With a 720p file listed before a 4K one, the 720p file played. A 4K file that could have played as it is was sent through the server because of the other file's tracks.
+
+**Changed.**
+- `plex-tuner.html`: the chosen version is found by its part key in the item's metadata, which is already read before a title plays. Its tracks are used, and its place in the list goes in the stream request. Saved libraries need no new read.
+- `scripts/plex-file-version-browser-smoke.mjs` (`npm run test:plex-file-version`): titles with the big file first, second and alone, with the audio and subtitle settings. Six of its nine checks fail without the change.
+
+**Half-done.** When the server does not send the metadata within 2.5 seconds, the first version is streamed, as before. Roku also always sends `mediaIndex=0` (`roku/source/plex/PlexPlayback.brs`). It was read, not run, and is not changed here.
+
+**State.** Checked in headless Chromium against a stub server. Not tried with a real Plex server. Viewers with two versions will now get the bigger file, so the server may have more to convert.
+
 ## 2026-12-26 (Android: the channel filter lets go of item facts a slice at a time, I-153)
 
 **Shipped.** On main, not in a released Android app yet.
