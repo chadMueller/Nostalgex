@@ -9,8 +9,9 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.**
 - `scripts/nostalgex-daily-manifest.js`: `itemID`, the server's id and the ratingKey, where the Apple TV's scheduler uses `item.id`. Jellyfin and Emby items have no server id and are stored as before.
-- A day stored before this is still read, by ratingKey, so the programme running over midnight and what aired yesterday are not forgotten on the day of the update. With one server the same day is packed as before.
-- `scripts/nostalgex-schedule-two-servers-smoke.mjs`, `npm run test:schedule-two-servers`, in `npm test`. 3 of its 9 checks fail without the change.
+- A day stored before this has bare ratingKeys. They are read as the ids of the channel's titles (`withItemIDs`), for the day itself, for what aired yesterday and ran over midnight, and for what the other channels have on. With one server the same day is packed as before.
+- The pool's fingerprint uses the server only when the pool has titles from more than one. With one server it is what it was, so the day stored before the update is kept and not packed again (from the review of #397). With two, the stored day has the wrong titles in it and is packed again.
+- `scripts/nostalgex-schedule-two-servers-smoke.mjs`, `npm run test:schedule-two-servers`, in `npm test`. 4 of its 14 checks fail without the change.
 
 **Not changed.** The rule that one title is not on two channels at the same moment (`resolveConflicts`, `findConflict`) compares ratingKeys on the Apple TV too, so it can still take two different titles for one. Android's scheduler stores ratingKeys as well; whether its items already carry the server in them was not checked.
 

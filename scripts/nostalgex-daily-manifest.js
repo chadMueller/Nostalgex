@@ -469,14 +469,26 @@
 
   // The keys of the pool, and how many of its items carry a usable runtime: a day packed while a library had no runtimes
   // (a saved one, before the rescan behind the guide) is packed again once they arrive, not kept until midnight.
+  // With titles from one server the keys are the bare ratingKeys, as they were before the server was part of a title's id, so a day
+  // stored then is kept.
   function poolFingerprint(pool) {
-    const keys = pool.map(itemID).sort().join(',');
+    const severalServers = new Set(pool.map(i => i.serverID || '')).size > 1;
+    const keys = pool.map(severalServers ? itemID : i => i.ratingKey).sort().join(',');
     let h = 0;
     for (let i = 0; i < keys.length; i++) {
       h = ((h << 5) - h + keys.charCodeAt(i)) | 0;
     }
     const withRuntime = pool.reduce((n, i) => n + (slotSeconds(i) !== (i.duration || 0) * 60 || Number.isFinite(i.exactDurationSeconds) ? 1 : 0), 0);
     return `${h}r${withRuntime}${episodeOrderSuffix()}`;
+  }
+
+  /**
+   * A stored day's blocks under the ids of today's pool: one stored before the server was part of a title's id has bare ratingKeys.
+   * Where two servers share one, it is the title that aired under it then, the later in the pool.
+   */
+  function withItemIDs(blocks, pool) {
+    const ids = new Map(pool.map(i => [i.ratingKey, itemID(i)]));
+    return blocks.map(b => (ids.has(b.ratingKey) ? { ...b, ratingKey: ids.get(b.ratingKey) } : b));
   }
 
   function storageKey(serverKey, channelId, dayKey) {
@@ -601,8 +613,7 @@
     const totalPoolSec = pool.reduce((s, i) => s + (i.duration || 0) * 60, 0);
     if (totalPoolSec <= 0) return [];
 
-    // A day stored before the server was part of a title's id names it by its ratingKey alone.
-    const unplayed = pool.filter(i => !yesterdayAired.has(itemID(i)) && !yesterdayAired.has(i.ratingKey));
+    const unplayed = pool.filter(i => !yesterdayAired.has(itemID(i)));
     // Interleave for variety, then slot this week's additions at the prime-time
     // anchor so they air while people are watching, then reunite multi-part
     // stories — in that order, so a just-added Part 1 drags its Part 2 with it.
@@ -740,7 +751,7 @@
     // and nothing else. The page builds every channel, enabled or not, and reading the
     // lineup's stored days again for each one cost ten times the whole lineup's pack.
     if (extra && occupancyMemo && occupancyMemo.key === memoKey && occupancyMemo.generation === lineupGeneration) {
-      const prev = storedBlocks(serverKey, extra.channel.id, yesterdayKey);
+      const prev = withItemIDs(storedBlocks(serverKey, extra.channel.id, yesterdayKey), extra.pool);
       const packed = packDay(extra.pool, dayStartSec, dayNumber, extra.channel.id, new Set(prev.map((b) => b.ratingKey)),
                              Boolean(extra.channel.isPremiereChannel), prev.length ? prev[prev.length - 1].ratingKey : null,
                              occupancyMemo.occupancy, isGated(extra.channel), lastEnd(prev));
@@ -756,7 +767,7 @@
     const yesterday = new Map();
     for (const entry of all) {
       const id = entry.channel.id;
-      const prev = storedBlocks(serverKey, id, yesterdayKey);
+      const prev = withItemIDs(storedBlocks(serverKey, id, yesterdayKey), entry.pool);
       yesterday.set(id, prev);
       // What runs past midnight from yesterday is on air today too (the guide's channels'
       // only: one off the guide is seen by nothing).
@@ -766,8 +777,9 @@
       const fp = poolFingerprint(entry.pool);
       const cached = loadManifest(serverKey, entry.channel.id, dayKey, fp);
       if (cached) {
-        if (entry !== extra) for (const b of cached.blocks) occupancy.add(entry.channel.id, b.ratingKey, b.startSec, b.endSec, isGated(entry.channel));
-        packedBy.set(entry.channel.id, cached.blocks);
+        const blocks = withItemIDs(cached.blocks, entry.pool);
+        if (entry !== extra) for (const b of blocks) occupancy.add(entry.channel.id, b.ratingKey, b.startSec, b.endSec, isGated(entry.channel));
+        packedBy.set(entry.channel.id, blocks);
       } else {
         toPack.push({ entry, fp });
       }
@@ -854,9 +866,8 @@
   }
 
   function resolveBlocks(storedBlocks, pool) {
-    // By ratingKey alone too, for a day stored before the server was part of the id.
-    const lookup = new Map([...pool.map(i => [i.ratingKey, i]), ...pool.map(i => [itemID(i), i])]);
-    return storedBlocks
+    const lookup = new Map(pool.map(i => [itemID(i), i]));
+    return withItemIDs(storedBlocks, pool)
       .map(b => {
         const item = lookup.get(b.ratingKey);
         if (!item) return null;

@@ -11,6 +11,8 @@
  *   3. With one server, and for an item with no server id, the day is what it was: the same titles at the same times.
  *   4. A day stored before this still finds its titles, so the programme on air over midnight is not lost on the day of the update,
  *      and the day after it is the one it would have been.
+ *   5. With one server, a day stored before this is kept as it is, not packed again, and the channels go on from it as they would have:
+ *      nothing repeats over midnight, and a title still on air on one channel is not put on another. With two it is packed again.
  *
  * No network. Run: `npm run test:schedule-two-servers`.
  */
@@ -96,6 +98,54 @@ const airs = (blocks) => blocks.map((b) => `${b.startSec}-${b.endSec} ${b.item.t
   const now = M.buildSchedule({ id: 7, name: "TEST" }, east, midnight + 60, "s").nowPlaying;
   check("just after midnight it is still on air", Boolean(now) && now.item.ratingKey === over.ratingKey, now ? now.item.title : "nothing on");
   check("and the day after it is the one it would have been", airs(day(east, noon + DAY)) === next);
+}
+// 5. A day stored before the update, read after it. An item with no server id is stored exactly as every item was then.
+{
+  const kept = () => JSON.stringify([...store].sort());
+  const few = (list) => [list.slice(0, 7), list.slice(3, 10)];   // two channels with four titles in common, few enough to loop each day
+  const lineup = (list, at, ids = [7, 8]) => {
+    const [a, b] = few(list);
+    M.setLineup([{ channel: { id: 7, name: "A" }, pool: a }, { channel: { id: 8, name: "B" }, pool: b }].filter((e) => ids.includes(e.channel.id)));
+    return ids.map((id) => airs(M.getManifestBlocks({ id, name: "TEST" }, id === 7 ? a : b, at * 1000, "s")).replaceAll("east", "Only")).join("\n--\n");
+  };
+  const bare = keys.map((k) => film("", k, 80 + (k % 7)));
+  const days = [1, 2, 3, 4, 5, 6];
+
+  store.clear();
+  const today = lineup(bare, noon);
+  const before = kept();
+  check("one server: the day stored before the update is what airs", lineup(east, noon) === today);
+  check("one server: and it is not packed again", kept() === before);
+
+  // Many days, so that a day that ends on a title the next would begin with is among them.
+  const differ = [];
+  for (const d of days) {
+    store.clear();
+    lineup(bare, noon + (d - 1) * DAY);
+    const old = new Map(store);
+    const would = lineup(bare, noon + d * DAY);
+    store.clear();
+    for (const [k, v] of old) store.set(k, v);
+    if (lineup(east, noon + d * DAY) !== would) differ.push(d);
+  }
+  check("one server: the first day packed after the update is the one it would have been, on both channels", differ.length === 0, `not on day ${differ}`);
+
+  // The update lands with one channel's day stored and the other's not.
+  store.clear();
+  lineup(bare, noon, [7]);
+  const half = new Map(store);
+  const would = lineup(bare, noon);
+  store.clear();
+  for (const [k, v] of half) store.set(k, v);
+  check("one server: a channel packed beside a day stored before the update gives way to it", lineup(east, noon) === would);
+  M.setLineup(null);
+
+  // Two servers: the old day has the wrong titles in it, so it goes.
+  store.clear();
+  day([...bare, ...bare]);
+  const mixed = kept();
+  day([...east, ...west]);
+  check("two servers: the day stored before the update is packed again", kept() !== mixed);
 }
 
 if (failures.length) { console.error(`schedule two servers smoke: ${failures.length} failed, ${passed} passed`); for (const f of failures) console.error("  FAIL " + f); process.exit(1); }
