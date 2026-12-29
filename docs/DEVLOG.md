@@ -235,6 +235,48 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `tuner/tuner.css`, one landscape rule. The tab strip is pinned to the top of the panel on an opaque ground with room kept on its right for CLOSE, CLOSE sits above it, and the heading has room above it. The rows scroll under the strip, not under CLOSE. The portrait phone and every wider window are unchanged. First try left the strip above CLOSE in the stacking order (the probe showed the strip answering a tap on CLOSE once scrolled), so CLOSE has its own z-index. `scripts/settings-close-landscape-browser-smoke.mjs` checks four landscape sizes: the point under CLOSE is CLOSE, no tab runs under it, the heading has room, the strip stays pinned.
 
+## 2026-12-29 (Android engine: film rotation and the same-day rule, on a private branch)
+
+**Shipped.** Nowhere. Branch `android/film-rotation`, on the web and Apple TV work (`integration/film-rotation`). It goes into a later Android release, not the one in review.
+
+**Why.** The repeated-films complaint (I-158). The web engine and the Apple TV now rotate film channels and keep a film off a second channel the same day; Android had neither, so it kept showing the same films. This is the same algorithm in Kotlin.
+
+**Changed.**
+- `FilmRotation.kt` (new): the hash (257, modulus 2147483647, over UTF-16 units), splitmix64 shifted right 33 (unsigned), the sequel story grouping, slices cut from whole minutes, and the day's due order. All 64-bit `Long` arithmetic. The rotation day is the local calendar date's epoch day, so it matches the web and Apple TV across the clock changes (London 2027-03-28 and 29, Auckland).
+- `DailyManifest.kt`: `pickCandidate` counts a film on another channel the same local day as a smaller overlap than any slot overlap; the look-ahead stays 8 but never reaches a film due two days or more on while a channel rotates; `packDay` reorders each day by slice. Two switches (`filmRotation`, `sameDayRule`), both on; a day packed with one off carries it in the pool fingerprint. Stored days go from schema 5 to 6, so today's guide is packed once more after the update.
+- The "Part 2" test (`sequelMark`) is the one the sequel grouping already used, now with an end anchor, and a quick look at the end of the title before the regex. The quick look is tested against the regex on 300,000 titles and answers the same.
+- Slices are cached per channel and pool (weak reference), so the next day on the same engine does not cut them again.
+
+**Tests.** The three shared goldens are read as they are, nothing regenerated: `film-rotation-golden.json` (stories, hash and scramble, slices and orders), `schedule-parity-golden.json` (the three film-rotation cases with both switches on, only the rotation, and both off, plus the older four), `episode-order-golden.json`, and `schedule-dst-golden.json` (new test class, day start, next and previous in every zone). Also: a mixed channel that shares all its films with a film channel packs full days with the switches on and off; a channel opens from today's slice, airs no film twice in a day and none again inside the cycle; a stored schema 5 day is packed again; a title with the composed accent and one with the decomposed accent are two stories, as the golden's fifth pool pins; each parity case fails with the switches the wrong way round. 780 engine tests and the app tests pass.
+
+**Measured.** JVM, 50,000 items, 96 channels, packing one whole day for every channel, median of 5 warm runs. Both switches on cost 1.4 times the old engine for the first day and 1.02 times for the next day on the same engine; the rotation alone costs the same as both. The web engine measured 1.4 and the Apple TV is close.
+
+**Not changed.** No screens, no D-pad or BACK change, no Play listing or privacy change, no new storage beyond the schema bump.
+
+## 2026-12-29 (web engine: film rotation and the same-day rule, on a private branch)
+
+**Shipped.** Nowhere. Branch `web/film-rotation`, on `origin/main`. The Apple TV, Android and Roku do not have it, so the shared goldens on this branch move and theirs cannot pass until each ports it.
+
+**Why.** Chad's repeated-films complaint (I-158). A film channel picked its day from a daily shuffle, so a big channel brought a film back within days, and a film that fits five channels aired on several of them the same day. This is the engine half of the fix.
+
+**Changed.**
+- Film rotation. A channel whose films are cut into L slices (each about a day of running time) offers one slice a day, in a cycle of L days. The films go in a fixed scrambled order (a hash of the channel and the film), and today's slice is the date's day number modulo L. Inside the slice the daily shuffle still decides the order. Nothing is stored and nothing is removed, only reordered. What that promises: with a channel alone on the guide, no film comes back within L-1 days. What it does not: a few films skip a cycle (a film that does not fit is passed over for a later one); adding or removing one film of a pool can move every slice boundary after it, so a film can come back early or late once; and FRESH, the other premiere channels and the holiday channels, whose pools or order change by the day, get no real guarantee.
+- The parts of one story ("... Part 2") share a slice, so the sequel grouping does not pull them together on two days of a cycle.
+- The rotation counts days by the local calendar date, not by `localDayNumber`, which gives two dates one number where the clocks go forward (London, 2027-03-28 and 29). The daily shuffle's seeds keep `localDayNumber`, so nothing else moves.
+- Applies when every item with a runtime is a film, music videos included (they are films with `librarySource` `musicVideo`). A channel with one episode in its pool is left as it was: its films share the day with shows, so a day's slice of films has no length that is not a guess. A pool of one slice or less is not rotated.
+- Mixed and show channels pack by the same rules as before. Their days can still shift, because a film channel earlier in the lineup now airs different films at different times. Neither the rotation nor the same-day rule changes how they pack. The same-day rule is for film-only channels (a pool of one slice included); a film channel still keeps off the films a mixed channel has on.
+- Same-day rule. In `pickCandidate`, a film that is on another channel some time that local day counts as overlapping, weighing less than any overlap in the slot. The look-ahead stays 8, but on a rotating channel it never reaches a film due two days or more on, and when nothing in it is free the least overlap airs, where the filler loop (the whole pool, no slices) would have taken over: that reach was what wore the rotation down on channels packed last. Only a film-only channel has it (episodes and mixed channels are packed as before), and a time-gated channel is skipped the way it is for the slot.
+- Two switches, `setFilmRotation` and `setSameDayRule`, both on. A platform too slow with the same-day rule (Apple TV HD, the Roku stick, not benched) turns that one off. A day packed with a switch off carries it in the pool fingerprint, so changing a switch packs the day again.
+- Schema 5 to 6: days stored by an older tuner are packed again once.
+
+**Ports.** The algorithm is in the comment above `rotationHash` in `scripts/nostalgex-daily-manifest.js`, whole numbers only and 64-bit wherever one is made: a polynomial hash (multiplier 257, modulus 2147483647) over UTF-16 code units, `splitmix64` of it shifted right 33 (unsigned), slices from running-time sums in whole minutes (floored, never the exact seconds), a stable cut into stacks. `scripts/film-rotation-golden.json` holds the vectors (hashes, slices and orders of four pools, one with stories in parts). `scripts/nostalgex-film-rotation-smoke.mjs` is the property test: the L-1 days promise, a story's parts in one slice, five channels with both switches on, and London's clock change.
+
+**Goldens that moved.** `schedule-parity-golden.json` (the four older cases, and three new ones: a lineup of film channels with the rotation and the same-day rule on, with only the rotation, and with both off, which is the old engine byte for byte, checked against main) and `episode-order-golden.json`. `schedule-dst-golden.json` and `watershed-golden.json` did not move: their pools are small or one slice. **The answers in these two files come from the web engine, not the Apple TV**, until the Apple TV's `ScheduleParityTests` writes them; the header of each says what is generated how. Android vectors and Roku tests read them and will fail until ported.
+
+**Measured.** The real web engine, 37 days, on a made-up library of 5,000 films with the seven channel edits (channels v54) applied: repeats in 30 days for a viewer on 5 big film channels fall from 4.8 to 2.2, films back inside 7 days on the big film channels from 16% to 0%, and film airings also on another channel the same day from 16% to 2%. Packing a day for the whole lineup costs 1.4 times as much with both switches (444 to 615 ms), 1.03 with rotation alone. Not measured on any device.
+
+**Next.** Chad decides whether this goes on. Then the Apple TV port (Swift) and its golden, Android, and Roku after a bench on the stick.
+
 ## 2026-12-29 (web tuner: Settings fills the whole window)
 
 **Why.** Chad: the web tuner's Settings should use the full screen, laid out like the Apple TV's. It was a centred, bordered box over a blurred backdrop, with panel sizes that grew by steps on a TV browser.
