@@ -47,6 +47,25 @@ final class FilmRotationTests: XCTestCase {
 
     private static func int(_ any: Any?) -> Int? { (any as? NSNumber)?.intValue }
 
+    /// A golden pool's items, [id, minutes, title] in library order: the title is what the sequel mark reads.
+    private func pool(_ p: [String: Any], _ name: String) throws -> [PlexMediaItem] {
+        try XCTUnwrap(p["items"] as? [[Any]], name).map { row in
+            let id = String(describing: row[0])
+            return item(id, minutes: Self.int(row[1]) ?? 0, title: try XCTUnwrap(row[2] as? String, id))
+        }
+    }
+
+    func testTheSequelMarkGivesTheWebEnginesStoryForEveryTitleInTheFile() throws {
+        let rows = try XCTUnwrap(try golden()["stories"] as? [[Any]])
+        XCTAssertGreaterThanOrEqual(rows.count, 20)
+        for row in rows {
+            let title = try XCTUnwrap(row[0] as? String)
+            let mark = SchedulePoolOrdering.sequelMark(item("t", minutes: 90, title: title))
+            XCTAssertEqual(mark?.base, row[1] as? String, title.debugDescription)
+            XCTAssertEqual(mark?.ordinal, Self.int(row[2]), title.debugDescription)
+        }
+    }
+
     // MARK: - The golden file
 
     func testTheHashAndScrambleAreTheWebEnginesBitForBit() throws {
@@ -65,15 +84,7 @@ final class FilmRotationTests: XCTestCase {
         for p in pools {
             let name = p["name"] as? String ?? "?"
             let channelId = try XCTUnwrap(Self.int(p["channelId"]), name)
-            // [id, minutes] or [id, minutes, title]: a title is what puts the parts of a story in one slice. A file
-            // written without titles takes them from the smoke's pools (`goldenPools`, built the same way).
-            let titles = Dictionary(goldenPools().first { $0.name == name }?.pool.map { ($0.id, $0.title) } ?? [],
-                                    uniquingKeysWith: { a, _ in a })
-            let pool = try XCTUnwrap(p["items"] as? [[Any]], name).map { row -> PlexMediaItem in
-                let id = String(describing: row[0])
-                let title = row.count > 2 ? row[2] as? String : (titles[id] ?? "Film \(id)")
-                return item(id, minutes: Self.int(row[1]) ?? 0, title: title)
-            }
+            let pool = try self.pool(p, name)
             let expectedL = try XCTUnwrap(Self.int(p["L"]), name)
             let slices = FilmRotation.slices(pool: pool, channelId: channelId)
             if expectedL <= 1 {
@@ -113,31 +124,57 @@ final class FilmRotationTests: XCTestCase {
                 ("sixty films, ids out of order", 9, c), ("forty films and four stories in parts", 44, d)]
     }
 
-    /// Writes this app's answers for scripts/film-rotation-golden.json (raw; scripts/film-rotation-fold.mjs lays it out)
-    /// when NX_ROTATION_GOLDEN_OUT names a file. Skipped otherwise.
+    /// Writes this app's answers for scripts/film-rotation-golden.json when NX_ROTATION_GOLDEN_OUT names a file: the
+    /// inputs (texts, titles, pools, days) are the file's, every answer this app's code. Skipped otherwise.
     func testWriteTheFilmRotationVectorsForAFile() throws {
         guard let out = ProcessInfo.processInfo.environment["NX_ROTATION_GOLDEN_OUT"], !out.isEmpty else {
             throw XCTSkip("set TEST_RUNNER_NX_ROTATION_GOLDEN_OUT to write the vectors")
         }
-        let texts = ["", "40|5001", "7|abc-123", "62|1", "62|2", "62|3", "201|9f1c2e5a7b3d4c6e8f0a1b2c3d4e5f60", "1|a:100",
-                     "44|#the long way part", "44|#caf\u{e9} \u{fc}ber"]
-        let hashRows: [[Any]] = texts.map { [$0, FilmRotation.hash($0), FilmRotation.scramble($0)] }
-        let pools: [[String: Any]] = goldenPools().map { p in
-            let s = FilmRotation.slices(pool: p.pool, channelId: p.channelId)
+        let g = try golden()
+        let hashRows: [[Any]] = try XCTUnwrap(g["hash"] as? [[Any]]).map { row in
+            let text = row[0] as? String ?? ""
+            return [text, FilmRotation.hash(text), FilmRotation.scramble(text)]
+        }
+        let stories: [[Any]] = try XCTUnwrap(g["stories"] as? [[Any]]).map { row in
+            let title = row[0] as? String ?? ""
+            let mark = SchedulePoolOrdering.sequelMark(item("t", minutes: 90, title: title))
+            return [title, mark?.base ?? NSNull(), mark?.ordinal ?? NSNull()]
+        }
+        let pools: [[String: Any]] = try XCTUnwrap(g["pools"] as? [[String: Any]]).map { p in
+            let name = p["name"] as? String ?? "?"
+            let channelId = try XCTUnwrap(Self.int(p["channelId"]), name)
+            let pool = try self.pool(p, name)
+            let s = FilmRotation.slices(pool: pool, channelId: channelId)
             var orders: [String: [String]] = [:]
-            for day in [20450, 20451, 20452, 20453] {
-                orders[String(day)] = FilmRotation.rotate(p.pool, pool: p.pool, channelId: p.channelId, dayNumber: day).map(\.id)
+            for day in try XCTUnwrap(p["orders"] as? [String: Any], name).keys {
+                let d = try XCTUnwrap(Int(day), name)
+                orders[day] = FilmRotation.rotate(pool, pool: pool, channelId: channelId, dayNumber: d).map(\.id)
             }
             return [
-                "name": p.name, "channelId": p.channelId,
-                "items": p.pool.map { [$0.id, $0.duration, $0.title] as [Any] },
+                "name": name, "channelId": channelId,
+                "items": pool.map { [$0.id, $0.duration, $0.title] as [Any] },
                 "L": s?.count ?? 1,
                 "slices": s.map { s in s.order.map { [$0, s.byID[$0]!] as [Any] } } ?? NSNull(),
                 "orders": orders,
             ]
         }
-        let data = try JSONSerialization.data(withJSONObject: ["hash": hashRows, "pools": pools], options: [.sortedKeys])
+        let data = try JSONSerialization.data(withJSONObject: ["hash": hashRows, "stories": stories, "pools": pools],
+                                              options: [.sortedKeys])
         try data.write(to: URL(fileURLWithPath: out))
+    }
+
+    /// The id in the hash text is the item's id: "serverID:ratingKey" where a pool spans servers
+    /// (PlexAPIService.compositeID), the ratingKey alone otherwise, as the web engine's itemID.
+    func testTheHashTextUsesTheServerAndRatingKeyId() throws {
+        XCTAssertEqual(PlexAPIService.compositeID(serverID: "abc", ratingKey: "5001"), "abc:5001")
+        XCTAssertEqual(PlexAPIService.compositeID(serverID: "", ratingKey: "5001"), "5001")
+        let pool = (0..<30).map { item(PlexAPIService.compositeID(serverID: "abc", ratingKey: String(5001 + $0)), minutes: 120) }
+        let s = try XCTUnwrap(FilmRotation.slices(pool: pool, channelId: 40))
+        let byScramble = pool.enumerated().sorted { a, b in
+            let ka = FilmRotation.scramble("40|\(a.element.id)"), kb = FilmRotation.scramble("40|\(b.element.id)")
+            return ka != kb ? ka < kb : a.offset < b.offset
+        }.map(\.element.id)
+        XCTAssertEqual(s.order, byScramble)
     }
 
     func testAChannelWithAnEpisodeInItIsLeftAsItWas() {
@@ -198,6 +235,56 @@ final class FilmRotationTests: XCTestCase {
                                                     channelId: 44))
         XCTAssertEqual(one.order.firstIndex(of: "p1"), two.order.firstIndex(of: "zz9"))
         XCTAssertEqual(one.byID["p1"], two.byID["zz9"])
+    }
+
+    // MARK: - Who the same-day rule is for
+
+    /// A channel that mixes films and shows packs as it did before the rule, also when every film it has is on a film
+    /// channel the same day (in 750fdad9 its episodes pushed its films out). The film channel is one slice (no
+    /// rotation) and packs first against nothing, so its day is the same either way and only the rule could move the
+    /// mixed channel's.
+    func testAMixedChannelSharingEveryFilmWithAFilmChannelPacksTheSameDayWithTheSwitchesOnOrOff() throws {
+        let fp = "rotation-mixed"
+        DailyManifestStore.clearAll(credentialFingerprint: fp)
+        DailyManifestScheduler.invalidateMemo()
+        defer {
+            DailyManifestScheduler.setLineup([], credentialFingerprint: nil)
+            DailyManifestStore.clearAll(credentialFingerprint: fp)
+            DailyManifestScheduler.invalidateMemo()
+        }
+        let films = (0..<10).map { item("mf\($0)", minutes: 95 + $0 * 3) }
+        let episodes = (0..<24).map { n -> PlexMediaItem in
+            let e = item("me\(n)", minutes: 22, type: .episode, title: "Show \(n % 3)")
+            return e
+        }
+        let filmChannel = Channel(id: 1, number: 1, name: "FILMS", color: .blue, category: nil, rules: nil,
+                                  timeRestrictions: nil, minItems: 1, itemPool: films, enabled: true)
+        let mixed = Channel(id: 2, number: 2, name: "MIXED", color: .red, category: nil, rules: nil,
+                            timeRestrictions: nil, minItems: 1, itemPool: films + episodes, enabled: true)
+        XCTAssertTrue(FilmRotation.isFilmOnlyPool(films))
+        XCTAssertNil(FilmRotation.slices(pool: films, channelId: 1), "one slice: the film channel does not rotate")
+        XCTAssertFalse(FilmRotation.isFilmOnlyPool(films + episodes))
+        DailyManifestScheduler.setLineup([filmChannel, mixed], credentialFingerprint: fp)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let noon = Date(timeIntervalSince1970: 1_796_662_800)
+        func day(_ on: Bool) -> (films: [String], mixed: [String]) {
+            FilmScheduling.filmRotation = on
+            FilmScheduling.sameDayRule = on
+            DailyManifestStore.clearAll(credentialFingerprint: fp)
+            DailyManifestScheduler.invalidateMemo()
+            let f = DailyManifestScheduler.blocks(for: filmChannel, at: noon, credentialFingerprint: fp, calendar: calendar)
+            let m = DailyManifestScheduler.blocks(for: mixed, at: noon, credentialFingerprint: fp, calendar: calendar)
+            return (f.map { "\($0.item.id)@\(Int($0.startTime.timeIntervalSince1970))" },
+                    m.map { "\($0.item.id)@\(Int($0.startTime.timeIntervalSince1970))" })
+        }
+        let off = day(false)
+        let on = day(true)
+        XCTAssertFalse(on.mixed.isEmpty)
+        XCTAssertEqual(on.films, off.films, "the film channel packs first, against nothing")
+        XCTAssertEqual(on.mixed, off.mixed, "the mixed channel's day is the one it had before the rule")
+        let mixedFilms = Set(on.mixed.compactMap { $0.hasPrefix("mf") ? String($0.split(separator: "@")[0]) : nil })
+        XCTAssertFalse(mixedFilms.isEmpty, "the mixed channel still airs films the film channel has today")
     }
 
     // MARK: - The day number
