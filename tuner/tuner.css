@@ -2507,6 +2507,10 @@
     color: var(--nx-accent);
     margin-right: 6px;
   }
+  /* Key hints are for a keyboard. A phone (or any touch screen) has none, and on a narrow screen the row overflows and is cut off on the left, so the whole strip goes. */
+  @media (max-width: 560px), (hover: none) and (pointer: coarse) {
+    .config-footer { display: none; }
+  }
   /* The tuner's version, last thing in Settings, as quiet as the Apple TV app's
      VERSION line. Selectable, so it can be pasted into a support message. */
   .config-version {
