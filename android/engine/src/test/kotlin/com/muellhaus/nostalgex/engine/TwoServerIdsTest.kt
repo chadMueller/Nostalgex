@@ -70,4 +70,73 @@ class TwoServerIdsTest {
         val day1 = m.getManifestBlocks(channel, today, dayMs(1), "k").map { it.item.title }
         assertEquals(setOf("B film 7", "B film 2", "B film 3", "A film 4", "B film 6"), day1.take(5).toSet())
     }
+
+    private fun bare(pool: List<MediaItem>) = pool.map { it.copy(serverID = null, serverUrl = null) }
+
+    @Test fun aDayStoredWithBareRatingKeysIsReadUnderTheIdsOfOneServer() {
+        // What release 19 and before stored (bare ratingKeys) read by a pool whose items carry their server's id: the day is the same day.
+        val one = (1..40).map { film("srvA", "$it", "A film $it", 100 + it % 5) }
+        val store = InMemoryManifestStore()
+        val packedBare = days(bare(one), 1, store).single()
+        val readUnderIds = days(one, 1, store).single()
+        assertEquals(packedBare, readUnderIds)
+    }
+
+    @Test fun yesterdayStoredWithBareKeysStillKeepsThoseTitlesOffToday() {
+        val one = (1..40).map { film("srvA", "$it", "A film $it", 170 + it % 5) }
+        // Day 0 is stored the way the build before stored it (bare keys); day 1 is packed after the update, by items with server ids.
+        val store = InMemoryManifestStore()
+        days(bare(one), 1, store)
+        val m = engine(store)
+        val channel = ScheduleChannel(7)
+        m.setLineup { listOf(channel to one) }
+        val day1 = m.getManifestBlocks(channel, one, dayMs(1), "k").map { Triple(it.item.title, it.startSec, it.endSec) }
+        val controlStore = InMemoryManifestStore()
+        val control = days(bare(one), 2, controlStore).last()
+        assertEquals("the same day as when nothing was ever stored differently", control, day1)
+        val day0 = days(bare(one), 1, controlStore).single().map { it.first }.toSet()
+        assertTrue("a title that aired yesterday is not first on the air today: ${day1.first().first}", day1.first().first !in day0 || day0.size == one.size)
+    }
+
+    @Test fun otherChannelsAreAskedByServerAndRatingKey() {
+        val o = DailyManifest.Occupancy()
+        o.add(1, "srvA:5", 0, 3600, false)
+        assertEquals(3600L, o.overlap("srvA:5", 0, 3600, 2, false))
+        assertEquals("the other server's title with the same number is not on", 0L, o.overlap("srvB:5", 0, 3600, 2, false))
+        assertEquals("a bare key is not either server's title", 0L, o.overlap("5", 0, 3600, 2, false))
+    }
+
+    @Test fun aTitleOnAnotherChannelMakesOnlyItselfWaitNotTheSameNumberedTitleOfAnotherServer() {
+        val a5 = film("srvA", "5", "A 5", 90); val b5 = film("srvB", "5", "B 5", 90); val x = film("srvB", "9", "B 9", 90)
+        val o = DailyManifest.Occupancy()
+        o.add(2, a5.id, 0, 6_000, false)
+        val pick = engine().pickCandidate(listOf(a5, b5, x), 0, { 5_400L }, o, 1, null, mustFit = false, skipGated = false)
+        assertEquals("A's 5 is on elsewhere, B's 5 is a title of its own and next in line", 1, pick)
+    }
+
+    @Test fun theNaturalEndAndTheGuideNameATitleByItsId() {
+        val a = film("srvA", "5", "A", 100); val b = film("srvB", "5", "B", 100)
+        // The programme that ended is A; the guide has moved on to B, which has A's number.
+        val picked = NaturalEnd.pick(a.id, Pick(b, 0), Pick(b, 30))
+        assertEquals(30L, picked!!.seekSeconds)
+        // The guide still has A on: nothing moved.
+        assertEquals(0L, NaturalEnd.pick(a.id, Pick(b, 0), Pick(a, 30))!!.seekSeconds)
+    }
+
+    @Test fun aPoolFromOneServerKeepsItsFingerprintAndSeveralServersChangeIt() {
+        val one = (1..20).map { film("srvA", "$it", "A film $it", 100) }
+        assertEquals("one server: the fingerprint is the bare keys', so a stored day is kept", DailyManifest.poolFingerprint(bare(one)), DailyManifest.poolFingerprint(one))
+        val two = twoServers(20)
+        val apartTwo = apart(two)
+        assertTrue("two servers: the ids are in it", DailyManifest.poolFingerprint(two) != DailyManifest.poolFingerprint(two.map { it.copy(serverID = "srvA") }))
+        assertEquals(40, two.map { it.id }.toSet().size)
+        assertEquals(40, apartTwo.map { it.id }.toSet().size)
+    }
+
+    @Test fun aPoolsSlicesDoNotChangeWithServerIds() {
+        val two = (1..60).map { film(if (it % 2 == 0) "srvA" else "srvB", "$it", "Film $it", 100 + it % 7) }
+        val with = FilmRotation.slices(two, 11)!!.slicesById().mapKeys { it.key.substringAfter(':') }
+        val without = FilmRotation.slices(bare(two), 11)!!.slicesById()
+        assertEquals(without, with)
+    }
 }

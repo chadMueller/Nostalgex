@@ -11,9 +11,10 @@ object ServerTokens {
 
     /**
      * A kept scan section's items (#288), all from one server: they take its address and token
-     * as they are now. The address too, so a server that moved between the killed scan and the
-     * resume still matches in `fill` when the saved library is next read.
+     * as they are now, and its id (a section kept before items carried one gets it here). The address
+     * too, so a server that moved between the killed scan and the resume still matches when the saved
+     * library is next read.
      */
-    fun claim(items: List<MediaItem>, url: String, token: String): List<MediaItem> =
-        items.map { it.copy(serverUrl = url, serverToken = token) }
+    fun claim(items: List<MediaItem>, url: String, token: String, serverId: String? = null): List<MediaItem> =
+        items.map { it.copy(serverUrl = url, serverToken = token, serverID = serverId?.takeIf { id -> id.isNotEmpty() } ?: it.serverID) }
 }

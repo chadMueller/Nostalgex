@@ -88,7 +88,7 @@ class MusicEnrichmentTest {
         val s = service(net)
         val saved = ArrayList<Map<String, MusicVideoEnrichment>>()
         assertTrue(s.enrich(listOf(video("1", "Hello", "Adele")), { now }, { saved += it.toMap() }))
-        val row = s.cache["http://s#1"]!!
+        val row = s.cache["1"]!!
         assertEquals(listOf("Music Video", "Pop", "R&B", "Soul"), row.genres)
         assertEquals("mb-real", row.musicBrainzID)
         assertNull(row.deezerCheckedAtMs)                                  // MusicBrainz gave genres, so Deezer was not asked
@@ -102,7 +102,7 @@ class MusicEnrichmentTest {
         assertTrue(s.enrich(items, { now }, { }))
         val asked = net.urls.size
         assertTrue(asked > 0)
-        assertEquals(now, s.cache["http://s#1"]!!.deezerCheckedAtMs)       // stamped even though both sources failed
+        assertEquals(now, s.cache["1"]!!.deezerCheckedAtMs)       // stamped even though both sources failed
         assertFalse(s.enrich(items, { now + 1000 }, { }))                  // settled: no change, no request
         assertEquals(asked, net.urls.size)
     }
@@ -120,10 +120,24 @@ class MusicEnrichmentTest {
     @Test fun aNamedRowWithNoGenreGoesToDeezerAloneWithNoSecondMusicBrainzTrip() = runBlocking {
         val net = FakeNet(listOf("/search?q=" to deezerSearch, "/album/20" to deezerAlbum))
         val s = service(net)
-        s.cache["http://s#1"] = MusicVideoEnrichment("1", "Body On Me", "Nelly", "mbid", emptyList(), null, now)
+        s.cache["1"] = MusicVideoEnrichment("1", "Body On Me", "Nelly", "mbid", emptyList(), null, now)
         assertTrue(s.enrich(listOf(video("1", "Body On Me", "Nelly")), { now }, { }))
         assertTrue(net.urls.none { it.contains("musicbrainz.org") })
-        assertEquals(listOf("Hip-Hop", "Hip Hop", "Rap"), s.cache["http://s#1"]!!.genres)
+        assertEquals(listOf("Hip-Hop", "Hip Hop", "Rap"), s.cache["1"]!!.genres)
+    }
+
+    /** A row saved by a build that keyed rows by address (`serverUrl#ratingKey`) is still the item's row, and moves to the item's id (I-165). */
+    @Test fun aRowSavedUnderTheAddressKeyStillAnswersAndMovesToTheId() = runBlocking {
+        val net = FakeNet(emptyList())
+        val s = service(net)
+        val row = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
+        s.cache["http://s#1"] = row
+        val item = video("1", "Hello", "Adele").copy(serverID = "srv")
+        assertEquals("the guide reads it before anything moves it", "Hello", s.apply(listOf(item)).single().title)
+        s.enrich(listOf(item), { now }, { })
+        assertEquals(row, s.cache["srv:1"])
+        assertEquals(null, s.cache["http://s#1"])
+        assertTrue("no lookup was needed", net.urls.isEmpty())
     }
 
     @Test fun onlyMusicVideosAreAskedFor() = runBlocking {
@@ -136,7 +150,7 @@ class MusicEnrichmentTest {
 
     @Test fun applyMergesTheRowsTitleArtistAndGenresIntoTheItem() {
         val s = service(FakeNet(emptyList()))
-        s.cache["http://s#1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop", "Soul"), 2015, now)
+        s.cache["1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop", "Soul"), 2015, now)
         val out = s.apply(listOf(video("1", "adele - hello"), video("2", "Other")))
         assertEquals("Hello", out[0].title); assertEquals("Adele", out[0].artist)
         assertEquals(listOf("Music Video", "Pop", "Soul"), out[0].genres)
@@ -154,7 +168,7 @@ class MusicEnrichmentTest {
 
     @Test fun applyGivesAMusicVideoTheTrustedYearWithOrWithoutARow() {
         val s = service(FakeNet(emptyList()))
-        s.cache["http://s#1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
+        s.cache["1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
         val items = listOf(video("1", "Hello").copy(year = 1970), video("2", "Other").copy(year = 1970), video("3", "Third").copy(year = 1988))
         val out = s.apply(items, thisYear = 2026)
         assertEquals(2015, out[0].year)       // MusicBrainz's year beats the server's 1970

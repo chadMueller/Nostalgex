@@ -260,6 +260,9 @@ class MusicEnrichmentService(
 ) {
     val cache = LinkedHashMap<String, MusicVideoEnrichment>()
 
+    /** The item's row: under its id, or under the key an earlier build saved it by ([enrich] moves such a row to the id). */
+    private fun rowOf(item: MediaItem): MusicVideoEnrichment? = cache[key(item)] ?: cache[legacyKey(item)]
+
     /**
      * Reads every music video that isn't settled and asks for it, in the Apple TV's order: rows MusicBrainz already named but
      * that never got a genre go to Deezer alone (no second MusicBrainz round trip), the rest to MusicBrainz and then, for
@@ -272,20 +275,22 @@ class MusicEnrichmentService(
         if (candidates.isEmpty()) return false
         val work = ArrayList<MediaItem>()
         val genrePass = ArrayList<MediaItem>()
+        var moved = false
         for (item in candidates) {
-            val cached = cache[key(item)]
+            if (key(item) !in cache) cache.remove(legacyKey(item))?.let { cache[key(item)] = it; moved = true }
+            val cached = rowOf(item)
             if (cached != null && isSettled(cached, now())) continue
             if (cached != null && needsOnlyGenres(cached)) { genrePass += item; continue }
             work += item
         }
-        var changed = false
+        var changed = moved
         var sinceSave = 0
         fun touched() { changed = true; if (++sinceSave >= SAVE_EVERY) { sinceSave = 0; onSave(cache) } }
         if (genrePass.isNotEmpty()) {
             log("MUSIC genre pass for ${genrePass.size} cached music videos via Deezer")
             for (item in genrePass) {
                 if (!isActive()) return changed.also { if (it) onSave(cache) }
-                cache[key(item)]?.let { cache[key(item)] = withDeezerGenres(it, item, now()); touched() }
+                rowOf(item)?.let { cache[key(item)] = withDeezerGenres(it, item, now()); touched() }
             }
         }
         if (work.isNotEmpty()) {
@@ -345,7 +350,7 @@ class MusicEnrichmentService(
      */
     fun apply(items: List<MediaItem>, thisYear: Int = java.time.Year.now().value): List<MediaItem> = items.map { item ->
         if (!isMusicVideo(item)) return@map item
-        val row = cache[key(item)]
+        val row = rowOf(item)
         val year = MusicYear.resolve(null, row?.releaseYear, item.year, thisYear)
         if (row == null) return@map if (year == item.year) item else item.copy(year = year)
         item.copy(
@@ -362,8 +367,11 @@ class MusicEnrichmentService(
 
         fun isMusicVideo(item: MediaItem) = item.type != "episode" && item.librarySource == "musicVideo"
 
-        /** A server key is only unique on one server, so the row's key carries the server's address. */
-        fun key(item: MediaItem) = "${item.serverUrl.orEmpty()}#${item.ratingKey}"
+        /** A ratingKey is only unique on one server, so the row's key is the title's [MediaItem.id], which has the server's id in it. */
+        fun key(item: MediaItem) = item.id
+
+        /** What a row was under before the server's id was in the key: its address and ratingKey. Read, and moved to [key], by [rowOf]. */
+        fun legacyKey(item: MediaItem) = "${item.serverUrl.orEmpty()}#${item.ratingKey}"
 
         fun isUsefulGenre(g: String): Boolean {
             val l = g.lowercase()

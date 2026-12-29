@@ -82,6 +82,18 @@ data class MediaItem(
     val posterThumbs: List<String> = emptyList(),
 ) {
     /**
+     * The title across servers: "<serverID>:<ratingKey>", the ratingKey alone when the item has no server id (or an empty one).
+     * A ratingKey is unique on one server only, so two servers can number two different titles the same; everything that says
+     * which title it means (the guide, collections, the watch state, the schedule's entries) uses this, the web engine's `itemID`
+     * and the Apple TV's `compositeID`. The server's own calls (playback, watch reports, open-in links) still use [ratingKey].
+     * Not saved: it is made from the two fields that are.
+     */
+    val id: String get() = serverID?.takeIf { it.isNotEmpty() }?.let { "$it:$ratingKey" } ?: ratingKey
+
+    /** The server this item is from, by [ServerIds.key]: its id, or the address it was read from when it has none. */
+    val serverKey: String get() = ServerIds.key(serverID, serverUrl.orEmpty())
+
+    /**
      * How long the schedule gives this programme, in seconds: the file's real runtime rounded up to a whole
      * second, so the slot and the file end together and nothing is cut at a boundary (#315). The servers floor a
      * runtime to whole minutes, which left a file 0 to 59 s past its slot. An item with no real runtime, or a

@@ -513,9 +513,9 @@ private fun ChannelOsd(model: AppModel, ch: GuideChannel, item: MediaItem, sched
  */
 @Composable
 private fun OsdPoster(model: AppModel, item: MediaItem) {
-    var poster by remember(item.ratingKey) { mutableStateOf<ImageBitmap?>(null) }
-    var settled by remember(item.ratingKey) { mutableStateOf(false) }
-    LaunchedEffect(item.ratingKey) { poster = model.poster(item); settled = true }
+    var poster by remember(item.id) { mutableStateOf<ImageBitmap?>(null) }
+    var settled by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(item.id) { poster = model.poster(item); settled = true }
     if (settled && poster == null) return
     val shape = RoundedCornerShape(u(8))
     Box(Modifier.size(u(120), u(180)).clip(shape).background(Tokens.Row).then(if (poster != null) Modifier.border(u(2), Tokens.RestingOutline, shape) else Modifier)) {
@@ -545,7 +545,7 @@ private fun ChannelOsdText(ch: GuideChannel, item: MediaItem, schedule: Schedule
             else -> Text(item.title + (item.year?.let { "  $it" } ?: ""), style = headline)
         }
         Text(ch.name, style = font(DMMono, 22, Color.White.copy(alpha = 0.9f)))
-        val np = schedule?.nowPlaying?.takeIf { it.item.ratingKey == item.ratingKey }
+        val np = schedule?.nowPlaying?.takeIf { it.item.id == item.id }
         val label = if (np != null) {
             "${formatTime(DailyManifest.liveElapsedSeconds(schedule, now) ?: 0)} / ${formatTime(maxOf(1L, item.slotSeconds.toLong()))}"
         } else formatTime(item.slotSeconds.toLong())
@@ -784,8 +784,8 @@ private fun InfoPanel(model: AppModel, ch: GuideChannel, schedule: Schedule, pla
  */
 @Composable
 private fun InfoPoster(model: AppModel, item: MediaItem) {
-    var poster by remember(item.ratingKey) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(item.ratingKey) { poster = model.poster(item) }
+    var poster by remember(item.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(item.id) { poster = model.poster(item) }
     Box(Modifier.size(u(120), u(180)).clip(RoundedCornerShape(u(10))).background(Tokens.Row)) {
         poster?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }

@@ -137,6 +137,19 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         clearSlices()
     }
 
+    /**
+     * A stored day's blocks under the ids of today's pool (the web's `withItemIDs`): a day stored before the server was part of a
+     * title's id has bare ratingKeys. Where two servers share one, it is the title that aired under it then, the later in the pool.
+     * Only the keys that are in the blocks are looked for, so a big pool costs one pass and no map of its own.
+     */
+    internal fun withItemIds(blocks: List<StoredBlock>, pool: List<MediaItem>): List<StoredBlock> {
+        if (blocks.isEmpty()) return blocks
+        val wanted = HashMap<String, String?>()
+        for (b in blocks) wanted[b.ratingKey] = null
+        for (item in pool) if (wanted.containsKey(item.ratingKey)) wanted[item.ratingKey] = item.id
+        return blocks.map { b -> wanted[b.ratingKey]?.takeIf { it != b.ratingKey }?.let { b.copy(ratingKey = it) } ?: b }
+    }
+
     /** Drops stored days before yesterday: the next day only ever reads the one before it. */
     fun pruneManifests(serverKey: String, nowMs: Long) {
         val prefix = "$MANIFEST_PREFIX${serverKey}_"
@@ -157,13 +170,14 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         private class Slot(val ch: Int, val s: Long, val e: Long, val gated: Boolean)
         private val byKey = HashMap<String, MutableList<Slot>>()
 
-        fun add(channelId: Int, ratingKey: String, s: Long, e: Long, gated: Boolean) {
+        /** [id] is [MediaItem.id], server and ratingKey: two servers' titles that share a number are two titles. */
+        fun add(channelId: Int, id: String, s: Long, e: Long, gated: Boolean) {
             if (e <= s) return
-            byKey.getOrPut(ratingKey) { ArrayList() }.add(Slot(channelId, s, e, gated))
+            byKey.getOrPut(id) { ArrayList() }.add(Slot(channelId, s, e, gated))
         }
 
-        fun overlap(ratingKey: String, s: Long, e: Long, channelId: Int, skipGated: Boolean): Long {
-            val list = byKey[ratingKey] ?: return 0
+        fun overlap(id: String, s: Long, e: Long, channelId: Int, skipGated: Boolean): Long {
+            val list = byKey[id] ?: return 0
             var sec = 0L
             for (x in list) {
                 if (x.ch == channelId || (skipGated && x.gated)) continue
@@ -226,7 +240,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         val memoKey = "$serverKey|$dayKey|${order.wire}${switches.fingerprintSuffix}|${entries.map { it.channel.id }.sorted().joinToString(",")}"
         val memo = occupancyMemo
         if (extra != null && memo != null && memo.key == memoKey && memo.generation == lineupGeneration) {
-            val prev = storedBlocks(serverKey, extra.channel.id, yesterdayKey)
+            val prev = withItemIds(storedBlocks(serverKey, extra.channel.id, yesterdayKey), extra.pool)
             val packed = packDay(extra.pool, dayStartSec, dayNumber, extra.channel.id, prev.mapTo(HashSet()) { it.ratingKey },
                 extra.channel.isPremiereChannel, prev.lastOrNull()?.ratingKey, memo.occupancy, extra.channel.gated,
                 prev.maxOfOrNull { it.endSec }, order, switches)
@@ -240,7 +254,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         val yesterday = HashMap<Int, List<StoredBlock>>()
         for (entry in all) {
             val id = entry.channel.id
-            val prev = storedBlocks(serverKey, id, yesterdayKey)
+            val prev = withItemIds(storedBlocks(serverKey, id, yesterdayKey), entry.pool)
             yesterday[id] = prev
             // What runs past midnight from yesterday is on air today too (the guide's channels' only).
             if (entry !== extra) for (b in prev) if (b.endSec > dayStartSec) occupancy.add(id, b.ratingKey, b.startSec, b.endSec, entry.channel.gated)
@@ -250,8 +264,9 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             val fp = poolFingerprint(entry.pool, order, switches)
             val cached = loadManifest(serverKey, entry.channel.id, dayKey, fp)
             if (cached != null) {
-                if (entry !== extra) for (b in cached.blocks) occupancy.add(entry.channel.id, b.ratingKey, b.startSec, b.endSec, entry.channel.gated)
-                packedBy[entry.channel.id] = cached.blocks
+                val blocks = withItemIds(cached.blocks, entry.pool)
+                if (entry !== extra) for (b in blocks) occupancy.add(entry.channel.id, b.ratingKey, b.startSec, b.endSec, entry.channel.gated)
+                packedBy[entry.channel.id] = blocks
             } else {
                 toPack.add(entry to fp)
             }
@@ -303,7 +318,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         var bestOverlap = Long.MAX_VALUE
         for (i in 0 until n) {
             val item = queue[i]
-            if (n > 1 && avoidKey != null && item.ratingKey == avoidKey) continue
+            if (n > 1 && avoidKey != null && item.id == avoidKey) continue
             if (i > 0 && waitsForEarlierPart(queue, i)) continue
             // SAME-DAY RULE on a rotating channel: the window never reaches a film whose slice is after tomorrow's (due 2 or more).
             // Reaching for a film not on another channel today wore the rotation down on the channels packed last.
@@ -317,14 +332,14 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             }
             // The show that just had its turn is passed over; the caller asks again without it when nothing else fits.
             if (avoidShow != null && item.type == "episode" && showIdentity(item) == avoidShow) continue
-            val ov = occupancy?.overlap(item.ratingKey, t, t + playSec(i), channelId, skipGated) ?: 0L
+            val ov = occupancy?.overlap(item.id, t, t + playSec(i), channelId, skipGated) ?: 0L
             // SAME-DAY RULE: a film that is on another channel some time today counts as overlapping too, but less than any overlap
             // in this slot (a slot's seconds weigh 1,000,000 each, every candidate's; the day's are capped under one of them).
             var cov = ov * 1_000_000L
             // Cannot win: its day term would only add to a score already no better than the best (the answer is the same without reading it).
             if (cov >= bestOverlap) continue
             if (dayRange != null && occupancy != null && item.type != "episode") {
-                cov += min(999_999L, occupancy.overlap(item.ratingKey, dayRange.first, dayRange.last, channelId, skipGated))
+                cov += min(999_999L, occupancy.overlap(item.id, dayRange.first, dayRange.last, channelId, skipGated))
             }
             if (cov == 0L) return i
             if (cov < bestOverlap) {
@@ -361,11 +376,11 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         val totalPoolSec = pool.sumOf { it.duration.toLong() * 60 }
         if (totalPoolSec <= 0) return emptyList()
 
-        val unplayed = pool.filter { it.ratingKey !in yesterdayAired }
+        val unplayed = pool.filter { it.id !in yesterdayAired }
         // EPISODE ORDER (I-103): one day is one order, the one passed in. Mirrors DailyManifestScheduler.packDay.
         val classic = order == EpisodeOrder.CLASSIC_RERUNS
         val follows = if (classic) seriesNext(pool) else emptyMap()
-        val byKey = pool.associateBy { it.ratingKey }
+        val byKey = pool.associateBy { it.id }
         val blocks = ArrayList<StoredBlock>()
         // SAME-DAY RULE (I-158): only where other channels' days are known, and only on a film-only channel (short pools too). A
         // channel that mixes films and shows, or is all shows, is packed by the same rules as before the rule (its days can still
@@ -389,7 +404,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             val second = if (classic && last != null && lastKey != null) pairs[lastKey] else null
             if (second != null) {
                 val n = min(LOOKAHEAD, queue.size)
-                for (j in 0 until n) if (queue[j].ratingKey == second) return j
+                for (j in 0 until n) if (queue[j].id == second) return j
             }
             if (classic && last != null && last.type == "episode") {
                 val other = pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, true, gated, true, showIdentity(last), dayRange, dueOf)
@@ -405,7 +420,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
 
         // Cross-day seam: never lead off with the title that finished just before midnight.
         if (yesterdayLastRatingKey != null && unplayedOrdered.size > 1 &&
-            unplayedOrdered[0].ratingKey == yesterdayLastRatingKey
+            unplayedOrdered[0].id == yesterdayLastRatingKey
         ) {
             unplayedOrdered.add(unplayedOrdered.removeAt(0))
         }
@@ -423,7 +438,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             if (j < 0) break
             val item = queue.removeAt(j)
             val dur = item.slotSeconds.toLong()
-            blocks.add(StoredBlock(item.ratingKey, t, t + dur))
+            blocks.add(StoredBlock(item.id, t, t + dur))
             t += dur
         }
 
@@ -449,7 +464,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             // Wraparound seam: the cycle can land on the very item that just played.
             if (orderedFull.size > 1) {
                 val lastPlayed = blocks.lastOrNull()?.ratingKey ?: yesterdayLastRatingKey
-                if (lastPlayed != null && orderedFull[cycleIndex].ratingKey == lastPlayed) {
+                if (lastPlayed != null && orderedFull[cycleIndex].id == lastPlayed) {
                     cycleIndex = (cycleIndex + 1) % orderedFull.size
                 }
             }
@@ -468,7 +483,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
                 val playSec = playFor(j)
                 val item = loop.removeAt(j)
                 loop.add(item)
-                blocks.add(StoredBlock(item.ratingKey, t, t + playSec))
+                blocks.add(StoredBlock(item.id, t, t + playSec))
                 t += playSec
             }
         }
@@ -477,8 +492,8 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
     }
 
     private fun resolveBlocks(stored: List<StoredBlock>, pool: List<MediaItem>): List<Block> {
-        val lookup = pool.associateBy { it.ratingKey }
-        return stored.mapNotNull { b -> lookup[b.ratingKey]?.let { Block(it, b.startSec, b.endSec) } }
+        val lookup = pool.associateBy { it.id }
+        return withItemIds(stored, pool).mapNotNull { b -> lookup[b.ratingKey]?.let { Block(it, b.startSec, b.endSec) } }
     }
 
     @Synchronized
@@ -528,7 +543,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             cursor = Instant.ofEpochMilli(cursor).atZone(zone).plusDays(1).toInstant().toEpochMilli()
         }
         // A block read from two days (it ran over midnight) is one block.
-        return result.distinctBy { it.item.ratingKey to it.startSec }.sortedBy { it.startSec }
+        return result.distinctBy { it.item.id to it.startSec }.sortedBy { it.startSec }
     }
 
     /**
@@ -546,7 +561,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         for (b in dayBlocks) {
             if (!(b.endSec > windowStart && b.startSec < windowEnd)) continue
             val isNow = b.startSec <= nowSec && b.endSec > nowSec
-            val entry = ScheduleEntry("${b.item.ratingKey}_${b.startSec}", b.item, b.startSec, b.endSec, isNow, false)
+            val entry = ScheduleEntry("${b.item.id}_${b.startSec}", b.item, b.startSec, b.endSec, isNow, false)
             entries.add(entry)
             if (isNow) nowPlaying = entry
         }
@@ -567,7 +582,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
     fun resolveConflicts(schedules: MutableMap<Int, Schedule>): MutableMap<Int, Schedule> {
         val byItem = LinkedHashMap<String, MutableList<Int>>()
         for ((channelId, schedule) in schedules) {
-            val key = schedule.nowPlaying?.item?.ratingKey ?: continue
+            val key = schedule.nowPlaying?.item?.id ?: continue
             byItem.getOrPut(key) { ArrayList() }.add(channelId)
         }
         for (ids in byItem.values) {
@@ -604,7 +619,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         for ((channel, pool) in channels) {
             if (channel.id == excludingChannelId) continue
             val schedule = buildSchedule(channel, pool, nowSec, serverKey)
-            if (schedule?.nowPlaying?.item?.ratingKey == item.ratingKey) return channel.id
+            if (schedule?.nowPlaying?.item?.id == item.id) return channel.id
         }
         return null
     }
@@ -616,19 +631,20 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
     fun advancePick(
         channel: ScheduleChannel,
         pool: List<MediaItem>,
-        prevRatingKey: String?,
+        /** The programme that ended, by [MediaItem.id]. */
+        prevId: String?,
         nowSec: Double,
         channels: List<Pair<ScheduleChannel, List<MediaItem>>>,
         serverKey: String,
         fromNaturalEnd: Boolean = true,
     ): Pick? {
         val schedule = buildSchedule(channel, pool, nowSec, serverKey) ?: return null
-        val moved = schedule.nowPlaying?.item?.ratingKey != prevRatingKey
+        val moved = schedule.nowPlaying?.item?.id != prevId
         var pick = if (moved) schedule.nowPlaying?.item else (schedule.upNext?.item ?: schedule.nowPlaying?.item)
         var seekSeconds = if (moved && pick != null && !fromNaturalEnd) schedule.elapsedSeconds else 0L
         if (pick != null && findConflict(pick, channel.id, channels, nowSec, serverKey) != null) {
-            val key = pick.ratingKey
-            val idx = schedule.entries.indexOfFirst { it.item.ratingKey == key }
+            val key = pick.id
+            val idx = schedule.entries.indexOfFirst { it.item.id == key }
             if (idx >= 0 && idx + 1 < schedule.entries.size) {
                 pick = schedule.entries[idx + 1].item
                 seekSeconds = 0
@@ -845,13 +861,13 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
             }
         }
 
-        /** The pairs in a day's ordering as it will air: the first's ratingKey to the second's. */
+        /** The pairs in a day's ordering as it will air: the first's id to the second's ([MediaItem.id]). */
         fun pairsIn(ordered: List<MediaItem>, follows: Map<String, String>): Map<String, String> {
             val out = LinkedHashMap<String, String>()
             var i = 0
             while (i + 1 < ordered.size) {
-                if (follows[ordered[i].ratingKey] == ordered[i + 1].ratingKey) {
-                    out[ordered[i].ratingKey] = ordered[i + 1].ratingKey
+                if (follows[ordered[i].id] == ordered[i + 1].id) {
+                    out[ordered[i].id] = ordered[i + 1].id
                     i += 2
                 } else {
                     i += 1
@@ -894,7 +910,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
                 if (group.size < 2) continue
                 val ordered = inSeriesOrder(withoutSecondCopies(group))
                 if (ordered.size < 2) continue
-                ordered.forEachIndexed { i, item -> next[item.ratingKey] = ordered[(i + 1) % ordered.size].ratingKey }
+                ordered.forEachIndexed { i, item -> next[item.id] = ordered[(i + 1) % ordered.size].id }
             }
             return next
         }
@@ -951,7 +967,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
 
                 val group = orderedGroups[groupIndex]
                 val pos = positions[groupIndex]
-                val take = if (classic && pos + 1 < group.size && follows[group[pos].ratingKey] == group[pos + 1].ratingKey) 2 else 1
+                val take = if (classic && pos + 1 < group.size && follows[group[pos].id] == group[pos + 1].id) 2 else 1
                 for (i in 0 until take) result.add(group[pos + i])
                 positions[groupIndex] = pos + take
                 if (positions[groupIndex] >= group.size) exhausted++
@@ -1044,7 +1060,10 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         fun poolFingerprint(pool: List<MediaItem>, order: EpisodeOrder = EpisodeOrder.CLASSIC_RERUNS, switches: FilmSwitches = FilmSwitches.ON): String {
             // The slot is part of it: a stored day packed with minute slots is packed again once the real
             // runtimes arrive (a library read after the first scan), as a stored day is for any other change.
-            val keys = pool.map { "${it.ratingKey}:${it.slotSeconds}" }.sorted().joinToString(",")
+            // With titles from one server the key is the bare ratingKey, as it was before a title's id had the server in it (the web's
+            // poolFingerprint); with several it is the id, so two servers' same-numbered titles are two.
+            val severalServers = pool.mapTo(HashSet()) { it.serverID.orEmpty() }.size > 1
+            val keys = pool.map { "${if (severalServers) it.id else it.ratingKey}:${it.slotSeconds}" }.sorted().joinToString(",")
             var h = 0
             for (c in keys) h = (h shl 5) - h + c.code
             // EPISODE ORDER (I-103) is part of it: a day packed under another order is packed again. CLASSIC RERUNS
@@ -1075,6 +1094,10 @@ class InMemoryManifestStore : ManifestStore {
 /** `gated`: the channel's pool changes with the hour (timeRestrictions), so it packs after the rest. */
 data class ScheduleChannel(val id: Int, val isPremiereChannel: Boolean = false, val gated: Boolean = false)
 
+/**
+ * One stored programme. [ratingKey] is the title's [MediaItem.id] (the saved name stays as it was, so the stored days keep their
+ * schema): the bare ratingKey where the item has no server id, "<serverID>:<ratingKey>" where it has one.
+ */
 @Serializable
 data class StoredBlock(val ratingKey: String, val startSec: Long, val endSec: Long)
 

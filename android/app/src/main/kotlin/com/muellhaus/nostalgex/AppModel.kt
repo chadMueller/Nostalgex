@@ -44,6 +44,7 @@ import com.muellhaus.nostalgex.engine.AnalyticsEvent
 import com.muellhaus.nostalgex.engine.AnalyticsPlaybackError
 import com.muellhaus.nostalgex.engine.AnalyticsTuneMethod
 import com.muellhaus.nostalgex.engine.DeepLink
+import com.muellhaus.nostalgex.engine.ServerIds
 import com.muellhaus.nostalgex.engine.ServerTokens
 import com.muellhaus.nostalgex.engine.EveryLibraryFailed
 import com.muellhaus.nostalgex.engine.GapStreak
@@ -638,7 +639,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private var watchCounted = false
 
     private fun noteWatchStarted(item: MediaItem) {
-        if (watchKey != item.ratingKey) { watchKey = item.ratingKey; watchStartMs = System.currentTimeMillis(); watchCounted = false }
+        if (watchKey != item.id) { watchKey = item.id; watchStartMs = System.currentTimeMillis(); watchCounted = false }
     }
 
     private fun countViewingSessionIfQualifies() {
@@ -719,7 +720,9 @@ class AppModel(private val context: Context) : Playback.Listener {
     }
 
     private fun openInPlex(item: MediaItem): Boolean {
-        val machineID = selectedServers.firstOrNull { it.url == item.serverUrl }?.machineIdentifier
+        // The server the title is on, by its id first (the address can have changed since the item was read), then by address.
+        val machineID = (item.serverID?.takeIf { it.isNotEmpty() }?.let { id -> selectedServers.firstOrNull { it.machineIdentifier == id } }
+            ?: selectedServers.firstOrNull { it.url == item.serverUrl })?.machineIdentifier
             ?: selectedServers.firstOrNull()?.machineIdentifier
         // Plex for Android TV's watch link (OpenInPlex): it plays this title in the Plex app, from where it is now (Plex's own `&offset=`).
         OpenInPlex.watchLink(machineID, item.ratingKey, playback.positionSec())?.let { link ->
@@ -809,13 +812,13 @@ class AppModel(private val context: Context) : Playback.Listener {
      * The scan's question about each section of one server (#288): a kept section stands in for
      * reading it while ScanResume.reusable says so, and each section read in full is kept.
      */
-    private fun keepFor(serverId: String, server: PlexServer, stampRequired: Boolean) = object : com.muellhaus.nostalgex.engine.SectionKeep {
+    private fun keepFor(serverId: String, server: PlexServer, stampRequired: Boolean, stampedId: String?) = object : com.muellhaus.nostalgex.engine.SectionKeep {
         override fun kept(key: String, stamp: String?): List<MediaItem>? {
             val k = sectionStore.load(serverId, key) ?: return null
             if (!ScanResume.reusable(k, System.currentTimeMillis() / 1000, BuildConfig.VERSION_CODE, stamp, stampRequired)) return null
             Log.i(TAG, "RESUME section $key: ${k.items.size} items kept from a scan that didn't finish, ${System.currentTimeMillis() / 1000 - k.savedAtSec} s ago")
             // Kept sections hold no token (MediaItem.serverToken): every item in one is this server's.
-            return ServerTokens.claim(k.items, server.url, server.token)
+            return ServerTokens.claim(k.items, server.url, server.token, stampedId)
         }
 
         override fun done(key: String, stamp: String?, items: List<MediaItem>) =
@@ -1912,7 +1915,23 @@ class AppModel(private val context: Context) : Playback.Listener {
     private var serverCollections: List<ServerCollection> = emptyList()
 
     /** The franchise and collection switches, as Prefs keeps them. */
-    private fun franchiseChoices() = Lineup.FranchiseChoices(prefs.enabledFranchises, prefs.disabledFranchises, prefs.enabledCollections, prefs.frozenFranchises)
+    private fun franchiseChoices(): Lineup.FranchiseChoices {
+        carryCollectionSwitches()
+        return Lineup.FranchiseChoices(prefs.enabledFranchises, prefs.disabledFranchises, prefs.enabledCollections, prefs.frozenFranchises)
+    }
+
+    /**
+     * The collections the viewer switched on are named by their server's address in a build before I-165 ("http://192.168.1.5:32400:123");
+     * they are named by the server's id now, so a server that moves keeps them. Carried over where they are read, so none is lost; nothing
+     * to do once they are all carried (an id already in the new form is left as it is).
+     */
+    private fun carryCollectionSwitches() {
+        val on = prefs.enabledCollections
+        if (on.none { "://" in it }) return
+        val keyByUrl = selectedServers.associate { it.url to ServerIds.key(ServerIds.idOf(it.machineIdentifier), it.url) }
+        val carried = ServerIds.migrateCollectionIds(on, keyByUrl)
+        if (carried != on) prefs.enabledCollections = carried
+    }
 
     /**
      * Each server's collections (scanCollections): Plex's from its movie and TV sections, a
@@ -2223,7 +2242,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             val mbGaps = ScanGaps()
             val (items, abandoned, _) = watched(foreground, mb.name) { onSection, cancelled ->
                 mediaBrowser.scan(mb, { p -> progress(p, mb.name) }, excluded, onSection, cancelled, mb.kind == "jellyfin", hiddenRead, { skipped.incrementAndGet() },
-                    keepFor(mb.serverId.ifEmpty { mb.url }, servers.first(), stampRequired = false), mbGaps)
+                    keepFor(mb.serverId.ifEmpty { mb.url }, servers.first(), stampRequired = false, stampedId = ServerIds.idOf(mb.serverId)), mbGaps)
             }
             return ScanResult(items, abandoned, skipped.get(), mbGaps)
         }
@@ -2247,7 +2266,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     val read = watched(foreground, s.name) { onSection, _ ->
                         library.scan(s, { p -> progress(p, s.name) }, readSoFar,
                             LibrarySection.excludedKeys(deselectedSections, s.machineIdentifier), onSection,
-                            keepFor(s.machineIdentifier, s, stampRequired = true), attempt)
+                            keepFor(s.machineIdentifier, s, stampRequired = true, stampedId = ServerIds.idOf(s.machineIdentifier)), attempt)
                     }
                     gaps.addAll(attempt)
                     read
@@ -2883,7 +2902,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         // A file plays to its end (#315): the schedule gives it its real runtime, so the next programme
         // starts at 0, and joins where the guide is only once the guide is 10 s or more into it (NaturalEnd).
         val guide = lineup?.tune(ch)
-        val next = NaturalEnd.pick(item.ratingKey, lineup?.next(ch, item, fromNaturalEnd = true), guide)
+        val next = NaturalEnd.pick(item.id, lineup?.next(ch, item, fromNaturalEnd = true), guide)
         play(next)
     }
 

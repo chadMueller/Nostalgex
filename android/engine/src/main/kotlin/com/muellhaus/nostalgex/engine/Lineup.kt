@@ -191,7 +191,7 @@ class Lineup(
         val result = FranchiseLineup.build(
             franchiseDefinitions, FRANCHISES_BUNDLE in bundles, c.enabledFranchises, c.disabledFranchises,
             eligible, stock, classicIds, memberships, config.exclusiveRules,
-            FranchiseLineup.CollectionInput(collections, Collections.indexLibrary(eligible) { it.serverUrl ?: "" }, staticChannels, c.enabledCollections),
+            FranchiseLineup.CollectionInput(collections, Collections.indexLibrary(eligible) { it.serverKey }, staticChannels, c.enabledCollections),
             numberMap = numberMap, keepAll = keepAll, frozenIDs = c.frozenFranchises,
         )
         franchises = result
@@ -445,7 +445,7 @@ class Lineup(
         var total = 0L
         for ((ch, schedule) in schedules) for (e in schedule.entries) {
             total += e.endSec - e.startSec
-            byKey.getOrPut(e.item.ratingKey) { ArrayList() }.add(Span(ch, e.startSec, e.endSec))
+            byKey.getOrPut(e.item.id) { ArrayList() }.add(Span(ch, e.startSec, e.endSec))
         }
         var doubled = 0L
         for (spans in byKey.values) for (i in spans.indices) for (j in 0 until i) {
@@ -467,7 +467,7 @@ class Lineup(
     fun next(ch: GuideChannel, ended: MediaItem?, fromNaturalEnd: Boolean, now: ZonedDateTime = ZonedDateTime.now()): Pick? {
         askedAt = now
         val pool = poolNow(ch, now)
-        return engine.advancePick(ch.ref, pool, ended?.ratingKey, now.sec(), lineupNow(now), serverKey, fromNaturalEnd)
+        return engine.advancePick(ch.ref, pool, ended?.id, now.sec(), lineupNow(now), serverKey, fromNaturalEnd)
             ?: pool.randomOrNull()?.let { Pick(it, 0) }
     }
 

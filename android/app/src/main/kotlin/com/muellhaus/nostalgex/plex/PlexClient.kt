@@ -252,7 +252,7 @@ class PlexClient(private val clientId: String, versionName: String) {
      * the library's items carry it (`serverUrl`), so members resolve against this server only.
      */
     suspend fun collections(server: PlexServer, isSectionOn: ((String) -> Boolean)? = null): List<com.muellhaus.nostalgex.engine.ServerCollection> = withContext(Dispatchers.IO) {
-        com.muellhaus.nostalgex.engine.Collections.fetchPlexCollections(server.url, { path -> kotlinx.coroutines.runBlocking { get(server, path) } }, isSectionOn = isSectionOn)
+        com.muellhaus.nostalgex.engine.Collections.fetchPlexCollections(com.muellhaus.nostalgex.engine.ServerIds.key(com.muellhaus.nostalgex.engine.ServerIds.idOf(server.machineIdentifier), server.url), { path -> kotlinx.coroutines.runBlocking { get(server, path) } }, isSectionOn = isSectionOn)
     }
 
     /**

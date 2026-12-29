@@ -3,6 +3,7 @@ package com.muellhaus.nostalgex.plex
 import com.muellhaus.nostalgex.engine.DailyManifest
 import com.muellhaus.nostalgex.engine.DailyRefresh
 import com.muellhaus.nostalgex.engine.LibraryPicker
+import com.muellhaus.nostalgex.engine.ServerIds
 import com.muellhaus.nostalgex.engine.SectionTally
 import com.muellhaus.nostalgex.engine.LibrarySection
 import com.muellhaus.nostalgex.engine.MediaItem
@@ -254,6 +255,7 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
                     videoHeight = media?.long("height")?.toInt()?.takeIf { it > 0 },
                     serverUrl = server.url,
                     serverToken = server.token,
+                    serverID = ServerIds.idOf(server.machineIdentifier),
                     thumb = ep.str("thumb") ?: show.str("thumb"),
                     // The season's poster, then the series', then the episode's own frame (#312).
                     posterThumbs = listOfNotNull(ep.str("parentThumb"), ep.str("grandparentThumb") ?: show.str("thumb"), ep.str("thumb"))
@@ -311,6 +313,7 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
             bitrate = media?.long("bitrate")?.toInt()?.takeIf { it > 0 },
             serverUrl = server.url,
             serverToken = server.token,
+            serverID = ServerIds.idOf(server.machineIdentifier),
             thumb = item.str("thumb"),
             posterThumbs = listOfNotNull(item.str("thumb")).filter { it.isNotEmpty() },
         )

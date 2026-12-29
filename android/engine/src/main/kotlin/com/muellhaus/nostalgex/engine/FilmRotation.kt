@@ -20,7 +20,9 @@ import java.time.ZoneId
  * - `hash(s)`: h = 7; for each code unit c of s, h = (h * 257 + c) mod 2147483647.
  * - `scramble(s)`: splitmix64(hash(s)) >> 33, unsigned, a 31-bit number.
  * 1. Items are grouped: a film with a sequel mark goes with the other parts of its story, key text "<channelId>|#<story>";
- *    every other item is a group of its own, key text "<channelId>|<itemID>".
+ *    every other item is a group of its own, key text "<channelId>|<ratingKey>": the item's own ratingKey, never with a server id
+ *    in front (the platforms stamp server ids differently, so the same library must cut the same slices without them; two films that
+ *    share a number on two servers are one group and share a slice). The slices are still looked up by the item, so each is an entry.
  * 2. Groups sorted by (scramble(key text), the pool index of the group's first item); inside a group the pool's order.
  * 3. total = the sum of duration * 60 (whole minutes, never the exact seconds); L = max(1, total / 86400). L = 1 leaves the
  *    channel as it was.
@@ -51,9 +53,6 @@ object FilmRotation {
     private fun scrambled(h: Long): Long = (DailyManifest.splitmix64Of(h.toULong()) shr 33).toLong()
 
     fun scramble(text: String): Long = scrambled(hash(text))
-
-    /** An item's id in the web engine's sense: "<serverID>:<ratingKey>", or the ratingKey alone when there is no serverID or it is empty. */
-    fun itemId(item: MediaItem): String = item.serverID?.takeIf { it.isNotEmpty() }?.let { "$it:${item.ratingKey}" } ?: item.ratingKey
 
     /**
      * Days since 1970-01-01 of the local calendar date of `dayStartSec` (the day's local midnight): year, month and day read in
@@ -108,7 +107,7 @@ object FilmRotation {
         }
 
         /** Item id to slice, for tests: it is made here and held by no one. */
-        fun slicesById(): Map<String, Int> = HashMap<String, Int>(items.size * 2).also { m -> for (item in items) m[itemId(item)] = sliceOf(item) }
+        fun slicesById(): Map<String, Int> = HashMap<String, Int>(items.size * 2).also { m -> for (item in items) m[item.id] = sliceOf(item) }
     }
 
     /** The rotation test: 2 or more items, and every item with a duration above 0 is a film (music videos included). The same test decides which channels the same-day rule applies to, short pools (L = 1) too. */
@@ -135,7 +134,7 @@ object FilmRotation {
         val groups = ArrayList<Group>()
         for ((index, item) in pool.withIndex()) {
             val mark = DailyManifest.sequelMark(item)
-            val text = if (mark != null) "#" + mark.base else itemId(item)
+            val text = if (mark != null) "#" + mark.base else item.ratingKey
             val group = byText.getOrPut(text) { Group(scrambled(hash(prefix, text)), index).also { groups.add(it) } }
             group.add(index)
             group.seconds += item.duration.toLong() * 60
