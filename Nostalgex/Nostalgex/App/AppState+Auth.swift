@@ -1013,6 +1013,10 @@ extension AppState {
         discoveredCollections = []
         isLibraryStale = false
         libraryScanFieldsVersion = nil
+        // The gaps the last sign-in's reads were keeping go with it (I-162).
+        scanGapLedger = ScanGapLedger()
+        scanGapLedger.save()
+        missingLastLoad = .none
         // Today's schedules for the outgoing sign-in go with it. Computed before
         // clearCredentials resets the backend, or this would name the wrong directory.
         DailyManifestStore.clearAll(credentialFingerprint: scheduleCredentialFingerprint)

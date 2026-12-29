@@ -17,6 +17,12 @@ struct PlexAPIService: MediaBackend {
     /// moved this is not kept by `LibraryScanProgressStore` (I-076): kept sections must be whole.
     let incompleteReads = ScanSkipCounter()
     var skippedNoRuntime: Int { scanSkips.count }
+    /// What the last scan could not read (I-162): shows that failed on the second try too, libraries that failed or came
+    /// back short.
+    let gapRecorder = ScanGapRecorder()
+    var scanGaps: ScanGaps { gapRecorder.current }
+    /// Page lists that ended before the server's own total: the section they were for came back short.
+    let shortReads = ScanSkipCounter()
 
     /// URLSession with timeout configured for Plex API calls
     private static let session: URLSession = {
@@ -218,6 +224,8 @@ struct PlexAPIService: MediaBackend {
     func loadLibrary(excludedSectionKeys: Set<String>, checkpoint: LibraryScanProgressStore.Checkpoint?, progress: LoadProgress?) async throws -> [PlexMediaItem] {
         scanSkips.reset()
         incompleteReads.reset()
+        gapRecorder.reset()
+        shortReads.reset()
         guard let req = request(path: "/library/sections") else { throw APIError.invalidResponse }
         // Time the first request to size every page that follows. This call returns a
         // handful of rows, so its duration is essentially pure round-trip latency.
@@ -263,6 +271,7 @@ struct PlexAPIService: MediaBackend {
             }
             let skipsBeforeSection = scanSkips.count
             let incompleteBeforeSection = incompleteReads.count
+            let shortBeforeSection = shortReads.count
             let items: [PlexMediaItem]
             do {
                 items = try await fetchSection(section, pageSize: pageSize) { showsDone, totalShows, episodesSoFar in
@@ -284,10 +293,18 @@ struct PlexAPIService: MediaBackend {
                     throw LibraryScanInterrupted(partialItems: allItems)
                 }
                 // A section that fails for good costs that section, not the scan.
-                if failures.absorb(error, section: section.title) { continue }
+                if failures.absorb(error, section: section.title) {
+                    gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type)
+                    continue
+                }
                 throw error
             }
             allItems.append(contentsOf: items)
+            // A page list that ended before the server's total (the show list, the episode sweep, a film library):
+            // some of this library did not come, so it is a gap, not the library (I-162).
+            if !Task.isCancelled, shortReads.count > shortBeforeSection {
+                gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type)
+            }
             // Kept only when the section was read to the end: a cancel (Stop Waiting, the stall
             // watch) makes the fetch hand back the pages it had, which is not the section.
             if !Task.isCancelled, incompleteReads.count == incompleteBeforeSection {
@@ -370,7 +387,7 @@ struct PlexAPIService: MediaBackend {
 
             if page.isEmpty {
                 // The server said there were more and sent none: a short section.
-                if let total = container.totalSize, all.count < total { incompleteReads.add() }
+                if let total = container.totalSize, all.count < total { incompleteReads.add(); shortReads.add() }
                 break
             }
             if let total = container.totalSize, all.count >= total { break }
@@ -465,29 +482,47 @@ struct PlexAPIService: MediaBackend {
 
     /// Legacy per-show episode crawl. Retained only as a fallback for servers that ignore
     /// the `type=4` filter — it is one request per show and should not be the normal path.
+    ///
+    /// A show whose request fails is not a show with no episodes (I-162): it is asked once more after the others, two at a
+    /// time (`ShowSecondPass`), and its episodes go back in its place. One that fails again is a gap (`scanGaps`), and
+    /// the section is not kept as whole.
     private func fetchEpisodesPerShow(from shows: [PlexRawItem], onBatch: ShowProgress? = nil) async throws -> [PlexMediaItem] {
-        var results: [PlexMediaItem] = []
+        var byShow = [[PlexMediaItem]?](repeating: nil, count: shows.count)
+        var episodesSoFar = 0
         // Kept modest: a wide fan-out on a thin connection makes every request slower and
         // more likely to time out.
         let batchSize = 5
         for batchStart in stride(from: 0, to: shows.count, by: batchSize) {
-            let batch = Array(shows[batchStart ..< min(batchStart + batchSize, shows.count)])
+            let batchEnd = min(batchStart + batchSize, shows.count)
             // Shows are fetched together but kept in the order they were listed, not
             // the order their requests finish: the schedule reads the library in order,
             // so arrival order made every rescan build a different guide. Measured in
             // EpisodeBatchOrderHarnessTests.
-            let batchResults = try await withThrowingTaskGroup(of: (Int, [PlexMediaItem]).self) { group in
-                for (offset, show) in batch.enumerated() {
-                    group.addTask { (offset, try await fetchShowEpisodes(show)) }
+            let batchResults = try await withThrowingTaskGroup(of: (Int, [PlexMediaItem]?).self) { group in
+                for index in batchStart ..< batchEnd {
+                    let show = shows[index]
+                    group.addTask { (index, await fetchShowEpisodes(show)) }
                 }
-                var byOffset = Array(repeating: [PlexMediaItem](), count: batch.count)
-                for try await (offset, eps) in group { byOffset[offset] = eps }
-                return byOffset.flatMap { $0 }
+                var found: [(Int, [PlexMediaItem]?)] = []
+                for try await result in group { found.append(result) }
+                return found
             }
-            results.append(contentsOf: batchResults)
-            onBatch?(min(batchStart + batchSize, shows.count), shows.count, results.count)
+            for (index, eps) in batchResults {
+                byShow[index] = eps
+                episodesSoFar += eps?.count ?? 0
+            }
+            onBatch?(batchEnd, shows.count, episodesSoFar)
         }
-        return results
+        let failed = byShow.indices.filter { byShow[$0] == nil }
+        if !failed.isEmpty, !Task.isCancelled {
+            let second = await ShowSecondPass.run(failed, width: 2) { index in await fetchShowEpisodes(shows[index]) }
+            for (index, eps) in second.found { byShow[index] = eps }
+        }
+        for index in failed where byShow[index] == nil && !Task.isCancelled {
+            incompleteReads.add()   // the section is no longer whole
+            gapRecorder.show(serverID: serverID, showKey: shows[index].ratingKey, title: shows[index].title)
+        }
+        return byShow.flatMap { $0 ?? [] }
     }
 
     /// Builds an episode item from the episode payload plus its show's metadata.
@@ -551,7 +586,8 @@ struct PlexAPIService: MediaBackend {
         )
     }
 
-    private func fetchShowEpisodes(_ show: PlexRawItem) async throws -> [PlexMediaItem] {
+    /// One show's episodes, or nil when its request failed (the caller asks again, then records a gap).
+    private func fetchShowEpisodes(_ show: PlexRawItem) async -> [PlexMediaItem]? {
         do {
             let episodes = try await fetchAllPages(path: "/library/metadata/\(show.ratingKey)/allLeaves") { data, response in
                 let c = try Self.decodePlexJSONResponse(SectionItemsResponse.self, data: data, response: response).MediaContainer
@@ -559,8 +595,8 @@ struct PlexAPIService: MediaBackend {
             }
             return episodes.compactMap { makeEpisodeItem($0, show: show) }
         } catch {
-            incompleteReads.add()   // the guide goes on without this show; the section is no longer whole
-            return [] // skip shows that fail individually
+            print("[Plex90] SHOW: '\(show.title)' episodes failed (\(error))")
+            return nil
         }
     }
 

@@ -15,6 +15,12 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
     /// be read, or a page list that ended before the server's own total. A section whose scan
     /// moved this is not kept by `LibraryScanProgressStore` (I-076): kept sections must be whole.
     let incompleteReads = ScanSkipCounter()
+    /// What the last scan could not read (I-162): shows that failed on the second try too, libraries that failed or came
+    /// back short.
+    let gapRecorder = ScanGapRecorder()
+    var scanGaps: ScanGaps { gapRecorder.current }
+    /// Lists that ended before the server's own total: the library they were for came back short.
+    let shortReads = ScanSkipCounter()
     var skippedNoRuntime: Int { scanSkips.count }
 
     private var deviceID: String { PlexAPIService.clientID }
@@ -145,6 +151,8 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
     func loadLibrary(excludedSectionKeys: Set<String>, checkpoint: LibraryScanProgressStore.Checkpoint?, progress: LoadProgress?) async throws -> [PlexMediaItem] {
         scanSkips.reset()
         incompleteReads.reset()
+        gapRecorder.reset()
+        shortReads.reset()
         let allSections = try await loadSections()
         // A section the viewer turned off in library selection (I-054) is dropped here,
         // before a single item request for it is made, never fetched, not fetched
@@ -172,6 +180,7 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
             }
             let skipsBeforeSection = scanSkips.count
             let incompleteBeforeSection = incompleteReads.count
+            let shortBeforeSection = shortReads.count
             let items: [PlexMediaItem]
             do {
                 if section.type == "show" {
@@ -210,10 +219,17 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
                     throw LibraryScanInterrupted(partialItems: allItems)
                 }
                 // A section that fails for good costs that section, not the scan (N-039).
-                if failures.absorb(error, section: section.title) { continue }
+                if failures.absorb(error, section: section.title) {
+                    gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type)
+                    continue
+                }
                 throw error
             }
             allItems.append(contentsOf: items)
+            // A list that ended before the server's total: some of this library did not come, so it is a gap (I-162).
+            if !Task.isCancelled, shortReads.count > shortBeforeSection {
+                gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type)
+            }
             // Kept only when the section was read to the end: a cancel makes the fetch hand
             // back the pages it had, which is not the section.
             if !Task.isCancelled, incompleteReads.count == incompleteBeforeSection {
@@ -240,6 +256,7 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
     private func fetchAllItems(
         parentId: String,
         includeItemTypes: String,
+        shortIsFailure: Bool = false,
         onPage: (@Sendable (_ loadedSoFar: Int, _ total: Int) -> Void)? = nil
     ) async throws -> [JellyfinItem] {
         var collected: [JellyfinItem] = []
@@ -279,7 +296,12 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
             if Task.isCancelled { break }
             if items.isEmpty {
                 // The server said there were more and sent none: a short list.
-                if collected.count < total { incompleteReads.add() }
+                if collected.count < total {
+                    // A show's episodes that stop short are read again like a failed show (I-162).
+                    if shortIsFailure { throw ScanShortList() }
+                    incompleteReads.add()
+                    shortReads.add()
+                }
                 break
             }
             if collected.count >= total { break }
@@ -290,36 +312,53 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
     private func fetchShowsSection(_ section: PlexSection, onBatch: PlexAPIService.ShowProgress? = nil) async throws -> [PlexMediaItem] {
         let series = try await fetchAllItems(parentId: section.key, includeItemTypes: "Series")
             .filter { JellyfinAPIService.isAskedType($0.itemType, asked: "Series") }
-        var results: [PlexMediaItem] = []
+        // A show whose episodes fail is not a show with no episodes (I-162): it is asked once more after the others, one at a
+        // time (`ShowSecondPass`), and goes back in its place; one that fails again is a gap.
+        var byShow = [[PlexMediaItem]?](repeating: nil, count: series.count)
+        var episodesSoFar = 0
         let batchSize = 10
         for batchStart in stride(from: 0, to: series.count, by: batchSize) {
-            let batch = Array(series[batchStart ..< min(batchStart + batchSize, series.count)])
+            let batchEnd = min(batchStart + batchSize, series.count)
             // Shows are fetched together but kept in the order they were listed, not
             // the order their requests finish: the schedule reads the library in order,
             // so arrival order made every rescan build a different guide. Measured in
             // EpisodeBatchOrderHarnessTests.
-            let batchResults = try await withThrowingTaskGroup(of: (Int, [PlexMediaItem]).self) { group in
-                for (offset, show) in batch.enumerated() {
-                    group.addTask { (offset, try await self.fetchEpisodes(for: show)) }
+            let batchResults = try await withThrowingTaskGroup(of: (Int, [PlexMediaItem]?).self) { group in
+                for index in batchStart ..< batchEnd {
+                    let show = series[index]
+                    group.addTask { (index, await self.fetchEpisodes(for: show)) }
                 }
-                var byOffset = Array(repeating: [PlexMediaItem](), count: batch.count)
-                for try await (offset, eps) in group { byOffset[offset] = eps }
-                return byOffset.flatMap { $0 }
+                var found: [(Int, [PlexMediaItem]?)] = []
+                for try await result in group { found.append(result) }
+                return found
             }
-            results.append(contentsOf: batchResults)
-            onBatch?(min(batchStart + batchSize, series.count), series.count, results.count)
+            for (index, eps) in batchResults {
+                byShow[index] = eps
+                episodesSoFar += eps?.count ?? 0
+            }
+            onBatch?(batchEnd, series.count, episodesSoFar)
         }
-        return results
+        let failed = byShow.indices.filter { byShow[$0] == nil }
+        if !failed.isEmpty, !Task.isCancelled {
+            let second = await ShowSecondPass.run(failed, width: 1) { index in await self.fetchEpisodes(for: series[index]) }
+            for (index, eps) in second.found { byShow[index] = eps }
+        }
+        for index in failed where byShow[index] == nil && !Task.isCancelled {
+            incompleteReads.add()   // the section is no longer whole
+            gapRecorder.show(serverID: serverID, showKey: series[index].Id, title: series[index].Name ?? "")
+        }
+        return byShow.flatMap { $0 ?? [] }
     }
 
-    private func fetchEpisodes(for show: JellyfinItem) async throws -> [PlexMediaItem] {
+    /// One show's episodes, or nil when they failed or stopped short (the caller asks again, then records a gap).
+    private func fetchEpisodes(for show: JellyfinItem) async -> [PlexMediaItem]? {
         do {
-            let episodes = try await fetchAllItems(parentId: show.Id, includeItemTypes: "Episode")
+            let episodes = try await fetchAllItems(parentId: show.Id, includeItemTypes: "Episode", shortIsFailure: true)
                 .filter { JellyfinAPIService.isAskedType($0.itemType, asked: "Episode") }
             return episodes.compactMap { parseEpisodeItem($0, show: show) }
         } catch {
-            incompleteReads.add()   // the section goes on without this show and is no longer whole
-            return []
+            print("[Emby] SHOW: '\(show.Name ?? show.Id)' episodes failed (\(error))")
+            return nil
         }
     }
 

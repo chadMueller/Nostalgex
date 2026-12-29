@@ -26,20 +26,25 @@ extension AppState {
         clearGuideReady()
     }
 
-    /// The load has ended. GUIDE READY only for a read that came back whole.
-    func endLoadInPlace(readWhole: Bool) {
+    /// The load has ended. GUIDE READY for a read that was not cut short (STOP WAITING, a stall), with what it left out
+    /// (`missing`, I-162) on the same line.
+    func endLoadInPlace(readWhole: Bool, missing: ScanMissing = .none) {
         guideLoadInPlace = nil
         guideLoadDetail = ""
-        if readWhole, !isDemoMode { showGuideReady(allItems.count) } else { clearGuideReady() }
+        if readWhole, !isDemoMode { showGuideReady(allItems.count, missing: missing) } else { clearGuideReady() }
     }
 
-    func showGuideReady(_ titles: Int) {
+    func showGuideReady(_ titles: Int, missing: ScanMissing = .none) {
         guideReadyTask?.cancel()
         guideReadyTitles = titles
+        guideReadyMissing = missing
+        // Something missing stays longer, so it can be read from the sofa.
+        let seconds = missing.isEmpty ? LoadNotice.readySeconds : LoadNotice.incompleteSeconds
         guideReadyTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(LoadNotice.readySeconds))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, let self, self.guideReadyTitles == titles else { return }
             self.guideReadyTitles = nil
+            self.guideReadyMissing = .none
         }
     }
 
@@ -47,6 +52,7 @@ extension AppState {
         guideReadyTask?.cancel()
         guideReadyTask = nil
         guideReadyTitles = nil
+        guideReadyMissing = .none
     }
 
     #if DEBUG
@@ -82,7 +88,7 @@ extension AppState {
     /// The header's line between the wordmark and SETTINGS, if any.
     var headerLoadNotice: (text: String, isReady: Bool)? {
         if isBackgroundRefreshing { return (LoadNotice.updatingLine(read: scanItemsFound), false) }
-        if let n = guideReadyTitles { return (LoadNotice.readyLine(n), true) }
+        if let n = guideReadyTitles { return (LoadNotice.incompleteLine(n, missing: guideReadyMissing), true) }
         return nil
     }
 
@@ -188,6 +194,11 @@ extension AppState {
         }
 
         let isBackground = background && !channels.isEmpty
+        // What the guide has now, so a read with gaps keeps the part that failed (ScanCarry, I-162): a refresh, or RESCAN
+        // LIBRARY with the guide up. A server or library switch and a first load start from what they read.
+        let carrySource: [PlexMediaItem] = (isBackground || guideLoadInPlace == .loading) ? allItems : []
+        // Read by the scan's own tasks; ended by a sign-out, a server switch or a library change.
+        let scanFlag = scanSessionFlag
 
         // The sign-in this load is for. Taken after server recovery, which may itself
         // replace the server list. Checked after every await that precedes a commit: a
@@ -238,6 +249,7 @@ extension AppState {
         loadCancelRequested = false
         isLoadStalling = false
         lostSectionsLastLoad = []
+        missingLastLoad = .none
 
         if isBackground {
             isBackgroundRefreshing = true
@@ -291,6 +303,10 @@ extension AppState {
             // from whatever was fetched, and the library is marked stale so a later
             // refresh fills in the rest.
             var scanWasAbandoned = false
+            // What the read could not get (I-162): shows that failed twice, libraries that failed or came back short,
+            // servers that could not be read while another was. Not a cut-short read: the guide is built, and keeps what
+            // it had of these.
+            var gaps = ScanGaps()
 
             for (serverIndex, scanAPI) in apisToScan.enumerated() {
                 // Signed out (Disconnect, START OVER) while the previous server was being
@@ -341,6 +357,7 @@ extension AppState {
                             return self.consumeLoadCancelRequest() || self.librarySessionGeneration != session
                         },
                         operation: {
+                            try await ScanSession.$flag.withValue(scanFlag) {
                             try await scanAPI.loadLibrary(excludedSectionKeys: excludedKeys, checkpoint: checkpoint) { [weak self] event in
                                 Task { @MainActor [weak self] in
                                     guard let self else { return }
@@ -372,11 +389,13 @@ extension AppState {
                                     }
                                 }
                             }
+                            }
                         }
                     )
                     merged.append(contentsOf: items)
                     successCount += 1
                     skippedNoRuntime += scanAPI.skippedNoRuntime
+                    gaps.add(scanAPI.scanGaps)
                 } catch let interrupted as LibraryScanInterrupted {
                     // Abandoned partway, but whole sections came back. Those count as a
                     // success: a reduced guide beats an error screen.
@@ -384,8 +403,15 @@ extension AppState {
                     merged.append(contentsOf: interrupted.partialItems)
                     skippedNoRuntime += scanAPI.skippedNoRuntime
                     if !interrupted.partialItems.isEmpty { successCount += 1 }
-                    scanWasAbandoned = true
                     lastError = interrupted
+                    if interrupted.failedSections.isEmpty {
+                        // A cancel (STOP WAITING, the stall watch): the read was cut short.
+                        scanWasAbandoned = true
+                    } else {
+                        // Every section was asked for and some failed for good: those are gaps (I-162), and the guide
+                        // keeps what it had of them, rather than the whole read being thrown away.
+                        gaps.add(scanAPI.scanGaps)
+                    }
                     if !interrupted.failedSections.isEmpty {
                         // Not a cancel: these sections' requests failed for good. The guide is
                         // built from the rest, and the report says which ones are missing.
@@ -407,6 +433,8 @@ extension AppState {
                 } catch {
                     print("[Plex90] LOAD: server '\(serverLabel)' failed: \(error)")
                     lastError = error
+                    // With another server read, the guide keeps what it had from this one (I-162).
+                    if !scanAPI.serverID.isEmpty { gaps.add(ScanGaps(servers: [scanAPI.serverID])) }
                 }
             }
             isLoadStalling = false
@@ -446,6 +474,28 @@ extension AppState {
                 endLoadInPlace(readWhole: false)
                 return
             }
+
+            // A read with gaps (I-162): count each gap against the reads before it (ScanGapLedger), keep what the guide had
+            // of the ones still kept (ScanCarry), and say what the guide has nothing of. A read cut short is none of this.
+            var readPartial = scanWasAbandoned
+            var gapPartial = false
+            var missing = ScanMissing.none
+            var nextLedger = scanGapLedger
+            if !scanWasAbandoned {
+                let counted = scanGapLedger.counting(gaps, now: Int(libraryClock().timeIntervalSince1970))
+                nextLedger = counted.ledger
+                let kept = ScanCarry.merge(saved: carrySource, read: merged, gaps: counted.carried)
+                merged = kept.items
+                var stillMissing = kept.missing
+                stillMissing.add(counted.capped)
+                missing = stillMissing.missing
+                gapPartial = !counted.carried.isEmpty
+                readPartial = gapPartial
+                if !gaps.isEmpty {
+                    InstallDiagnostics.note("LOAD: gaps \(gaps.shows.count) show(s), \(gaps.libraries.count) library(ies), \(gaps.servers.count) server(s); kept \(counted.carried.missing), no longer kept \(counted.capped.missing), missing \(missing)")
+                }
+            }
+            missingLastLoad = missing
 
             merged = Self.dedupingItems(merged, servers: selectedServers)
             // Belt and braces under the generation check: an item stamped with a server
@@ -541,14 +591,14 @@ extension AppState {
             // A partial scan must not count as the first load: that flag is what stops
             // later loads from rebuilding every channel, and the channels built here were
             // matched against an incomplete library.
-            if !scanWasAbandoned {
+            if !readPartial {
                 markInitialLibraryLoadComplete()
             }
             isLoading = false
             isBackgroundRefreshing = false
-            isLibraryStale = scanWasAbandoned
-            // Said once the guide is built; a read cut short (STOP WAITING, a stall) says nothing.
-            endLoadInPlace(readWhole: !scanWasAbandoned)
+            isLibraryStale = readPartial
+            // Said once the guide is built, with what is missing; a read cut short (STOP WAITING, a stall) says nothing.
+            endLoadInPlace(readWhole: !scanWasAbandoned, missing: missing)
             LibraryLoadProbe.mark("guideVisible")
 
             // Library refresh: only purge the manifests older than yesterday's. Today's schedule is
@@ -561,7 +611,7 @@ extension AppState {
             DailyManifestStore.purgeStaleDays(credentialFingerprint: scheduleCredentialFingerprint)
 
             if isBackground {
-                libraryUpdateNotice = scanWasAbandoned ? "Lineup partly updated" : "Lineup updated"
+                libraryUpdateNotice = readPartial ? "Lineup partly updated" : "Lineup updated"
                 if let current = currentChannel {
                     selectChannel(current)
                 }
@@ -580,15 +630,24 @@ extension AppState {
             // daily-refresh loop already running picks it up on its next 15-minute tick.
             // The alternative, a new snapshot field, would invalidate every snapshot on
             // every device.
-            let completedAt = Int(Date().timeIntervalSince1970)
-            let signature = scanWasAbandoned ? nil : await currentLibrarySignature()
+            // A read with gaps the same way, and read again at most once an hour (I-162): the 15-minute tick finds it due
+            // an hour on, and `refreshLibraryIfChanged` refuses an earlier one (a launch). Once a gap has failed long
+            // enough (ScanGapLedger) the read counts as whole for it, and the normal schedule applies.
+            let completedAt = Int(libraryClock().timeIntervalSince1970)
+            let signature = readPartial ? nil : await currentLibrarySignature()
             // The signature request is one more await before the snapshot is written.
             if superseded() { return }
             LibraryLoadProbe.mark("signature")
-            lastLoadAtUnix = scanWasAbandoned ? completedAt - 86_400 : completedAt
+            lastLoadAtUnix = readPartial ? completedAt - 86_400 : completedAt
             librarySignature = signature
-            lastLibraryCheckAtUnix = completedAt
-            saveLibrarySnapshotIfNeeded(clearsScanProgress: !scanWasAbandoned)
+            lastLibraryCheckAtUnix = gapPartial
+                ? completedAt - LibrarySnapshotStore.refreshAfterSeconds + ScanGapLedger.rereadSeconds : completedAt
+            if !scanWasAbandoned {
+                nextLedger.lastPartialReadAt = gapPartial ? completedAt : nil
+                scanGapLedger = nextLedger
+                scanGapLedger.save()
+            }
+            saveLibrarySnapshotIfNeeded(clearsScanProgress: !readPartial)
             LibraryLoadProbe.mark("snapshotSaved")
 
             let durationMs = Int(Date().timeIntervalSince(loadStartedAt) * 1000)
@@ -597,7 +656,7 @@ extension AppState {
                 itemCount: allItems.count,
                 background: isBackground,
                 durationMs: durationMs,
-                partial: scanWasAbandoned
+                partial: readPartial
             ))
             if channels.isEmpty {
                 Analytics.track(.libraryLoadEmpty)
@@ -701,7 +760,13 @@ extension AppState {
     }
 
     func refreshLibraryIfChanged() async {
-        let now = Int(Date().timeIntervalSince1970)
+        let now = Int(libraryClock().timeIntervalSince1970)
+        // The last read had gaps less than an hour ago (I-162): not again yet, so a show that always fails cannot cause
+        // constant full reads. The 15-minute tick comes back for it.
+        guard scanGapLedger.mayReadAgain(now: now) else {
+            print("[Plex90] REFRESH: the last read had gaps \((now - (scanGapLedger.lastPartialReadAt ?? now)) / 60) min ago, reading again after an hour")
+            return
+        }
         lastLibraryCheckAtUnix = now
         let age = now - lastLoadAtUnix
         let current = await currentLibrarySignature()
