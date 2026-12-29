@@ -67,9 +67,39 @@ class ServerIdsTest {
         assertEquals(carried, ServerIds.migrateCollectionIds(carried, mapOf("http://192.168.1.5:32400" to "mach-a")))
     }
 
-    @Test fun withOneServerACollectionOfAnAddressItHadBeforeItMovedIsThatServers() {
-        val carried = ServerIds.migrateCollectionIds(setOf("http://192.168.1.5:32400:123"), mapOf("https://plex.example.net:443" to "mach-a"))
-        assertEquals(setOf("mach-a:123"), carried)
+    @Test fun withOneServerACollectionOfAnAddressNoMapKnowsIsNobodys() {
+        // A collection of an address that is neither a server's now nor in what the saved copy named is no server's: with one server it
+        // used to be put on that one, and the switch of an old, other server's collection could turn a wrong collection on.
+        val on = setOf("http://192.168.1.5:32400:123")
+        assertEquals(on, ServerIds.migrateCollectionIds(on, mapOf("https://plex.example.net:443" to "mach-a")))
+    }
+
+    @Test fun theAddressesTheSavedCopyNamedDecideAndTheServersNowFillTheRest() {
+        val now = listOf(ServerIds.Current("mach-a", "https://plex.example.net:443", "ta"), ServerIds.Current("", "http://nas:8096", "tn"))
+        val map = ServerIds.keyByAddress(now, mapOf("http://192.168.1.5:32400" to "mach-a", "http://nas:8096" to "mach-b"))
+        assertEquals("what the copy saved named", "mach-a", map["http://192.168.1.5:32400"])
+        assertEquals("the copy wins over the server now at that address", "mach-b", map["http://nas:8096"])
+        assertEquals("a server now, for what no copy named", "mach-a", map["https://plex.example.net:443"])
+        assertNull(map["http://elsewhere:1"])
+    }
+
+    @Test fun twoServersThatMovedKeepTheirOwnSwitches() {
+        // Both servers have another address than the copy was saved with: each switch follows its own server.
+        val map = ServerIds.keyByAddress(
+            listOf(ServerIds.Current("mach-a", "https://a.example.net", "ta"), ServerIds.Current("mach-b", "https://b.example.net", "tb")),
+            mapOf("http://192.168.1.5:32400" to "mach-a", "http://192.168.1.6:32400" to "mach-b"),
+        )
+        val on = setOf("http://192.168.1.5:32400:7", "http://192.168.1.6:32400:7")
+        assertEquals(setOf("mach-a:7", "mach-b:7"), ServerIds.migrateCollectionIds(on, map))
+    }
+
+    @Test fun anItemWithAnIdNeverTakesTheTokenOfAnotherServerAtItsAddress() {
+        // Server A's items were read from an address that server B has now. A is not signed in any more.
+        val b = ServerIds.Current("mach-b", "http://192.168.1.5:32400", "token-b")
+        val back = ServerIds.restamp(listOf(MediaItem("1", serverID = "mach-a", serverUrl = "http://192.168.1.5:32400", serverToken = "token-a")), listOf(b)).single()
+        assertEquals("mach-a:1", back.id)
+        assertNull(back.serverToken)
+        assertEquals("the address is not rewritten to B's either", "mach-a", back.serverID)
     }
 
     @Test fun withTwoServersAnUnknownAddressIsLeftAlone() {

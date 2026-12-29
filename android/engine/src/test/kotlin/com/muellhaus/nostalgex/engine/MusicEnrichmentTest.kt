@@ -88,7 +88,7 @@ class MusicEnrichmentTest {
         val s = service(net)
         val saved = ArrayList<Map<String, MusicVideoEnrichment>>()
         assertTrue(s.enrich(listOf(video("1", "Hello", "Adele")), { now }, { saved += it.toMap() }))
-        val row = s.cache["1"]!!
+        val row = s.cache["http://s#1"]!!
         assertEquals(listOf("Music Video", "Pop", "R&B", "Soul"), row.genres)
         assertEquals("mb-real", row.musicBrainzID)
         assertNull(row.deezerCheckedAtMs)                                  // MusicBrainz gave genres, so Deezer was not asked
@@ -102,7 +102,7 @@ class MusicEnrichmentTest {
         assertTrue(s.enrich(items, { now }, { }))
         val asked = net.urls.size
         assertTrue(asked > 0)
-        assertEquals(now, s.cache["1"]!!.deezerCheckedAtMs)       // stamped even though both sources failed
+        assertEquals(now, s.cache["http://s#1"]!!.deezerCheckedAtMs)       // stamped even though both sources failed
         assertFalse(s.enrich(items, { now + 1000 }, { }))                  // settled: no change, no request
         assertEquals(asked, net.urls.size)
     }
@@ -120,10 +120,10 @@ class MusicEnrichmentTest {
     @Test fun aNamedRowWithNoGenreGoesToDeezerAloneWithNoSecondMusicBrainzTrip() = runBlocking {
         val net = FakeNet(listOf("/search?q=" to deezerSearch, "/album/20" to deezerAlbum))
         val s = service(net)
-        s.cache["1"] = MusicVideoEnrichment("1", "Body On Me", "Nelly", "mbid", emptyList(), null, now)
+        s.cache["http://s#1"] = MusicVideoEnrichment("1", "Body On Me", "Nelly", "mbid", emptyList(), null, now)
         assertTrue(s.enrich(listOf(video("1", "Body On Me", "Nelly")), { now }, { }))
         assertTrue(net.urls.none { it.contains("musicbrainz.org") })
-        assertEquals(listOf("Hip-Hop", "Hip Hop", "Rap"), s.cache["1"]!!.genres)
+        assertEquals(listOf("Hip-Hop", "Hip Hop", "Rap"), s.cache["http://s#1"]!!.genres)
     }
 
     /** A row saved by a build that keyed rows by address (`serverUrl#ratingKey`) is still the item's row, and moves to the item's id (I-165). */
@@ -140,6 +140,29 @@ class MusicEnrichmentTest {
         assertTrue("no lookup was needed", net.urls.isEmpty())
     }
 
+    /** Rows saved under an older address of a server follow the server's id, by the map the saved guide's header gives (I-165). */
+    @Test fun rowsSavedUnderAnOlderAddressMoveToTheServerThatAddressWas() {
+        val s = service(FakeNet(emptyList()))
+        val a = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
+        val b = MusicVideoEnrichment("1", "Other", "Someone", "mb2", listOf("Rock"), 2001, now)
+        val noId = MusicVideoEnrichment("5", "Plain", "Band", "mb3", emptyList(), null, now)
+        s.cache["http://192.168.1.5:32400#1"] = a
+        s.cache["http://192.168.1.6:32400#1"] = b
+        s.cache["http://nas:32400#5"] = noId        // a server with no id: its key is its address, which stays as it is
+        s.cache["http://elsewhere:1#9"] = a         // an address nobody knows stays too
+        val byAddress = mapOf("http://192.168.1.5:32400" to "mach-a", "http://192.168.1.6:32400" to "mach-b", "http://nas:32400" to "http://nas:32400")
+        assertTrue(s.carryAddressKeys(byAddress))
+        assertEquals(a, s.cache["mach-a:1"])
+        assertEquals("two servers that share a number keep a row each", b, s.cache["mach-b:1"])
+        assertEquals(noId, s.cache["http://nas:32400#5"])
+        assertEquals(a, s.cache["http://elsewhere:1#9"])
+        assertEquals(null, s.cache["http://192.168.1.5:32400#1"])
+        assertFalse("nothing more to carry", s.carryAddressKeys(byAddress))
+        // The guide reads a row by its id, and a no-id server's by its address.
+        val out = s.apply(listOf(video("1", "x").copy(serverID = "mach-b", serverUrl = "https://b.example.net"), video("5", "y").copy(serverUrl = "http://nas:32400")))
+        assertEquals(listOf("Other", "Plain"), out.map { it.title })
+    }
+
     @Test fun onlyMusicVideosAreAskedFor() = runBlocking {
         val net = FakeNet(emptyList())
         val film = MediaItem("9", title = "A Film", librarySource = "movie", serverUrl = "http://s")
@@ -150,7 +173,7 @@ class MusicEnrichmentTest {
 
     @Test fun applyMergesTheRowsTitleArtistAndGenresIntoTheItem() {
         val s = service(FakeNet(emptyList()))
-        s.cache["1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop", "Soul"), 2015, now)
+        s.cache["http://s#1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop", "Soul"), 2015, now)
         val out = s.apply(listOf(video("1", "adele - hello"), video("2", "Other")))
         assertEquals("Hello", out[0].title); assertEquals("Adele", out[0].artist)
         assertEquals(listOf("Music Video", "Pop", "Soul"), out[0].genres)
@@ -168,7 +191,7 @@ class MusicEnrichmentTest {
 
     @Test fun applyGivesAMusicVideoTheTrustedYearWithOrWithoutARow() {
         val s = service(FakeNet(emptyList()))
-        s.cache["1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
+        s.cache["http://s#1"] = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
         val items = listOf(video("1", "Hello").copy(year = 1970), video("2", "Other").copy(year = 1970), video("3", "Third").copy(year = 1988))
         val out = s.apply(items, thisYear = 2026)
         assertEquals(2015, out[0].year)       // MusicBrainz's year beats the server's 1970

@@ -25,8 +25,10 @@ object ServerIds {
     /**
      * A saved item, or one kept from a killed scan, put on the servers signed in now. It is matched by its server id first, then by
      * the address it was saved with (a copy saved before items carried an id, [urlToId] says which id that address had), and takes
-     * the server's address and token as they are now: a server that moved still answers for its titles. An item no current server
-     * claims keeps what it has and gets no token, as it had none to play with. The same list when nothing changed.
+     * the server's address and token as they are now: a server that moved still answers for its titles. An item that has an id (its own,
+     * or from the address its copy was saved with) belongs to the server with that id and to no other; the address only places an item
+     * that has none. An item no current server claims keeps what it has and gets no token, as it had none to play with. The same list
+     * when nothing changed.
      */
     fun restamp(items: List<MediaItem>, servers: List<Current>, urlToId: Map<String, String> = emptyMap()): List<MediaItem> {
         val byId = HashMap<String, Current>()
@@ -34,7 +36,9 @@ object ServerIds {
         for (s in servers) { if (s.id.isNotEmpty()) byId[s.id] = s; byUrl[s.url] = s }
         return items.map { item ->
             val id = item.serverID?.takeIf { it.isNotEmpty() } ?: item.serverUrl?.let(urlToId::get)?.takeIf { it.isNotEmpty() }
-            val server = (id?.let(byId::get)) ?: item.serverUrl?.let(byUrl::get)
+            // An item that has a server id is that server's or nobody's: the address is only for an item with none, so an item can
+            // never be given the token of another server that now sits at the address it was read from.
+            val server = if (id != null) byId[id] else item.serverUrl?.let(byUrl::get)
             if (server == null) {
                 if (id == item.serverID) item.copy(serverToken = null) else item.copy(serverID = id, serverToken = null)
             } else {
@@ -48,8 +52,8 @@ object ServerIds {
     /**
      * A collection's id is "<server key>:<its key on the server>". Before this a server's key was its address, so the ids the viewer
      * switched on ("http://192.168.1.5:32400:123") named an address; they name the server now. [keyByUrl] says which key each address
-     * has. With one server, an id that names an address no server has is that one's (the viewer's address moved before this update).
-     * What is already a server key is left alone, so this can run on every load.
+     * has. An address in no map stays as it is (its collection is nobody's, and switches nothing on). What is already a server key is
+     * left alone, so this can run on every load.
      */
     fun migrateCollectionId(id: String, keyByUrl: Map<String, String>): String {
         if ("://" !in id) return id
@@ -57,9 +61,19 @@ object ServerIds {
         if (split <= 0) return id
         val head = id.substring(0, split)
         val rest = id.substring(split + 1)
-        keyByUrl[head]?.let { return "$it:$rest" }
-        val only = keyByUrl.values.toSet().singleOrNull() ?: return id
-        return "$only:$rest"
+        return keyByUrl[head]?.let { "$it:$rest" } ?: id
+    }
+
+    /**
+     * Which key each address stands for, for what was saved under an address: the addresses the copy saved with it named (its header,
+     * which is when those ids and collections were made, so it decides), then the servers' addresses now for the rest. An address in
+     * neither is not here.
+     */
+    fun keyByAddress(current: List<Current>, saved: Map<String, String>): Map<String, String> {
+        val out = HashMap<String, String>()
+        for (s in current) out[s.url] = s.key
+        out.putAll(saved)
+        return out
     }
 
     fun migrateCollectionIds(ids: Set<String>, keyByUrl: Map<String, String>): Set<String> =
@@ -69,6 +83,6 @@ object ServerIds {
     fun migrateCollections(collections: List<ServerCollection>, keyByUrl: Map<String, String>): List<ServerCollection> =
         collections.map { c ->
             if ("://" !in c.serverKey && "://" !in c.id) c
-            else c.copy(id = migrateCollectionId(c.id, keyByUrl), serverKey = keyByUrl[c.serverKey] ?: keyByUrl.values.toSet().singleOrNull() ?: c.serverKey)
+            else c.copy(id = migrateCollectionId(c.id, keyByUrl), serverKey = keyByUrl[c.serverKey] ?: c.serverKey)
         }
 }

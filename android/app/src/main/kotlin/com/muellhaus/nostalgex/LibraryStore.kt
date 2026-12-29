@@ -8,6 +8,8 @@ import com.muellhaus.nostalgex.plex.PlexServer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.encodeToStream
 import java.io.File
 
@@ -48,33 +50,59 @@ class LibraryStore(private val dir: File) {
         // What each saved server was: by its id from the copy's own header, and the address it had then (a copy of the earlier format
         // names "<machine id>@<address>"; items of that copy carry the address only).
         val savedKeys: List<String>
-        val urlToId = HashMap<String, String>()
-        val keyByUrl = HashMap<String, String>()
+        var legacy: Legacy? = null
         when (saved.format) {
             FORMAT -> savedKeys = saved.servers
-            PREVIOUS_FORMAT -> savedKeys = saved.servers.map { entry ->
-                val id = entry.substringBefore('@')
-                val url = entry.substringAfter('@')
-                urlToId[url] = ServerIds.idOf(id).orEmpty()
-                key(PlexServer("", id, url, "")).also { keyByUrl[url] = it }
-            }
+            PREVIOUS_FORMAT -> { val l = legacyOf(saved.servers); legacy = l; savedKeys = l.headerKeys }
             else -> return null
         }
         val current = servers.map { ServerIds.Current(ServerIds.idOf(it.machineIdentifier).orEmpty(), it.url, it.token) }
         if (savedKeys.toSet() != key(servers).toSet()) return null
-        val collections = if (saved.format == PREVIOUS_FORMAT) ServerIds.migrateCollections(saved.collections, collectionKeys(keyByUrl, servers)) else saved.collections
-        Library(ServerIds.restamp(saved.items, current, urlToId), collections)
+        // The collections of the earlier format are under the address their server had when they were read: the header says which server that was.
+        val collections = legacy?.let { ServerIds.migrateCollections(saved.collections, ServerIds.keyByAddress(current, it.collectionKeyByUrl)) } ?: saved.collections
+        Library(ServerIds.restamp(saved.items, current, legacy?.urlToId ?: emptyMap()), collections)
     }.getOrNull()
 
-    /** An address to the key a collection of that server is under now: the server's id, or the address itself when it has none. */
-    private fun collectionKeys(savedKeys: Map<String, String>, servers: List<PlexServer>): Map<String, String> {
-        val out = HashMap<String, String>()
-        for (server in servers) out[server.url] = ServerIds.key(ServerIds.idOf(server.machineIdentifier), server.url)
-        // An address a saved server had: the current server with that key.
-        val byKey = servers.associateBy { key(it) }
-        for ((url, key) in savedKeys) byKey[key]?.let { out[url] = ServerIds.key(ServerIds.idOf(it.machineIdentifier), it.url) }
-        return out
+    /** The header of a copy of the earlier format: the servers it was read from, by address. */
+    private class Legacy(val headerKeys: List<String>, val urlToId: Map<String, String>, val collectionKeyByUrl: Map<String, String>)
+
+    private fun legacyOf(entries: List<String>): Legacy {
+        val urlToId = HashMap<String, String>()
+        val collectionKeyByUrl = HashMap<String, String>()
+        val keys = entries.map { entry ->
+            val id = entry.substringBefore('@')
+            val url = entry.substringAfter('@')
+            urlToId[url] = ServerIds.idOf(id).orEmpty()
+            collectionKeyByUrl[url] = ServerIds.key(ServerIds.idOf(id), url)
+            key(PlexServer("", id, url, ""))
+        }
+        return Legacy(keys, urlToId, collectionKeyByUrl)
     }
+
+    /**
+     * For a copy of the earlier format: which server key each address in its header stood for, read from the start of the file (the
+     * header comes before the items, so the whole copy is not read). Empty when there is no such copy. Asked before the copy is
+     * written over, so what was saved under an address (the collections switched on, the music video rows) can be put under the server.
+     */
+    fun legacyAddressKeys(): Map<String, String> = runCatching {
+        if (!file.exists()) return emptyMap()
+        val head = file.inputStream().use { input -> String(input.readNBytes(HEADER_BYTES), Charsets.UTF_8) }
+        if (!Regex("\"format\"\\s*:\\s*$PREVIOUS_FORMAT\\b").containsMatchIn(head)) return emptyMap()
+        val at = head.indexOf("\"servers\"")
+        if (at < 0) return emptyMap()
+        val start = head.indexOf('[', at)
+        if (start < 0) return emptyMap()
+        // The array's end, past any ']' inside an address (an IPv6 one).
+        var depth = 0; var inString = false; var escaped = false; var end = -1
+        for (n in start until head.length) {
+            val c = head[n]
+            if (inString) { if (escaped) escaped = false else if (c == '\\') escaped = true else if (c == '"') inString = false; continue }
+            when (c) { '"' -> inString = true; '[' -> depth++; ']' -> if (--depth == 0) { end = n; break } }
+        }
+        if (end < 0) return emptyMap()
+        val entries = json.parseToJsonElement(head.substring(start, end + 1)).jsonArray.map { it.jsonPrimitive.content }
+        legacyOf(entries).collectionKeyByUrl
+    }.getOrDefault(emptyMap())
 
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun save(servers: List<PlexServer>, items: List<MediaItem>, collections: List<ServerCollection>) {
@@ -93,6 +121,7 @@ class LibraryStore(private val dir: File) {
     companion object {
         /** The format before items carried their server's id and the header named servers "<machine id>@<address>"; still read, and carried over. */
         private const val PREVIOUS_FORMAT = 11
+        private const val HEADER_BYTES = 16 * 1024
 
         /** Bump when MediaItem or what the scan fills in changes, so an old copy is read again. */
         private const val FORMAT = 12 // 12: items carry their server's id, the header names servers by it (I-165); the copies of 11 are carried over, not read again; 2: episodes carry seTag; 3: items carry thumb; 4: and bitrate; 5: episodes carry showKey; 6: audio tracks and frame size; 7: audio tracks keep their own title (#286); 8: items no longer carry the server token; 9: items carry their real runtime in seconds (#315); 10: items carry their poster chain (#312); 11: items carry the server's country names

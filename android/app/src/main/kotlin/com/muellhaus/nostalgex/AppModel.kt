@@ -1915,22 +1915,24 @@ class AppModel(private val context: Context) : Playback.Listener {
     private var serverCollections: List<ServerCollection> = emptyList()
 
     /** The franchise and collection switches, as Prefs keeps them. */
-    private fun franchiseChoices(): Lineup.FranchiseChoices {
-        carryCollectionSwitches()
-        return Lineup.FranchiseChoices(prefs.enabledFranchises, prefs.disabledFranchises, prefs.enabledCollections, prefs.frozenFranchises)
-    }
+    private fun franchiseChoices() = Lineup.FranchiseChoices(prefs.enabledFranchises, prefs.disabledFranchises, prefs.enabledCollections, prefs.frozenFranchises)
 
     /**
-     * The collections the viewer switched on are named by their server's address in a build before I-165 ("http://192.168.1.5:32400:123");
-     * they are named by the server's id now, so a server that moves keeps them. Carried over where they are read, so none is lost; nothing
-     * to do once they are all carried (an id already in the new form is left as it is).
+     * What a build before I-165 saved under a server's address is put under the server's id, so it follows the server: the collections the
+     * viewer switched on ("http://192.168.1.5:32400:123") and the music video rows ("<address>#<ratingKey>"). An address is read as the
+     * server it was when the saved guide was written (its header, [LibraryStore.legacyAddressKeys], which is why this runs before that
+     * copy is written over), then as the server that has that address now; an address found in neither stays as it is and switches
+     * nothing on. Idempotent: what is already under a server key is left alone.
      */
-    private fun carryCollectionSwitches() {
+    private fun carryAddressKeyedState(servers: List<PlexServer>) {
         val on = prefs.enabledCollections
-        if (on.none { "://" in it }) return
-        val keyByUrl = selectedServers.associate { it.url to ServerIds.key(ServerIds.idOf(it.machineIdentifier), it.url) }
-        val carried = ServerIds.migrateCollectionIds(on, keyByUrl)
+        val rows = music.first.cache.keys.any { '#' in it }
+        if (on.none { "://" in it } && !rows) return
+        val current = servers.map { ServerIds.Current(ServerIds.idOf(it.machineIdentifier).orEmpty(), it.url, it.token) }
+        val byAddress = ServerIds.keyByAddress(current, libraryStore.legacyAddressKeys())
+        val carried = ServerIds.migrateCollectionIds(on, byAddress)
         if (carried != on) prefs.enabledCollections = carried
+        if (rows && music.first.carryAddressKeys(byAddress)) music.second.save(music.first.cache)
     }
 
     /**
@@ -2007,7 +2009,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             try {
                 val servers = selectedServers
                 val t0 = SystemClock.elapsedRealtime()
-                val saved = withContext(Dispatchers.IO) { libraryStore.load(servers) }
+                val saved = withContext(Dispatchers.IO) { carryAddressKeyedState(servers); libraryStore.load(servers) }
                 // Signed out or switched while the saved library was read: nothing of it is held or shown.
                 if (!current()) return@start
                 if (saved != null) {

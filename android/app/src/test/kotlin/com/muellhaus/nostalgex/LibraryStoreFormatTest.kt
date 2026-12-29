@@ -87,6 +87,57 @@ class LibraryStoreFormatTest {
         assertNull(LibraryStore(dir).load(listOf(PlexServer("Other", "mach-b", home.url, "t"))))
     }
 
+    private val second = PlexServer("Second", "mach-b", "http://192.168.1.6:32400", "token-second")
+
+    /** A format 11 guide of two servers that number their titles and collections alike (both have a "11" and a collection "900"). */
+    private fun twoServerGuide(): File {
+        val dir = tmp.newFolder()
+        val json = Json { explicitNulls = false }
+        val a = MediaItem("11", "A Show", "episode", 40, 0, serverUrl = home.url, showKey = "10")
+        val b = MediaItem("11", "B Show", "episode", 40, 0, serverUrl = second.url, showKey = "10")
+        val ca = ServerCollection("${home.url}:900", "Marvel", listOf("11"), home.url)
+        val cb = ServerCollection("${second.url}:900", "Bond", listOf("11"), second.url)
+        File(dir, "library.json").writeText(
+            """{"format":11,"servers":["mach-a@${home.url}","mach-b@${second.url}"],"items":[${json.encodeToString(a)},${json.encodeToString(b)}],"collections":[${json.encodeToString(ca)},${json.encodeToString(cb)}]}""",
+        )
+        return dir
+    }
+
+    @Test fun aFormat11GuideOfTwoServersThatShareANumberKeepsThemApart() {
+        val dir = twoServerGuide()
+        val back = LibraryStore(dir).load(listOf(home, second))!!
+        assertEquals(listOf("mach-a:11", "mach-b:11"), back.items.map { it.id })
+        assertEquals(listOf("token-home", "token-second"), back.items.map { it.serverToken })
+        assertEquals(listOf("mach-a:900", "mach-b:900"), back.collections.map { it.id })
+        assertEquals(listOf("mach-a", "mach-b"), back.collections.map { it.serverKey })
+    }
+
+    @Test fun aFormat11GuideOfTwoServersThatSwappedAddressesStillGivesEachItsOwn() {
+        // Server A is reached at the address B had when the guide was saved, and B at A's: the header says who was who.
+        val a = home.copy(url = second.url, token = "token-a-now")
+        val b = second.copy(url = home.url, token = "token-b-now")
+        val back = LibraryStore(twoServerGuide()).load(listOf(a, b))!!
+        assertEquals(listOf("mach-a:11", "mach-b:11"), back.items.map { it.id })
+        assertEquals(listOf("token-a-now", "token-b-now"), back.items.map { it.serverToken })
+        assertEquals(listOf(second.url, home.url), back.items.map { it.serverUrl })
+        assertEquals(listOf("mach-a:900", "mach-b:900"), back.collections.map { it.id })
+    }
+
+    @Test fun theAddressesOfAFormat11GuideAreReadFromItsHeader() {
+        val dir = twoServerGuide()
+        assertEquals(mapOf(home.url to "mach-a", second.url to "mach-b"), LibraryStore(dir).legacyAddressKeys())
+        // A server that gave no id is its address.
+        File(dir, "library.json").writeText("""{"format":11,"servers":["@http://nas:32400","mach-c@http://[fe80::1]:32400"],"items":[],"collections":[]}""")
+        assertEquals(mapOf("http://nas:32400" to "http://nas:32400", "http://[fe80::1]:32400" to "mach-c"), LibraryStore(dir).legacyAddressKeys())
+    }
+
+    @Test fun onlyAFormat11GuideHasAddressesToRead() {
+        val store = LibraryStore(tmp.newFolder())
+        assertEquals("no file", emptyMap<String, String>(), store.legacyAddressKeys())
+        store.save(listOf(home), listOf(episode), emptyList())
+        assertEquals("a guide of now names ids, not addresses", emptyMap<String, String>(), store.legacyAddressKeys())
+    }
+
     @Test fun aJellyfinGuideIsKeptPerServerAndUser() {
         val jf = PlexServer("Jelly", "srv1/userA", "http://nas:8096", "tj")
         val store = LibraryStore(tmp.newFolder())

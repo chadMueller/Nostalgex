@@ -260,7 +260,25 @@ class MusicEnrichmentService(
 ) {
     val cache = LinkedHashMap<String, MusicVideoEnrichment>()
 
-    /** The item's row: under its id, or under the key an earlier build saved it by ([enrich] moves such a row to the id). */
+    /**
+     * Rows saved under an address ("<address>#<ratingKey>") by a build before the server's id was in the key, put under the id of the
+     * server that address was ([keyByAddress]: address to server key). Where the address is a server's and that server has an id, so
+     * a row saved under an older address of a server that has since moved is not asked for again. A row of an address that stands for
+     * no server with an id is left as it is.
+     */
+    fun carryAddressKeys(keyByAddress: Map<String, String>): Boolean {
+        var moved = false
+        for (k in cache.keys.filter { '#' in it }) {
+            val address = k.substringBeforeLast('#')
+            val server = keyByAddress[address]?.takeIf { "://" !in it } ?: continue
+            val target = "$server:${k.substringAfterLast('#')}"
+            if (target in cache) continue
+            cache.remove(k)?.let { cache[target] = it; moved = true }
+        }
+        return moved
+    }
+
+    /** The item's row: under its key, or under the address key an earlier build saved it by when the item has an id ([enrich] moves such a row). */
     private fun rowOf(item: MediaItem): MusicVideoEnrichment? = cache[key(item)] ?: cache[legacyKey(item)]
 
     /**
@@ -277,7 +295,7 @@ class MusicEnrichmentService(
         val genrePass = ArrayList<MediaItem>()
         var moved = false
         for (item in candidates) {
-            if (key(item) !in cache) cache.remove(legacyKey(item))?.let { cache[key(item)] = it; moved = true }
+            if (key(item) !in cache && key(item) != legacyKey(item)) cache.remove(legacyKey(item))?.let { cache[key(item)] = it; moved = true }
             val cached = rowOf(item)
             if (cached != null && isSettled(cached, now())) continue
             if (cached != null && needsOnlyGenres(cached)) { genrePass += item; continue }
@@ -367,10 +385,13 @@ class MusicEnrichmentService(
 
         fun isMusicVideo(item: MediaItem) = item.type != "episode" && item.librarySource == "musicVideo"
 
-        /** A ratingKey is only unique on one server, so the row's key is the title's [MediaItem.id], which has the server's id in it. */
-        fun key(item: MediaItem) = item.id
+        /**
+         * A ratingKey is only unique on one server, so the row's key is the title's [MediaItem.id], which has the server's id in it. A
+         * server with no id keeps the address in the key, as it always was.
+         */
+        fun key(item: MediaItem) = if (item.serverID.isNullOrEmpty()) legacyKey(item) else item.id
 
-        /** What a row was under before the server's id was in the key: its address and ratingKey. Read, and moved to [key], by [rowOf]. */
+        /** A row's key before the server's id was in it: the address and ratingKey. Still the key of a server with no id. */
         fun legacyKey(item: MediaItem) = "${item.serverUrl.orEmpty()}#${item.ratingKey}"
 
         fun isUsefulGenre(g: String): Boolean {
