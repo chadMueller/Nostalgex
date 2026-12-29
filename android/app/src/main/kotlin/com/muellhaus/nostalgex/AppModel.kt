@@ -17,6 +17,7 @@ import com.muellhaus.nostalgex.engine.BackgroundPass
 import com.muellhaus.nostalgex.engine.GuideLoad
 import com.muellhaus.nostalgex.engine.HeaderNotice
 import com.muellhaus.nostalgex.engine.LibraryLoadCommit
+import com.muellhaus.nostalgex.engine.ScanWatch
 import com.muellhaus.nostalgex.engine.LibraryPicker
 import com.muellhaus.nostalgex.engine.MediaBrowserLibrary
 import com.muellhaus.nostalgex.engine.LibraryRefresh
@@ -2320,35 +2321,25 @@ class AppModel(private val context: Context) : Playback.Listener {
         // so none can be left over from the server before.
         stopWaitingRequested = false
         if (foreground) loadStalling = false
-        val sections = java.util.Collections.synchronizedList(ArrayList<MediaItem>())
-        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
-        val job = scope.async(Dispatchers.IO) { run({ sections.addAll(it) }, { stop.get() }) }
-        fun now() = SystemClock.elapsedRealtime() / 1000.0
-        val detector = LibraryLoadStallDetector(scanSample, now())
         try {
-            while (true) {
-                val done = withTimeoutOrNull(2_000) { job.await() }
-                if (done != null) return Triple(done, false, false)
-                val user = stopWaitingRequested
-                val verdict = detector.evaluate(scanSample, now())
+            val out = ScanWatch.run(
+                scope = scope,
+                sample = { scanSample },
+                nowSec = { SystemClock.elapsedRealtime() / 1000.0 },
+                viewerStopped = { stopWaitingRequested },
                 // A background refresh has no loading screen: it says nothing and keeps the guide.
-                if (foreground) loadStalling = verdict !is LibraryLoadStallDetector.Verdict.Progressing
-                if (user || verdict is LibraryLoadStallDetector.Verdict.Stalled) {
-                    stop.set(true)
-                    job.cancel()
-                    val kept = sections.toList()
-                    val quiet = (verdict as? LibraryLoadStallDetector.Verdict.Stalled)?.secondsWithoutProgress
-                        ?: (verdict as? LibraryLoadStallDetector.Verdict.Slow)?.secondsWithoutProgress ?: 0.0
+                onVerdict = { verdict -> if (foreground) loadStalling = verdict !is LibraryLoadStallDetector.Verdict.Progressing },
+                onAbandoned = { user, quiet, kept ->
                     Log.i(TAG, "STALL ${if (user) "viewer stopped waiting on" else "no progress from"} $label after ${quiet.toInt()} s quiet; " +
-                        "${kept.size} items kept from what was read")
-                    if (kept.isEmpty()) throw LoadStalled(user)
-                    return Triple(kept, true, user)
-                }
-            }
+                        "$kept items kept from what was read")
+                },
+                run = run,
+            )
+            if (out.abandoned && out.items.isEmpty()) throw LoadStalled(out.byViewer)
+            return Triple(out.items, out.abandoned, out.byViewer)
         } finally {
             if (foreground) loadStalling = false
             stopWaitingRequested = false
-            job.cancel()
         }
     }
 
