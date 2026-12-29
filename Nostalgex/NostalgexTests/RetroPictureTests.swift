@@ -16,6 +16,41 @@ final class RetroPictureTests: XCTestCase {
         XCTAssertEqual(r.midY, b.midY, accuracy: 0.001, file: file, line: line)
     }
 
+    // MARK: #375: full screen keeps a narrow picture's shape
+
+    func testA4By3ShowInFullScreenKeepsItsShapeBetweenBars() {
+        let box = RetroPicture.fullScreenBox(presentationSize: CGSize(width: 640, height: 480), in: screen)
+        XCTAssertEqual(box, CGRect(x: 240, y: 0, width: 1440, height: 1080))
+        // The overscan fills and clips inside that frame: 16.2 pt off the top and bottom, 21.6 off each side.
+        let picture = RetroPicture.fillFrame(presentationSize: CGSize(width: 640, height: 480), in: box, overscan: 0.03)
+        XCTAssertEqual(picture.height, 1080 * 1.03, accuracy: 0.001)
+        XCTAssertEqual(picture.width, 1440 * 1.03, accuracy: 0.001)
+        assertCentred(picture, in: box)
+    }
+
+    func testAnAnamorphicDVDIsShapedByItsPresentationSize() {
+        // 720 x 480 coded either way; a 4:3 DVD presents at 640 x 480, a 16:9 one at 853 x 480.
+        XCTAssertEqual(RetroPicture.fullScreenBox(presentationSize: CGSize(width: 640, height: 480), in: screen).width, 1440)
+        XCTAssertEqual(RetroPicture.fullScreenBox(presentationSize: CGSize(width: 853, height: 480), in: screen), screen)
+    }
+
+    func testSixteenByNineAndWiderStillFillTheScreen() {
+        for size in [CGSize(width: 3840, height: 2160), CGSize(width: 1920, height: 1080), CGSize(width: 3840, height: 1600),
+                     CGSize(width: 1916, height: 1080), CGSize(width: 1280, height: 724)] {
+            XCTAssertEqual(RetroPicture.fullScreenBox(presentationSize: size, in: screen), screen, "\(size)")
+        }
+    }
+
+    func testOtherNarrowShapesKeepTheirShapeToo() {
+        // 1.66:1 (European widescreen) and 1.37:1 (Academy): narrower than the screen by more than 2%.
+        XCTAssertEqual(RetroPicture.fullScreenBox(presentationSize: CGSize(width: 1000, height: 602), in: screen).width, 1794)
+        XCTAssertEqual(RetroPicture.fullScreenBox(presentationSize: CGSize(width: 1480, height: 1080), in: screen).width, 1480)
+    }
+
+    func testNoPresentationSizeYetIsTheWholeScreen() {
+        XCTAssertEqual(RetroPicture.fullScreenBox(presentationSize: .zero, in: screen), screen)
+    }
+
     func testTheOverscanIsThreePercent() {
         XCTAssertEqual(RetroPicture.overscan, 0.03, accuracy: 0.0001)
     }

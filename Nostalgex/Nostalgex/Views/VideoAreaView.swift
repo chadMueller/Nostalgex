@@ -19,13 +19,16 @@ enum PlaybackState: Equatable {
 
 // MARK: - Retro picture: fill plus overscan
 
-/// How retro mode lays the picture out. Retro fills its frame (the screen in full screen, the 4:3
-/// box in the guide) and scales the picture a little past it, the way a CRT's overscan hid the
-/// edges of the picture (I-118, 2026-12-01).
+/// How retro mode lays the picture out. Retro fills its frame and scales the picture a little past it, the way a
+/// CRT's overscan hid the edges of the picture (I-118, 2026-12-01). The frame is the 4:3 box in the guide. In full
+/// screen it is the picture's own shape (#375, Chad 2026-12-29: "yes keep 4:3 in retro mode"): a picture narrower
+/// than the screen (4:3 and the like) is fitted to the screen's height with black bars at the sides, and a 16:9 or
+/// wider picture fills the screen as before (`fullScreenBox`).
 ///
 /// A viewer's photos of 4K Dolby Vision files in full screen retro showed the picture's last row
 /// or column smeared across the bottom or right of the screen, a different depth on each show,
-/// and never with retro off. The overscan keeps a file's edge rows and columns off the screen.
+/// and never with retro off. The overscan keeps a file's edge rows and columns off the screen. It is clipped at
+/// the frame, so in full screen a 4:3 picture loses its edge rows inside its own frame, never over the bars.
 ///
 /// The fill is `.resizeAspectFill`, which AVPlayerLayer computes from the item's presentation
 /// size (the size the picture is meant to be shown at, not the coded size); `fillFrame` is the same
@@ -49,6 +52,80 @@ enum RetroPicture {
         return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
                       width: size.width, height: size.height)
     }
+
+    /// A picture keeps its shape in full screen when it is narrower than the screen by more than this share
+    /// of the screen's width-to-height. 2%: a 16:9 file a few pixels off 1.78 still fills, with no hairline bars.
+    static let keepShapeTolerance: CGFloat = 0.02
+
+    /// Full screen retro's frame for the picture (#375). Narrower than the screen (presentation width over height
+    /// below the screen's by more than `keepShapeTolerance`): the picture's own shape, as tall as the screen and
+    /// centred, black at the sides. Otherwise, or with no presentation size, the whole screen. The overscan then
+    /// fills and clips inside this frame, as in the guide's box.
+    static func fullScreenBox(presentationSize: CGSize, in bounds: CGRect) -> CGRect {
+        guard bounds.width > 0, bounds.height > 0,
+              presentationSize.width > 0, presentationSize.height > 0 else { return bounds }
+        let picture = presentationSize.width / presentationSize.height
+        let screen = bounds.width / bounds.height
+        guard picture < screen * (1 - keepShapeTolerance) else { return bounds }
+        let width = (bounds.height * picture).rounded()
+        return CGRect(x: (bounds.midX - width / 2).rounded(), y: bounds.minY, width: width, height: bounds.height)
+    }
+}
+
+/// The current item's presentation size, for full screen retro's frame (`RetroPicture.fullScreenBox`). It keeps
+/// the last size it saw while a new item has none yet, so a channel change does not flash the next picture
+/// filled before it settles to 4:3 (a 4:3 channel after a 4:3 channel never moves). Zero only before any item
+/// has reported a size, when the frame is the whole screen as it was.
+@MainActor
+final class PicturePresentationSize: ObservableObject {
+    @Published private(set) var size: CGSize = .zero
+    private weak var player: AVPlayer?
+    private var watch: AnyCancellable?
+
+    func follow(_ player: AVPlayer?) {
+        guard player !== self.player else { return }
+        self.player = player
+        watch = player?.publisher(for: \.currentItem)
+            .map { item -> AnyPublisher<CGSize, Never> in
+                item.map { $0.publisher(for: \.presentationSize).eraseToAnyPublisher() } ?? Just(.zero).eraseToAnyPublisher()
+            }
+            .switchToLatest()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] size in
+                guard let self, size.width > 0, size.height > 0, size != self.size else { return }
+                self.size = size
+            }
+    }
+}
+
+/// Full screen's picture and, in retro, the CRT overlay on it, both in `RetroPicture.fullScreenBox`: a 4:3 picture
+/// sits between black bars with the scanlines, vignette and flicker on the picture only. Retro off, or no size, the
+/// whole screen as before.
+struct RetroFullScreenPicture<Picture: View>: View {
+    let presentationSize: CGSize
+    let retroMode: Bool
+    @ViewBuilder let picture: () -> Picture
+
+    var body: some View {
+        GeometryReader { geo in
+            let screen = CGRect(origin: .zero, size: geo.size)
+            let box = retroMode ? RetroPicture.fullScreenBox(presentationSize: presentationSize, in: screen) : screen
+            ZStack(alignment: .topLeading) {
+                Color.black
+                picture()
+                    .frame(width: box.width, height: box.height)
+                    .clipped()
+                    .offset(x: box.minX, y: box.minY)
+                if retroMode {
+                    CRTOverlayView()
+                        .frame(width: box.width, height: box.height)
+                        .offset(x: box.minX, y: box.minY)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .transaction { $0.animation = nil }
+        }
+    }
 }
 
 // MARK: - AVPlayerLayer container (proper layout sizing)
@@ -57,7 +134,7 @@ class PlayerContainerView: UIView {
     let playerLayer = AVPlayerLayer()
 
     /// Retro: fill this view, `RetroPicture.overscan` past its edges, clipped. Off: the whole
-    /// picture fitted, as before.
+    /// picture fitted, as before. In full screen this view is the picture's own frame (`RetroFullScreenPicture`).
     var retroFill = false {
         didSet { if retroFill != oldValue { setNeedsLayout() } }
     }
