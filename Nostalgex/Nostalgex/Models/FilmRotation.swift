@@ -5,6 +5,8 @@ import Foundation
 /// are part of a day's fingerprint, and add nothing when both are on).
 ///
 /// - Rotation: a channel of films offers a slice of them a day (`FilmRotation`).
+/// Both apply only to a film-only channel (`FilmRotation.isFilmOnlyPool`, short pools of one slice included): a channel
+/// that mixes films and shows, or is all shows, is packed as it was.
 /// - Same-day: a film is not put on a channel the same day another channel already has it on, while one of the first
 ///   `DailyManifestScheduler.lookahead` programmes waiting (none due after tomorrow) is not on another channel that day
 ///   (`DailyManifestScheduler.pickCandidate`). Films only; episodes keep the rules they had.
@@ -89,9 +91,16 @@ enum FilmRotation {
         var order: [String] = []
     }
 
+    /// The rotation test: 2 or more items, and every item with a duration above 0 is a `.movie` (music videos included).
+    /// The same test decides which channels the same-day rule applies to, short pools (L = 1) too. Mirrors
+    /// `isFilmOnlyPool` in scripts/nostalgex-daily-manifest.js.
+    static func isFilmOnlyPool(_ pool: [PlexMediaItem]) -> Bool {
+        pool.count >= 2 && pool.allSatisfy { $0.duration <= 0 || $0.type == .movie }
+    }
+
     /// The slices of a pool rotation applies to, or nil when it does not.
     static func slices(pool: [PlexMediaItem], channelId: Int) -> Slices? {
-        guard pool.count >= 2, pool.allSatisfy({ $0.duration <= 0 || $0.type == .movie }) else { return nil }
+        guard isFilmOnlyPool(pool) else { return nil }
         final class Group {
             let key: Int
             let first: Int

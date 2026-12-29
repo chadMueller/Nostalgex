@@ -421,7 +421,8 @@ enum DailyManifestScheduler {
     /// SAME-DAY RULE (I-158): with `dayRange` (the local day, unix seconds), a film another channel has on some time that
     /// day does not count as free: the first of the window free of both goes; failing that (and not `mustFit`) the one
     /// with the least overlap in this slot, then the least on the day, the earliest of those. Episodes never wait for it.
-    /// With `dueOf` (a channel the rotation applies to) the window skips a film due 2 or more days on, the first of the
+    /// Only a film-only channel has a `dayRange`. The score is the slot's overlap seconds * 1,000,000 plus the day's capped
+    /// at 999,999, in 64 bits. With `dueOf` (a channel the rotation applies to, L of 2 or more) the window skips a film due 2 or more days on, the first of the
     /// queue excepted, and when nothing in it is free the least overlap airs (`mustFit` is not asked for: the filler loop
     /// would leave the rotation).
     static func pickCandidate(
@@ -528,8 +529,11 @@ enum DailyManifestScheduler {
         let order = EpisodeOrder.current
         let seriesNext = order == .classicReruns ? SchedulePoolOrdering.seriesNext(pool) : [:]
         let keepsPairs = order == .classicReruns
-        // SAME-DAY RULE (I-158), read once so one day is one rule. Only where other channels' days are known.
-        let dayRange: (start: Int, end: Int)? = FilmScheduling.sameDayRule && occupancy != nil
+        // SAME-DAY RULE (I-158), read once so one day is one rule. Only where other channels' days are known, and only
+        // on a film-only channel (short pools too): a channel that mixes films and shows, or is all shows, is packed
+        // exactly as it was before the rule.
+        let dayRange: (start: Int, end: Int)? =
+            FilmScheduling.sameDayRule && occupancy != nil && FilmRotation.isFilmOnlyPool(pool)
             ? (dayStartUnix, Int(dayEnd.timeIntervalSince1970)) : nil
         // FILM ROTATION: the slices are counted from the local calendar date (`rotationDay`), not `dayNumber`, which the
         // daily shuffle's seeds keep using as they were. Cut once for the day; nil where rotation does not apply.
