@@ -145,8 +145,8 @@ async function launch(name, { stored } = {}) {
   await page.waitForTimeout(1500);
   return { ctx, page, errors };
 }
-// A desktop viewport draws a program title in VT323 at 22 pt times the page's one guide variable (--guide-scale), a point being 1/1080 of the height.
-const GUIDE_SCALE = Number(/--guide-scale:\s*([\d.]+)/.exec(readFileSync(join(repo, "plex-tuner.html"), "utf8"))[1]);
+// A desktop viewport draws a program title in VT323 at 22 pt times the page's one guide variable (--guide-scale, which lives in the stylesheet), a point being 1/1080 of the height.
+const GUIDE_SCALE = Number(/--guide-scale:\s*([\d.]+)/.exec(["plex-tuner.html", "tuner/tokens.css", "tuner/tuner.css"].map((f) => readFileSync(join(repo, f), "utf8")).join("\n"))[1]);
 const DESKTOP_NORMAL = 22 * GUIDE_SCALE * viewports.desktop.viewport.height / 1080;
 const settle = (page, ms = 500) => page.waitForTimeout(ms);
 

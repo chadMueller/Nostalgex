@@ -30,7 +30,8 @@ const root = new URL("../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
 const swift = read("Nostalgex/Nostalgex/Models/GuideTextSize.swift");
 const roku = read("roku/source/guide/GuideText.brs");
-const html = read("plex-tuner.html");
+// The page and its stylesheet (the rules moved out of the page into tuner/).
+const html = [read("plex-tuner.html"), read("tuner/tokens.css"), read("tuner/tuner.css")].join("\n");
 
 let passed = 0;
 const failures = [];

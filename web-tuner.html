@@ -47,6 +47,7 @@
 
 <!-- The tuner's own styles. Nothing from the marketing site loads here (tuner/connect.css says why). -->
 <link rel="stylesheet" href="./tuner/fonts.css">
+<link rel="stylesheet" href="./tuner/tokens.css">
 <link rel="stylesheet" href="./tuner/connect.css">
 <link rel="stylesheet" href="./tuner/signin.css">
 <!-- Required by the Plex PIN flow below (renders the plex.tv/link QR code). -->
@@ -153,7 +154,7 @@
   <header class="nav" id="nav">
     <div class="nav-inner">
       <a class="brand" href="/" aria-label="Nostalgex, home">
-        <span class="brand-word" role="img" aria-label="Nostalgex">N<svg class="brand-o" viewBox="0 0 126 111" aria-hidden="true"><defs><linearGradient id="brandSun" x1="0" y1="0" x2="1" y2="0.35"><stop offset="0.05" stop-color="#f838ac"/><stop offset="0.5" stop-color="#ff8a3d"/><stop offset="0.95" stop-color="#ffd91c"/></linearGradient></defs><rect x="6" y="6" width="114" height="99" rx="30" fill="url(#brandSun)" stroke="currentColor" stroke-width="11"/><path d="M12 43 H114" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity="0.55"/><path d="M12 70 H114" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity="0.55"/></svg>STALGEX</span>
+        <span class="brand-word" role="img" aria-label="Nostalgex">N<svg class="brand-o" viewBox="0 0 126 111" aria-hidden="true"><defs><linearGradient id="brandSun" x1="0" y1="0" x2="1" y2="0.35"><stop offset="0.05" style="stop-color:var(--nx-landing-pink)"/><stop offset="0.5" style="stop-color:var(--nx-landing-orange)"/><stop offset="0.95" style="stop-color:var(--nx-landing-yellow)"/></linearGradient></defs><rect x="6" y="6" width="114" height="99" rx="30" fill="url(#brandSun)" stroke="currentColor" stroke-width="11"/><path d="M12 43 H114" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity="0.55"/><path d="M12 70 H114" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity="0.55"/></svg>STALGEX</span>
       </a>
       <div class="nav-actions">
         <!-- selfhost:strip:start -->
@@ -494,11 +495,20 @@
     if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
   }
 
+  // The QR colours are tokens (tuner/tokens.css). If the stylesheet did not load they read empty, and the QR library
+  // then draws its own default, dark on light, so the code still scans.
+  function qrColours() {
+    const css = getComputedStyle(document.documentElement);
+    const dark = css.getPropertyValue('--nx-qr-dark').trim();
+    const light = css.getPropertyValue('--nx-qr-light').trim();
+    return dark && light ? { colorDark: dark, colorLight: light } : {};
+  }
+
   function drawPlexQr(text) {
     try {
       const qrEl = $('connect-qr');
       qrEl.innerHTML = '';
-      new QRCode(qrEl, { text, width: 140, height: 140, colorDark: '#000000', colorLight: '#ffffff' });
+      new QRCode(qrEl, { text, width: 140, height: 140, ...qrColours() });
     } catch (e) {
       // QR not critical
     }

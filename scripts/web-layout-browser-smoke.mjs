@@ -36,7 +36,7 @@ const APPLE = { row: 64 / CANVAS, text: 22 / CANVAS, time: 25 / CANVAS };
 // ── What the guide is asked to be on a desktop window: modest, between the too-small 1.0.19 and the Apple TV's own size. A row of about 4.4% of
 //    the window height and programme text of about 1.5% (the time labels follow at 1.7%). The page has one variable for it, --guide-scale. ──
 const TARGET = { row: 0.044, text: 0.015, time: 0.017 };
-const GUIDE_SCALE = Number((/--guide-scale:\s*([\d.]+)/.exec(readFileSync(join(root, "plex-tuner.html"), "utf8")) || [])[1] || 1); // older pages (TUNER_ROOT) have no variable
+const GUIDE_SCALE = Number((/--guide-scale:\s*([\d.]+)/.exec(["plex-tuner.html", "tuner/tokens.css", "tuner/tuner.css"].map((f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : "")).join("\n")) || [])[1] || 1); // older pages (TUNER_ROOT) have no variable
 
 // ── A Plex-shaped stub: 400 films, each with a synopsis, a year, a content rating, a star rating and a runtime ──
 const GENRES = ["Action", "Comedy", "Drama", "Thriller", "Horror", "Romance", "Science Fiction", "Adventure", "Animation", "Family", "Crime", "Mystery"];

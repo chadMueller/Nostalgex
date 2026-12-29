@@ -1,0 +1,244 @@
+/* The web tuner's colours: every colour the tuner draws is a value in this file, and nowhere else.
+   scripts/tuner-colour-check.mjs fails the build when a colour literal turns up outside it.
+
+   A name says what the colour is for. A strength is the alpha in hundredths: --nx-text-55 is white at 55%.
+   tuner/tuner.css reads these and holds none of its own. */
+:root {
+    /* Hues, as channels, so one colour serves every strength: rgba(var(--nx-accent-rgb), 0.35). The solid colour beside each is built from its channels. */
+    --nx-accent-rgb: 0, 196, 255;
+    --nx-danger-rgb: 255, 34, 68;
+    --nx-guide-cursor-rgb: 0, 212, 255;
+    --nx-guide-rule-rgb: 255, 215, 0;
+    --nx-live-rgb: 0, 255, 65;
+    --nx-promo-glow-rgb: 255, 221, 0;
+    --nx-seasonal-rgb: 255, 120, 0;
+    --nx-select-rgb: 0, 255, 255;
+    --nx-yellow-rgb: 255, 229, 0;
+    --nx-accent: rgb(var(--nx-accent-rgb));
+    --nx-danger: rgb(var(--nx-danger-rgb));
+    --nx-live: rgb(var(--nx-live-rgb));
+    --nx-seasonal: rgb(var(--nx-seasonal-rgb));
+    --nx-yellow: rgb(var(--nx-yellow-rgb));
+
+    /* Retro mode: the faint colour fringe on the screen */
+    --nx-retro-tint-blue: rgba(0, 100, 255, 0.04);
+    --nx-retro-tint-red: rgba(255, 0, 0, 0.04);
+
+    /* Surfaces */
+    --nx-app-background: #080810;
+    --nx-guide-background: #0A0A2A;
+    --nx-panel: #0A0F1E;
+    --nx-pkg-list-fill: rgba(8, 8, 20, 0.97);
+    --nx-plex-btn-fill: rgba(0, 0, 128, 0.6);
+    --nx-poster-fill: #101024;
+    --nx-promo-modal-inner-fill: #0D0D18;
+    --nx-qr-light: #FFFFFF;
+    --nx-row-fill: #141B33;
+    --nx-row-fill-selected: #0B2A3A;
+    --nx-screen-background: #000000;
+    --nx-sleep-grace-card-fill: #0D0D12;
+    --nx-surface: #0A0A1A;
+    --nx-surface-raised: #0D0D20;
+    --nx-video-background: #000000;
+
+    /* Text: white at a strength, then the cool dim grey and the text that sits on a bright fill */
+    --nx-text-30: rgba(255, 255, 255, 0.3);
+    --nx-text-40: rgba(255, 255, 255, 0.4);
+    --nx-text-45: rgba(255, 255, 255, 0.45);
+    --nx-text-50: rgba(255, 255, 255, 0.5);
+    --nx-text-55: rgba(255, 255, 255, 0.55);
+    --nx-text-60: rgba(255, 255, 255, 0.6);
+    --nx-text-62: rgba(255, 255, 255, 0.62);
+    --nx-text-70: rgba(255, 255, 255, 0.7);
+    --nx-text-85: rgba(255, 255, 255, 0.85);
+    --nx-text-95: rgba(255, 255, 255, 0.95);
+    --nx-focus-text: #000000;
+    --nx-on-accent: #00101A;
+    --nx-text: #FFFFFF;
+    --nx-text-dim: #80879A;
+
+    /* Lines and outlines: white at a strength */
+    --nx-line-04: rgba(255, 255, 255, 0.04);
+    --nx-line-05: rgba(255, 255, 255, 0.05);
+    --nx-line-06: rgba(255, 255, 255, 0.06);
+    --nx-line-07: rgba(255, 255, 255, 0.07);
+    --nx-line-08: rgba(255, 255, 255, 0.08);
+    --nx-line-10: rgba(255, 255, 255, 0.1);
+    --nx-line-12: rgba(255, 255, 255, 0.12);
+    --nx-line-14: rgba(255, 255, 255, 0.14);
+    --nx-line-15: rgba(255, 255, 255, 0.15);
+    --nx-line-18: rgba(255, 255, 255, 0.18);
+    --nx-line-20: rgba(255, 255, 255, 0.2);
+    --nx-line-22: rgba(255, 255, 255, 0.22);
+    --nx-line-25: rgba(255, 255, 255, 0.25);
+    --nx-line-28: rgba(255, 255, 255, 0.28);
+    --nx-line-30: rgba(255, 255, 255, 0.3);
+    --nx-line-40: rgba(255, 255, 255, 0.4);
+    --nx-line-45: rgba(255, 255, 255, 0.45);
+    --nx-line-50: rgba(255, 255, 255, 0.5);
+    --nx-line-resting: #3A4670;
+
+    /* Washes, the faint fills under rows and hover states: white at a strength */
+    --nx-wash-02: rgba(255, 255, 255, 0.02);
+    --nx-wash-03: rgba(255, 255, 255, 0.03);
+    --nx-wash-04: rgba(255, 255, 255, 0.04);
+    --nx-wash-05: rgba(255, 255, 255, 0.05);
+    --nx-wash-06: rgba(255, 255, 255, 0.06);
+    --nx-wash-08: rgba(255, 255, 255, 0.08);
+    --nx-wash-10: rgba(255, 255, 255, 0.1);
+    --nx-wash-12: rgba(255, 255, 255, 0.12);
+    --nx-wash-14: rgba(255, 255, 255, 0.14);
+    --nx-wash-15: rgba(255, 255, 255, 0.15);
+    --nx-wash-20: rgba(255, 255, 255, 0.2);
+    --nx-wash-50: rgba(255, 255, 255, 0.5);
+
+    /* Scrims and shadows: black at a strength */
+    --nx-scrim-08: rgba(0, 0, 0, 0.08);
+    --nx-scrim-15: rgba(0, 0, 0, 0.15);
+    --nx-scrim-18: rgba(0, 0, 0, 0.18);
+    --nx-scrim-40: rgba(0, 0, 0, 0.4);
+    --nx-shadow-45: rgba(0, 0, 0, 0.45);
+    --nx-scrim-50: rgba(0, 0, 0, 0.5);
+    --nx-scrim-60: rgba(0, 0, 0, 0.6);
+    --nx-scrim-66: rgba(0, 0, 0, 0.66);
+    --nx-scrim-70: rgba(0, 0, 0, 0.7);
+    --nx-shadow-75: rgba(0, 0, 0, 0.75);
+    --nx-scrim-80: rgba(0, 0, 0, 0.8);
+    --nx-scrim-82: rgba(0, 0, 0, 0.82);
+    --nx-scrim-85: rgba(0, 0, 0, 0.85);
+    --nx-scrim-88: rgba(0, 0, 0, 0.88);
+    --nx-scrim-95: rgba(0, 0, 0, 0.95);
+
+    /* Focus */
+    --nx-caption-outline: #000000;
+    --nx-focus-mark: #000000;
+    --nx-focus-ring: #FFFFFF;
+    --nx-inverse-fill: #FFFFFF;
+    --nx-inverse-line: #FFFFFF;
+
+    /* Status */
+    --nx-amber: #FFB020;
+    --nx-seasonal-hover: #FF9A3C;
+    --nx-warning: #FFB000;
+
+    /* Switch */
+    --nx-switch-off-line: var(--nx-line-20);
+    --nx-switch-off-thumb: var(--nx-wash-50);
+    --nx-switch-off-track: var(--nx-wash-10);
+    --nx-switch-on-glow: var(--nx-live);
+    --nx-switch-on-line: var(--nx-live);
+    --nx-switch-on-thumb: var(--nx-live);
+    --nx-switch-on-track: rgba(var(--nx-live-rgb), 0.25);
+
+    /* Channel colour (the title on a channel with no colour of its own) */
+    --nx-channel-1: #FF6600;
+    --nx-channel-extra-1: #00CED1;
+    --nx-channel-extra-2: #FF4500;
+    --nx-channel-extra-3: #7FFF00;
+    --nx-channel-extra-4: #DC143C;
+    --nx-channel-extra-5: #1E90FF;
+    --nx-channel-extra-6: #FF1493;
+    --nx-channel-extra-7: #32CD32;
+    --nx-channel-extra-8: #8A2BE2;
+    --nx-channel-extra-9: #FF8C00;
+    --nx-channel-extra-10: #00FA9A;
+    --nx-channel-music: #00CED1;
+    --nx-orange: #FF6600;
+
+    /* One-off colours of a single component, named for it and for what they fill */
+    --nx-genre-chill: #87CEEB;
+    --nx-genre-classic-rock: #B8860B;
+    --nx-genre-country: #CD853F;
+    --nx-genre-electronic: #00FF88;
+    --nx-genre-hip-hop: #FFE500;
+    --nx-genre-indie: #20B2AA;
+    --nx-genre-never-watched: #00FFFF;
+    --nx-genre-party: #FF1493;
+    --nx-genre-pop: #FF2DB4;
+    --nx-genre-rnb: #9B59B6;
+    --nx-genre-rock: #CC3300;
+    --nx-promo-coffee-text: rgba(255, 230, 0, 0.9);
+    --nx-qr-dark: #000000;
+    --nx-server-tag-off-line: rgba(255, 120, 120, 0.5);
+    --nx-server-tag-off-text: #FF8A8A;
+    --nx-stripe-1: #FF2DB4;
+    --nx-stripe-10: #B9770E;
+    --nx-stripe-2: #E74C3C;
+    --nx-stripe-3: #E67E22;
+    --nx-stripe-4: #F1C40F;
+    --nx-stripe-5: #2ECC71;
+    --nx-stripe-6: #2DC7B0;
+    --nx-stripe-7: #00BFFF;
+    --nx-stripe-8: #7B68EE;
+    --nx-stripe-9: #8E44AD;
+
+    /* Sign-in screens (tuner/signin.css): the --nx-signin-sg-* hues, then colours named by their hex and strength in hundredths */
+    --nx-signin-sg-cyan: #00d4ff;
+    --nx-signin-sg-on-cyan: #000f17;
+    --nx-signin-sg-error: #ff2244;
+    --nx-signin-sg-warn: #ffb020;
+    --nx-signin-sg-wait: #00c4ff;
+    --nx-signin-00d4ff-28: rgba(0, 212, 255, 0.28);
+    --nx-signin-000000-35: rgba(0, 0, 0, 0.35);
+    --nx-signin-ffffff-80: rgba(255, 255, 255, 0.8);
+    --nx-signin-00d4ff-75: rgba(0, 212, 255, 0.75);
+    --nx-signin-00d4ff-60: rgba(0, 212, 255, 0.6);
+    --nx-signin-00d4ff-45: rgba(0, 212, 255, 0.45);
+    --nx-signin-00d4ff-55: rgba(0, 212, 255, 0.55);
+    --nx-signin-0f0f0f: #0f0f0f;
+    --nx-signin-ffffff-90: rgba(255, 255, 255, 0.9);
+    --nx-signin-081a21: #081a21;
+
+    /* Landing and connect pages (tuner/connect.css): the light page, then -dark, then -arcade (the black connect page) */
+    --nx-landing-pink: #f838ac;
+    --nx-landing-cyan: #2bc7f5;
+    --nx-landing-yellow: #ffd91c;
+    --nx-landing-orange: #ff8a3d;
+    --nx-landing-paper: #faf4e8;
+    --nx-landing-paper-deep: #f3ead9;
+    --nx-landing-ink: #141414;
+    --nx-landing-ink-soft: #4c4a45;
+    --nx-landing-ink-faint: #86827a;
+    --nx-landing-hairline: rgba(20, 20, 20, 0.22);
+    --nx-landing-navy: #11142b;
+    --nx-landing-navy-ink: #eae9f2;
+    --nx-landing-navy-dim: #a9a8bd;
+    --nx-landing-on-accent: #141414;
+    --nx-landing-alert: #c62b3d;
+    --nx-landing-ok: #1a8f4c;
+    --nx-landing-nav-shadow: rgba(20, 20, 20, 0.08);
+    --nx-landing-hero-glow-a: rgba(248, 56, 172, 0.16);
+    --nx-landing-hero-glow-b: rgba(255, 217, 28, 0.18);
+    --nx-landing-feature-hover: #fffdf7;
+    --nx-landing-shot-shadow-hard: rgba(20, 20, 20, 0.9);
+    --nx-landing-shot-flat-shadow: rgba(0, 0, 0, 0.55);
+    --nx-landing-final-note: rgba(20, 20, 20, 0.78);
+    --nx-landing-paper-dark: #0e1018;
+    --nx-landing-paper-deep-dark: #161a2a;
+    --nx-landing-ink-dark: #f7f1e3;
+    --nx-landing-ink-soft-dark: #c9c4b6;
+    --nx-landing-ink-faint-dark: #99958b;
+    --nx-landing-hairline-dark: rgba(247, 241, 227, 0.22);
+    --nx-landing-navy-dark: #1b2044;
+    --nx-landing-navy-ink-dark: #eae9f2;
+    --nx-landing-navy-dim-dark: #b1b0c8;
+    --nx-landing-nav-shadow-dark: rgba(0, 0, 0, 0.4);
+    --nx-landing-hero-glow-a-dark: rgba(248, 56, 172, 0.17);
+    --nx-landing-hero-glow-b-dark: rgba(43, 199, 245, 0.12);
+    --nx-landing-feature-hover-dark: #141828;
+    --nx-landing-shot-shadow-hard-dark: rgba(247, 241, 227, 0.92);
+    --nx-landing-shot-flat-shadow-dark: rgba(0, 0, 0, 0.6);
+    --nx-landing-alert-dark: #ff7a8a;
+    --nx-landing-ok-dark: #4fd58a;
+    --nx-landing-final-grad-dark: linear-gradient(100deg, #d31f92 5%, #e56f24 48%, #e9bd0f 95%);
+    --nx-landing-final-note-dark: rgba(16, 14, 10, 0.8);
+    --nx-landing-paper-arcade: #000;
+    --nx-landing-paper-deep-arcade: #0a0a0a;
+    --nx-landing-ink-arcade: #ffffff;
+    --nx-landing-ink-soft-arcade: #b9c3de;
+    --nx-landing-ink-faint-arcade: #b9c3de;
+    --nx-landing-hairline-arcade: rgba(255, 255, 255, 0.22);
+    --nx-landing-rule-arcade: rgba(255, 255, 255, 0.3);
+    --nx-landing-pink-arcade: #00d4ff;
+    --nx-landing-b9c3de: #b9c3de;
+}

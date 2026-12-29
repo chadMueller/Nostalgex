@@ -5,16 +5,29 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (merge main into the parents blog post)
 
-**Why.** Main moved on after #377: Apple TV 1.0.36, web 1.0.26, Jellyfin collections (I-148), Plex subtitles=none (#382), the jellyfin tv guide refresh, and MY COLLECTIONS. Each wrote `docs/DEVLOG.md`, so #380 conflicted again.
+**Why.** Main landed the web tuner Settings full-window layout (#401) after MY COLLECTIONS (#398). Each wrote `docs/DEVLOG.md`, so #380 conflicted again.
 
 **Changed.**
-- Merged `origin/main` (`bf82ef30`, including #398) into `cursor/simple-plex-app-for-parents-a3e9`. Kept main's newer DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
-- The parents-post screenshot line now asks for current Apple TV build captures, not 1.0.33.
+- Merged `origin/main` (`9d45221d`, including #401) into `cursor/simple-plex-app-for-parents-a3e9`. Kept main's newer DEVLOG entries. Kept this branch's parents-post DEVLOG entry.
 - `npm run blog:render` rewrote the generated blog sitemap block so the new post is present. Blog post wording was not changed.
 
 **Half-done.** Same as the post entry below: screenshots are not on R2. Hold merge until they are in and Chad OKs.
 
 **Next.** CI. Do not merge from this branch.
+
+## 2026-12-29 (web tuner: Settings fills the whole window)
+
+**Why.** Chad: the web tuner's Settings should use the full screen, laid out like the Apple TV's. It was a centred, bordered box over a blurred backdrop, with panel sizes that grew by steps on a TV browser.
+
+**Changed.** `tuner/tuner.css`. Settings is the whole window: no box, border, radius or backdrop. The rail runs the full height on the left with one divider, the pane fills the rest, its title and subtitle stay at the top with CLOSE on their line, and only the rows scroll. Rows keep the Apple TV's side padding and stop at 1400px on a very wide screen. LARGE page size and the TV browser zoom steps fill the screen too, so their panel size rules are gone. Under 701px the tab strip stays and uses the whole screen. The key hints at the foot wrap instead of running off a narrow pane. Only existing tokens are used.
+
+**Phones.** The key hints at the foot of Settings (the arrow and enter legend) are hidden on phones and touch screens, where they have no keys to describe (3212f40f). On a narrow window the pinned title can wrap; the scroll padding follows its measured height so a row reached by keyboard never ends up under it. The extra space under the top edge that keeps the logo clear of CLOSE applies to a phone held upright only.
+
+**Not changed.** The rows, the tabs, the keys, the buttons.
+
+**State.** Looked at 390, 768, 800, 960x540, 1440 and 1920 wide, and a phone held sideways. Not run on the Apple TV, the Roku or Android, which already have their own layouts.
+
+**Next.** Nothing for the other platforms: the Apple TV is the layout this follows.
 
 ## 2026-12-28 (all platforms: MY COLLECTIONS holds everything that isn't a franchise)
 
@@ -35,6 +48,20 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Next.** Ship with each platform's next release. Roku: not looked at on the stick.
 
+## 2026-12-28 (web tuner: every colour in one stylesheet)
+
+**Why.** The tuner's colours were written out where they were used: about 660 colour literals, 391 in the 3,800-line `<style>` block of `plex-tuner.html`, 166 elsewhere in that page and its scripts, and 108 in the sign-in and landing stylesheets. Changing a colour meant finding every copy of it. Standard practice is one stylesheet of named values that everything else reads.
+
+**Changed.**
+- `tuner/tokens.css` holds every colour as a named custom property (`--nx-text-55` is white at 55%, `--nx-genre-pop` is a genre colour). `tuner/tuner.css` is the page's style block moved out of `plex-tuner.html`, reading those names and holding no colour of its own.
+- `tuner/connect.css`, `tuner/signin.css` and the sign-in page (`web-tuner.html`) read the same tokens. Their own light, dark and black palettes and their colours named by hex and strength are in `tokens.css` too. The sign-in page now loads `tokens.css`.
+- Colours the page's scripts need as values (a canvas, genre and stripe colours, the QR code) are read from the stylesheet with `nxColor()`. The QR code is dark on light even if the stylesheet fails to load: it then draws with the QR library's own default.
+- `scripts/tuner-colour-check.mjs`, in `npm test` as `test:tuner-colours`, fails on a colour literal anywhere in the two pages, the four stylesheets and the scripts they load: hex with or without a space before it, `rgb()`, `rgba()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, and named colours in any case, in a stylesheet, an inline style, a style string, a canvas style or an SVG attribute. It also fails on a token used and not defined, a token defined and never used, and a `var()` that names nothing. The three shared palettes (weather artwork, weather severity, MY COLLECTIONS) are allowed by value, not by file. It now runs from a path with a space in it; before, it exited 0 without checking.
+- `scripts/tuner-style-proof.mjs` compares the same screens before and after from two checkouts, pixel by pixel, at phone, tablet, desktop and 960x540.
+
+**Not changed.** No colour, size or layout. The sign-in and landing stylesheets were also compared declaration by declaration with every token resolved to its value: 0 of 1,229 differ from before. `tuner/fonts.css` holds no colour. The shared palettes in `scripts/` are as they were: the Apple TV and Roku have the same values.
+
+**State.** 55 screens (the guide, Settings, the sign-in page) at phone, phone landscape, tablet, desktop and 960x540, compared before and after: identical, pixel for pixel. The sign-in screen, its error and waiting states, and the landing page's three palettes follow from the declaration comparison, not from screenshots of every state.
 
 ## 2026-12-26 (web tuner: two Plex servers whose titles share ids each keep their own programmes)
 
