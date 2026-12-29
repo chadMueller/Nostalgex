@@ -86,6 +86,15 @@ class LibraryRefresh(private val current: () -> Boolean, private val fx: Refresh
         // stays (I-159), and the read is marked like an abandoned one, so the next check reads it again (I-151).
         val merged = ScanCarry.mergeWithMissing(fx.savedItems, effective.items, effective.gaps)
         val items = merged.items
+        // A read that came back with nothing, over a saved guide that has titles, is not a library that emptied: it is a server that
+        // answered with something other than its libraries. The saved guide stays and the next check reads again. (The viewer turning
+        // libraries off or switching server clears the saved guide first, so an empty result there is right and never reaches this;
+        // `alwaysSave` is the same exception for a refresh over a store that was just cleared.)
+        if (items.isEmpty() && fx.savedItems.isNotEmpty() && !alwaysSave) {
+            fx.note("REFRESH read no titles over a saved guide of ${fx.savedItems.size}; keeping the saved library")
+            fx.markLoaded(abandoned = true)
+            return RefreshResult.ABANDONED
+        }
         if (!effective.gaps.isEmpty || counted.leftToServer) {
             // The header counts what the guide lacks: what was not carried, and what is left to the server.
             fx.missing(ScanGaps().also { it.addAll(merged.missing); it.addAll(counted.capped) })

@@ -2241,7 +2241,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             val hiddenRead = LibrarySection.excludedKeys(includedHidden, servers.first().machineIdentifier)
             val skipped = java.util.concurrent.atomic.AtomicInteger()
             // What the server did not give back (a show that failed twice, a library that failed), as Plex's (I-151, I-159).
-            val mbGaps = ScanGaps()
+            val mbGaps = ScanGaps(GapStreak.decodeShorts(prefs.gapStreak))
             val (items, abandoned, _) = watched(foreground, mb.name) { onSection, cancelled ->
                 mediaBrowser.scan(mb, { p -> progress(p, mb.name) }, excluded, onSection, cancelled, mb.kind == "jellyfin", hiddenRead, { skipped.incrementAndGet() },
                     keepFor(mb.serverId.ifEmpty { mb.url }, servers.first(), stampRequired = false, stampedId = ServerIds.idOf(mb.serverId)), mbGaps)
@@ -2250,7 +2250,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         }
         val library = PlexLibrary(plex)
         // What the scan could not read, over every server (I-151); each server's attempt is kept apart until it is known to count.
-        val gaps = ScanGaps()
+        val shortsBefore = GapStreak.decodeShorts(prefs.gapStreak)
+        val gaps = ScanGaps(shortsBefore)
         // STOP WAITING ends the whole scan: no server after the press is read (#285, ServerScan).
         // Items read from the servers before, so the loading screen keeps counting across servers.
         var readSoFar = 0
@@ -2262,9 +2263,9 @@ class AppModel(private val context: Context) : Playback.Listener {
                 val (got, gaveUp, byViewer) = AddressRecovery.readWithRecovery(
                     server,
                     find = ::rediscoverServer,
-                    onMoved = { from, to -> gaps.moved(from.url, to.url, to.token) },
+                    onMoved = { from, to -> gaps.moved(keyOf(from), to.url, to.token) },
                 ) { s ->
-                    val attempt = ScanGaps()
+                    val attempt = ScanGaps(shortsBefore)
                     val read = watched(foreground, s.name) { onSection, _ ->
                         library.scan(s, { p -> progress(p, s.name) }, readSoFar,
                             LibrarySection.excludedKeys(deselectedSections, s.machineIdentifier), onSection,
@@ -2280,7 +2281,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             } catch (e: EveryLibraryFailed) {
                 // A server whose every library failed adds nothing; the others still count (#198). A refresh keeps what the guide had of it (I-159).
                 Log.w(TAG, "Every library on ${server.name} failed", e)
-                gaps.server(selectedServers.firstOrNull { it.machineIdentifier == server.machineIdentifier }?.url ?: server.url)
+                gaps.server(keyOf(server))
                 ServerScan.Outcome.Failed(e)
             }
         }
@@ -2300,9 +2301,12 @@ class AppModel(private val context: Context) : Playback.Listener {
         return moved
     }
 
+    /** A server as the gaps and the saved guide name it: its id, its address when it gave none ([MediaItem.serverKey]). */
+    private fun keyOf(s: PlexServer) = ServerIds.key(ServerIds.idOf(s.machineIdentifier), s.url)
+
     /** `servers` at the addresses the scan answered on: a server that moved during the read is at its new address (collections are read there). */
     private fun withMoves(servers: List<PlexServer>, gaps: ScanGaps): List<PlexServer> =
-        servers.map { s -> gaps.moveOf(s.url)?.let { s.copy(url = it.url, token = it.token) } ?: s }
+        servers.map { s -> gaps.moveOf(keyOf(s))?.let { s.copy(url = it.url, token = it.token) } ?: s }
 
     /**
      * The new address of a server that moved during the read, saved together with the library read from it (the store files the library
@@ -2315,16 +2319,17 @@ class AppModel(private val context: Context) : Playback.Listener {
     }
 
     /**
-     * The gap streak after a read that counts (GapStreak): each failed library and each missed server on its own, with when it was first
-     * seen. What failed long enough is left to the server; the rest is carried. A library that read again drops out of the count.
+     * The gap streak after a read that counts (GapStreak): each failed library, each failed show and each missed server on its own, with
+     * when it was first seen. What failed long enough is left to the server; the rest is carried. A library or show that read again drops
+     * out of the count. What came back short is kept with it, to tell the same short next time from a new one.
      */
     private fun noteGapStreak(gaps: ScanGaps): GapStreak.Counted {
         val counted = GapStreak.count(GapStreak.decode(prefs.gapStreak), gaps, System.currentTimeMillis())
-        prefs.gapStreak = GapStreak.encode(counted.state)
+        prefs.gapStreak = GapStreak.encode(counted.state, counted.shorts)
         if (!gaps.isEmpty) {
             val most = counted.state.values.maxOfOrNull { it.count } ?: 0
             Log.i(TAG, "GAPS ${gaps.missingShows} show(s), ${gaps.missingSections} library(ies), ${gaps.missingServers} server(s) not read; " +
-                "${counted.capped.missingSections} library(ies) and ${counted.capped.missingServers} server(s) left to the server, the longest failing on $most read(s)")
+                "${counted.capped.missingShows} show(s), ${counted.capped.missingSections} library(ies) and ${counted.capped.missingServers} server(s) left to the server, the longest failing on $most read(s)")
         }
         return counted
     }

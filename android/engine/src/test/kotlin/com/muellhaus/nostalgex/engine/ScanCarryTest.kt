@@ -1,6 +1,7 @@
 package com.muellhaus.nostalgex.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,7 +13,7 @@ import org.junit.Test
 class ScanCarryTest {
     private val url = "http://s1"
     private fun film(k: String, u: String = url) = MediaItem(k, title = k, type = "movie", serverUrl = u)
-    private fun ep(k: String, show: String, u: String = url) = MediaItem(k, title = "Show $show", type = "episode", showKey = show, serverUrl = u)
+    private fun ep(k: String, show: String, u: String = url) = MediaItem(k, title = "Show $show", type = "episode", showKey = show, serverUrl = u, librarySource = "tv")
     private fun keys(l: List<MediaItem>) = l.map { it.ratingKey }
 
     @Test fun aReadWithNoGapsIsReturnedAsItIs() {
@@ -61,7 +62,7 @@ class ScanCarryTest {
     @Test fun aFailedShowLibraryKeepsItsSavedEpisodes() {
         val saved = listOf(film("m1"), ep("e1", "s1"), ep("e2", "s2"))
         val read = listOf(film("m1"))
-        val gaps = ScanGaps().apply { section(url, "2", "TV", "show") }
+        val gaps = ScanGaps().apply { section(url, "2", "TV", "tv") }
         assertEquals(listOf("m1", "e1", "e2"), keys(ScanCarry.merge(saved, read, gaps)))
     }
 
@@ -81,14 +82,62 @@ class ScanCarryTest {
     }
 
     @Test fun aServerThatMovedKeepsItsCarriedItemsUnderTheNewAddress() {
-        val old = "http://old"
-        val saved = listOf(ep("e1", "s1", old), ep("e2", "s2", old))
-        val read = listOf(ep("e1", "s1", "http://new"))
-        val gaps = ScanGaps().apply { moved(old, "http://new", "tok"); show("http://new", "s2", "Show s2") }
+        // The server is its id: the read is at the new address, the saved copy has the old one, and they are one server.
+        fun at(u: String, k: String, show: String) = ep(k, show, u).copy(serverID = "mach-a")
+        val saved = listOf(at("http://old", "e1", "s1"), at("http://old", "e2", "s2"))
+        val read = listOf(at("http://new", "e1", "s1"))
+        val gaps = ScanGaps().apply { moved("mach-a", "http://new", "tok"); show("mach-a", "s2", "Show s2") }
         val merged = ScanCarry.merge(saved, read, gaps)
         assertEquals(listOf("e1", "e2"), keys(merged))
         assertEquals(listOf("http://new", "http://new"), merged.map { it.serverUrl })
         assertEquals("tok", merged[1].serverToken)
+    }
+
+    @Test fun twoServersThatNumberTheirTitlesAlikeAreNeverMixed() {
+        // Both servers have a show "7" and an episode "e1"; server B's show failed. Only B's saved episodes are carried, and A's read episode is not taken for B's.
+        fun on(id: String, u: String, k: String, show: String) = ep(k, show, u).copy(serverID = id)
+        val saved = listOf(on("mach-a", "http://a", "e1", "7"), on("mach-b", "http://b", "e1", "7"), on("mach-b", "http://b", "e2", "7"))
+        val read = listOf(on("mach-a", "http://a", "e1", "7"))
+        val gaps = ScanGaps().apply { show("mach-b", "7", "Show 7") }
+        val merged = ScanCarry.merge(saved, read, gaps)
+        assertEquals(listOf("mach-a:e1", "mach-b:e1", "mach-b:e2"), merged.map { it.id })
+        // The same with A's show failed: B's read is not touched.
+        val gapsA = ScanGaps().apply { show("mach-a", "7", "Show 7") }
+        val readB = listOf(on("mach-b", "http://b", "e1", "7"))
+        assertEquals(listOf("mach-a:e1", "mach-b:e1"), ScanCarry.merge(saved.take(2), readB, gapsA).map { it.id })
+    }
+
+    @Test fun aServerReachedOnAnotherAddressThanTheSavedCopyHadStillHasItsItemsCarried() {
+        // No move was seen during this scan: the saved items carry the address of before, the read the one of now. Same server id.
+        val saved = listOf(ep("e1", "s1", "http://home").copy(serverID = "mach-a"), ep("e2", "s2", "http://home").copy(serverID = "mach-a"))
+        val read = listOf(ep("e1", "s1", "https://away").copy(serverID = "mach-a"))
+        val gaps = ScanGaps().apply { show("mach-a", "s2", "Show s2") }
+        assertEquals(listOf("e1", "e2"), keys(ScanCarry.merge(saved, read, gaps)))
+    }
+
+    @Test fun aFailedMusicVideoLibraryHoldsOnToMusicVideosAndNotToDeletedFilms() {
+        fun clip(k: String) = MediaItem(k, title = k, type = "movie", serverUrl = url, librarySource = "musicVideo")
+        val saved = listOf(film("m1"), film("m2"), clip("c1"), clip("c2"))
+        // The music video library failed; the film library read, and m2 was deleted on the server.
+        val read = listOf(film("m1"), clip("c1"))
+        val gaps = ScanGaps().apply { section(url, "5", "Music Videos", "musicVideo") }
+        assertEquals(listOf("m1", "c1", "c2"), keys(ScanCarry.merge(saved, read, gaps)))
+    }
+
+    @Test fun aFailedFilmLibraryAlsoHoldsOnToTheShortMusicTaggedFilmsItMayHold() {
+        fun clip(k: String) = MediaItem(k, title = k, type = "movie", serverUrl = url, librarySource = "musicVideo")
+        val saved = listOf(film("m1"), clip("c1"), ep("e1", "s1"))
+        val read = listOf(ep("e1", "s1"))
+        val gaps = ScanGaps().apply { section(url, "1", "Films", "movie") }
+        assertEquals(listOf("m1", "c1", "e1"), keys(ScanCarry.merge(saved, read, gaps)))
+    }
+
+    @Test fun aLibraryThatCameBackShortWithItemsIsNotMissingWhateverIsSaved() {
+        val gaps = ScanGaps().apply { section(url, "1", "Films", "movie", partial = true) }
+        assertEquals(0, gaps.missingSections)
+        assertFalse(gaps.isEmpty)
+        // With nothing saved to stand in for it, it is still not a missing library.
+        assertEquals(0, ScanCarry.mergeWithMissing(emptyList(), listOf(film("m1")), gaps).missing.missingSections)
     }
 
     @Test fun nothingIsCarriedWhenTheSavedCopyHasNothingTheGapsName() {
@@ -126,7 +175,7 @@ class ScanCarryTest {
     @Test fun aLibraryWhoseSavedTitlesWereKeptIsNotMissingButOneWithNoSavedTitlesIs() {
         val saved = listOf(film("m1"), film("m2"))
         val read = listOf(ep("e1", "s1"))
-        val gaps = ScanGaps().apply { section(url, "1", "Films", "movie"); section(url, "9", "Docs", "show") }
+        val gaps = ScanGaps().apply { section(url, "1", "Films", "movie"); section(url, "9", "Docs", "tv") }
         val merged = ScanCarry.mergeWithMissing(saved, read, gaps)
         assertEquals(listOf("e1", "m1", "m2").sorted(), keys(merged.items).sorted())
         // Films were carried; the TV library had nothing saved to stand in for it.

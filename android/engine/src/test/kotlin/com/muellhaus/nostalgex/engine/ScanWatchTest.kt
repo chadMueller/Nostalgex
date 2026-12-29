@@ -81,7 +81,7 @@ class ScanWatchTest {
                 scope = scope, pollMs = 20, sample = { LibraryLoadProgressSample() }, nowSec = { 0.0 }, viewerStopped = { false },
             ) { _, cancelled ->
                 val sv = Server(cancelled, gate, inSecondPass).also { server = it }
-                try { library(sv).scan(serverUrl = "http://jf") } finally { scanEnded.countDown() }
+                try { library(sv).scan(serverKey = "http://jf") } finally { scanEnded.countDown() }
             }
         }
         assertTrue("the second pass was reached", inSecondPass.await(10, TimeUnit.SECONDS))

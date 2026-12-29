@@ -41,8 +41,11 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
     }
 
     /** Every library the server lists, whatever its type. */
-    private suspend fun allDirectories(server: PlexServer) =
-        client.get(server, "/library/sections")["MediaContainer"]?.jsonObject?.array("Directory") ?: emptyList()
+    private suspend fun allDirectories(server: PlexServer): List<JsonObject> {
+        // An answer with no MediaContainer is a failed read, not a server with no libraries (which has a container and no Directory).
+        val container = client.get(server, "/library/sections")["MediaContainer"]?.jsonObject ?: throw IllegalStateException("no MediaContainer in the library list")
+        return container.array("Directory")
+    }
 
     /**
      * The libraries Nostalgex lists and reads: movie and show only (N-016 rule 1). A Music or Photo library is never listed and never asked for
@@ -71,12 +74,13 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
         onSection: (List<MediaItem>) -> Unit = {},
         /** Sections kept from a scan that didn't finish, and each one read in full (#288). */
         keep: com.muellhaus.nostalgex.engine.SectionKeep = com.muellhaus.nostalgex.engine.SectionKeep.NONE,
-        /** What could not be read: a show whose episodes failed twice, a library that failed or came back short (I-151). */
+        /** What could not be read: a show whose episodes failed twice, a library that failed or came back short (I-151). Named by the server's key. */
         gaps: ScanGaps = ScanGaps(),
     ): List<MediaItem> {
         val sections = directories(server).filter { (it.str("key") ?: "") !in excluded }
         val out = ArrayList<MediaItem>()
         val tally = SectionTally()
+        val serverKey = ServerIds.key(ServerIds.idOf(server.machineIdentifier), server.url)
         for ((index, section) in sections.withIndex()) {
             val sectionStart = out.size
             val title = section.str("title") ?: ""
@@ -99,9 +103,13 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
                 val isMusicVideoSection = MUSIC_VIDEO_SECTION.containsMatchIn(title.trim())
                 // This library's own gaps: when it has any it is not "read in full", so it is not kept for a resumed scan (Apple TV's incompleteReads).
                 var whole = true
-                // The server said there were more and sent none (a short library): the part that came is read, the rest is a gap.
-                var short = false
-                val onShort = { short = true }
+                // The server said there were more and sent none (a short library): the part that came is read. With items it is a gap
+                // only if it differs from the last short read of the library (a server that always counts higher than it returns is the
+                // same short every time, and that is the whole library), and never a missing one; with none it is a failed library.
+                val source = if (isMusicVideoSection) "musicVideo" else if (type == "show") "tv" else if (type == "movie") "movie" else type
+                var shortLoaded = -1
+                var shortTotal = 0
+                val onShort = { loaded: Int, total: Int -> shortLoaded = loaded; shortTotal = total }
                 if (type == "show") {
                     // The shows keep only what their episodes take from them (slimShow): a section of them is held whole while their episodes are read.
                     val items = fetchSectionPaged(server, section.str("key")!!, onPage, onShort) { slimShow(it) }
@@ -121,17 +129,25 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
                             progress.update(ScanProgress(index, sections.size, title, type, baseCount + out.size, shows, items.size))
                         }
                         Log.w(TAG, "SHOWS ${failed.size} of ${items.size} in $title failed the first time; ${failed.size - still.size} read on the second, ${still.size} missing")
-                        still.forEach { gaps.show(server.url, it.show.str("ratingKey") ?: "", it.show.str("title") ?: "") }
+                        still.forEach { gaps.show(serverKey, it.show.str("ratingKey") ?: "", it.show.str("title") ?: "") }
                         if (still.isNotEmpty()) whole = false
                     }
                 } else {
                     // Each page becomes programmes as it arrives: the section's raw answers are never all held at once (the vitals OutOfMemoryErrors of release 18).
                     out.addAll(fetchSectionPaged(server, section.str("key")!!, onPage, onShort) { movieItem(server, it, type, isMusicVideoSection) })
                 }
-                if (short) {
-                    whole = false
-                    gaps.section(server.url, key, title, type)
-                    Log.w(TAG, "SECTION $title came back short of the total the server gave")
+                if (shortLoaded >= 0) {
+                    if (shortLoaded == 0) {
+                        whole = false
+                        gaps.section(serverKey, key, title, source)
+                        Log.w(TAG, "SECTION $title came back with none of the $shortTotal the server gave")
+                    } else if (gaps.isNewShort('L', serverKey, key, shortLoaded, shortTotal)) {
+                        whole = false
+                        gaps.section(serverKey, key, title, source, partial = true)
+                        Log.w(TAG, "SECTION $title came back short: $shortLoaded of the $shortTotal the server gave")
+                    } else {
+                        Log.i(TAG, "SECTION $title came back short as it did the last time ($shortLoaded of $shortTotal): read as whole")
+                    }
                 }
                 onSection(out.subList(sectionStart, out.size).toList())
                 tally.read()
@@ -141,7 +157,7 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to fetch section $title", e)
                 tally.failed(e)
-                gaps.section(server.url, key, title, type)
+                gaps.section(serverKey, key, title, if (MUSIC_VIDEO_SECTION.containsMatchIn(title.trim())) "musicVideo" else if (type == "show") "tv" else if (type == "movie") "movie" else type)
             }
         }
         // Every section failing is a failed scan, not an empty library (#198).
@@ -154,14 +170,15 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
      * are garbage once it is converted: the whole section's answers (a movie's tree is about 12 KB, against about 3 KB of programme) were
      * held together before, and a library of tens of thousands ran a TV out of heap (release 18's OutOfMemoryErrors in getJson, seTag).
      */
-    private suspend fun <T : Any> fetchSectionPaged(server: PlexServer, key: String, onPage: (Int, Int?) -> Unit, onShort: () -> Unit, keep: (JsonObject) -> T?): List<T> {
+    private suspend fun <T : Any> fetchSectionPaged(server: PlexServer, key: String, onPage: (Int, Int?) -> Unit, onShort: (loaded: Int, total: Int) -> Unit, keep: (JsonObject) -> T?): List<T> {
         val all = ArrayList<T>()
         var loaded = 0
         var start = 0
         while (true) {
             // includeGuids=1 puts tmdb:// ids on each item, for the membership manifest.
+            // No MediaContainer is a failed read, not an empty library (which has a container with no Metadata).
             val container = client.get(server, "/library/sections/$key/all?includeGuids=1&X-Plex-Container-Start=$start&X-Plex-Container-Size=$PAGE_SIZE")["MediaContainer"]?.jsonObject
-                ?: JsonObject(emptyMap())
+                ?: throw IllegalStateException("no MediaContainer in the answer for section $key")
             val page = container.array("Metadata")
             page.mapNotNullTo(all, keep)
             loaded += page.size
@@ -169,7 +186,7 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
             onPage(loaded, total)
             if (page.isEmpty()) {
                 // The server gave a total and sent none before it: a short section (the Apple TV's incompleteReads).
-                if (total != null && loaded < total) onShort()
+                if (total != null && loaded < total) onShort(loaded, total)
                 break
             }
             if (total != null && loaded >= total) break
@@ -217,7 +234,9 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
         // Episodes take the show's TMDB id, as PlexMediaItem does on tvOS.
         val showTmdb = tmdbId(show, false)
         return try {
-            val episodes = client.get(server, "/library/metadata/${show.str("ratingKey")}/allLeaves")["MediaContainer"]?.jsonObject?.array("Metadata") ?: emptyList()
+            // No MediaContainer is a failed show, not one with no episodes.
+            val episodes = (client.get(server, "/library/metadata/${show.str("ratingKey")}/allLeaves")["MediaContainer"]?.jsonObject
+                ?: throw IllegalStateException("no MediaContainer in the answer for the episodes of ${show.str("ratingKey")}")).array("Metadata")
             episodes.mapNotNull { ep ->
                 val minutes = DailyManifest.minutesFromPlexMs(ep.long("duration"))
                 if (minutes <= 0) { skippedNoRuntime.incrementAndGet(); return@mapNotNull null }

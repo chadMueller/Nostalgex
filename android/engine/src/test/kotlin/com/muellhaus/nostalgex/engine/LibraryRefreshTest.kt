@@ -197,8 +197,8 @@ class LibraryRefreshTest {
     @Test fun aShowStillForcesTheReadWhileALibraryIsLeftToTheServer() = runBlocking {
         val failed = ScanGaps().apply { section("http://s", "1", "Movies", "movie"); show("http://s", "s2", "Show") }
         val fx = Fake(savedItems = listOf(ep("e2", "s2")), read = emptyList(), gaps = failed,
-            count = { g -> GapStreak.Counted(emptyMap(), ScanGaps().also { c -> g.missedShows().forEach { c.show(it.serverUrl, it.showKey, it.title) } },
-                ScanGaps().also { c -> g.sections().forEach { c.section(it.serverUrl, it.key, it.title, it.type) } }) })
+            count = { g -> GapStreak.Counted(emptyMap(), ScanGaps().also { c -> g.missedShows().forEach { c.show(it.serverKey, it.showKey, it.title) } },
+                ScanGaps().also { c -> g.sections().forEach { c.section(it.serverKey, it.key, it.title, it.source) } }) })
         LibraryRefresh({ true }, fx).run()
         assertEquals("markLoaded(true)", fx.log.first { it.startsWith("markLoaded") })
         assertEquals(1, fx.missing!!.missingSections)
@@ -231,5 +231,27 @@ class LibraryRefreshTest {
         val fx = Fake(savedItems = listOf(item("a")), gaps = failed)
         LibraryRefresh({ true }, fx).run()
         assertEquals(1, fx.counted)
+    }
+
+    // A read of nothing over a guide that has titles is a server that did not answer with its libraries, not a library that emptied.
+
+    @Test fun aReadOfNothingOverASavedGuideKeepsTheSavedGuideAndReadsAgainLater() = runBlocking {
+        val fx = Fake(savedItems = listOf(item("a"), item("b")), read = emptyList())
+        val result = LibraryRefresh({ true }, fx).run()
+        assertEquals(RefreshResult.ABANDONED, result)
+        assertEquals(listOf("scan", "markLoaded(true)"), fx.log)
+        assertEquals(null, fx.savedWith)
+    }
+
+    @Test fun aReadOfNothingOverAGuideOfNothingIsLeftAlone() = runBlocking {
+        val fx = Fake(savedItems = emptyList(), read = emptyList())
+        assertEquals(RefreshResult.UNCHANGED, LibraryRefresh({ true }, fx).run())
+    }
+
+    @Test fun aReadOfNothingIsRightWhenTheStoreWasJustCleared() = runBlocking {
+        // The viewer turned libraries off or switched server: the saved guide is cleared first, and the refresh over it saves what it read.
+        val fx = Fake(savedItems = listOf(item("a")), read = emptyList())
+        LibraryRefresh({ true }, fx, alwaysSave = true).run()
+        assertEquals(emptyList<MediaItem>(), fx.savedWith)
     }
 }

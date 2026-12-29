@@ -34,6 +34,14 @@ class PlexLibraryFailuresTest {
     /** The film library answers its first page, then an empty one, though it said it holds more. */
     @Volatile private var shortMovies = false
     @Volatile private var showCount = 6
+    /** A 200 that is not a Plex answer: the library list, or the film library's page, with no MediaContainer in it. */
+    @Volatile private var listWithoutContainer = false
+    @Volatile private var moviesWithoutContainer = false
+    /** The film library says it holds ten and sends none. */
+    @Volatile private var moviesNone = false
+    /** What the film library says it holds, and sends (the server that always counts higher: `moviesSaid` 10, `moviesSent` 9). */
+    @Volatile private var moviesSaid = 10
+    @Volatile private var moviesSent = -1
 
     private fun show(i: Int) = """{"ratingKey":"s$i","type":"show","title":"Show $i","guid":"plex://show/$i","Guid":[{"id":"tmdb://${1000 + i}"}]}"""
     private fun episode(show: Int, n: Int) = """{"ratingKey":"s${show}e$n","type":"episode","title":"Episode $n","index":$n,"parentIndex":1,"duration":1500000,"addedAt":1700000000}"""
@@ -47,14 +55,17 @@ class PlexLibraryFailuresTest {
             val size = q["X-Plex-Container-Size"]?.toInt() ?: 300
             fun fail() { ex.sendResponseHeaders(500, -1); ex.close() }
             val body: String = when {
+                path == "/library/sections" && listWithoutContainer -> """{"message":"nope"}"""
                 path == "/library/sections" ->
                     """{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies","updatedAt":5},{"key":"2","type":"show","title":"TV","updatedAt":6}]}}"""
                 path == "/library/sections/1/all" -> {
                     if (failMovies) { fail(); return@createContext }
+                    if (moviesWithoutContainer) { """{"error":"not a library"}""" } else {
                     // 10 films said, 4 sent when short.
-                    val total = 10
-                    val sent = if (shortMovies) (if (start == 0) 4 else 0) else minOf(total - start, size)
+                    val total = moviesSaid
+                    val sent = if (moviesNone) 0 else if (shortMovies) (if (start == 0) 4 else 0) else if (moviesSent >= 0) (if (start == 0) moviesSent else 0) else minOf(total - start, size)
                     """{"MediaContainer":{"totalSize":$total,"Metadata":[""" + (start until start + sent).joinToString(",") { """{"ratingKey":"m$it","type":"movie","title":"Film $it","duration":5400000}""" } + "]}}"
+                    }
                 }
                 path == "/library/sections/2/all" && failShowList -> { fail(); return@createContext }
                 path == "/library/sections/2/all" ->
@@ -88,8 +99,8 @@ class PlexLibraryFailuresTest {
 
     private class Result(val items: List<MediaItem>, val gaps: ScanGaps, val kept: Kept)
 
-    private fun scan(): Result {
-        val gaps = ScanGaps()
+    private fun scan(previousShorts: Map<String, ScanGaps.ShortRead> = emptyMap()): Result {
+        val gaps = ScanGaps(previousShorts)
         val kept = Kept()
         // No pause before the second try: the pause is for a real network.
         val lib = PlexLibrary(PlexClient("client", "1.0.0"), retryPauseMs = 0)
@@ -150,7 +161,7 @@ class PlexLibraryFailuresTest {
         failMovies = true
         val r = scan()
         assertEquals(listOf("Movies"), r.gaps.sections().map { it.title })
-        assertEquals(listOf("movie"), r.gaps.sections().map { it.type })
+        assertEquals(listOf("movie"), r.gaps.sections().map { it.source })
         assertEquals(12, episodeKeys(r).size)
         assertEquals(listOf("2"), r.kept.done)
     }
@@ -160,6 +171,82 @@ class PlexLibraryFailuresTest {
         val r = scan()
         assertEquals(listOf("Movies"), r.gaps.sections().map { it.title })
         assertEquals(4, r.items.count { it.type == "movie" })
+        assertEquals(listOf("2"), r.kept.done)
+        // It came back with items: carried, but not a missing library.
+        assertTrue(r.gaps.sections().single().partial)
+        assertEquals(0, r.gaps.missingSections)
+        assertEquals("movie", r.gaps.sections().single().source)
+        assertEquals("machine1", r.gaps.sections().single().serverKey)
+    }
+
+    @Test fun aLibraryThatComesBackWithNoneOfItsTotalIsAMissingLibrary() {
+        moviesNone = true
+        val r = scan()
+        assertFalse(r.gaps.sections().single().partial)
+        assertEquals(1, r.gaps.missingSections)
+        assertEquals(listOf("2"), r.kept.done)
+    }
+
+    @Test fun aServerThatAlwaysCountsHigherIsAGapOnceAndThenWholeAcrossManyReads() {
+        moviesSent = 9
+        var state = emptyMap<String, com.muellhaus.nostalgex.engine.GapStreak.Entry>()
+        var shorts = emptyMap<String, ScanGaps.ShortRead>()
+        val t0 = 1_800_000_000_000L
+        val reads = ArrayList<Boolean>()
+        // Ten refreshes over two fake days.
+        for (n in 0 until 10) {
+            val r = scan(shorts)
+            val counted = com.muellhaus.nostalgex.engine.GapStreak.count(state, r.gaps, t0 + n * 5 * 3_600_000L)
+            state = counted.state; shorts = counted.shorts
+            reads += r.gaps.isEmpty
+            assertEquals(9, r.items.count { it.type == "movie" })
+            assertEquals("never a missing library", 0, counted.carried.missingSections + counted.capped.missingSections)
+            assertFalse("never left to the server", counted.leftToServer)
+            // The first read is not whole; after it the library is kept as read in full.
+            assertEquals(if (n == 0) listOf("2") else listOf("1", "2"), r.kept.done)
+        }
+        assertEquals(listOf(false) + List(9) { true }, reads)
+        assertTrue(state.isEmpty())
+    }
+
+    @Test fun aLibraryThatIsShortByAnotherCountThanLastTimeIsAGapAgain() {
+        moviesSent = 9
+        val first = scan()
+        val shorts = com.muellhaus.nostalgex.engine.GapStreak.count(emptyMap(), first.gaps, 0L).shorts
+        assertTrue(scan(shorts).gaps.isEmpty)
+        moviesSent = 7
+        assertEquals(1, scan(shorts).gaps.sections().size)
+    }
+
+    @Test fun anAnswerWithNoMediaContainerIsAFailedLibraryListNotAServerWithNoLibraries() {
+        listWithoutContainer = true
+        try {
+            scan()
+            fail("a list that is not a Plex answer is a failed read")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("MediaContainer"))
+        }
+    }
+
+    @Test fun aServerThatReallyHasNoLibrariesIsAnEmptyGuide() {
+        // The container is there and has no Directory: the empty answer of a real server.
+        failMovies = false
+        val empty = PlexLibrary(PlexClient("c", "1"), 0)
+        val none = PlexServer("Other", "machine2", plex.url, "token")
+        server.removeContext("/")
+        server.createContext("/") { ex ->
+            val bytes = """{"MediaContainer":{"size":0}}""".toByteArray()
+            ex.sendResponseHeaders(200, bytes.size.toLong()); ex.responseBody.use { it.write(bytes) }
+        }
+        assertEquals(0, runBlocking { empty.scan(none, PlexLibrary.Progress { }) }.size)
+    }
+
+    @Test fun aLibraryPageWithNoMediaContainerIsAFailedLibraryNotAnEmptyOne() {
+        moviesWithoutContainer = true
+        val r = scan()
+        assertEquals(listOf("Movies"), r.gaps.sections().map { it.title })
+        assertEquals(1, r.gaps.missingSections)
+        assertEquals(0, r.items.count { it.type == "movie" })
         assertEquals(listOf("2"), r.kept.done)
     }
 

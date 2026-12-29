@@ -154,6 +154,22 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (site: Android release 19)
 
+## 2026-12-29 (Android: what a refresh could not read is told by server id, a show that always fails is let go, a list that always comes back short is whole, an empty answer keeps the guide)
+
+**Shipped.** Nowhere. Branch `android/next`, which joins the memory fix, the scan failures work and the server ids work.
+
+**Why.** Five things the web tuner and the Apple TV fixed, or that the review of this branch found.
+
+- The gaps of a read (a show, a library or a server that did not come back) were named by the server's address, and the saved titles that stand in for them were matched by it too. With the guide told by server id, a server reached on another address than the guide was saved with, or two servers that number their titles alike, would have been mixed. `ScanGaps`, `ScanCarry` and `GapStreak` now name a server by its key (its id, its address when it gave none), the carried titles are matched by that key and the title's own number, and a server that moved during the scan still has its saved titles given the new address and token. The failure counts saved under the old hashed keys start again.
+- The cap (three failed refreshes and 24 hours) covered libraries and servers only, so a single show that failed every time kept its saved episodes for ever. It covers shows now, by server key and show: after the cap the show is not carried and is counted as missing, and its count goes as soon as it loads.
+- A failed library's saved titles were matched by their kind (`movie` or `episode`) only, so a failing music video library held on to films deleted on the server. They are matched by the library's source (`movie`, `tv`, `musicVideo`) now.
+- A server whose count is always higher than what it returns (the total says 100, the list ends at 90) read as short every time: a full read again and again, deleted titles kept for a day and, in the end, a library missing for good on a healthy server. A list that ends short with items is now a gap only when its count and total differ from the last short read of that list (kept with the gap streak, as a hash and two numbers); the same short again is the whole list. A library that came back with items is never counted as missing and never left to the server by the cap. A show whose episode list ends short keeps the episodes that loaded, is recorded as a gap and has the rest filled in from the saved guide, with the same rule. Plex's paging had the same pattern and follows it.
+- An answer that was not a success, or a success with no list in it, was read as a server with no libraries or an empty library on Jellyfin, Emby and Plex (a 403 or 400 on the library list, a 200 with no `Items`, a Plex answer with no `MediaContainer`). It is a failed read now: the library list throws, a library or a show that answers so is a gap, and a list that really is empty (a container with no directories, `Items` as an empty list) is still empty. A refresh that reads no titles over a saved guide that has titles keeps the saved guide and reads again at the next check. Turning libraries off or switching server clears the saved guide first, so an empty result there is right.
+
+**Tests.** Two servers that number their shows alike, a server reached on another address, a failing music video library over a healthy film library, a show capped on a fake clock, a library and a show that always come back short read over several fake hours, a show whose episode list ends short, the JSON error and the missing list on the library list, an answer with no container on Plex, and the refresh that reads nothing over a saved guide.
+
+## 2026-12-29 (Android: Retro mode keeps a 4:3 picture 4:3 in full screen)
+
 **Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
 
 **Changed.**

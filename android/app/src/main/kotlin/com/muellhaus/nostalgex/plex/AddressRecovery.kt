@@ -64,7 +64,7 @@ object AddressRecovery {
      * address, runs [read] once more on it, whose failure is then the failure. Any other failure, or an address that has not moved, is
      * the original error. `onMoved(from, to)` is told when the address changed, whether or not the second read worked. Nothing is
      * saved here: the caller saves the new address together with the library it read (a read cut short leaves the saved guide
-     * where it is found, LibraryStore keys it by address).
+     * where it is found; the saved guide is told by the server's id, so it is the same server at either address).
      */
     suspend fun <T> readWithRecovery(
         server: PlexServer,
