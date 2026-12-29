@@ -44,6 +44,13 @@ function NxRunLibrarySectionsTests() as Integer
     NxCheck(r, "picker: one hidden library (it starts off, so the screen offers it)", NxToStr(NxPickerWanted([{ hidden: true }])), "true")
     NxCheck(r, "picker: one library that is not hidden", NxToStr(NxPickerWanted([{ hidden: false }])), "false")
 
+    ' The picker's arrows (#381): the rows out of sight above and below the five shown.
+    cases = [[0, 5, 2, "0 0"], [0, 5, 5, "0 0"], [0, 5, 6, "0 1"], [1, 5, 6, "1 0"], [0, 5, 8, "0 3"], [1, 5, 8, "1 2"], [3, 5, 8, "3 0"]]
+    for each c in cases
+        h = NxRowsHidden(c[0], c[1], c[2])
+        NxCheck(r, "rows hidden above and below: " + c[2].ToStr() + " libraries from row " + (c[0] + 1).ToStr(), h.above.ToStr() + " " + h.below.ToStr(), c[3])
+    end for
+
     ' Plex sections: movie and show sections only.
     server = { machineIdentifier: "srv1", name: "Home" }
     refs = NxPlexSectionRefs(server, [{ key: "1", title: "Films", type: "movie" }, { key: "2", title: "Shows", type: "show" }, { key: "3", title: "Photos", type: "photo" }, { key: "4", title: "Music", type: "artist" }])
