@@ -74,6 +74,9 @@ export function dump(engine, fx) {
   store.clear();
   // EPISODE ORDER (I-103): a fixture without one is CLASSIC RERUNS.
   if (typeof M.setEpisodeOrder === "function") M.setEpisodeOrder(fx.episodeOrder || "classic");
+  // FILM ROTATION and the SAME-DAY RULE (I-158): both on unless the fixture turns one off.
+  if (typeof M.setFilmRotation === "function") M.setFilmRotation(fx.filmRotation !== false);
+  if (typeof M.setSameDayRule === "function") M.setSameDayRule(fx.sameDayRule !== false);
   try {
     const sk = fx.fingerprint;
     const byKey = new Map();

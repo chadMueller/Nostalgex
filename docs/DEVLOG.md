@@ -191,6 +191,29 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `tuner/tuner.css`, one landscape rule. The tab strip is pinned to the top of the panel on an opaque ground with room kept on its right for CLOSE, CLOSE sits above it, and the heading has room above it. The rows scroll under the strip, not under CLOSE. The portrait phone and every wider window are unchanged. First try left the strip above CLOSE in the stacking order (the probe showed the strip answering a tap on CLOSE once scrolled), so CLOSE has its own z-index. `scripts/settings-close-landscape-browser-smoke.mjs` checks four landscape sizes: the point under CLOSE is CLOSE, no tab runs under it, the heading has room, the strip stays pinned.
 
+## 2026-12-29 (web engine: film rotation and the same-day rule, on a private branch)
+
+**Shipped.** Nowhere. Branch `web/film-rotation`, on `origin/main`. The Apple TV, Android and Roku do not have it, so the shared goldens on this branch move and theirs cannot pass until each ports it.
+
+**Why.** Chad's repeated-films complaint (I-158). A film channel picked its day from a daily shuffle, so a big channel brought a film back within days, and a film that fits five channels aired on several of them the same day. This is the engine half of the fix.
+
+**Changed.**
+- Film rotation. A channel whose films are cut into L slices (each about a day of running time) offers one slice a day, in a cycle of L days. The films go in a fixed scrambled order (a hash of the channel and the film), and today's slice is the date's day number modulo L. Inside the slice the daily shuffle still decides the order. Nothing is stored and nothing is removed, only reordered. What that promises: with a channel alone on the guide, no film comes back within L-1 days. What it does not: a few films skip a cycle (a film that does not fit is passed over for a later one); adding or removing one film of a pool can move every slice boundary after it, so a film can come back early or late once; and FRESH, the other premiere channels and the holiday channels, whose pools or order change by the day, get no real guarantee.
+- The parts of one story ("... Part 2") share a slice, so the sequel grouping does not pull them together on two days of a cycle.
+- The rotation counts days by the local calendar date, not by `localDayNumber`, which gives two dates one number where the clocks go forward (London, 2027-03-28 and 29). The daily shuffle's seeds keep `localDayNumber`, so nothing else moves.
+- Applies when every item with a runtime is a film, music videos included (they are films with `librarySource` `musicVideo`). A channel with one episode in its pool is left as it was: its films share the day with shows, so a day's slice of films has no length that is not a guess. A pool of one slice or less is left as it was.
+- Same-day rule. In `pickCandidate`, a film that is on another channel some time that local day counts as overlapping, weighing less than any overlap in the slot. The look-ahead stays 8, but on a rotating channel it never reaches a film due two days or more on, and when nothing in it is free the least overlap airs, where the filler loop (the whole pool, no slices) would have taken over: that reach was what wore the rotation down on channels packed last. Episodes never wait for it, and a time-gated channel is skipped the way it is for the slot.
+- Two switches, `setFilmRotation` and `setSameDayRule`, both on. A platform too slow with the same-day rule (Apple TV HD, the Roku stick, not benched) turns that one off. A day packed with a switch off carries it in the pool fingerprint, so changing a switch packs the day again.
+- Schema 5 to 6: days stored by an older tuner are packed again once.
+
+**Ports.** The algorithm is in the comment above `rotationHash` in `scripts/nostalgex-daily-manifest.js`, whole numbers only and 64-bit wherever one is made: a polynomial hash (multiplier 257, modulus 2147483647) over UTF-16 code units, `splitmix64` of it shifted right 33 (unsigned), slices from running-time sums in whole minutes (floored, never the exact seconds), a stable cut into stacks. `scripts/film-rotation-golden.json` holds the vectors (hashes, slices and orders of four pools, one with stories in parts). `scripts/nostalgex-film-rotation-smoke.mjs` is the property test: the L-1 days promise, a story's parts in one slice, five channels with both switches on, and London's clock change.
+
+**Goldens that moved.** `schedule-parity-golden.json` (the four older cases, and three new ones: a lineup of film channels with the rotation and the same-day rule on, with only the rotation, and with both off, which is the old engine byte for byte, checked against main) and `episode-order-golden.json`. `schedule-dst-golden.json` and `watershed-golden.json` did not move: their pools are small or one slice. **The answers in these two files come from the web engine, not the Apple TV**, until the Apple TV's `ScheduleParityTests` writes them; the header of each says what is generated how. Android vectors and Roku tests read them and will fail until ported.
+
+**Measured.** The real web engine, 37 days, on a made-up library of 5,000 films with the seven channel edits (channels v54) applied: repeats in 30 days for a viewer on 5 big film channels fall from 4.8 to 2.2, films back inside 7 days on the big film channels from 16% to 0%, and film airings also on another channel the same day from 16% to 2%. Packing a day for the whole lineup costs 1.4 times as much with both switches (444 to 615 ms), 1.03 with rotation alone. Not measured on any device.
+
+**Next.** Chad decides whether this goes on. Then the Apple TV port (Swift) and its golden, Android, and Roku after a bench on the stick.
+
 ## 2026-12-29 (web tuner: Settings fills the whole window)
 
 **Why.** Chad: the web tuner's Settings should use the full screen, laid out like the Apple TV's. It was a centred, bordered box over a blurred backdrop, with panel sizes that grew by steps on a TV browser.
@@ -1414,7 +1437,6 @@ November 28, 2026.
 **Not changed.** The tuner files and the Docker build. "Website analytics are kept as visit counts" (retention line) was left as it was; the script
 sends a random visitor ID, and what the analytics host stores is not visible from here.
 
-
 ## 2026-11-27 (web 1.0.24-next: the release cut, and the guide row click)
 
 **Shipped.** Nothing. `web/1.0.24-next` is pushed and ready; `tunerVersion` is 1.0.24 in the last commit, no `tuner-v` tag, not merged to main.
@@ -1922,7 +1944,6 @@ What it shows. The gate waits when the projection reaches the stop line and appl
 
 **Next.** Marketing fills the slots marked `TODO(marketing)` (the 1.0.33 entry title, the Android page). The Android page does not go out until Google Play shows the app.
 
-
 ## 2026-11-16 (web tuner: a server switch stays in Settings, and CH 299 over a playing channel)
 
 **State.** Branch `web/settings-server-progress` off main `39c0b2a5`. Not merged, not pushed.
@@ -1999,7 +2020,6 @@ What it shows. The gate waits when the projection reaches the stop line and appl
 **Changed.** `scripts/channels-json-check.mjs` (`npm run channels:json:check`, in `npm test` and the CI channel-engine job): the file parses; every channel has its fields of the right kind; ids are unique and numbers are unique, each on its own (a channel's id is not always its number); every bundle has its fields and real channel ids, and a channel's category is a bundle (or franchise); every rule key a channel uses, and every key in `exclusiveRules`, appears in the Swift `Channel.swift`, the JS filter, the Roku `ChannelFilter.brs` and the Android `ChannelFilter.kt`; the optional channel and bundle fields are in all four loaders' sources; `version` is a whole number not lower than the deployed copy; `formatVersion`, when present, is 1 or less. CI sets `NX_CHANNELS_REQUIRE_PREVIOUS=1`, so an unreadable deployed copy fails there; a laptop offline skips only the version comparison and says so. `scripts/channels-json-check-smoke.mjs` (`npm run test:channels-json`, 21 checks): the real file passes and each of 17 bad copies fails with its own message.
 
 **Found.** `exclusiveRules[1]` lists channel id 32, which no channel has. The loaders skip it, so it is a note, not a failure. Not put on `npm run build`: a hosted or Docker build should not depend on the network, and a deploy gate there can be added if Chad wants it.
-
 
 ## 2026-11-15 (Roku 1.0.13 weather build: LOCAL WEATHER CH 299, the live channels.json, N-016 option A)
 
@@ -2469,7 +2489,6 @@ The 1.0.29 mismatch is why 1.0.32 cut; the 1.0.32 cuts over a minute are all at 
 **Checked.** Music video libraries: Plex has no Music Videos library type. "Other Videos" is type `movie`, and the scan only produces items from a movie or show library (an artist library returns artists with no runtime), so a music video library that works today is a movie or show library and stays listed and read, found as music videos by name as before. Confirmed afterwards with one read of `/library/sections` on a real Plex server: its Music Videos library is type `movie`.
 
 **Not done.** The Apple TV, Roku and Android are not changed; they are to port to the golden file.
-
 
 ## 2026-11-15 (Apple TV: one library rule set, N-016 option A)
 
@@ -3996,7 +4015,6 @@ All 292 engine tests pass.
   "Song (Official Music Video)" is now "Song", not "Song ( Music )". `MusicTitleGoldenTest` holds Android to all 37 `clean` and 8 `parse` cases in `scripts/music-title-golden.json`; on the old code all 3 of its tests fail. A hand-written case in `MediaBrowserScanTest` had recorded the old output ("One More Time ( )"); it now expects what the fixed web module gives.
 
 All 277 engine tests pass. Not yet on a TV. A saved library keeps the old titles until the background rescan after the next launch.
-
 
 ## 2026-11-10 (Apple TV 1.0.32 rc2: the launch-time freeze, filter pass moved off the main actor)
 
@@ -6268,7 +6286,6 @@ The return-from-full-screen case fails without the first commit and passes with 
 4K (3rd generation, tvOS 27.2). The two first-appearance cases fail without the second commit on the simulator and pass on
 the TV either way. TV runs use isolated app storage, so nothing the TV holds was touched.
 
-
 ## 2026-11-08 (Roku: CHANNELS & BUNDLES's link rows and pages, #188's second PR)
 
 **Why.** #188 asked for the Apple TV's CHANNELS & BUNDLES (`SettingsChannelsView`, N-028) in two PRs. The rail
@@ -8132,7 +8149,6 @@ A PKCS12 keystore (`keytool`'s default) has one password, so the key password ha
 
 **Watch.** OMDb's free tier is 1,000 requests a day across every client together. This is a fourth client population on the same quota. The shared Supabase cache and the 7 day edge cache absorb most of it.
 
-
 ## 2026-11-02 (Roku docs: Emby's transcode restarts were fMP4's, and TS ended them)
 
 **Why.** `roku/docs/JELLYFIN-EMBY.md` still said Emby restarting its transcode on every segment
@@ -9661,7 +9677,6 @@ also gives MYSTERY BOX TV, CRINGE TV and A24 numbers), and MARVEL "on 101" in
 Found and fixed on the way: after typing in a text field (an address, a username, a password), the next screen's first OK press did nothing. Logging the keys showed OK arriving as key code 45, the letter q: Android TV's keyboard stayed attached but unseen after its field went away, and turned OK into the key it had focused; arrows got through, so any arrow press "fixed" it. This was also the SETTINGS press ignored once on 2026-10-29. Fields now close the keyboard whenever they stop editing; the same sequence then delivered key code 23 and CONTINUE took the first press. Also: on Emby, `Lineup` passed "plex" to the channel filter, so Dolby Vision profile 5 titles stayed on channels; it now passes the real backend, with a test.
 
 **On the SHIELD (Plex), `022f073`.** Installed over the earlier build: the sign-in and settings were kept. Launch from the saved library: 11,436 items read in 1,425 ms, 28 channels built in 1,385 ms, first picture (direct play) 1.6 s after that; the load marker was set and cleared. Settings listed the server's five libraries under LIBRARIES, all included. A forced full read (the saved copy removed, nothing else changed) showed the new loading screen against a real server: CONNECTING TO PLEX, then per-library progress up to TV SHOWS 245/291 in section 3 of 5, then BUILDING CHANNELS; 20.4 s to read, 1.5 s to build, then the guide as before. The channel-count progress bar under BUILDING CHANNELS was not caught on screen (the build took 1.5 s between screenshots 3 s apart), so it is unverified on a device. Watershed was left off and no library was switched off on this device. Not tried on the SHIELD: Jellyfin or Emby, START OVER, LOADING DIDN'T FINISH (all tested on the emulator). Library selection was then used on the SHIELD from Settings, three changes in a row, each re-reading the library (19 to 20 s) and keeping 28 channels: a Plex music library is read but adds nothing, on Android or the Apple TV (Plex lists artists, with no running time, and the scan drops entries without one), so switching one off only saves its requests; a small Other Videos library held 39 items and a Sports library 5 episodes with no genres.
-
 
 ## 2026-10-30 (Roku: port the two filter engine changes of 2026-10-29, so the `roku` job goes green)
 
@@ -12084,7 +12099,6 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 - The footer on every site page now says "Apple TV" and goes to `/apple-tv`: the eight static pages with a footer, and `scripts/site-chrome.mjs` for the blog and the channel guide. The buttons to the App Store, the nav's "Get the tvOS app" included, still go straight there with their `ct`.
 - The tuner pages are left as they are, so `web-tuner.html` keeps its own footer, which still says "Apple TV app" and goes to the App Store. Their build output is unchanged.
 
-
 ## 2026-10-21 (the web tuner, apart from the marketing site)
 
 **Shipped.** With the sign-in in the entry below: the web tuner on nostalgex.app when this lands on main, and Docker as `tuner-v1.0.6` from the same commit. Nothing should look different.
@@ -12152,7 +12166,6 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 
 **Next.** See the entry above.
 
-
 ## 2026-10-21 (ratings from other countries count like their US equivalents, GitHub #41)
 
 **Shipped.** The web tuner on nostalgex.app and Docker `tuner-v1.0.5`, from the same commit. The Apple TV app gets it in 1.0.28 and Roku in beta 1.0.3.
@@ -12185,7 +12198,6 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 - A foreign label it doesn't recognise is left alone, so it passes the adult gate and fails every allow-list, as before.
 
 **Next.** Push main and tag `tuner-v1.0.5`. Apple TV in 1.0.28. Roku 1.0.3 needs a manifest bump and a signed package.
-
 
 ## 2026-10-21 (a real /apple-tv page, the 404 in the house style, one CTA button everywhere)
 

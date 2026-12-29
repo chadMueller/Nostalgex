@@ -306,6 +306,8 @@ const ABOUT = [
   "guide order with their pools in library order, prime (days packed first, so yesterday exists), days",
   "(dumped in full) and at (instants, unix seconds). The channels are the guide's lineup, registered with",
   "the scheduler, and each day is packed across all of them so one title is not on two at once; a row",
+  "FILM ROTATION and the SAME-DAY RULE (I-158) are on in every fixture unless it says filmRotation: false or sameDayRule: false;",
+  "the \"film-rotation\" cases hold films-only channels of several slices, channels sharing films, a mixed one and a premiere one.",
   "with gated: true has a pool that changes with the hour (it packs after the rest and gives way to the",
   "ungated lineup only, never to another gated channel; the hour never comes),",
   "and one with offGuide: true is not in the lineup (it packs after it, against it, seen by none of it).",
@@ -437,9 +439,56 @@ function pairsCase() {
   };
 }
 
+/**
+ * FILM ROTATION and the SAME-DAY RULE (I-158). Channels of films only that run to several days (a channel of 36 films is 3
+ * slices, one of 24 is 2), two of them sharing most of their films so the same-day rule has something to do, a channel of
+ * one slice, a mixed channel (films and a show: left as it was) and a premiere channel. Four days dumped in full, so the
+ * rotation shows. `variant`: "on" (both switches, the default), "rotation" (same-day rule off), "off" (both off, which is
+ * what every build before aired).
+ */
+function rotationCase(variant) {
+  const zone = "America/New_York";
+  const first = local(zone, 2026, 12, 7, 12);
+  const items = [];
+  for (let i = 0; i < 36; i++) {
+    items.push({ backend: "plex", kind: "movie", raw: {
+      ratingKey: String(5001 + i), title: `Rotation Film ${i + 1}`, type: "movie",
+      duration: (95 + ((i * 29) % 56)) * 60000 + (i % 4) * 11000, addedAt: i % 9 === 4 ? first - 86400 * (1 + (i % 4)) : 1600000000 + i * 86400,
+    } });
+  }
+  for (let e = 0; e < 6; e++) {
+    items.push({ backend: "plex", kind: "episode", show: { title: "Rotation Show", ratingKey: "5900" }, raw: {
+      ratingKey: String(5901 + e), title: `Rotation Show ${e + 1}`, type: "episode", parentIndex: 1, index: e + 1,
+      duration: 1320000 + e * 1000, addedAt: 1500000000,
+    } });
+  }
+  const film = (i) => String(5001 + i);
+  const range = (a, b) => Array.from({ length: b - a }, (_, i) => film(a + i));
+  const channels = [
+    { id: 40, pool: range(0, 36) },
+    { id: 41, pool: range(0, 24) },
+    { id: 42, pool: [film(0), film(1)] },
+    { id: 43, pool: [...range(0, 10), ...Array.from({ length: 6 }, (_, e) => String(5901 + e))] },
+    { id: 44, premiere: true, pool: range(6, 36) },
+  ];
+  const name = { on: "plex-new-york-film-rotation", rotation: "plex-new-york-film-rotation-only", off: "plex-new-york-film-rotation-off" }[variant];
+  return {
+    name,
+    fixture: {
+      zone, fingerprint: `parity-${name}`,
+      ...(variant === "on" ? {} : { sameDayRule: false }),
+      ...(variant === "off" ? { filmRotation: false } : {}),
+      prime: [first - 86400, first],
+      days: [first + 86400, first + 2 * 86400, first + 3 * 86400, first + 4 * 86400],
+      at: [first + 86400 + 19 * 3600 - 12 * 3600, first + 2 * 86400 + 7 * 3600],
+      channels, items,
+    },
+  };
+}
+
 const [, , cmd, path] = process.argv;
 const build = () => {
-  const cases = [plexCase(), jellyfinCase(), embyCase(), crowdedCase(), pairsCase()];
+  const cases = [plexCase(), jellyfinCase(), embyCase(), crowdedCase(), pairsCase(), rotationCase("on"), rotationCase("rotation"), rotationCase("off")];
   for (const c of cases) {
     const n = addConflictInstants(c);
     if (n === 0) console.error(`${c.name}: no instant with one title on two channels`);

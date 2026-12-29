@@ -25,6 +25,13 @@
 // LOOKAHEAD). What is stored stays put. So which channels are in the guide is an
 // input too: two devices with the same library, lineup and history air the same day.
 //
+// FILM ROTATION and the SAME-DAY RULE (I-158, schema 6): a channel of films offers its films a slice a day, so alone on the guide
+// none comes back within L-1 days (rotateFilms, the exact rules below at "Film rotation"), and a film is not put on a channel when
+// another has it on the same day while one of the next LOOKAHEAD (not past tomorrow's slice) is free of both slot and day
+// (pickCandidate, dayRange). Two switches, setFilmRotation and setSameDayRule, both on. The ports must give
+// the same answers: scripts/film-rotation-golden.json (the hash, the slices, the orders) and the film-rotation cases of
+// scripts/schedule-parity-golden.json (a whole lineup's days, with each switch off in turn).
+//
 // KNOWN REMAINING DIFFERENCES (deliberate, they never change what airs):
 //  1. `poolFingerprint` is a cheap string hash here vs SHA-256 on tvOS. It only
 //     decides whether a *locally cached* manifest is still valid; it never feeds
@@ -48,7 +55,8 @@
   // 3: the lineup's days are packed together, so one title is never on two channels at once.
   // A day stored by an older tuner is packed again once, from what aired the day before.
   // 5: CLASSIC RERUNS airs two consecutive episodes of a show, not any two (EPISODE ORDER, I-103).
-  const SCHEMA_VERSION = 5;
+  // 6: FILM ROTATION and the SAME-DAY RULE (I-158). A day stored by an older tuner is packed again once.
+  const SCHEMA_VERSION = 6;
 
   /**
    * How far down its running order a channel looks for a programme no other channel has on
@@ -127,6 +135,20 @@
   function getEpisodeOrder() { return episodeOrder; }
   // Added to a day's pool fingerprint so a day packed under another order is packed again; nothing for 'classic'.
   function episodeOrderSuffix() { return episodeOrder === 'classic' ? '' : `|order=${episodeOrder}`; }
+
+  // FILM ROTATION and the SAME-DAY RULE (I-158): two separate switches, both on. A platform that packs a day too slowly with the
+  // same-day rule leaves it off (setSameDayRule(false)); a day packed with a switch off is packed again when it changes
+  // (the fingerprint carries the off switches, nothing when both are on).
+  //   Rotation: a channel of films offers a slice of them a day (rotationSlices below).
+  //   Same-day: a film is not put on a channel the same day another channel already has it on, while one of the first LOOKAHEAD
+  //   programmes waiting (none due after tomorrow) is not on another channel that day (pickCandidate). Films only; episodes keep today's rules.
+  let filmRotation = true;
+  let sameDayRule = true;
+  function setFilmRotation(on) { filmRotation = Boolean(on); }
+  function getFilmRotation() { return filmRotation; }
+  function setSameDayRule(on) { sameDayRule = Boolean(on); }
+  function getSameDayRule() { return sameDayRule; }
+  function schedulingSwitchesSuffix() { return (filmRotation ? '' : '|rot=off') + (sameDayRule ? '' : '|sd=off'); }
 
   /**
    * Season and episode from an item's `seTag` ("S01E04", "E04", "S02"); a missing half reads as 0.
@@ -294,6 +316,113 @@
     }
 
     return result;
+  }
+
+  // ── Film rotation (I-158) ────────────────────────────────────────────────
+  // What it does, honestly: a channel whose films are cut into L slices (a slice is about a day of airtime) airs one slice's worth of
+  // films a day, in a cycle of L days. Alone on the guide, no film comes back within L-1 days of airing. That is a promise about the
+  // order the channel offers, not about the guide: a few films skip a cycle (a day's airtime is not exactly a slice, and a film
+  // that does not fit is passed over for a later one); adding or removing one film of the pool can move every slice boundary after
+  // it, so a film can come back early or late once; and a channel that is not left alone (FRESH, the premiere channels, which
+  // put a week's additions first on any day, and the holiday channels, whose pools change by the day) gets no real guarantee.
+  // The same-day rule below is what keeps channels that share films from airing one on the same day.
+  //
+  // THE EXACT ALGORITHM, for the ports (Swift, Kotlin, BrightScript). All whole numbers, 64-bit wherever one is made (h * 257 + c, the
+  // splitmix64 steps and cum * L all pass 32 bits); a shift is an unsigned shift; text is hashed by its UTF-16 code units.
+  //   Applies when: the pool has 2 or more items and every item with duration > 0 has type 'movie', and nothing else counts. That
+  //     includes music videos (they are 'movie' items whose librarySource is 'musicVideo'), so a HIGH ROTATION channel of clips
+  //     rotates like a channel of films (measured on made-up clips: under 2 days of clips, L = 1, nothing changes; 6 days of clips, the
+  //     shortest gap between two airings of a clip goes from 2 days to 6, and the median from 4 to 6). One item that is an
+  //     episode, with a duration, leaves the whole channel as it was.
+  //   channelId   the channel's number as plain decimal text ("40"): no sign, no leading space or zero.
+  //   duration    the item's `duration` field: whole minutes, floored (never the exact seconds). seconds(item) = duration * 60.
+  //   hash(s)     h = 7; for each UTF-16 code unit c of s: h = (h * 257 + c) mod 2147483647.
+  //   scramble(s) splitmix64(hash(s)) >> 33 (unsigned; a 31-bit number; splitmix64 is the generator the daily shuffle is seeded with)
+  //   1. Items are grouped. A film with a sequel mark ("... Part 2", sequelMark: the lower-cased story and the part) is grouped with
+  //      the other parts of its story (the same story text); every other item is a group of its own. The group's key text is
+  //      "<channelId>|#<story>" for a story and "<channelId>|<itemID>" for a single item. So all the parts of a story share one slice.
+  //   2. Groups are sorted by (scramble(key text), the index in the pool of the group's first item) ascending. Inside a group the
+  //      items keep the pool's order.
+  //   3. total = the sum of seconds(item) over the pool; L = max(1, floor(total / 86400)). With L = 1 the channel is left as it was.
+  //   4. Walking the groups in that order with cum = the seconds before the group: every item of the group is in slice
+  //      floor(cum * L / total). (Then cum grows by the group's seconds.)
+  //   5. due(item) = ((slice - day) mod L + L) mod L, with day = rotationDayNumber(the day's local midnight): the days since
+  //      1970-01-01 of the LOCAL CALENDAR DATE (year, month, day read in the viewer's zone, then counted as if UTC), so every date is
+  //      its own number, also where the clocks change. Today's slice is due 0, tomorrow's due 1, and so on.
+  //   6. The day's order (the daily shuffle interleaveByShow gives) is cut into L stacks by due and joined, due 0 first, each stack
+  //      keeping the daily shuffle's order. So inside a slice the order still changes every day.
+  // The slices depend on the pool, so nothing is stored.
+  const ROTATION_P = 2147483647;
+  function rotationHash(text) {
+    let h = 7;
+    for (let i = 0; i < text.length; i++) h = (h * 257 + text.charCodeAt(i)) % ROTATION_P;
+    return h;
+  }
+  function rotationScramble(text) { return Number(splitmix64(rotationHash(text)) >> 33n); }
+
+  /** Days since 1970-01-01 of the local calendar date of `dayStartSec` (the day's local midnight). Not localDayNumber: that floors the
+   *  UTC instant of local midnight, which gives one number to two dates where the clocks go forward (London, 2027-03-28 and 29). */
+  function rotationDayNumber(dayStartSec) {
+    const d = new Date(dayStartSec * 1000);
+    return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  }
+
+  const rotationCache = new WeakMap();
+  /** { slices: Map itemID -> slice, L } for a film-only pool, or null when rotation does not apply. Cached on the pool array. */
+  function rotationSlices(pool, channelId) {
+    if (pool.length < 2) return null;
+    let perChannel = rotationCache.get(pool);
+    if (perChannel && perChannel.has(channelId)) return perChannel.get(channelId);
+    let result = null;
+    if (pool.every((i) => !((i.duration || 0) > 0) || i.type === 'movie')) {
+      const groups = new Map();   // key text -> { text, members, first, seconds }
+      pool.forEach((item, index) => {
+        const mark = sequelMark(item);
+        const text = mark ? `${channelId}|#${mark.base}` : `${channelId}|${itemID(item)}`;
+        let g = groups.get(text);
+        if (!g) { g = { text, members: [], first: index, seconds: 0, key: rotationScramble(text) }; groups.set(text, g); }
+        g.members.push(item);
+        g.seconds += (item.duration || 0) * 60;
+      });
+      const ordered = [...groups.values()].sort((a, b) => (a.key - b.key) || (a.first - b.first));
+      let total = 0;
+      for (const g of ordered) total += g.seconds;
+      const L = Math.max(1, Math.floor(total / 86400));
+      if (total > 0 && L > 1) {
+        const slices = new Map();
+        let cum = 0;
+        for (const g of ordered) {
+          const slice = Math.floor(cum * L / total);
+          for (const item of g.members) slices.set(itemID(item), slice);
+          cum += g.seconds;
+        }
+        result = { slices, L };
+      }
+    }
+    if (!perChannel) { perChannel = new Map(); rotationCache.set(pool, perChannel); }
+    perChannel.set(channelId, result);
+    return result;
+  }
+
+  /** `ordered` (the day's order) with today's slice first, then tomorrow's, and so on; unchanged where rotation does not apply. */
+  function rotateFilms(ordered, pool, channelId, dayNumber) {
+    if (!filmRotation || ordered.length < 2) return ordered;
+    const r = rotationSlices(pool, channelId);
+    if (!r) return ordered;
+    const stacks = Array.from({ length: r.L }, () => []);
+    for (const item of ordered) {
+      const slice = r.slices.has(itemID(item)) ? r.slices.get(itemID(item)) : 0;
+      stacks[(((slice - dayNumber) % r.L) + r.L) % r.L].push(item);
+    }
+    return [].concat(...stacks);
+  }
+
+  /** How many days from `dayNumber` an item's slice comes up (0 today, 1 tomorrow), or null where rotation does not apply. */
+  function rotationDue(pool, channelId, dayNumber) {
+    if (!filmRotation) return null;
+    const r = rotationSlices(pool, channelId);
+    if (!r) return null;
+    return (item) => (((r.slices.has(itemID(item)) ? r.slices.get(itemID(item)) : 0) - dayNumber) % r.L + r.L) % r.L;
   }
 
   // ── Recently-added priority ("premieres") ────────────────────────────────
@@ -479,7 +608,7 @@
       h = ((h << 5) - h + keys.charCodeAt(i)) | 0;
     }
     const withRuntime = pool.reduce((n, i) => n + (slotSeconds(i) !== (i.duration || 0) * 60 || Number.isFinite(i.exactDurationSeconds) ? 1 : 0), 0);
-    return `${h}r${withRuntime}${episodeOrderSuffix()}`;
+    return `${h}r${withRuntime}${episodeOrderSuffix()}${schedulingSwitchesSuffix()}`;
   }
 
   /**
@@ -580,8 +709,13 @@
    * never goes ahead of an earlier one waiting before it. With no occupancy, or nothing on
    * elsewhere, this is always 0: the channel's own order. Mirrors
    * DailyManifestScheduler.pickCandidate.
+   * SAME-DAY RULE (I-158): with `dayRange` ([startSec, endSec] of the local day), a film that is on another channel some time that
+   * day does not count as free: the first of the window free of both goes; failing that (and not `mustFit`) the one with the
+   * least overlap in this slot, then the least on the day, the earliest of those. Episodes never wait for it. With `dueOf` (a
+   * channel the rotation applies to) the window skips a film that is due 2 or more days on, the first of the queue excepted, and
+   * when nothing in it is free the least overlap airs (`mustFit` is not asked for: the filler loop would leave the rotation).
    */
-  function pickCandidate(queue, t, playSec, occupancy, channelId, avoidKey, mustFit, skipGated, keepShowOrder = false, avoidShow = null) {
+  function pickCandidate(queue, t, playSec, occupancy, channelId, avoidKey, mustFit, skipGated, keepShowOrder = false, avoidShow = null, dayRange = null, dueOf = null) {
     const n = Math.min(LOOKAHEAD, queue.length);
     let best = -1;
     let bestOverlap = Infinity;
@@ -589,6 +723,9 @@
       const item = queue[i];
       if (n > 1 && avoidKey != null && itemID(item) === avoidKey) continue;
       if (i > 0 && waitsForEarlierPart(queue, i)) continue;
+      // SAME-DAY RULE on a rotating channel: the window never reaches a film whose slice is after tomorrow's (due 2 or more). Reaching
+      // for a film not on another channel today wore the rotation down on the channels packed last.
+      if (dueOf && i > 0 && dueOf(item) > 1) continue;
       // CLASSIC RERUNS (I-103): an episode never goes ahead of an earlier one of its show waiting before it.
       if (keepShowOrder && i > 0 && item.type === 'episode') {
         const show = showIdentity(item);
@@ -599,10 +736,16 @@
       // The show that just had its turn is passed over; the caller asks again without it when nothing else fits.
       if (avoidShow != null && item.type === 'episode' && showIdentity(item) === avoidShow) continue;
       const ov = occupancy ? occupancy.overlap(itemID(item), t, t + playSec(i), channelId, skipGated) : 0;
-      if (ov === 0) return i;
-      if (ov < bestOverlap) { bestOverlap = ov; best = i; }
+      // SAME-DAY RULE: a film that is on another channel some time today counts as overlapping too, but less than any overlap in
+      // this slot (a slot's seconds weigh 1000000 each; the day's are capped under one of them).
+      let cov = ov * 1000000;
+      if (dayRange && item.type !== 'episode') cov += Math.min(999999, occupancy.overlap(itemID(item), dayRange[0], dayRange[1], channelId, skipGated));
+      if (cov === 0) return i;
+      if (cov < bestOverlap) { bestOverlap = cov; best = i; }
     }
-    if (mustFit) return -1;
+    // A rotating channel does not hand over to the filler loop (which holds the whole pool and ignores the slices): of the window's
+    // films it takes the one that overlaps least.
+    if (mustFit && !dueOf) return -1;
     return best >= 0 ? best : 0;
   }
 
@@ -627,6 +770,11 @@
     const follows = classic ? seriesNext(pool) : new Map();
     const byKey = new Map(pool.map((i) => [itemID(i), i]));
     const blocks = [];
+    const dayRange = sameDayRule && occupancy ? [dayStartSec, dayEndSec] : null;
+    // FILM ROTATION: the day the slices are counted from is the local calendar date (rotationDayNumber), not `dayNumber`, which the
+    // daily shuffle's seeds keep using as they were.
+    const rotationDay = rotationDayNumber(dayStartSec);
+    const dueOf = dayRange ? rotationDue(pool, channelId, rotationDay) : null;
     // What airs next from `queue`. Under 'classic' the second of a pair airs straight after the first, wherever a
     // programme picked ahead of the pair left it in the queue and whatever another channel has on; and once a show
     // has had its turn, another title goes next while one is waiting that fits. Mirrors packDay's pickNext.
@@ -640,12 +788,14 @@
         for (let j = 0; j < n; j++) if (itemID(queue[j]) === second) return j;
       }
       if (classic && last && last.type === 'episode') {
-        const other = pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, true, gated, true, showIdentity(last));
+        const other = pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, true, gated, true, showIdentity(last), dayRange, dueOf);
         if (other >= 0) return other;
       }
-      return pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, mustFit, gated, classic, null);
+      return pickCandidate(queue, t, playFor, occupancy, channelId, avoidKey, mustFit, gated, classic, null, dayRange, dueOf);
     };
-    const interleaved = interleaveByShow(unplayed, channelId, dayNumber, order, follows);
+    // FILM ROTATION (I-158): a film-only channel's day starts with today's slice of its films; premiere promotion and sequel
+    // grouping then work on that order, as they did on the interleaved one.
+    const interleaved = rotateFilms(interleaveByShow(unplayed, channelId, dayNumber, order, follows), pool, channelId, rotationDay);
     const promoted = isPremiereChannel
       ? promoteRecentlyAdded(interleaved, dayStartSec, channelId)
       : interleaved;
@@ -1164,6 +1314,16 @@
     withoutSecondCopies,
     setEpisodeOrder,
     getEpisodeOrder,
+    setFilmRotation,
+    getFilmRotation,
+    setSameDayRule,
+    getSameDayRule,
+    rotationSlices,
+    rotationDayNumber,
+    rotationDue,
+    rotateFilms,
+    rotationHashForTest: rotationHash,
+    rotationScrambleForTest: rotationScramble,
     promoteRecentlyAdded,
     premiereOffset,
     groupSequelParts,
