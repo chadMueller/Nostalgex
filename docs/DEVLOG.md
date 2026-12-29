@@ -255,7 +255,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (Android: a Plex library of tens of thousands no longer runs a TV out of heap)
 
-**Shipped.** Nowhere yet. Branch `android/oom-scan-pages`, two commits on the release 19 code (`android/country-rule`): this one and the I-153 slice filter below it. Not in a store build.
+**Shipped.** Nowhere yet. Branch `android/oom-scan-pages`, on the release 19 code (`android/country-rule`): the page-by-page read and the I-153 slice filter below it, which replaces the branch `android/i153-slice-filter`. Not in a store build.
 
 **Why.** Play vitals for release 18 showed nine memory issues in a day: `OutOfMemoryError` while a Plex section was read (`PlexClient.getJson`, `PlexLibrary.seTag`), while the lineup was built (`Collections.indexLibrary`, `ChannelFilter.itemPasses`) and on the minute clock (`DailyManifest.resolveBlocks`), a collector timeout, two ANRs that were waiting on the collector, and one abort inside the video decoder's allocation. All are the same thing: the heap was full. Release 19 changes the build (R8) and adds the country rule; neither changes how much a library holds, and the numbers below show the same limits for 18 and 19.
 
@@ -280,19 +280,29 @@ Commits carry the detail of *what*; this carries the *why*.
 
 A library that is 85 percent episodes (20,000 items) is held by the lineup, not the read: 19 needs 112 to load and 208 to refresh, the pages alone change nothing, pages and slices need 80 and 136. Release 19 holds about 1 percent more than 18 (the countries on each item).
 
-**Half-done.** The numbers are a JVM's, not the TV's runtime; the basement TV's own reading (113 MB at 11,800 items, release 3) says the app adds about 55 MB of its own on top of a library. Which library the crashing users have is not known. A refresh still holds two libraries and two lineups until the new one is adopted.
+**On Android's runtime.** The same synthetic server read by the real app on a headless Android 14 Google TV emulator (2 GB of RAM, the TV's heap limits: 192 MB, 512 MB with `largeHeap`, which the app sets), R8 release builds signed with a debug key, each run a fresh install: first load, then a background refresh on the next launch with the library unchanged, then with it changed. Peak live heap in MB (a `dumpsys meminfo` sample a second, which collects before it counts), first load / refresh unchanged / refresh changed (the branch's 20,000-item row was measured one commit earlier, before the facts moved into an array; the other two rows are its last commit):
+
+| library | release 19 | the branch |
+|---|---|---|
+| 20,000 items | 236 / 257 / 140 | 49 / 81 / 82 |
+| 50,000 items | 482 / crash / crash | 115 / 164 / 154 |
+| 20,000 items, 85 percent episodes | 51 / 137 / 94 | 45 / 67 / 83 |
+
+Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and then every launch dies in the background refresh with `OutOfMemoryError` in `PlexClient.getJson` under `JsonTreeReader` called from `PlexLibrary.fetchSectionPaged` (the trace Play shows for release 18), and does so again on every relaunch. The branch reads, builds and refreshes the same library without a crash; no run of either build crashed at 20,000. Both builds show the same guide: the same 16 channels and the same guide minutes (68,397,009 at 20,000 items; 37 of 68,396,851 on two channels at once with 85 percent episodes), and the same grid on screen. At 50,000 items release 19's first read gives 352 minutes more than its own later launches do; the branch's first read matches them. An emulator on a Mac is much faster than a TV: its 50,000-item read took 3.5 to 4.5 s.
+
+**Half-done.** The first table is a JVM's and the second an emulator's, not a TV's; a TV's own reading puts the app's own overhead at about 55 MB on top of a library. Which library the crashing users have is not known. A refresh still holds two libraries and two lineups until the new one is adopted.
 
 **Next.** Cut with the next Android release.
 
 ## 2026-12-26 (Android: the channel filter lets go of item facts a slice at a time, I-153)
 
-**Shipped.** Nowhere yet. Branch `android/i153-slice-filter`, one commit on main; not in a store build.
+**Shipped.** Nowhere yet. First on the branch `android/i153-slice-filter`, now carried by `android/oom-scan-pages` (which replaces it); not in a store build.
 
 **Why.** Play vitals showed an OutOfMemoryError in `ChannelFilter.itemPasses`. `Lineup.build` worked out the filter's facts for every item up front (lowercased copies of the title, summary and company names, and several lists, about 1.5 KB an item) and the lineup kept them for the whole session. On the JVM with a synthetic 50,000-item library that is 74 MB on top of the 114 MB library, and the build needs about 210 MB of heap to finish.
 
-**Changed.** `Lineup.filter` filters 4,096 items at a time: it works out that slice's facts, runs every channel over the slice, then lets the facts go (`ChannelFilter.Options.forget`). A pool is per item, so the slices joined in order are the pool one pass gives. The upfront `prepare` in `build` is gone and `prepareMs` adds up the facts time of every pass. The facts kept after a build fall from about 74 MB to about 2 MB at 50,000 items, and the smallest heap that builds drops from about 210 MB to about 140 MB. Roku slices per server for the same reason (I-065); the web filter keeps no per-item cache.
+**Changed.** `Lineup.filter` filters 4,096 items at a time: it works out that slice's facts, runs every channel over the slice, then lets the facts go. The facts are an array that one `Lineup.filter` call owns (`ChannelFilter.Options.factsOf`), not a map on the shared options, so a package switch, the coverage line and a franchise switch can filter at once on other threads without reading each other's facts (the first version let go of entries in a shared map and could hand one item another's facts). A pool is per item, so the slices joined in order are the pool one pass gives. The upfront `prepare` in `build` is gone and `prepareMs` adds up the facts time of every pass. The facts kept after a build fall from about 74 MB to about 2 MB at 50,000 items, and the smallest heap that builds drops from about 210 MB to about 140 MB. Roku slices per server for the same reason (I-065); the web filter keeps no per-item cache.
 
-**Proof.** `SlicedLineupFilterTest` compares every channel's pool from `Lineup.build` over 9,000 items with one pass over the whole library, and checks facts that were let go are worked out again. The lineup, filter, franchise and country goldens pass.
+**Proof.** `SlicedLineupFilterTest` compares every channel's pool from `Lineup.build` over 9,000 items with one pass over the whole library on Plex, Jellyfin and Emby, with manifest-listed titles, the country rule's channels and Dolby Vision profile 5 in play, and again with the coverage line running on four threads at once and with one set of options filtered by several threads. The lineup, filter, franchise and country goldens pass.
 
 **Next.** Ship it with the next Android release.
 
@@ -333,6 +343,7 @@ A library that is 85 percent episodes (20,000 items) is held by the lineup, not 
 **Not changed.** Fullscreen BACK still goes to the guide, setup screens and the can't-reach screen keep their own BACK. Apple TV has no exit prompt (Menu goes to Home), so this is a Roku-only addition.
 
 **Half-done.** Not yet looked at on the stick. guide-nav (89) and settings-channels (75) pass headless.
+
 ## 2026-12-23 (web tuner and Docker 1.0.26 prepared)
 
 **Changed.** `package.json` `tunerVersion` is 1.0.26 and the README headings and Latest line follow it, which `npm run readme:check` requires. `content/changelog.json` has the web 1.0.26 entry with `released: false`. The release carries what has been on main since 1.0.25 (THE TELLY and the country rule, the franchise 12 hour rule and sticky numbers, the can't reach your server screen, the named collections stripe) and the three changes above: Plex `subtitles=none`, Jellyfin `CollapseBoxSetItems=false`, the nginx docs.
@@ -6484,7 +6495,7 @@ newer load's record replacing the count, and SIGN OUT clearing it.
 - **A package switch:** KIDZ ZONE off left 5,436 on channels and moved "on the channels in the guide now" from
   4,138 to 3,882; on again, 4,138.
 
-**Not measured.** A library of about 11,800 titles (ours is 5,492; at this rate about 70 s on this TV), a stick,
+**Not measured.** A library of about 11,800 titles (at this rate about 70 s on this TV), a stick,
 Plex on a TV (its skipped count is checked off-device only) and Emby on a TV. The Done when's
 `scripts/qa/library-coverage.mjs` and `appletv/library-coverage-counts` aren't on `main`; the parity check above
 used `scripts/nostalgex-library-coverage.js`, which is.
