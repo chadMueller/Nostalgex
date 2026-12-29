@@ -2432,9 +2432,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             Log.i(TAG, "FRANCHISES: ${map.size} static number(s) remembered")
         }
         lineup.setWeather(weatherRow())
-        var built = 0
         val switchedOn = lineup.build(items, prefs.enabledBundles, serverCollections) { done, total ->
-            built = maxOf(built, done)
             scope.launch { onBuild(done, total) }
         }
         if (switchedOn.isNotEmpty()) {
@@ -2451,7 +2449,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val tFilter = SystemClock.elapsedRealtime()
         onSchedule()
         lineup.rebuildSchedules()
-        Log.i(TAG, "LINEUP ($source) ${items.size} items; $built channels in ${tFilter - t0} ms (config ${configMs}, item facts ${lineup.prepareMs}, filter ${tFilter - t0 - configMs - lineup.prepareMs}); " +
+        Log.i(TAG, "LINEUP ($source) ${items.size} items; ${lineup.channelsFiltered} channels in ${tFilter - t0} ms (config ${configMs}, item facts ${lineup.prepareMs}, filter ${tFilter - t0 - configMs - lineup.prepareMs}); " +
             "${lineup.channels.size} in the guide; schedules in ${SystemClock.elapsedRealtime() - tFilter} ms; " +
             lineup.doubledMinutes().let { (d, t) -> "$d of $t guide minutes on two channels at once; " } + "channels.json v${config.version}")
         lineup

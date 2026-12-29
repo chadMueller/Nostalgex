@@ -99,6 +99,10 @@ class Lineup(
     var prepareMs = 0L
         private set
 
+    /** How many channels the last build's filter passes worked through (the startup log line). */
+    var channelsFiltered = 0
+        private set
+
     /** Each channel's guide at the last rebuild, after one title on two channels was resolved. */
     var schedules: Map<Int, Schedule> = emptyMap()
         private set
@@ -122,6 +126,7 @@ class Lineup(
         this.collections = collections
         val opts = ChannelFilter.Options(memberships, config.exclusiveRules, backend)
         prepareMs = 0
+        channelsFiltered = 0
         this.items = items
         this.opts = opts
         pools.clear()
@@ -297,8 +302,10 @@ class Lineup(
     /**
      * Every def's pool over [items], filtered a slice at a time: a slice's item facts are worked out, every def runs
      * over the slice, and the facts are let go before the next slice (I-153: facts for a whole big library were
-     * about 1.5 KB an item and held for the session, an OutOfMemoryError on a TV with a 50,000-item library). A pool
-     * is per item, so the slices joined in order are the pool the whole library gives. [prepareMs] adds up the facts time.
+     * about 1.5 KB an item and held for the session, an OutOfMemoryError on a TV with a 50,000-item library). The facts
+     * are an array this call owns, so nothing shared is written and filter passes on other threads (a package
+     * switch and the coverage line can overlap) never see each other's. A pool is per item, so the slices joined in
+     * order are the pool the whole library gives. [prepareMs] adds up the facts time.
      */
     private fun filter(
         items: List<MediaItem>,
@@ -307,6 +314,7 @@ class Lineup(
         into: MutableMap<Int, List<MediaItem>>,
         onProgress: (Int, Int) -> Unit,
     ) {
+        if (defs.isEmpty()) return
         val done = AtomicInteger()
         val slices = maxOf(1, (items.size + FILTER_SLICE - 1) / FILTER_SLICE)
         val acc = defs.associate { it.id to ArrayList<MediaItem>() }
@@ -315,16 +323,17 @@ class Lineup(
         do {
             val slice = items.subList(from, minOf(items.size, from + FILTER_SLICE))
             val t0 = System.nanoTime()
-            opts.prepare(slice)
+            val facts = opts.factsOf(slice)
             prepareMs += (System.nanoTime() - t0) / 1_000_000
             defs.parallelStream().forEach { def ->
-                acc.getValue(def.id).addAll(ChannelFilter.filterPool(slice, channels.getValue(def.id), opts))
+                val taken = ChannelFilter.filterPool(slice, channels.getValue(def.id), opts, facts)
+                acc.getValue(def.id).addAll(taken) // one list per def, and a def runs on one thread at a time
                 onProgress(done.incrementAndGet(), defs.size * slices)
             }
-            opts.forget(slice)
             from += FILTER_SLICE
         } while (from < items.size)
         for (def in defs) into[def.id] = acc.getValue(def.id)
+        channelsFiltered += defs.size
     }
 
     private fun bundleChannelIds(bundles: Set<String>) = config.bundles.filter { it.id in bundles }.flatMap { it.channelIDs }.toSet()

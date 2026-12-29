@@ -111,20 +111,25 @@ object ChannelFilter {
         internal val ratings = java.util.concurrent.ConcurrentHashMap<String, String>()
 
         /**
-         * Works out every item's facts up front, on every core, so channels can then be filtered
-         * on several threads with nothing left to compute.
+         * Works out these items' facts, on every core, one per position. The array is the caller's own and nothing
+         * shared is written, so passes that overlap on several threads (the guide's build, a package switch, the
+         * coverage line) each hold their own slice's facts and cannot read each other's.
          */
-        fun prepare(items: List<MediaItem>) {
+        internal fun factsOf(items: List<MediaItem>): Array<ItemFacts?> {
             // IntStream rather than Stream.toList(), which Android only has from API 34.
             val computed = arrayOfNulls<ItemFacts>(items.size)
             java.util.stream.IntStream.range(0, items.size).parallel().forEach { computed[it] = ItemFacts(items[it], this) }
+            return computed
+        }
+
+        /** Works out and remembers these items' facts, for [itemPasses] calls on single items (a test, one-off checks). A lineup does not use it. */
+        fun prepare(items: List<MediaItem>) {
+            val computed = factsOf(items)
             synchronized(itemFacts) { items.forEachIndexed { i, item -> itemFacts.putIfAbsent(item, computed[i]!!) } }
         }
 
-        /** Lets go of these items' facts once their slice is filtered (Lineup.filter, I-153). A later [facts] works them out again. */
-        fun forget(items: List<MediaItem>) { synchronized(itemFacts) { for (i in items) itemFacts.remove(i) } }
-
-        internal fun facts(item: MediaItem): ItemFacts = itemFacts[item] ?: synchronized(itemFacts) {
+        /** The remembered facts of one item, made on a miss. Every read and write holds the lock: the map is an [java.util.IdentityHashMap]. */
+        internal fun facts(item: MediaItem): ItemFacts = synchronized(itemFacts) {
             itemFacts.getOrPut(item) { ItemFacts(item, this) }
         }
     }
@@ -392,13 +397,14 @@ object ChannelFilter {
 
     /** Null when the channel doesn't take the item, otherwise how it got in. */
     fun itemPasses(item: MediaItem, channel: Channel, opts: Options = Options()): String? =
-        itemPasses(item, ChannelFacts(channel), opts)
+        itemPasses(item, ChannelFacts(channel), opts, null)
 
-    private fun itemPasses(item: MediaItem, c: ChannelFacts, opts: Options): String? {
+    /** [known] is this item's facts when the caller already worked them out (a slice's, see [filterPool]); null looks them up in [opts]. */
+    private fun itemPasses(item: MediaItem, c: ChannelFacts, opts: Options, known: ItemFacts?): String? {
         if (isLeftOffChannels(item, opts.backend)) return null
         // The country rule is a gate before every way in, the manifest included (docs/COUNTRY-RULE.md).
         if (c.countries != null && !CountryRule.matches(item, c.countries)) return null
-        val f = opts.facts(item)
+        val f = known ?: opts.facts(item)
         val manifest = opts.manifest
         val titleLower = f.titleLower
         val itemGenres = if (c.matchTmdbGenres) f.genresWithTmdb else f.plexGenres
@@ -557,12 +563,20 @@ object ChannelFilter {
         return "rules"
     }
 
-    /** The items a channel takes, in library order. */
-    fun filterPool(items: List<MediaItem>, channel: Channel, opts: Options = Options()): List<MediaItem> {
+    /**
+     * The items a channel takes, in library order. [itemFacts] is the facts of [items] by position when the caller holds
+     * them (Lineup.filter works a slice at a time); without it each item's facts come from [opts].
+     */
+    internal fun filterPool(items: List<MediaItem>, channel: Channel, opts: Options, itemFacts: Array<ItemFacts?>?): List<MediaItem> {
         if (channel.rules == null) return items.filterNot { isLeftOffChannels(it, opts.backend) }
         val facts = ChannelFacts(channel)
-        return items.filter { itemPasses(it, facts, opts) != null }
+        if (itemFacts == null) return items.filter { itemPasses(it, facts, opts, null) != null }
+        val out = ArrayList<MediaItem>()
+        for (i in items.indices) if (itemPasses(items[i], facts, opts, itemFacts[i]) != null) out.add(items[i])
+        return out
     }
+
+    fun filterPool(items: List<MediaItem>, channel: Channel, opts: Options = Options()): List<MediaItem> = filterPool(items, channel, opts, null)
     // ── JSON read the way JavaScript reads it ────────────────────────────
 
     /** JavaScript truthiness of a JSON value. */
