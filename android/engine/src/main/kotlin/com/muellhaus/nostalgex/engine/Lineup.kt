@@ -42,6 +42,9 @@ class Lineup(
         val frozenFranchises: Set<String> = emptySet(),
     )
 
+    /** Sign-out or a switch: the cached film slices go with the lineup instead of waiting for the garbage collector. */
+    fun release() = engine.clearSlices()
+
     @Volatile var franchiseChoices = FranchiseChoices()
 
     /**
