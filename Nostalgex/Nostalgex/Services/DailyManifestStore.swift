@@ -159,6 +159,29 @@ enum DailyManifestStore {
         Int(startOfLocalDay(for: date, calendar: calendar).timeIntervalSince1970 / 86400)
     }
 
+    /// FILM ROTATION (I-158): the days since 1970-01-01 of the local calendar date of `date` (year, month and day read in
+    /// the calendar's zone, then counted as if UTC), so every date is its own number, also where the clocks change.
+    /// `localDayNumber` floors the UTC instant of local midnight, which gives London's 2027-03-28 and 29 one number; the
+    /// daily shuffle's seeds keep using it as they were. Mirrors `rotationDayNumber` in scripts/nostalgex-daily-manifest.js.
+    /// Always the Gregorian calendar in `calendar`'s zone: a device set to the Buddhist or Japanese calendar reads other
+    /// years.
+    static func rotationDayNumber(for date: Date, calendar: Calendar = .current) -> Int {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let c = gregorian.dateComponents([.year, .month, .day], from: date)
+        return daysFromCivil(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1)
+    }
+
+    /// Days since 1970-01-01 of a proleptic Gregorian date, whole numbers only (H. Hinnant's days_from_civil).
+    static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
     private static func baseDirectory(credentialFingerprint: String) -> URL? {
         guard let root = LocalStore.rootDirectory else { return nil }
         let dir = root

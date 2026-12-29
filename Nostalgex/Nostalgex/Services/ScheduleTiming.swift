@@ -19,7 +19,10 @@ import Foundation
 ///   - lineup: the first channel's today, which packs the whole lineup (what a tune waits for
 ///     now when the guide hasn't built the day), then the rest from memory;
 ///   - tune: ChannelScheduleBuilder.buildSchedule for one channel with nothing stored, today
-///     and tomorrow, the whole of a main-thread tune's wait.
+///     and tomorrow, the whole of a main-thread tune's wait;
+///   - rules (I-158): the lineup's day again with FILM ROTATION and the SAME-DAY RULE off (what builds
+///     before them air), rotation only, and both, so one run gives the cost of each switch on this TV.
+///     The app's own switches are put back after.
 @MainActor
 enum ScheduleTiming {
     static var requestedRuns: Int? {
@@ -69,6 +72,13 @@ enum ScheduleTiming {
         DailyManifestScheduler.setAdditionalLineup(channels, credentialFingerprint: scratch)
 
         var alone: [Double] = [], aloneMax: [Double] = [], lineup: [Double] = [], rest: [Double] = [], tune: [Double] = []
+        let rules: [(name: String, rotation: Bool, sameDay: Bool)] = [("off", false, false), ("rotation", true, false), ("both", true, true)]
+        var ruleTimes: [String: [Double]] = [:]
+        let savedRotation = FilmScheduling.filmRotation, savedSameDay = FilmScheduling.sameDayRule
+        defer {
+            FilmScheduling.filmRotation = savedRotation
+            FilmScheduling.sameDayRule = savedSameDay
+        }
         for _ in 0..<runs {
             reset()
             var worst = 0.0
@@ -95,10 +105,26 @@ enum ScheduleTiming {
             let t3 = Date()
             _ = ChannelScheduleBuilder.buildSchedule(for: channels[channels.count / 2], at: now, credentialFingerprint: scratch)
             tune.append(ms(t3))
+
+            for r in rules {
+                FilmScheduling.filmRotation = r.rotation
+                FilmScheduling.sameDayRule = r.sameDay
+                reset()
+                let t4 = Date()
+                _ = DailyManifestScheduler.blocks(for: channels[0], at: now, credentialFingerprint: scratch)
+                ruleTimes[r.name, default: []].append(ms(t4))
+            }
+            FilmScheduling.filmRotation = savedRotation
+            FilmScheduling.sameDayRule = savedSameDay
         }
         func median(_ x: [Double]) -> Double { x.sorted()[x.count / 2] }
         emit("alone (before): whole lineup \(fmt(median(alone))) ms, slowest single channel \(fmt(median(aloneMax))) ms; runs \(alone.map(fmt).joined(separator: ","))")
         emit("lineup (after): first tune packs the lineup's day \(fmt(median(lineup))) ms, every other channel then \(fmt(median(rest))) ms in all; runs \(lineup.map(fmt).joined(separator: ","))")
         emit("tune with nothing stored (after, today and tomorrow): \(fmt(median(tune))) ms; runs \(tune.map(fmt).joined(separator: ","))")
+        let off = median(ruleTimes["off"] ?? [1])
+        for r in rules {
+            let t = ruleTimes[r.name] ?? []
+            emit("rules \(r.name): the lineup's day \(fmt(median(t))) ms, \(String(format: "%.2f", median(t) / max(off, 1)))x off; runs \(t.map(fmt).joined(separator: ","))")
+        }
     }
 }
