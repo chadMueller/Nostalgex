@@ -28,7 +28,8 @@
 // FILM ROTATION and the SAME-DAY RULE (I-158, schema 6): a channel of films offers its films a slice a day, so alone on the guide
 // none comes back within L-1 days (rotateFilms, the exact rules below at "Film rotation"), and a film is not put on a channel when
 // another has it on the same day while one of the next LOOKAHEAD (not past tomorrow's slice) is free of both slot and day
-// (pickCandidate, dayRange). Two switches, setFilmRotation and setSameDayRule, both on. The ports must give
+// (pickCandidate, dayRange). Both apply only to a film-only channel (isFilmOnlyPool: the rotation test below, short pools of one
+// slice included): a channel that mixes films and shows, and a channel of shows, is packed as it was. Two switches, setFilmRotation and setSameDayRule, both on. The ports must give
 // the same answers: scripts/film-rotation-golden.json (the hash, the slices, the orders) and the film-rotation cases of
 // scripts/schedule-parity-golden.json (a whole lineup's days, with each switch off in turn).
 //
@@ -328,7 +329,8 @@
   // The same-day rule below is what keeps channels that share films from airing one on the same day.
   //
   // THE EXACT ALGORITHM, for the ports (Swift, Kotlin, BrightScript). All whole numbers, 64-bit wherever one is made (h * 257 + c, the
-  // splitmix64 steps and cum * L all pass 32 bits); a shift is an unsigned shift; text is hashed by its UTF-16 code units.
+  // splitmix64 steps, cum * L and the same-day score below all pass 32 bits); a shift is an unsigned shift; text is hashed by its
+  // UTF-16 code units (a character outside the BMP is its two surrogates, each one a unit).
   //   Applies when: the pool has 2 or more items and every item with duration > 0 has type 'movie', and nothing else counts. That
   //     includes music videos (they are 'movie' items whose librarySource is 'musicVideo'), so a HIGH ROTATION channel of clips
   //     rotates like a channel of films (measured on made-up clips: under 2 days of clips, L = 1, nothing changes; 6 days of clips, the
@@ -338,9 +340,18 @@
   //   duration    the item's `duration` field: whole minutes, floored (never the exact seconds). seconds(item) = duration * 60.
   //   hash(s)     h = 7; for each UTF-16 code unit c of s: h = (h * 257 + c) mod 2147483647.
   //   scramble(s) splitmix64(hash(s)) >> 33 (unsigned; a 31-bit number; splitmix64 is the generator the daily shuffle is seeded with)
-  //   1. Items are grouped. A film with a sequel mark ("... Part 2", sequelMark: the lower-cased story and the part) is grouped with
-  //      the other parts of its story (the same story text); every other item is a group of its own. The group's key text is
-  //      "<channelId>|#<story>" for a story and "<channelId>|<itemID>" for a single item. So all the parts of a story share one slice.
+  //   1. Items are grouped. A film with a sequel mark is grouped with the other parts of its story (the same story text); every
+  //      other item is a group of its own. The group's key text is "<channelId>|#<story>" for a story (a story with one part in the
+  //      pool included) and "<channelId>|<itemID>" for a single item. So all the parts of a story share one slice. The mark, exactly
+  //      (sequelMark; the same test groupSequelParts makes): the item's type is 'movie' and its title matches
+  //          /^(.*?)[\s:,-]+(?:part|pt\.?)\s*([0-9]{1,2})\s*$/i
+  //      with the part a decimal number of one or two digits (so "Part 100" is not a mark) and the story = group 1 lower-cased and
+  //      trimmed, which must not be empty ("Part 1" alone is no mark). Details a port must copy: \s is the JavaScript class (every
+  //      Unicode space, the no-break space and U+FEFF among them, and the line terminators) and "." does not match a line
+  //      terminator; the "i" flag folds case as JavaScript does without the "u" flag; lower-casing is the full Unicode,
+  //      locale-free String.prototype.toLowerCase (a capital sigma at the end of a word becomes the final sigma, U+0130 becomes
+  //      "i" and a combining dot, whatever the device's language); trim is the JavaScript trim (every Unicode space and line
+  //      terminator at both ends). scripts/film-rotation-golden.json lists titles and the story each gives.
   //   2. Groups are sorted by (scramble(key text), the index in the pool of the group's first item) ascending. Inside a group the
   //      items keep the pool's order.
   //   3. total = the sum of seconds(item) over the pool; L = max(1, floor(total / 86400)). With L = 1 the channel is left as it was.
@@ -348,7 +359,9 @@
   //      floor(cum * L / total). (Then cum grows by the group's seconds.)
   //   5. due(item) = ((slice - day) mod L + L) mod L, with day = rotationDayNumber(the day's local midnight): the days since
   //      1970-01-01 of the LOCAL CALENDAR DATE (year, month, day read in the viewer's zone, then counted as if UTC), so every date is
-  //      its own number, also where the clocks change. Today's slice is due 0, tomorrow's due 1, and so on.
+  //      its own number, also where the clocks change. It is always the Gregorian date, whatever calendar the device is set to
+  //      (a Buddhist, Hebrew or Japanese-era calendar changes the year's name, never the number of days). Today's slice is due 0,
+  //      tomorrow's due 1, and so on.
   //   6. The day's order (the daily shuffle interleaveByShow gives) is cut into L stacks by due and joined, due 0 first, each stack
   //      keeping the daily shuffle's order. So inside a slice the order still changes every day.
   // The slices depend on the pool, so nothing is stored.
@@ -367,6 +380,12 @@
     return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
   }
 
+  /** The rotation test: 2 or more items, and every item with a duration above 0 is a 'movie' (music videos included). The same
+   *  test decides which channels the same-day rule applies to, short pools (L = 1) too. */
+  function isFilmOnlyPool(pool) {
+    return pool.length >= 2 && pool.every((i) => !((i.duration || 0) > 0) || i.type === 'movie');
+  }
+
   const rotationCache = new WeakMap();
   /** { slices: Map itemID -> slice, L } for a film-only pool, or null when rotation does not apply. Cached on the pool array. */
   function rotationSlices(pool, channelId) {
@@ -374,7 +393,7 @@
     let perChannel = rotationCache.get(pool);
     if (perChannel && perChannel.has(channelId)) return perChannel.get(channelId);
     let result = null;
-    if (pool.every((i) => !((i.duration || 0) > 0) || i.type === 'movie')) {
+    if (isFilmOnlyPool(pool)) {
       const groups = new Map();   // key text -> { text, members, first, seconds }
       pool.forEach((item, index) => {
         const mark = sequelMark(item);
@@ -711,8 +730,9 @@
    * DailyManifestScheduler.pickCandidate.
    * SAME-DAY RULE (I-158): with `dayRange` ([startSec, endSec] of the local day), a film that is on another channel some time that
    * day does not count as free: the first of the window free of both goes; failing that (and not `mustFit`) the one with the
-   * least overlap in this slot, then the least on the day, the earliest of those. Episodes never wait for it. With `dueOf` (a
-   * channel the rotation applies to) the window skips a film that is due 2 or more days on, the first of the queue excepted, and
+   * least overlap in this slot, then the least on the day, the earliest of those. Only a film-only channel (isFilmOnlyPool) has a
+   * `dayRange`; episodes never wait for it. The score is the slot's overlap seconds * 1000000 plus the day's overlap seconds capped
+   * at 999999 (64 bits). With `dueOf` (a channel the rotation applies to, L of 2 or more) the window skips a film that is due 2 or more days on, the first of the queue excepted, and
    * when nothing in it is free the least overlap airs (`mustFit` is not asked for: the filler loop would leave the rotation).
    */
   function pickCandidate(queue, t, playSec, occupancy, channelId, avoidKey, mustFit, skipGated, keepShowOrder = false, avoidShow = null, dayRange = null, dueOf = null) {
@@ -770,7 +790,9 @@
     const follows = classic ? seriesNext(pool) : new Map();
     const byKey = new Map(pool.map((i) => [itemID(i), i]));
     const blocks = [];
-    const dayRange = sameDayRule && occupancy ? [dayStartSec, dayEndSec] : null;
+    // SAME-DAY RULE (I-158): only on a film-only channel (isFilmOnlyPool, short pools too). A channel that mixes films and shows, or
+    // is all shows, is packed exactly as it was before the rule.
+    const dayRange = sameDayRule && occupancy && isFilmOnlyPool(pool) ? [dayStartSec, dayEndSec] : null;
     // FILM ROTATION: the day the slices are counted from is the local calendar date (rotationDayNumber), not `dayNumber`, which the
     // daily shuffle's seeds keep using as they were.
     const rotationDay = rotationDayNumber(dayStartSec);
@@ -1323,6 +1345,7 @@
     rotationDue,
     rotateFilms,
     rotationHashForTest: rotationHash,
+    sequelMarkForTest: sequelMark,
     rotationScrambleForTest: rotationScramble,
     promoteRecentlyAdded,
     premiereOffset,
