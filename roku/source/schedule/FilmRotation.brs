@@ -80,7 +80,21 @@ end function
 
 ' splitmix64(hash) >> 33, unsigned: a 31-bit number.
 function NxRotationScrambleUnits(units as Object) as LongInteger
-    return NxShr(NxSplitmix64(NxRotationHashUnits(units)), 8589934592&)
+    return NxScrambleOfHash(NxRotationHashUnits(units))
+end function
+
+' splitmix64(h) >> 33, unsigned, as NxShr(NxSplitmix64(h), 2^33) with the calls written out: it is made once per film and channel.
+' (A logical shift right by n of a negative x is ((x and 2^63-1) \ 2^n) + 2^(63-n).)
+function NxScrambleOfHash(h as LongInteger) as LongInteger
+    z = h + &h9E3779B97F4A7C15&
+    if z >= 0 then s = z \ 1073741824& else s = ((z and &h7FFFFFFFFFFFFFFF&) \ 1073741824&) + 8589934592&
+    z = ((z or s) and not (z and s)) * &hBF58476D1CE4E5B9&
+    if z >= 0 then s = z \ 134217728& else s = ((z and &h7FFFFFFFFFFFFFFF&) \ 134217728&) + 68719476736&
+    z = ((z or s) and not (z and s)) * &h94D049BB133111EB&
+    if z >= 0 then s = z \ 2147483648& else s = ((z and &h7FFFFFFFFFFFFFFF&) \ 2147483648&) + 4294967296&
+    z = (z or s) and not (z and s)
+    if z >= 0 then return z \ 8589934592&
+    return ((z and &h7FFFFFFFFFFFFFFF&) \ 8589934592&) + 1073741824&
 end function
 
 function NxRotationScramble(text as String) as LongInteger
@@ -320,11 +334,25 @@ function NxUnitsKey(units as Object) as String
     return s
 end function
 
+' False when the last character of `title` is a visible ASCII character that is not a digit: the one look that settles most titles.
+' A digit, a space or control character from the JavaScript list, or anything past ASCII (NBSP and the other spaces are there) is a maybe.
+function NxMayEndInOrdinal(title as String) as Boolean
+    last = Right(title, 1)
+    if last = "" then return false
+    a = Asc(last)
+    if a >= 128 then return true
+    if a >= 48 and a <= 57 then return true
+    if a = 32 or (a >= 9 and a <= 13) then return true
+    return false
+end function
+
 ' The story and part of a movie's title, or invalid. Kept per title for the run: a pool holds each title once or twice a day.
 function NxSequelMark(item as Object) as Dynamic
     if item.type <> "movie" then return invalid
     title = item.title
     if title = invalid then return invalid
+    ' A mark ends in one or two digits (and perhaps spaces): a title whose last character is neither is no mark, whatever the rest says.
+    if not NxMayEndInOrdinal(title) then return invalid
     g = GetGlobalAA()
     fresh = g.nxMarkMemo = invalid
     if not fresh then fresh = g.nxMarkMemoCount > 30000
@@ -429,80 +457,104 @@ function NxKeyFold(key as String) as Object
 end function
 
 function NxBuildRotationSlices(pool as Object, channelId as Integer) as Dynamic
+    ' A pool of under two days is one slice: nothing to cut.
+    total = 0&
+    for each item in pool
+        total = total + NxDuration(item) * 60&
+    end for
+    l% = total \ 86400&
+    if total <= 0 or l% <= 1 then return invalid
+
     chText = channelId.ToStr()
     prefixStory = NxTextUnits(chText + "|#")
     ' The fold of a hash is linear: hash(prefix + key) = (hash(prefix) * 257^n + fold(key)) mod p, with fold(key) the same fold
-    ' from 0 and n the key's units. fold(key) does not depend on the channel, so it is made once per key, not once per channel.
+    ' from 0 and n the key's units. fold(key) does not depend on the channel, so it is made once per key, not once per channel,
+    ' and the prefix "<channel>|" is hashed once for the pool.
     hashItemPrefix = NxRotationHashUnits(NxTextUnits(chText + "|"))
-    groups = {}
-    groups.SetModeCaseSensitive()
-    list = []
-    for index = 0 to pool.Count() - 1
+    n = pool.Count()
+    ' A film with no mark is a group of its own, even where two servers give two films the same key; a story is one group, kept
+    ' at the pool index of its first part. No object is made for a lone film: its sort key is all there is.
+    storyAt = []
+    sortKeys = []
+    stories = invalid
+    for index = 0 to n - 1
         item = pool[index]
+        storyAt.Push(invalid)
         mark = NxSequelMark(item)
-        ' A story is one group; every other film is a group of its own, even where two servers give two films the same key.
-        if mark <> invalid then
-            text = chText + "|#" + mark.base
+        if mark = invalid then
+            kf = NxKeyFold(item.ratingKey)
+            hash = (hashItemPrefix * kf.pow + kf.fold) mod 2147483647&
+            sortKeys.Push(NxScrambleOfHash(hash) * 4194304& + index)
         else
-            text = chText + "|" + index.ToStr() + "|" + item.ratingKey
-        end if
-        g = groups[text]
-        if g = invalid then
-            if mark <> invalid then
+            if stories = invalid then
+                stories = {}
+                stories.SetModeCaseSensitive()
+            end if
+            text = chText + "|#" + mark.base
+            g = stories[text]
+            if g = invalid then
                 units = []
                 units.Append(prefixStory)
                 units.Append(mark.units)
-                hash = NxRotationHashUnits(units)
-            else
-                kf = NxKeyFold(item.ratingKey)
-                hash = (hashItemPrefix * kf.pow + kf.fold) mod 2147483647&
+                g = { members: [], first: index, seconds: 0&, key: NxScrambleOfHash(NxRotationHashUnits(units)) }
+                stories[text] = g
+                storyAt[index] = g
+                ' Sorted by (scramble, first index): one number, scramble * 2^22 + first, as no pool has 4 million items.
+                sortKeys.Push(g.key * 4194304& + index)
             end if
-            g = { members: [], first: index, seconds: 0&, key: NxShr(NxSplitmix64(hash), 8589934592&) }
-            groups[text] = g
-            list.Push(g)
+            g.members.Push(NxSliceKey(item))
+            g.seconds = g.seconds + NxDuration(item) * 60&
         end if
-        g.members.Push(NxSliceKey(item))
-        g.seconds = g.seconds + NxDuration(item) * 60&
-    end for
-
-    ' Sorted by (scramble, first index): one number, scramble * 2^22 + first, as no pool has 4 million items.
-    byFirst = {}
-    sortKeys = []
-    for each g in list
-        k = g.key * 4194304& + g.first
-        byFirst[k.ToStr()] = g
-        sortKeys.Push(k)
     end for
     sortKeys = NxSortLongs(sortKeys)
-    total = 0&
-    for each g in list
-        total = total + g.seconds
-    end for
-    l% = total \ 86400&
-    if l% < 1 then l% = 1
-    if total <= 0 or l% <= 1 then return invalid
 
     slices = {}
     slices.SetModeCaseSensitive()
     cum = 0&
     for each k in sortKeys
-        g = byFirst[k.ToStr()]
+        at% = k and 4194303&
         slice% = (cum * l%) \ total
-        for each id in g.members
-            slices[id] = slice%
-        end for
-        cum = cum + g.seconds
+        g = storyAt[at%]
+        if g = invalid then
+            item = pool[at%]
+            slices[NxSliceKey(item)] = slice%
+            cum = cum + NxDuration(item) * 60&
+        else
+            for each id in g.members
+                slices[id] = slice%
+            end for
+            cum = cum + g.seconds
+        end if
     end for
     return { slices: slices, l: l% }
 end function
 
-' Ascending, a merge sort: roArray.Sort() is not trusted with 64-bit numbers.
+' Ascending. The device's own sort, checked in one pass, and a merge sort where it did not order 64-bit numbers.
 function NxSortLongs(a as Object) as Object
     n = a.Count()
     if n < 2 then return a
+    own = []
+    own.Append(a)
+    own.Sort()
+    ok = own.Count() = n
+    if ok then
+        for i = 1 to n - 1
+            if own[i - 1] > own[i] then
+                ok = false
+                exit for
+            end if
+        end for
+    end if
+    if ok then return own
+    return NxMergeSortLongs(a)
+end function
+
+function NxMergeSortLongs(a as Object) as Object
+    n = a.Count()
+    if n < 2 then return a
     mid = n \ 2
-    left = NxSortLongs(a.Slice(0, mid))
-    right = NxSortLongs(a.Slice(mid, n))
+    left = NxMergeSortLongs(a.Slice(0, mid))
+    right = NxMergeSortLongs(a.Slice(mid, n))
     out = []
     i = 0
     j = 0
