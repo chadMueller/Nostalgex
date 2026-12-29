@@ -30,8 +30,19 @@ enum FilmScheduling {
 
     /// Added to a day's pool fingerprint after the episode order's, so a day packed with a switch off is packed again
     /// once it is on. Empty with both on.
-    static var fingerprintSuffix: String {
-        (filmRotation ? "" : "|rot=off") + (sameDayRule ? "" : "|sd=off")
+    static var fingerprintSuffix: String { Rules.current.fingerprintSuffix }
+
+    /// Both switches as one value, read once for a day: what it is packed and fingerprinted with. Passed down rather
+    /// than read from the app's switches, so a timing run can measure each setting without flipping them.
+    struct Rules: Equatable, Sendable {
+        var filmRotation: Bool
+        var sameDayRule: Bool
+
+        static var current: Rules { Rules(filmRotation: FilmScheduling.filmRotation, sameDayRule: FilmScheduling.sameDayRule) }
+
+        var fingerprintSuffix: String {
+            (filmRotation ? "" : "|rot=off") + (sameDayRule ? "" : "|sd=off")
+        }
     }
 }
 
@@ -86,9 +97,14 @@ enum FilmRotation {
         let byID: [String: Int]
         /// L, the number of slices: more than 1.
         let count: Int
-        /// The ids in the order the slices were cut (the scrambled groups, a group's items in the pool's order), so a
-        /// golden file lists them as the web engine's Map does.
-        var order: [String] = []
+    }
+
+    /// Text as its UTF-16 code units, for a dictionary key: Swift's `String` equality is canonical ("é" and "e" plus a
+    /// combining accent are one key), JavaScript's is code unit for code unit (two). The story and id texts are
+    /// hashed by their code units, so they are told apart by them too.
+    struct UnitKey: Hashable {
+        let units: [UInt16]
+        init(_ text: String) { units = Array(text.utf16) }
     }
 
     /// The rotation test: 2 or more items, and every item with a duration above 0 is a `.movie` (music videos included).
@@ -98,9 +114,22 @@ enum FilmRotation {
         pool.count >= 2 && pool.allSatisfy { $0.duration <= 0 || $0.type == .movie }
     }
 
-    /// The slices of a pool rotation applies to, or nil when it does not.
+    /// The slices of a pool rotation applies to, or nil when it does not. Kept per channel while its pool reads the
+    /// same (`SliceMemo`): every film channel asks every day, and a day not packed yet can be asked for on the main
+    /// thread.
     static func slices(pool: [PlexMediaItem], channelId: Int) -> Slices? {
         guard isFilmOnlyPool(pool) else { return nil }
+        return SliceMemo.shared.slices(pool: pool, channelId: channelId) { cut(pool: pool, channelId: channelId)?.slices }
+    }
+
+    /// The ids in the order the slices were cut (the scrambled groups, a group's items in the pool's order), as the web
+    /// engine's Map lists them: for the golden file only, so a pack never builds it.
+    static func cutOrder(pool: [PlexMediaItem], channelId: Int) -> [String]? {
+        guard isFilmOnlyPool(pool) else { return nil }
+        return cut(pool: pool, channelId: channelId)?.order
+    }
+
+    private static func cut(pool: [PlexMediaItem], channelId: Int) -> (slices: Slices, order: [String])? {
         final class Group {
             let key: Int
             let first: Int
@@ -110,16 +139,17 @@ enum FilmRotation {
         }
         // scramble("<channelId>|..."), the prefix hashed once for the pool.
         let prefix = hash("\(channelId)|")
-        var byText: [String: Group] = [:]
+        var byText: [UnitKey: Group] = [:]
         var groups: [Group] = []
         for (index, item) in pool.enumerated() {
             let text = SchedulePoolOrdering.sequelMark(item).map { "#" + $0.base } ?? item.id
+            let unitKey = UnitKey(text)
             let group: Group
-            if let g = byText[text] {
+            if let g = byText[unitKey] {
                 group = g
             } else {
                 group = Group(key: Int(splitmix64(UInt64(hash(continuing: prefix, text))) >> 33), first: index)
-                byText[text] = group
+                byText[unitKey] = group
                 groups.append(group)
             }
             group.members.append(item)
@@ -138,7 +168,47 @@ enum FilmRotation {
             for item in g.members { byID[item.id] = slice }
             cum += g.seconds
         }
-        return Slices(byID: byID, count: count, order: groups.flatMap { $0.members.map(\.id) })
+        return (Slices(byID: byID, count: count), groups.flatMap { $0.members.map(\.id) })
+    }
+
+    /// Each channel's slices with what they were cut from: every item's id, minutes, type and title, compared code unit
+    /// for code unit, so a hit is the pool the slices were cut from and gives the same answer as cutting again. One
+    /// entry per channel (its latest pool); in memory only.
+    final class SliceMemo: @unchecked Sendable {
+        static let shared = SliceMemo()
+
+        struct Input: Equatable {
+            let id: String
+            let minutes: Int
+            let isMovie: Bool
+            let title: String
+            init(_ item: PlexMediaItem) {
+                id = item.id; minutes = item.duration; isMovie = item.type == .movie; title = item.title
+            }
+            static func == (a: Input, b: Input) -> Bool {
+                a.minutes == b.minutes && a.isMovie == b.isMovie
+                    && a.id.utf16.elementsEqual(b.id.utf16) && a.title.utf16.elementsEqual(b.title.utf16)
+            }
+        }
+
+        private struct Entry { let inputs: [Input]; let slices: Slices? }
+        private let lock = NSLock()
+        private var byChannel: [Int: Entry] = [:]
+
+        func slices(pool: [PlexMediaItem], channelId: Int, cut: () -> Slices?) -> Slices? {
+            let inputs = pool.map(Input.init)
+            lock.lock()
+            let hit = byChannel[channelId]
+            lock.unlock()
+            if let hit, hit.inputs == inputs { return hit.slices }
+            let fresh = cut()
+            lock.lock()
+            byChannel[channelId] = Entry(inputs: inputs, slices: fresh)
+            lock.unlock()
+            return fresh
+        }
+
+        func removeAll() { lock.lock(); byChannel.removeAll(); lock.unlock() }
     }
 
     /// How many days from `day` a slice comes up: 0 today, 1 tomorrow.

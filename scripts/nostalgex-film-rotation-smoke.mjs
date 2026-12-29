@@ -53,8 +53,16 @@ function pools() {
   const sagas = [["The Long Way", 4], ["Café Über", 3], ["Dune Runner", 2], ["Night Shift", 4]];
   sagas.forEach(([name, parts], s) => { for (let p = 1; p <= parts; p++) d.splice(3 + s * 9 + p, 0, film(`saga${s}-${p}`, 100 + p * 7, `${name}: Part ${p}`)); });
   d.push(film("solo-2", 97, "Solo Quest: Part 2"));   // a lone part: still a story, key text "44|#solo quest"
+  // Two stories that look alike: "Café" with é (U+00E9) and with e plus a combining accent (U+0301). Strings compare code
+  // unit for code unit, so they are two stories, two groups; Swift's String calls them equal, so a port must key on code units.
+  // On channel 50 the two parts land in different slices; a port that made them one story would cut two items differently.
+  const e = [];
+  for (let i = 0; i < 30; i++) e.push(film(`n${i}`, 100 + (i % 4) * 15));
+  e.splice(4, 0, film("cafe-nfc", 104, "Caf\u00e9 Noir: Part 1"));
+  e.splice(21, 0, film("cafe-nfd", 111, "Cafe\u0301 Noir: Part 2"));
   return [{ name: "thirty-six films, three slices", channelId: 40, pool: a }, { name: "twelve equal films, one slice", channelId: 41, pool: b }, { name: "sixty films, ids out of order", channelId: 9, pool: c },
-    { name: "forty films and four stories in parts", channelId: 44, pool: d }];
+    { name: "forty films and four stories in parts", channelId: 44, pool: d },
+    { name: "thirty films and two stories that differ only in how the accent is written", channelId: 50, pool: e }];
 }
 const DAYS = [20450, 20451, 20452, 20453];
 function vectors() {
@@ -93,6 +101,16 @@ if (process.argv.includes("--write")) {
     check(`slices: ${want.pools[i].name}`, JSON.stringify(got.pools[i].slices) === JSON.stringify(want.pools[i].slices) && got.pools[i].L === want.pools[i].L);
     check(`orders: ${want.pools[i].name}`, JSON.stringify(got.pools[i].orders) === JSON.stringify(want.pools[i].orders));
   }
+}
+
+{
+  // The composed and decomposed "café" are two groups: each is keyed by its own text, so they sit apart in the cut order.
+  const { channelId, pool } = pools()[4];
+  const keys = [...M.rotationSlices(pool, channelId).slices.keys()];
+  const a = keys.indexOf("cafe-nfc"), b = keys.indexOf("cafe-nfd");
+  const r = M.rotationSlices(pool, channelId);
+  check("a composed and a decomposed story are two stories", a >= 0 && b >= 0 && Math.abs(a - b) !== 1
+    && r.slices.get("cafe-nfc") !== r.slices.get("cafe-nfd"), `${a} ${b}`);
 }
 
 // ── 2. The slices ────────────────────────────────────────────────────────────────────────────────

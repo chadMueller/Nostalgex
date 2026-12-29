@@ -152,7 +152,8 @@ enum DailyManifestScheduler {
         return a.id < b.id
     }
 
-    private static func memoKey(channelID: Int, dayKey: String, pool: [PlexMediaItem], credentialFingerprint: String) -> String {
+    private static func memoKey(channelID: Int, dayKey: String, pool: [PlexMediaItem], credentialFingerprint: String,
+                                rules: FilmScheduling.Rules) -> String {
         [
             credentialFingerprint,
             String(channelID),
@@ -160,15 +161,19 @@ enum DailyManifestScheduler {
             String(pool.count),
             pool.first?.id ?? "",
             pool.last?.id ?? ""
-        ].joined(separator: "|") + EpisodeOrder.current.fingerprintSuffix + FilmScheduling.fingerprintSuffix
+        ].joined(separator: "|") + EpisodeOrder.current.fingerprintSuffix + rules.fingerprintSuffix
     }
 
+    /// `rules`: the FILM ROTATION and SAME-DAY RULE switches this day is packed and fingerprinted with; nil reads the
+    /// app's (`FilmScheduling.Rules.current`). A timing run passes its own so it never flips the app's.
     static func blocks(
         for channel: Channel,
         at now: Date = Date(),
         credentialFingerprint: String,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        rules: FilmScheduling.Rules? = nil
     ) -> [ManifestBlock] {
+        let rules = rules ?? .current
         let pool = channel.filteredPool().filter { $0.duration > 0 }
         guard !pool.isEmpty else { return [] }
 
@@ -178,10 +183,11 @@ enum DailyManifestScheduler {
         // a channel that gates R-rated content flips pools at a fixed hour and must not
         // keep serving the schedule built from the other pool. Pools that change without
         // changing shape (a library refresh) are covered by `invalidateMemo()`.
-        let key = memoKey(channelID: channel.id, dayKey: dayKey, pool: pool, credentialFingerprint: credentialFingerprint)
+        let key = memoKey(channelID: channel.id, dayKey: dayKey, pool: pool, credentialFingerprint: credentialFingerprint,
+                          rules: rules)
         if let hit = memoized(key) { return hit }
 
-        let poolFP = DailyManifestStore.poolFingerprint(items: pool)
+        let poolFP = DailyManifestStore.poolFingerprint(items: pool, rules: rules)
         if let cached = DailyManifestStore.load(
             channelId: channel.id,
             dayKey: dayKey,
@@ -228,7 +234,7 @@ enum DailyManifestScheduler {
         }
         let extra = isMember ? nil : LineupEntry(channel: channel, pool: pool)
         let packed = packLineupDay(entries, extra: extra, at: now,
-                                   credentialFingerprint: credentialFingerprint, calendar: calendar)
+                                   credentialFingerprint: credentialFingerprint, calendar: calendar, rules: rules)
         return packed[channel.id] ?? []
     }
 
@@ -250,7 +256,8 @@ enum DailyManifestScheduler {
         extra: LineupEntry?,
         at now: Date,
         credentialFingerprint: String,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        rules: FilmScheduling.Rules = .current
     ) -> [Int: [ManifestBlock]] {
         let dayStart = DailyManifestStore.startOfLocalDay(for: now, calendar: calendar)
         let dayEnd = DailyManifestStore.startOfNextLocalDay(after: now, calendar: calendar)
@@ -287,7 +294,7 @@ enum DailyManifestScheduler {
         var dayByChannel: [Int: [ManifestBlock]] = [:]
         var toPack: [(entry: LineupEntry, fingerprint: String)] = []
         for entry in all {
-            let fp = DailyManifestStore.poolFingerprint(items: entry.pool)
+            let fp = DailyManifestStore.poolFingerprint(items: entry.pool, rules: rules)
             if let cached = DailyManifestStore.load(channelId: entry.channel.id, dayKey: dayKey,
                                                     credentialFingerprint: credentialFingerprint,
                                                     expectedPoolFingerprint: fp) {
@@ -299,7 +306,7 @@ enum DailyManifestScheduler {
                 }
                 let resolved = resolveBlocks(cached.blocks, pool: entry.pool)
                 storeMemo(resolved, for: memoKey(channelID: entry.channel.id, dayKey: dayKey, pool: entry.pool,
-                                                 credentialFingerprint: credentialFingerprint))
+                                                 credentialFingerprint: credentialFingerprint, rules: rules))
                 dayByChannel[entry.channel.id] = resolved
             } else {
                 toPack.append((entry, fp))
@@ -315,6 +322,7 @@ enum DailyManifestScheduler {
                 dayEnd: dayEnd,
                 dayNumber: dayNumber,
                 rotationDay: rotationDay,
+                rules: rules,
                 channelId: channel.id,
                 isPremiereChannel: channel.isPremiereChannel,
                 yesterdayAiredKeys: Set(prev.map(\.ratingKey)),
@@ -339,7 +347,7 @@ enum DailyManifestScheduler {
                 blocks: stored
             ))
             storeMemo(packed, for: memoKey(channelID: channel.id, dayKey: dayKey, pool: entry.pool,
-                                           credentialFingerprint: credentialFingerprint))
+                                           credentialFingerprint: credentialFingerprint, rules: rules))
             dayByChannel[channel.id] = packed
             if channel.id != extraID {
                 for b in stored {
@@ -358,7 +366,8 @@ enum DailyManifestScheduler {
                                          calendar: Calendar) -> [ManifestBlock] {
         let yesterdayKey = DailyManifestStore.previousLocalDayKey(before: from, calendar: calendar)
         let pool = channel.filteredPool()
-        let key = memoKey(channelID: channel.id, dayKey: "over-" + yesterdayKey, pool: pool, credentialFingerprint: credentialFingerprint)
+        let key = memoKey(channelID: channel.id, dayKey: "over-" + yesterdayKey, pool: pool, credentialFingerprint: credentialFingerprint,
+                          rules: .current)
         if let hit = memoized(key) { return hit }
         let startOfToday = Int(DailyManifestStore.startOfLocalDay(for: from, calendar: calendar).timeIntervalSince1970)
         let rows = DailyManifestStore.storedBlocks(channelId: channel.id, dayKey: yesterdayKey,
@@ -484,12 +493,13 @@ enum DailyManifestScheduler {
         return best >= 0 ? best : 0
     }
 
-    /// A later part may not jump ahead of an earlier part of the same story waiting before it.
+    /// A later part may not jump ahead of an earlier part of the same story waiting before it. Stories compared code unit
+    /// for code unit, as the web engine's ===.
     private static func waitsForEarlierPart(_ queue: [PlexMediaItem], _ i: Int) -> Bool {
         guard let mark = SchedulePoolOrdering.sequelMark(queue[i]) else { return false }
         for k in 0..<i {
             if let other = SchedulePoolOrdering.sequelMark(queue[k]),
-               other.base == mark.base, other.ordinal < mark.ordinal {
+               other.base.utf16.elementsEqual(mark.base.utf16), other.ordinal < mark.ordinal {
                 return true
             }
         }
@@ -501,7 +511,8 @@ enum DailyManifestScheduler {
         dayStart: Date,
         dayEnd: Date,
         dayNumber: Int,
-        rotationDay: Int? = nil,
+        rotationDay: Int,
+        rules: FilmScheduling.Rules,
         channelId: Int,
         isPremiereChannel: Bool,
         yesterdayAiredKeys: Set<String>,
@@ -533,12 +544,12 @@ enum DailyManifestScheduler {
         // on a film-only channel (short pools too): a channel that mixes films and shows, or is all shows, is packed
         // exactly as it was before the rule.
         let dayRange: (start: Int, end: Int)? =
-            FilmScheduling.sameDayRule && occupancy != nil && FilmRotation.isFilmOnlyPool(pool)
+            rules.sameDayRule && occupancy != nil && FilmRotation.isFilmOnlyPool(pool)
             ? (dayStartUnix, Int(dayEnd.timeIntervalSince1970)) : nil
         // FILM ROTATION: the slices are counted from the local calendar date (`rotationDay`), not `dayNumber`, which the
         // daily shuffle's seeds keep using as they were. Cut once for the day; nil where rotation does not apply.
-        let rotationDayNumber = rotationDay ?? dayNumber
-        let slices = FilmScheduling.filmRotation ? FilmRotation.slices(pool: pool, channelId: channelId) : nil
+        let rotationDayNumber = rotationDay
+        let slices = rules.filmRotation ? FilmRotation.slices(pool: pool, channelId: channelId) : nil
         // On a rotating channel under the same-day rule, how many days on an item's slice comes up (0 today).
         let dueOf: ((PlexMediaItem) -> Int)? = (dayRange != nil ? slices : nil).map { s in
             { item in FilmRotation.due(slice: s.byID[item.id] ?? 0, day: rotationDayNumber, count: s.count) }
