@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (web tuner: Settings fills the whole window)
+
+**Why.** Chad: the web tuner's Settings should use the full screen, laid out like the Apple TV's. It was a centred, bordered box over a blurred backdrop, with panel sizes that grew by steps on a TV browser.
+
+**Changed.** `tuner/tuner.css`. Settings is the whole window: no box, border, radius or backdrop. The rail runs the full height on the left with one divider, the pane fills the rest, its title and subtitle stay at the top with CLOSE on their line, and only the rows scroll. Rows keep the Apple TV's side padding and stop at 1400px on a very wide screen. LARGE page size and the TV browser zoom steps fill the screen too, so their panel size rules are gone. Under 701px the tab strip stays and uses the whole screen. The key hints at the foot wrap instead of running off a narrow pane. Only existing tokens are used.
+
+**Not changed.** The rows, the tabs, the keys, the buttons.
+
+**State.** Looked at on classic at 390, 768, 960x540, 1440 and 1920 wide. Not run on the Apple TV, the Roku or Android, which already have their own layouts.
+
+**Next.** Nothing for the other platforms: the Apple TV is the layout this follows.
+
 ## 2026-12-28 (all platforms: MY COLLECTIONS holds everything that isn't a franchise)
 
 **Shipped.** Nowhere yet. Branch `collections/rule-all-platforms`: the Apple TV rule and its ports to the web tuner and Docker, Roku and Android, as one change.
@@ -21,7 +33,6 @@ Commits carry the detail of *what*; this carries the *why*.
 **Proof.** The shared goldens, written by the Apple TV's code: `scripts/franchise-lineup-golden.json` (nine new classifier cases and a lineup where a switched-on decade list stays on at CH 400) and `scripts/franchise-golden.json` `collectionFolds` (the old two-and-two case now folds nowhere; three new cases). Each platform's own tests cover the edges. Checked on a real library: the mixed lists moved to MY COLLECTIONS and every real franchise stayed.
 
 **Next.** Ship with each platform's next release. Roku: not looked at on the stick.
-
 
 ## 2026-12-28 (web tuner: every colour in one stylesheet)
 

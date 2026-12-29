@@ -2122,11 +2122,10 @@
     right: 24px;
     z-index: 2;
   }
-  /* A phone's centred logo is wide enough to run under the button, so start
-     the panel below it. */
-  @media (max-width: 560px) and (orientation: portrait) {
+  /* Below 701px the tab strip replaces the rail, and the panel is the whole screen under the CLOSE button
+     (a phone's centred logo is wide enough to run under it, so the panel starts below). */
+  @media (max-width: 700px) {
     .config-overlay { padding-top: 68px; }
-    .config-panel { max-height: calc(100vh - 96px); }
   }
 
   /* ══════════════════════════════════════
@@ -2135,20 +2134,26 @@
   .config-overlay {
     position: fixed;
     inset: 0;
-    background: var(--nx-scrim-92);
-    backdrop-filter: blur(12px);
+    background: var(--nx-app-background);
     z-index: 500;
     display: none;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
+    align-items: stretch;
     animation: float-up 0.3s ease forwards;
   }
   .config-overlay.open { display: flex; }
 
+  /* Settings is the whole screen, as on the Apple TV (SettingsContainerView): no box, no border, no backdrop.
+     --cfg-ground is what the panel is painted with; the pinned title paints the same so rows scroll under it. */
   .config-panel {
-    width: min(1100px, 95vw);
-    max-height: 85vh;
+    --cfg-ground: var(--nx-app-background);
+    --cfg-pad: 48px;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 14px 24px;
+    background: var(--cfg-ground);
     overflow-y: auto;
   }
   .config-rail, .config-pane-head { display: none; }
@@ -2160,16 +2165,14 @@
     .config-panel {
       display: grid;
       grid-template-columns: var(--cfg-rail-w, 300px) minmax(0, 1fr);
-      width: min(1320px, 96vw);
-      height: min(88vh, 900px);
-      max-height: none;
+      padding: 0;
       overflow: hidden;
     }
     .config-rail {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      padding: 8px 20px 20px 0;
+      padding: 24px 20px 24px 0;
       overflow-y: auto;
       border-right: 1px solid var(--nx-line-10);
     }
@@ -2204,9 +2207,14 @@
     .config-rail-item[aria-selected="true"] { background: rgba(var(--nx-accent-rgb), 0.14); color: var(--nx-text); box-shadow: inset 6px 0 0 var(--nx-accent); }
     .config-rail-item:hover, .config-rail-item:focus-visible { background: var(--nx-accent); color: var(--nx-focus-text); box-shadow: inset 6px 0 0 var(--nx-focus-mark); outline: none; }
     .config-rail-item.focused { background: var(--nx-accent); color: var(--nx-focus-text); }
-    .config-main { overflow-y: auto; padding: 0 8px 0 36px; min-width: 0; }
+    /* The pane fills the rest: the title and subtitle are pinned (CLOSE sits on their line, at the right), the rows
+       scroll under them, and the scrollbar is the window's edge. Rows are left aligned with the rail and stop at
+       1400px so a label and its switch stay together on a very wide screen. */
+    .config-main { --cfg-head-h: 108px; overflow-y: auto; padding: 0 0 48px; min-width: 0; scroll-padding-top: var(--cfg-head-h); }
     .config-main .config-sub, .config-main .config-tabs { display: none; }
-    .config-pane-head { display: block; margin: 8px 0 24px; }
+    .config-main > :not(.config-pane-head) { max-width: 1400px; margin-inline: var(--cfg-pad); }
+    .config-pane-head { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: var(--cfg-head-h); position: sticky; top: 0; z-index: 3; margin: 0; padding: 22px 150px 26px var(--cfg-pad); background: var(--cfg-ground); }
+    .config-close { top: 26px; right: 48px; z-index: 6; }
     .config-pane-title { font-size: max(22px, var(--nx-fs)); font-weight: 500; color: var(--nx-text); letter-spacing: 0.04em; }
     .config-pane-sub { font-size: var(--fs-desc); color: var(--nx-text-70); margin-top: 6px; }
   }
@@ -2494,7 +2502,8 @@
     text-align: center;
     display: flex;
     justify-content: center;
-    gap: 40px;
+    flex-wrap: wrap;
+    gap: 8px 40px;
   }
   .config-footer-hint {
     font-family: 'DM Mono', monospace;
@@ -2741,7 +2750,6 @@
      the vh growth, so the guide shows the same number of rows. AUTO turns it on at 1800x1000 and up with a fine pointer; OFF never. */
   html.nx-large { zoom: 1.3333; }
   html.nx-large body { width: calc(100vw / 1.3333); height: calc(100vh / 1.3333); }
-  html.nx-large .config-panel { width: min(1320px, calc(96vw / 1.3333)); max-height: calc(85vh / 1.3333); height: min(calc(88vh / 1.3333), 900px); }
 
   /* TV browsers. A browser on a TV (TV Bro on Google TV, for one) reports a
      mouse pointer and a small viewport, so it gets the desktop layout at about
@@ -2754,14 +2762,12 @@
     :root { --nx-z: 0.875; --is: 0.72; }
     html { zoom: 0.875; }
     body { width: calc(100vw / 0.875); height: calc(100vh / 0.875); }
-    .config-panel { width: min(1320px, calc(96vw / 0.875)); max-height: calc(85vh / 0.875); height: min(calc(88vh / 0.875), 900px); }
   }
   @media (pointer: fine) and (orientation: landscape) and (max-width: 1099px) and (max-height: 620px) {
     /* 18px VT323 at this zoom was 12 screen px; 1.35 puts the guide text at 16 (the floor) and the rows at 35. */
     :root { --nx-z: 0.6667; --is: 0.72; --gs: 1.35; --g-col: 208px; --g-promo: 58px; }
     html { zoom: 0.6667; }
     body { width: calc(100vw / 0.6667); height: calc(100vh / 0.6667); }
-    .config-panel { width: min(1320px, calc(96vw / 0.6667)); max-height: calc(85vh / 0.6667); height: min(calc(88vh / 0.6667), 900px); }
     /* The text floor is 12 screen px, which at this zoom is 18 authored. One column of rows no
        longer fits the half-height row (nine rows at 18px is over 400 authored px), and a remote's
        cursor needs 32 screen px to hit, which is 48 authored. So the rail is two columns of
