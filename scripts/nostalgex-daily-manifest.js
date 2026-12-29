@@ -346,8 +346,11 @@
   //   scramble(s) splitmix64(hash(s)) >> 33 (unsigned; a 31-bit number; splitmix64 is the generator the daily shuffle is seeded with)
   //   1. Items are grouped. A film with a sequel mark is grouped with the other parts of its story (the same story text); every
   //      other item is a group of its own. The group's key text is "<channelId>|#<story>" for a story (a story with one part in the
-  //      pool included) and "<channelId>|<itemID>" for a single item (itemID is "<serverID>:<ratingKey>", or the ratingKey alone when
-  //      the item has no serverID or an empty one). So all the parts of a story share one slice. The mark, exactly
+  //      pool included) and "<channelId>|<ratingKey>" for a single item: the item's own ratingKey (the server's id for the title:
+  //      Plex's ratingKey, the Jellyfin or Emby Id), never with a server id in front. Platforms stamp server ids differently (the
+  //      web leaves Jellyfin and Emby items without one), so the hash text leaves it out and every platform cuts the same slices
+  //      from the same library; two films that share a number on two servers are one group and share a slice, which costs
+  //      nothing. The slices are still looked up by the full item id. So all the parts of a story share one slice. The mark, exactly
   //      (sequelMark; the same test groupSequelParts makes): the item's type is 'movie' and its title matches
   //          /^(.*?)[\s:,-]+(?:part|pt\.?)\s*([0-9]{1,2})\s*$/i
   //      with the part a decimal number of one or two digits (so "Part 100" is not a mark) and the story = group 1 lower-cased and
@@ -392,7 +395,8 @@
   }
 
   const rotationCache = new WeakMap();
-  /** { slices: Map itemID -> slice, L } for a film-only pool, or null when rotation does not apply. Cached on the pool array. */
+  /** { slices: Map itemID -> slice, L } for a film-only pool, or null when rotation does not apply. Cached on the pool array. The
+   *  hash text of a single film is its ratingKey, without the server id (see 1. above); the map is keyed by the full itemID. */
   function rotationSlices(pool, channelId) {
     if (pool.length < 2) return null;
     let perChannel = rotationCache.get(pool);
@@ -402,7 +406,7 @@
       const groups = new Map();   // key text -> { text, members, first, seconds }
       pool.forEach((item, index) => {
         const mark = sequelMark(item);
-        const text = mark ? `${channelId}|#${mark.base}` : `${channelId}|${itemID(item)}`;
+        const text = mark ? `${channelId}|#${mark.base}` : `${channelId}|${item.ratingKey}`;
         let g = groups.get(text);
         if (!g) { g = { text, members: [], first: index, seconds: 0, key: rotationScramble(text) }; groups.set(text, g); }
         g.members.push(item);

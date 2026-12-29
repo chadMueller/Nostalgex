@@ -58,7 +58,8 @@ enum FilmScheduling {
 /// - `hash(s)`: h = 7; for each UTF-16 code unit c of s, h = (h * 257 + c) mod 2147483647.
 /// - `scramble(s)`: splitmix64(hash(s)) >> 33 (unsigned), a 31-bit number.
 /// 1. Items are grouped: a film with a sequel mark goes with the other parts of its story (`sequelMark`'s lower-cased
-///    story), key text "<channelId>|#<story>"; every other item is a group of its own, key text "<channelId>|<id>".
+///    story), key text "<channelId>|#<story>"; every other item is a group of its own, key text "<channelId>|<ratingKey>"
+///    (no server id, so every platform cuts the same slices; two films sharing a number on two servers share a slice).
 /// 2. Groups sorted by (scramble(key text), the pool index of the group's first item); inside a group the pool's order.
 /// 3. total = the sum of duration * 60 (whole minutes, never the exact seconds); L = max(1, total / 86400). L = 1 leaves
 ///    the channel as it was.
@@ -142,7 +143,10 @@ enum FilmRotation {
         var byText: [UnitKey: Group] = [:]
         var groups: [Group] = []
         for (index, item) in pool.enumerated() {
-            let text = SchedulePoolOrdering.sequelMark(item).map { "#" + $0.base } ?? item.id
+            // A single film's text is its own ratingKey (the Plex ratingKey, the Jellyfin or Emby Id), never the
+            // composite id: platforms stamp server ids differently, and the slices must not depend on it. Two films that
+            // share a number on two servers are one group (one slice); `byID` still keys each by its full id.
+            let text = SchedulePoolOrdering.sequelMark(item).map { "#" + $0.base } ?? item.ratingKey
             let unitKey = UnitKey(text)
             let group: Group
             if let g = byText[unitKey] {
@@ -171,7 +175,7 @@ enum FilmRotation {
         return (Slices(byID: byID, count: count), groups.flatMap { $0.members.map(\.id) })
     }
 
-    /// Each channel's slices with what they were cut from: every item's id, minutes, type and title, compared code unit
+    /// Each channel's slices with what they were cut from: every item's id, ratingKey, minutes, type and title, compared code unit
     /// for code unit, so a hit is the pool the slices were cut from and gives the same answer as cutting again. One
     /// entry per channel (its latest pool); in memory only.
     final class SliceMemo: @unchecked Sendable {
@@ -179,15 +183,17 @@ enum FilmRotation {
 
         struct Input: Equatable {
             let id: String
+            let ratingKey: String
             let minutes: Int
             let isMovie: Bool
             let title: String
             init(_ item: PlexMediaItem) {
-                id = item.id; minutes = item.duration; isMovie = item.type == .movie; title = item.title
+                id = item.id; ratingKey = item.ratingKey; minutes = item.duration; isMovie = item.type == .movie; title = item.title
             }
             static func == (a: Input, b: Input) -> Bool {
                 a.minutes == b.minutes && a.isMovie == b.isMovie
-                    && a.id.utf16.elementsEqual(b.id.utf16) && a.title.utf16.elementsEqual(b.title.utf16)
+                    && a.id.utf16.elementsEqual(b.id.utf16) && a.ratingKey.utf16.elementsEqual(b.ratingKey.utf16)
+                    && a.title.utf16.elementsEqual(b.title.utf16)
             }
         }
 
