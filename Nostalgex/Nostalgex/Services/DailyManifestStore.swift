@@ -47,11 +47,11 @@ enum DailyManifestStore {
     /// tomorrow on each build, and the hand-off, the guide's own first build and every later rebuild ask again for the
     /// same pools. Working it out is a sort and a SHA-256 over the whole pool, about 0.46 ms a pool on the simulator
     /// and 41 ms of a 46-channel guide build; a remembered one costs a hash of the ids and slots.
-    static func poolFingerprint(items: [PlexMediaItem]) -> String {
+    static func poolFingerprint(items: [PlexMediaItem], rules: FilmScheduling.Rules = .current) -> String {
         // EPISODE ORDER (I-103) is part of it: a day packed under another order is packed again. CLASSIC RERUNS
         // adds nothing, so every day stored before the setting existed still matches.
         // FILM ROTATION and the SAME-DAY RULE (I-158) too: a switch that is off adds to it; both on add nothing.
-        let suffix = EpisodeOrder.current.fingerprintSuffix + FilmScheduling.fingerprintSuffix
+        let suffix = EpisodeOrder.current.fingerprintSuffix + rules.fingerprintSuffix
         let key = FingerprintMemo.Key(items: items, suffix: suffix)
         if let hit = FingerprintMemo.shared.value(for: key) { return hit }
         let value = uncachedPoolFingerprint(items: items, suffix: suffix)

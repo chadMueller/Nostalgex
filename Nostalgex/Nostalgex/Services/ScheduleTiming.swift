@@ -74,11 +74,6 @@ enum ScheduleTiming {
         var alone: [Double] = [], aloneMax: [Double] = [], lineup: [Double] = [], rest: [Double] = [], tune: [Double] = []
         let rules: [(name: String, rotation: Bool, sameDay: Bool)] = [("off", false, false), ("rotation", true, false), ("both", true, true)]
         var ruleTimes: [String: [Double]] = [:]
-        let savedRotation = FilmScheduling.filmRotation, savedSameDay = FilmScheduling.sameDayRule
-        defer {
-            FilmScheduling.filmRotation = savedRotation
-            FilmScheduling.sameDayRule = savedSameDay
-        }
         for _ in 0..<runs {
             reset()
             var worst = 0.0
@@ -106,16 +101,15 @@ enum ScheduleTiming {
             _ = ChannelScheduleBuilder.buildSchedule(for: channels[channels.count / 2], at: now, credentialFingerprint: scratch)
             tune.append(ms(t3))
 
+            // Each setting is passed to the pack, never set on the app: a real guide day can't be saved with the
+            // rules off while this runs.
             for r in rules {
-                FilmScheduling.filmRotation = r.rotation
-                FilmScheduling.sameDayRule = r.sameDay
                 reset()
                 let t4 = Date()
-                _ = DailyManifestScheduler.blocks(for: channels[0], at: now, credentialFingerprint: scratch)
+                _ = DailyManifestScheduler.blocks(for: channels[0], at: now, credentialFingerprint: scratch,
+                                                  rules: FilmScheduling.Rules(filmRotation: r.rotation, sameDayRule: r.sameDay))
                 ruleTimes[r.name, default: []].append(ms(t4))
             }
-            FilmScheduling.filmRotation = savedRotation
-            FilmScheduling.sameDayRule = savedSameDay
         }
         func median(_ x: [Double]) -> Double { x.sorted()[x.count / 2] }
         emit("alone (before): whole lineup \(fmt(median(alone))) ms, slowest single channel \(fmt(median(aloneMax))) ms; runs \(alone.map(fmt).joined(separator: ","))")

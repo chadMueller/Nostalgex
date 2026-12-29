@@ -374,8 +374,9 @@ enum SchedulePoolOrdering {
             marked.append(Marked(index: index, base: mark.base, ordinal: mark.ordinal))
         }
 
-        var groups: [String: [Marked]] = [:]
-        for mark in marked { groups[mark.base, default: []].append(mark) }
+        // Keyed by the story's code units, as the web engine's Map: "é" and "e" plus a combining accent are two stories.
+        var groups: [FilmRotation.UnitKey: [Marked]] = [:]
+        for mark in marked { groups[FilmRotation.UnitKey(mark.base), default: []].append(mark) }
         // Only real multi-part stories move; a lone "Part 2" in the library stays put.
         let families = groups.values.filter { $0.count > 1 }
         guard !families.isEmpty else { return items }

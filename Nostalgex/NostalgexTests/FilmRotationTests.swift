@@ -154,7 +154,8 @@ final class FilmRotationTests: XCTestCase {
                 "name": name, "channelId": channelId,
                 "items": pool.map { [$0.id, $0.duration, $0.title] as [Any] },
                 "L": s?.count ?? 1,
-                "slices": s.map { s in s.order.map { [$0, s.byID[$0]!] as [Any] } } ?? NSNull(),
+                "slices": s.map { s in FilmRotation.cutOrder(pool: pool, channelId: channelId)!.map { [$0, s.byID[$0]!] as [Any] } }
+                    ?? NSNull(),
                 "orders": orders,
             ]
         }
@@ -174,7 +175,8 @@ final class FilmRotationTests: XCTestCase {
             let ka = FilmRotation.scramble("40|\(a.element.id)"), kb = FilmRotation.scramble("40|\(b.element.id)")
             return ka != kb ? ka < kb : a.offset < b.offset
         }.map(\.element.id)
-        XCTAssertEqual(s.order, byScramble)
+        XCTAssertEqual(FilmRotation.cutOrder(pool: pool, channelId: 40), byScramble)
+        XCTAssertEqual(s.count, 2)
     }
 
     func testAChannelWithAnEpisodeInItIsLeftAsItWas() {
@@ -229,12 +231,50 @@ final class FilmRotationTests: XCTestCase {
     /// A lone "Part 2" (no Part 1 in the pool) is still keyed by its story, not its id.
     func testALoneMarkedFilmIsKeyedByItsStory() throws {
         let films = (0..<40).map { item("f\($0)", minutes: 120) }
-        let one = try XCTUnwrap(FilmRotation.slices(pool: films + [item("p1", minutes: 120, title: "Lone Story Part 2")],
-                                                    channelId: 44))
-        let two = try XCTUnwrap(FilmRotation.slices(pool: films + [item("zz9", minutes: 120, title: "Lone Story Part 2")],
-                                                    channelId: 44))
-        XCTAssertEqual(one.order.firstIndex(of: "p1"), two.order.firstIndex(of: "zz9"))
+        let poolOne = films + [item("p1", minutes: 120, title: "Lone Story Part 2")]
+        let poolTwo = films + [item("zz9", minutes: 120, title: "Lone Story Part 2")]
+        let one = try XCTUnwrap(FilmRotation.slices(pool: poolOne, channelId: 44))
+        let two = try XCTUnwrap(FilmRotation.slices(pool: poolTwo, channelId: 44))
+        XCTAssertEqual(FilmRotation.cutOrder(pool: poolOne, channelId: 44)?.firstIndex(of: "p1"),
+                       FilmRotation.cutOrder(pool: poolTwo, channelId: 44)?.firstIndex(of: "zz9"))
         XCTAssertEqual(one.byID["p1"], two.byID["zz9"])
+    }
+
+    /// "Café" written with é (U+00E9) and with e plus a combining accent (U+0301) are two stories, as in the web engine,
+    /// where strings compare code unit for code unit; Swift's String would make them one.
+    func testAComposedAndADecomposedStoryAreTwoStories() throws {
+        let composed = "Caf\u{e9} Part 1", decomposed = "Cafe\u{301} Part 2"
+        XCTAssertEqual(composed.replacingOccurrences(of: " Part 1", with: ""),
+                       decomposed.replacingOccurrences(of: " Part 2", with: ""), "Swift calls the two stories equal")
+        let films = (0..<40).map { item("f\($0)", minutes: 120) }
+        let pool = films + [item("c1", minutes: 120, title: composed), item("d2", minutes: 120, title: decomposed)]
+        let order = try XCTUnwrap(FilmRotation.cutOrder(pool: pool, channelId: 45))
+        let c = try XCTUnwrap(order.firstIndex(of: "c1")), d = try XCTUnwrap(order.firstIndex(of: "d2"))
+        XCTAssertNotEqual(abs(c - d), 1, "two groups, so not side by side in the scrambled order")
+        let lineup = [item("d2", minutes: 120, title: decomposed), item("x", minutes: 120),
+                      item("c1", minutes: 120, title: composed)]
+        XCTAssertEqual(SchedulePoolOrdering.groupSequelParts(lineup).map(\.id), ["d2", "x", "c1"],
+                       "two one-part stories: nothing moves")
+    }
+
+    /// The slices kept for a channel are the ones cut again from the same pool, and a pool that changes (one title, one
+    /// code unit) is cut again.
+    func testTheKeptSlicesAreTheSameAsCuttingAgain() throws {
+        let films = (0..<60).map { item("f\($0)", minutes: 100 + $0, title: "Film \($0)") }
+        FilmRotation.SliceMemo.shared.removeAll()
+        let first = try XCTUnwrap(FilmRotation.slices(pool: films, channelId: 46))
+        let kept = try XCTUnwrap(FilmRotation.slices(pool: films, channelId: 46))
+        FilmRotation.SliceMemo.shared.removeAll()
+        XCTAssertEqual(kept, first)
+        XCTAssertEqual(try XCTUnwrap(FilmRotation.slices(pool: films, channelId: 46)), first)
+        var renamed = films
+        renamed[7] = item("f7", minutes: 107, title: "Film 7 Part 1")
+        renamed[8] = item("f8", minutes: 108, title: "Film 7 Part 2")
+        let afterRename = try XCTUnwrap(FilmRotation.slices(pool: renamed, channelId: 46))
+        FilmRotation.SliceMemo.shared.removeAll()
+        XCTAssertEqual(afterRename, try XCTUnwrap(FilmRotation.slices(pool: renamed, channelId: 46)))
+        XCTAssertEqual(afterRename.byID["f7"], afterRename.byID["f8"], "the renamed pool was cut again")
+        XCTAssertEqual(try XCTUnwrap(FilmRotation.slices(pool: films, channelId: 47)).count, first.count)
     }
 
     // MARK: - Who the same-day rule is for
