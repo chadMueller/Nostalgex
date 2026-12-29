@@ -109,7 +109,8 @@ function NxRunChannelsMissingTests(configPath as String, goldenPath as String, n
     NxCheck(r, "wrap: empty", NxWrapText("", 10).Count().ToStr(), "1")
 
     ' ── Every channel in channels.json ──────────────────────────────────────
-    config = ParseJson(ReadAsciiFile(configPath))
+    ' The config the app reads: the file with the add-ons this build reads merged in (THE TELLY).
+    config = NxApplyAddOns(ParseJson(ReadAsciiFile(configPath)))
     defs = NxChannelDefsById(config)
     bad = []
     fallback = 0

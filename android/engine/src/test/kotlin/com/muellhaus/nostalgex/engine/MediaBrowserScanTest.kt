@@ -100,6 +100,17 @@ class MediaBrowserScanTest {
         assertEquals(vectors["requests"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(), requests.toSet())
     }
 
+    /** I-148: with "group movies into collections" on, a Jellyfin library scan must ask the server not to collapse collections. */
+    @Test
+    fun everyLibraryScanAsksTheServerNotToCollapseCollections() {
+        val requests = ArrayList<String>()
+        MediaBrowserLibrary({ p -> requests += p; serve(p) }, vectors["userId"]!!.jsonPrimitive.content, "jellyfin")
+            .scan(includeHidden = true, hiddenRead = emptySet())
+        val scans = requests.filter { it.substringBefore('?').endsWith("/Items") && "Recursive=true" in it && "ParentId=" in it }
+        assertTrue("some library scans were asked", scans.isNotEmpty())
+        for (p in scans) assertTrue("no CollapseBoxSetItems=false in $p", "&CollapseBoxSetItems=false" in p)
+    }
+
     /** Answers taken from the JS itself (parseMusicVideoFromPlex), its "( )" quirk included. */
     @Test
     fun musicVideoTitlesSplitAsTheWebSplitsThem() {

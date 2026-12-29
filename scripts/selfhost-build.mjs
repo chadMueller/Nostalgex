@@ -25,6 +25,7 @@
 import { resolve, dirname, basename } from 'path'
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, readdirSync, cpSync } from 'fs'
 import { fileURLToPath } from 'url'
+import { checkSharedData } from './shared-data.mjs'
 
 // Vendored files come straight from node_modules (several packages do not export
 // their dist or LICENSE paths, so require.resolve cannot reach them).
@@ -238,6 +239,7 @@ export function selfhostPlugins({ root, version }) {
         for (const s of scripts) copyInto(outDir, resolve(root, s), s)
 
         // Data the tuner fetches. franchises.json is optional.
+        checkSharedData(resolve(root, 'public'))
         for (const f of ['channels.json', 'channels-memberships.json', 'franchises.json']) {
           const src = resolve(root, 'public', f)
           if (existsSync(src)) copyInto(outDir, src, f)

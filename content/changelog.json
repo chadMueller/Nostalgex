@@ -1,6 +1,74 @@
 {
   "entries": [
     {
+      "platform": "appletv",
+      "version": "1.0.36",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "THE TELLY, five new franchise channels, and a TUNING IN screen",
+      "bullets": [
+        "THE TELLY, eight channels of British, Irish, Australian and New Zealand shows and films from your library. Turn it on in Settings, Channels & Bundles.",
+        "Franchise channels: a franchise found in your library needs 12 hours of programming to get a channel and keeps its channel number from CH 311. A classic franchise channel your library can't fill for 12 hours stays in Settings, off by default.",
+        "A TUNING IN screen while your guide loads, and a faster launch.",
+        "A \"can't reach your server\" screen with steps to try and a TRY AGAIN button.",
+        "Your own collections are named MY COLLECTIONS in the guide."
+      ],
+      "newChannels": [
+        "THE TELLY: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE, CH 140 to 147.",
+        "FRANCHISES: STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS and ROCKY with Creed, CH 306 to 310. JASON BOURNE is now found in your library like other franchises."
+      ],
+      "fixes": [
+        "On Jellyfin, movies inside a collection no longer go missing when the server groups movies into collections.",
+        "On Plex, a subtitle track no longer makes your server re-encode the whole picture. Subtitles Plex used to burn in, like forced tracks, no longer show.",
+        "On Plex, 1080p HEVC files in MKV play as a remux instead of a full transcode, so your server does far less work.",
+        "The guide's now line lines up with the shows.",
+        "No NO CHANNELS FOUND flash while your saved guide loads.",
+        "START OVER on the loading screen works while a sign-in is reading your libraries."
+      ]
+    },
+    {
+      "platform": "web",
+      "version": "1.0.26",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "THE TELLY, franchise channels that need 12 hours to air, and a help screen when your server can't be reached",
+      "bullets": [
+        "THE TELLY: eight channels of British, Irish, Aussie and Kiwi TV and films, CH 140 to 147. A show counts by the country it came from, not where you live. A film counts only when every country it was made in is on the list, so a Hollywood film shot in London stays off.",
+        "Franchise channels need 12 hours of films and episodes before they air. A franchise with two shows, or a show and a film, now counts. A new franchise starts off, takes the next free number from CH 311 and keeps it. Franchises you already had on stay on.",
+        "A can't reach your server screen. When a sign-in finds no server, it says what happened and gives numbered steps, with TRY AGAIN and BACK.",
+        "The guide stripe beside your own collections and franchise channels is named: MY COLLECTIONS and FRANCHISES."
+      ],
+      "newChannels": [
+        "THE TELLY: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE (CH 140 to 147). A channel airs once your library has enough for it."
+      ],
+      "fixes": [
+        "Plex no longer burns in a subtitle you didn't pick. If your Plex account has subtitles set to always on, or a title has a forced or ASS subtitle track, the picture could carry a subtitle you never chose. The tuner now tells Plex to leave subtitles out unless you pick one.",
+        "Jellyfin: with Group movies into collections on, a library lost the films that sit inside a collection. The scan now reads them all.",
+        "Switching on a country package reads missing origin countries again."
+      ]
+    },
+    {
+      "platform": "android",
+      "version": "release 18",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "Nostalgex is on Google Play for Android TV",
+      "bullets": [
+        "Nostalgex for Android TV and Google TV is on Google Play for everyone, no beta invite needed.",
+        "A can't reach your server screen lists what to check and has a TRY AGAIN button.",
+        "Franchise channels follow the Apple TV's rules: a franchise needs 12 hours of programming to get a channel, its number stays put, and a short one stays listed in Settings, off by default.",
+        "Your own collections are named MY COLLECTIONS in the guide stripe and the bundle list."
+      ],
+      "newChannels": [
+        "None in this one."
+      ],
+      "fixes": [
+        "The TV banner and the app icon are full size, as Google asks for Android TV.",
+        "Changing EPISODE ORDER no longer freezes the app while it waits.",
+        "Full screen has black bars at the sides, as on the Apple TV."
+      ]
+    },
+    {
       "platform": "roku",
       "version": "1.0.16",
       "date": "DEC 2026",

@@ -16,7 +16,7 @@ excerpt: "If you grew up flipping to Local on the 8s, Nostalgex has that kind of
 
 # A local weather channel for your Jellyfin or Plex library
 
-> If you want a local weather channel on Jellyfin, Plex or Emby, Nostalgex already has one. LOCAL WEATHER is channel 299. It loops current conditions, today's forecast, a 5-day forecast and radar, with its own music. Set your city or postcode in Settings, Channels & Bundles, Local Weather, pick Fahrenheit, Celsius or Auto, and flip to it. Turn on OPEN ON WEATHER on the same page and Nostalgex opens on channel 299 instead of your last channel. Forecasts come from MET Norway. Radar covers the United States, Canada and Germany. It's free on Apple TV, Roku and in the web tuner, and it's in the Android TV open beta too.
+> If you want a local weather channel on Jellyfin, Plex or Emby, Nostalgex already has one. LOCAL WEATHER is channel 299. It loops current conditions, today's forecast, a 5-day forecast and radar, with its own music. Set your city or postcode in Settings, Channels & Bundles, Local Weather, pick Fahrenheit, Celsius or Auto, and flip to it. Turn on OPEN ON WEATHER on the same page and Nostalgex opens on channel 299 instead of your last channel. Forecasts come from MET Norway. Radar covers the United States, Canada and Germany. It's free on Apple TV, Roku and in the web tuner, and it's live on Google Play for Android TV and Google TV too.
 
 I can still hum the music. Not the sitcom themes. The other one. That soft loop under the local forecast, while you waited for The Simpsons to start. Right around eight minutes past the hour, the national stuff would cut away and a little computer at the cable office would tell you if you needed a jacket. Wind speed. Tomorrow's high. A radar blob creeping toward your county. Then back to the shows.
 
@@ -72,7 +72,7 @@ A few things worth knowing:
 * It's off until you turn it on. Nothing changes unless you want it to.
 * It needs a location set and Show Local Weather on. Without those, the switch has nothing to open on, so the app opens like it always does.
 * Your last channel is still remembered. Turn OPEN ON WEATHER off and you're back to opening where you left off.
-* It's on Apple TV, Roku and the web tuner, plus the Android TV open beta.
+* It's on Apple TV, Roku and the web tuner, and live on Google Play for Android TV and Google TV.
 
 When you're done with the forecast, flip up or down like always. Your movies and shows are right there on the other channels.
 
@@ -120,4 +120,4 @@ Settings, Channels & Bundles, Local Weather, then turn off Show Local Weather.
 
 ### Is Nostalgex free?
 
-Yes. It's free and open source under MIT, on Apple TV, Roku and the web, with Android TV in open beta.
+Yes. It's free and open source under MIT, on Apple TV, Roku and the web, and live on Google Play for Android TV and Google TV.

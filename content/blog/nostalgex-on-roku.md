@@ -104,4 +104,4 @@ No. It only plays the library on your own Plex, Jellyfin or Emby server.
 
 ### Is there a Fire TV or Android TV version?
 
-Android TV and Google TV are in [open beta on Google Play](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=roku_launch_post&utm_content=android_faq), for Android 9 and up, in the US, Canada, the UK, Ireland, Australia and New Zealand. There's no Fire TV version. On other devices, the web tuner runs in a browser today.
+Android TV and Google TV are on [Google Play](https://www.nostalgex.app/android?utm_source=blog&utm_medium=internal&utm_campaign=roku_launch_post&utm_content=android_faq), for Android 9 and up, in the US, Canada, the UK, Ireland, Australia and New Zealand. There's no Fire TV version. On other devices, the web tuner runs in a browser today.

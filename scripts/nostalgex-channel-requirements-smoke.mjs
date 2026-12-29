@@ -4,6 +4,8 @@
 // UPDATE_GOLDEN=1 rewrites the golden file after channels.json changes on purpose; a Roku or Android port compares against it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const CF = createRequire(import.meta.url)("./nostalgex-channel-filter.cjs");   // countryName, withAddOns; sets the global the page has
 await import("./nostalgex-channel-requirements.js");
 const { plainRequirements, needsLine } = globalThis.NostalgexChannelRequirements;
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -21,10 +23,13 @@ same("keywords keep four", plainRequirements({ keywords: ["a", "b", "c", "d", "e
 same("duration", [plainRequirements({ durationRange: { min: 60, max: 90 } }), plainRequirements({ durationRange: { min: 150 } }), plainRequirements({ durationRange: { max: 25 } })],
   [["Runs 60 to 90 minutes"], ["Runs 150 minutes or longer"], ["Runs 25 minutes or shorter"]]);
 same("music video, studio, network", plainRequirements({ source: "musicVideo", studios: ["A24", "Pixar"], networks: ["HBO"] }), ["Music videos only", "Studio: A24 or Pixar", "Network: HBO"]);
+same("countries, after the network", plainRequirements({ type: "episode", networks: ["BBC"], countries: ["GB", "ie", "AU", "NZ"] }),
+  ["TV episodes only", "Network: BBC", "From: United Kingdom, Ireland, Australia, New Zealand"]);
 same("nothing readable: one line", plainRequirements({ titleContains: ["x"] }), ["A specific, curated list of titles rather than a general rule"]);
 same("needs line", [needsLine(15, 3), needsLine(1, 0), needsLine(50, null)], ["Needs 15 matching titles. You have 3.", "Needs 1 matching title. You have 0.", "Needs 50 matching titles. Counting yours…"]);
 
-const channels = JSON.parse(readFileSync(here("../channels.json"), "utf8")).channels;
+// Every channel, add-ons included (docs/COUNTRY-RULE.md, section 6).
+const channels = CF.withAddOns(JSON.parse(readFileSync(here("../channels.json"), "utf8"))).channels;
 const now = {}; for (const c of channels) now[c.id] = plainRequirements(c.rules);
 if (process.env.UPDATE_GOLDEN === "1") { writeFileSync(here("./channel-requirements-golden.json"), JSON.stringify({ note: "plain-words lines per channel id, from scripts/nostalgex-channel-requirements.js (a port of ChannelRules.plainLanguageRequirements)", channels: now }, null, 1) + "\n"); console.log("golden rewritten"); }
 const golden = JSON.parse(readFileSync(here("./channel-requirements-golden.json"), "utf8")).channels;

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Holds the Android TV page honest. The page (android.html) is public, and since 2026-12-01 so is the
- * Google Play listing (the open beta). While the listing is public the page must link to exactly
+ * Google Play listing (in production since Android release 18, 2026-12-21; it was an open beta before).
+ * While the listing is public the page must link to exactly
  * playUrl and must not say Coming soon, carry a testing or join link, or show a date.
  *
  * content/android.json says "playLive": true while the Play listing is public. While it is false this
@@ -47,7 +48,7 @@ if (cfg.playLive === true) {
     failures.push('android.html does not link to playUrl');
   }
   const body = page.replace(/<!--[\s\S]*?-->/g, '');
-  if (!/open beta/i.test(body)) failures.push('android.html does not say it is an open beta');
+  if (/\bbeta\b/i.test(body)) failures.push('android.html still says beta (the app has been in production since release 18)');
   if (/coming soon|stay notified|PLAY_URL|TODO\(marketing\)/i.test(body)) failures.push('android.html still has Coming soon, a notify form, a placeholder or a TODO');
   if (/\b120\+/.test(body)) failures.push('android.html says 120+ channels, the site says 130+');
   if (/\b(20\d\d|january|february|march|april|may \d|june|july|august|september|october|november|december)\b/i.test(body.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' '))) {
@@ -55,10 +56,11 @@ if (cfg.playLive === true) {
   }
   const mainLive = body.slice(body.indexOf('<main'), body.indexOf('</main>'));
   if (!new RegExp('<a class="btn[^>]*href="' + cfg.playUrl.replace(/[.?]/g, '\\$&') + '"').test(mainLive)) failures.push('android.html has no Google Play button in the page body');
-  if (!/<h1>[\s\S]*?<span class="cta-sticker"[^>]*>Beta<\/span>[\s\S]*?<\/h1>/.test(body)) failures.push('android.html has no Beta sticker on the headline');
+  if (!/<h1>[\s\S]*?<span class="cta-sticker"[^>]*>New<\/span>[\s\S]*?<\/h1>/.test(body)) failures.push('android.html has no New sticker on the headline');
   if (!/<img[^>]*src="\/screens\/android-[^"]*"[\s\S]*?<img[^>]*src="\/screens\/android-/.test(body)) failures.push('android.html has fewer than two Android screenshots (the hero and the feature list)');
   const home = read('index.html');
-  if (!/class="tile tile--orange" href="\/android">[\s\S]*?tile-mark[\s\S]*?<span class="cta-sticker">Beta<\/span>/.test(home)) failures.push('index.html Android tile has no icon or no Beta sticker');
+  if (!/class="tile tile--orange" href="\/android">[\s\S]*?tile-mark[\s\S]*?<span class="cta-sticker">New<\/span>/.test(home)) failures.push('index.html Android tile has no icon or no New sticker');
+  if (/Open beta on Google Play/i.test(home)) failures.push('index.html still calls the Android app an open beta');
   if (/tile--soon" href="\/android"|Coming soon/i.test(home)) failures.push('index.html still has Android TV as Coming soon');
   for (const f of [...pages, 'public/llms.txt', 'README.md']) {
     if (/play\.google\.com\/apps\/(?:testing|internaltest)/.test(read(f))) failures.push(`${f} has a Play testing (join) link`);

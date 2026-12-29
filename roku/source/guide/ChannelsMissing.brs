@@ -122,6 +122,16 @@ function NxPlainRequirements(rules as Dynamic) as Object
 
     if NxList(r.studios).Count() > 0 then lines.Push("Studio: " + NxMissingJoin(r.studios, " or "))
     if NxList(r.networks).Count() > 0 then lines.Push("Network: " + NxMissingJoin(r.networks, " or "))
+    if NxList(r.countries).Count() > 0 then
+        ' The country table's first name for each code, the code in capitals when it has none.
+        places = []
+        for each c in NxList(r.countries)
+            name = NxCountryName(c)
+            if name = invalid then name = UCase(NxToStr(c))
+            places.Push(name)
+        end for
+        lines.Push("From: " + places.Join(", "))
+    end if
 
     y = r.yearRange
     if type(y) = "roAssociativeArray" then

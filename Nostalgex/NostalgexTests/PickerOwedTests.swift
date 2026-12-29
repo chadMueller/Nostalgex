@@ -31,7 +31,17 @@ final class PickerOwedTests: XCTestCase {
         var authHeaders: [String: String] { [:] }
         init(serverID: String, sections: [PlexSection]) { self.serverID = serverID; self.sections = sections }
         func testConnection() async throws -> String { serverID }
+        /// The next section reads wait here until released oldest first, as a server that has stopped answering would.
+        nonisolated(unsafe) var readsToPark = 0
+        private var parked: [CheckedContinuation<Void, Never>] = []
+        var parkedReads: Int { lock.withLock { parked.count } }
+        func releaseOldestParkedRead() {
+            let next: CheckedContinuation<Void, Never>? = lock.withLock { parked.isEmpty ? nil : parked.removeFirst() }
+            next?.resume()
+        }
         func loadSections() async throws -> [PlexSection] {
+            let parks: Bool = lock.withLock { if readsToPark > 0 { readsToPark -= 1; return true }; return false }
+            if parks { await withCheckedContinuation { c in lock.withLock { parked.append(c) } } }
             if let hook = whileReadingSections { await hook() }
             if !sectionsReadable { throw PlexAPIService.APIError.invalidResponse }
             return sections
@@ -230,6 +240,66 @@ final class PickerOwedTests: XCTestCase {
         XCTAssertEqual(message, "FINDING YOUR SERVERS...")
         XCTAssertTrue(mode.showsStepRail, "the bare logo has no START OVER; a server that never answers would trap the viewer")
         XCTAssertEqual(second.loadingMessage, "", "the headline does not outlive the step")
+    }
+
+    /// A fresh sign-in holds the loading screen while it reads the libraries (N-107). With no headline that is the bare
+    /// logo, which has no START OVER, so a server that stops answering there would leave the viewer stuck.
+    func testAFreshSignInsServerReadShowsTheStepRailSoSTARTOVERIsThere() async {
+        let app = AppState(credentialStore: store)
+        app.backendOverride = { [backend] _ in backend! }
+        app.didAttemptCredentialHydration = true   // as RootView has by the time anyone can sign in
+        app.completePlexSignIn(token: "acct", servers: [server])
+        nonisolated(unsafe) var mode = LoadingScreenMode.splash
+        nonisolated(unsafe) var showsEmpty = true
+        backend.whileReadingSections = { [unowned app] in
+            showsEmpty = app.showsEmptyChannels
+            mode = LoadingScreenMode.decide(
+                didAttemptCredentialHydration: app.didAttemptCredentialHydration,
+                isFirstLibraryLoad: app.isFirstLibraryLoad,
+                loadingMessage: app.loadingMessage,
+                scanTotalSections: app.scanTotalSections,
+                channelBuildTotal: app.channelBuildTotal)
+        }
+        await app.presentLibrarySelectionOrScan()
+        XCTAssertFalse(showsEmpty, "not NO CHANNELS FOUND while the libraries are still being read")
+        XCTAssertTrue(mode.showsStepRail, "the bare logo has no START OVER; a server that never answers would trap the viewer")
+        XCTAssertTrue(app.needsLibrarySelection, "setup: two libraries, so the picker follows")
+        XCTAssertEqual(app.loadingMessage, "", "the headline does not outlive the step")
+    }
+
+    /// START OVER while a sign-in's library read hangs, then a new sign-in: when the old server finally answers, its
+    /// read must leave the new sign-in alone (its headline, so START OVER stays up, and its own choice of libraries).
+    func testAReadAbandonedByStartOverLeavesTheNextSignInAlone() async {
+        let app = AppState(credentialStore: store)
+        app.backendOverride = { [backend] _ in backend! }
+        app.didAttemptCredentialHydration = true
+        backend.readsToPark = 2
+
+        app.completePlexSignIn(token: "acct", servers: [server])
+        let abandoned = Task { await app.presentLibrarySelectionOrScan() }
+        await waitFor { self.backend.parkedReads == 1 }
+        app.startOver()
+        XCTAssertFalse(app.hasCredentials, "setup: START OVER signed out")
+
+        app.completePlexSignIn(token: "acct", servers: [server])
+        let current = Task { await app.presentLibrarySelectionOrScan() }
+        await waitFor { self.backend.parkedReads == 2 }
+
+        backend.releaseOldestParkedRead()
+        await abandoned.value
+        XCTAssertEqual(app.loadingMessage, "FINDING YOUR SERVERS...", "the new sign-in keeps its headline and START OVER")
+        XCTAssertFalse(app.needsLibrarySelection, "the abandoned read shows no picker for the new sign-in")
+        XCTAssertFalse(app.showsEmptyChannels, "the new sign-in is still reading its libraries")
+
+        backend.releaseOldestParkedRead()
+        await current.value
+        XCTAssertTrue(app.needsLibrarySelection, "the new sign-in's own read brings up its picker")
+        XCTAssertEqual(app.loadingMessage, "")
+    }
+
+    private func waitFor(_ condition: @escaping () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<500 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(condition(), "timed out waiting", file: file, line: line)
     }
 
     func testStartingOverWhileTheServerIsBeingReadDoesNotShowThePicker() async {

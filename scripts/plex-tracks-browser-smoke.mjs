@@ -121,7 +121,7 @@ try {
   let l = await play("Pick Test");
   check("the item's metadata is read", l.some((x) => x.startsWith("/library/metadata/1")), l.join(" | "));
   check("the commentary Plex marks selected is passed over: audioStreamID is the English track (27)", starts(l).some((x) => x.includes("audioStreamID=27")), starts(l).join(" | "));
-  check("subtitles off: no subtitle parameter", starts(l).every((x) => !x.includes("subtitles=")), starts(l).join(" | "));
+  check("subtitles off: subtitles=none, never burn or the account's own default (#382)", starts(l).length > 0 && starts(l).every((x) => x.includes("&subtitles=none") && !x.includes("subtitles=burn") && !x.includes("subtitleStreamID")), starts(l).join(" | "));
 
   // 2. AUDIO LANGUAGE French asks for the French track.
   await page.evaluate(() => setAudioLanguage("fr"));

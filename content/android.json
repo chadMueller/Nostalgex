@@ -1,7 +1,7 @@
 {
   "_comment": [
-    "The Android TV page (android.html) is public, and so is the Google Play listing: the open beta is live",
-    "for Android TV and Google TV (Chad confirmed 2026-12-01).",
+    "The Android TV page (android.html) is public, and so is the Google Play listing. It was an open beta from",
+    "2026-12-01 (Chad confirmed) and has been in production since Android release 18 (2026-12-21).",
     "",
     "playLive: true while the Play listing is public. playUrl is that listing link, nothing else.",
     "There is no testing or join link on the site (no play.google.com/apps/testing), and no date.",

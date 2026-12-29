@@ -193,11 +193,92 @@ function NxChannelsConfig(root as String, bundledPath as String) as Object
             parse = CreateObject("roTimespan")
             res = NxLiveChannelsAccept(cached, bundledVersion)
             print "channels: the saved live copy read and checked in "; parse.TotalMilliseconds(); " ms ("; Len(cached) \ 1024; " KB)"
-            if res.ok then return { config: res.doc, source: "cache", version: res.version }
+            if res.ok then return { config: NxApplyAddOns(res.doc), source: "cache", version: res.version }
             print "channels: the saved live copy is not usable ("; res.reason; "); using the bundled one"
         end if
     end if
-    return { config: ParseJson(bundledText), source: "bundled", version: bundledVersion }
+    return { config: NxApplyAddOns(ParseJson(bundledText)), source: "bundled", version: bundledVersion }
+end function
+
+' ── Add-ons ─────────────────────────────────────────────────────────────────
+
+' The rule keys this build implements, which an add-on may require (docs/COUNTRY-RULE.md section 6). Each
+' engine keeps its own list: a key is added here in the same change that makes the filter read it.
+function NxSupportedAddOnKeys() as Object
+    return ["countries"]
+end function
+
+' Channels that need a rule key older builds drop go in the file's top-level `addOns`, so those builds never
+' see them: they ignore a key they do not know (checked on the released 1.0.16 and 1.0.17 trees by
+' tests/tools/AddOnsReleasedProof.brs, result in docs/DEVLOG.md), and formatVersion stays 1. Each add-on is { id, requires: [rule keys], bundles, channels, exclusiveRules }.
+' An add-on is merged only when this build implements every key in `requires`, its channels after the file's
+' channels, its bundles after the file's bundles, its exclusiveRules after the file's; otherwise it is left
+' out whole. One that is malformed is left out whole too, as is one whose channel id is already taken
+' (the publish check holds ids and numbers unique across the file, add-ons included; this is the backstop).
+' Returns `doc` with the merged add-ons in its lists; a file without add-ons comes back unchanged.
+function NxApplyAddOns(doc as Dynamic) as Dynamic
+    if type(doc) <> "roAssociativeArray" then return doc
+    list = doc.addOns
+    if type(list) <> "roArray" then return doc
+    supported = NxSupportedAddOnKeys()
+    for each addOn in list
+        why = NxAddOnProblem(doc, addOn, supported)
+        label = "?"
+        if type(addOn) = "roAssociativeArray" then
+            if NxIsString(addOn.id) then label = addOn.id
+        end if
+        if why <> "" then
+            print "channels: add-on "; label; " left out: "; why
+        else
+            doc.channels.Append(NxList(addOn.channels))
+            doc.bundles.Append(NxList(addOn.bundles))
+            if type(addOn.exclusiveRules) = "roArray" then doc.exclusiveRules.Append(addOn.exclusiveRules)
+            print "channels: add-on "; label; " merged ("; NxList(addOn.channels).Count(); " channels)"
+        end if
+    end for
+    return doc
+end function
+
+' Why an add-on is not merged into `doc`, or "" when it can be.
+function NxAddOnProblem(doc as Object, addOn as Dynamic, supported as Object) as String
+    if type(addOn) <> "roAssociativeArray" then return "not an object"
+    if type(addOn.requires) <> "roArray" then return "no requires list"
+    ' An empty list would take an add-on that asks for nothing, so no build could keep it out: skipped.
+    if addOn.requires.Count() = 0 then return "an empty requires list"
+    for each key in addOn.requires
+        if not NxIsString(key) then return "a required key is not a string"
+        if not NxHasValue(supported, key) then return "needs the rule key " + key + ", which this build does not read"
+    end for
+    if addOn.channels <> invalid and type(addOn.channels) <> "roArray" then return "channels is not a list"
+    if addOn.bundles <> invalid and type(addOn.bundles) <> "roArray" then return "bundles is not a list"
+    if addOn.exclusiveRules <> invalid and type(addOn.exclusiveRules) <> "roArray" then return "exclusiveRules is not a list"
+    if type(doc.channels) <> "roArray" or type(doc.bundles) <> "roArray" or type(doc.exclusiveRules) <> "roArray" then return "the file has no lists to merge into"
+    taken = {}
+    for each ch in doc.channels
+        if type(ch) = "roAssociativeArray" then
+            if ch.id <> invalid then taken[ch.id.ToStr()] = true
+        end if
+    end for
+    for each ch in NxList(addOn.channels)
+        if type(ch) <> "roAssociativeArray" then return "a channel is not an object"
+        if ch.id = invalid or ch.name = invalid then return "a channel has no id or name"
+        key = ch.id.ToStr()
+        if taken.DoesExist(key) then return "channel id " + key + " is already taken"
+        taken[key] = true
+    end for
+    haveBundle = {}
+    for each b in doc.bundles
+        if type(b) = "roAssociativeArray" then
+            if b.id <> invalid then haveBundle[b.id.ToStr()] = true
+        end if
+    end for
+    for each b in NxList(addOn.bundles)
+        if type(b) <> "roAssociativeArray" then return "a bundle is not an object"
+        if b.id = invalid then return "a bundle has no id"
+        if haveBundle.DoesExist(b.id.ToStr()) then return "bundle id " + b.id.ToStr() + " is already taken"
+        haveBundle[b.id.ToStr()] = true
+    end for
+    return ""
 end function
 
 ' A file's text, "" when it isn't there. Through bytes, as the saved library is

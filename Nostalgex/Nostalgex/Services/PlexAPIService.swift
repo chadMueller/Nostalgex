@@ -546,7 +546,8 @@ struct PlexAPIService: MediaBackend {
             audioStreamID: media?.audioStream?.id,
             hasHDR10ColorMetadata: media?.videoStream?.hasHDR10ColorMetadata,
             // Only when the season has art of its own, so the poster never asks for one that is not there.
-            parentRatingKey: ep.parentThumb == nil ? nil : ep.parentRatingKey
+            parentRatingKey: ep.parentThumb == nil ? nil : ep.parentRatingKey,
+            countries: Self.countryNames(show.Country)
         )
     }
 
@@ -561,6 +562,12 @@ struct PlexAPIService: MediaBackend {
             incompleteReads.add()   // the guide goes on without this show; the section is no longer whole
             return [] // skip shows that fail individually
         }
+    }
+
+    /// A title's `Country` tags as the server names them, nil when it lists none.
+    static func countryNames(_ tags: [PlexRawItem.Tagged]?) -> [String]? {
+        let names = (tags ?? []).map(\.tag).filter { !$0.isEmpty }
+        return names.isEmpty ? nil : names
     }
 
     func parseMovieItem(_ item: PlexRawItem, isMusicSection: Bool) -> PlexMediaItem? {
@@ -637,7 +644,8 @@ struct PlexAPIService: MediaBackend {
             audioChannelCount: media?.audioStream?.channels,
             doviCompatibilityID: media?.videoStream?.DOVIBLCompatID,
             audioStreamID: media?.audioStream?.id,
-            hasHDR10ColorMetadata: media?.videoStream?.hasHDR10ColorMetadata
+            hasHDR10ColorMetadata: media?.videoStream?.hasHDR10ColorMetadata,
+            countries: Self.countryNames(item.Country)
         )
     }
 
@@ -913,7 +921,14 @@ struct PlexAPIService: MediaBackend {
             // copyts=0 the same files started in under three seconds on the same Apple TV.
             // The player's clock then starts at zero; hlsBaseOffset adds the offset back.
             .init(name: "copyts",                    value: "0"),
-            .init(name: "subtitles",                 value: "auto"),
+            // subtitles=none (#382). With `auto` Plex burns in any subtitle the account or the
+            // item has chosen (a forced track, a track picked in another Plex app), and burning
+            // means re-encoding the picture: measured 2026-12-21 on two 1080p HEVC MKVs with an
+            // English ASS track, the Generic remux went from video=copy to video=transcode and
+            // the app fell back to an H.264 re-encode. Plex offers no subtitle tracks in this
+            // HLS stream either way, so the SUBTITLES setting never applied to Plex. Every
+            // variant (HEVC remux, original video, preservation retry) is built from this query.
+            .init(name: "subtitles",                 value: "none"),
             .init(name: "subtitleSize",              value: "100"),
             .init(name: "audioBoost",                value: "100"),
             .init(name: "hasMDE",                    value: "1"),
@@ -1972,6 +1987,8 @@ struct PlexRawItem: Decodable {
     let studio: String?
     let Genre: [Tagged]?
     let Director: [Tagged]?
+    /// Production countries ("United Kingdom"). The section listing names at most two; the country rule reads them.
+    let Country: [Tagged]?
     let Media: [PlexMedia]?
     let Guid: [GuidTag]?
     // Episode fields

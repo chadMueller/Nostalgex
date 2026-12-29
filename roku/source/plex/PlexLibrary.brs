@@ -411,7 +411,7 @@ function NxPlexEpisodeItem(ep as Object, show as Object, showGenres as Object, s
     end if
     librarySource = "tv"
     if isMusicVideoSection then librarySource = "musicVideo"
-    return {
+    it = {
         title: NxOr(show.title, "Unknown"),
         episodeTitle: NxOr(ep.title, ""),
         summary: NxOr(ep.summary, NxOr(show.summary, "")),
@@ -456,6 +456,10 @@ function NxPlexEpisodeItem(ep as Object, show as Object, showGenres as Object, s
         ' (NxSqDirectPlayAllowed).
         bitrate: codecs.bitrate
     }
+    ' The show's countries, as the server names them: one list for all of its episodes.
+    countries = NxShowCountryNames(show)
+    if countries.Count() > 0 then it.countries = countries
+    return it
 end function
 
 function NxPlexMovieItem(item as Object, section as Object, isMusicVideoSection as Boolean, musicGenre as Object) as Dynamic
@@ -505,7 +509,7 @@ function NxPlexMovieItem(item as Object, section as Object, isMusicVideoSection 
         artist = parsed.artist
     end if
 
-    return {
+    it = {
         title: displayTitle,
         artist: artist,
         summary: NxOr(item.summary, ""),
@@ -537,6 +541,10 @@ function NxPlexMovieItem(item as Object, section as Object, isMusicVideoSection 
         ' (NxSqDirectPlayAllowed).
         bitrate: codecs.bitrate
     }
+    ' The countries Plex lists for the title (Country tags), as names: the `countries` rule reads them.
+    countries = NxCountryTagNames(item.Country)
+    if countries.Count() > 0 then it.countries = countries
+    return it
 end function
 
 ' Plex milliseconds to whole minutes, truncated as PlexAPIService and
@@ -562,6 +570,30 @@ function NxTags(list as Dynamic) as Object
         if type(t) = "roAssociativeArray" then out.Push(t.tag) else out.Push(invalid)
     end for
     return out
+end function
+
+' The names in a Plex tag list ([{ tag: "United Kingdom" }]), strings only, none empty.
+function NxCountryTagNames(list as Dynamic) as Object
+    out = []
+    for each t in NxList(list)
+        if type(t) = "roAssociativeArray" then
+            if NxIsString(t.tag) then
+                if t.tag <> "" then out.Push(t.tag)
+            end if
+        end if
+    end for
+    return out
+end function
+
+' A show's country names, read from its Country tags once and kept on the raw show, so every episode of it
+' holds the one list (as showGenres is shared).
+function NxShowCountryNames(show as Object) as Object
+    names = show.nxCountries
+    if names = invalid then
+        names = NxCountryTagNames(show.Country)
+        show.nxCountries = names
+    end if
+    return names
 end function
 
 ' The highest-bitrate version, ties to the taller picture; the first when none

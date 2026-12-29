@@ -16,10 +16,10 @@ Nostalgex turns your library into 130+ channels in 14 bundles, plus a channel fo
 <a id="works-with"></a>
 ## Pick your way to watch
 
-| | Apple TV app | Roku channel | Android TV app (open beta) | Web tuner | Docker container |
+| | Apple TV app | Roku channel | Android TV app | Web tuner | Docker container |
 |---|---|---|---|---|---|
 | **Get it** | <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="44"></a> | <a href="https://www.nostalgex.app/roku"><img src="https://cdn.simpleicons.org/roku/662D91" alt="Roku logo" height="44"></a><br>[Add it on Roku](https://www.nostalgex.app/roku) | <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play logo" height="44"></a><br>[Get it on Google Play](https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex) | <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Open the web tuner" height="44"></a><br>[Open the web tuner](https://www.nostalgex.app/web-tuner) | <a href="https://www.nostalgex.app/self-host"><img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="44"></a><br>[Docker container guide](https://www.nostalgex.app/self-host) |
-| **What it is** | An app for your TV and Siri Remote | An app for your Roku TV or streaming stick | An app for Android TV and Google TV, open beta on Google Play, no invite needed | Nostalgex in your browser | The web tuner, running on a computer at home |
+| **What it is** | An app for your TV and Siri Remote | An app for your Roku TV or streaming stick | An app for Android TV and Google TV, on Google Play | Nostalgex in your browser | The web tuner, running on a computer at home |
 | **Best for** | Watching on a TV | Watching on a TV that is not an Apple TV | Watching on a TV that is not an Apple TV or a Roku | Trying it right now, on a laptop or phone | Jellyfin or Emby setups the web tuner can't reach |
 | **Works with** | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby | Plex, Jellyfin, Emby |
 
@@ -27,7 +27,7 @@ All five are free. Not sure? Use the app on your TV and the web tuner everywhere
 
 <a id="tvos-nostalgex"></a>
 <a id="apple-tv-app"></a>
-## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.35`
+## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.36`
 
 The best way to watch on a TV. Connect one or more servers, then flip channels with the Siri Remote. Needs tvOS 18 or later.
 
@@ -41,15 +41,15 @@ An app for Roku TVs and players. Connect one or more servers, then flip channels
 **Quick start:** add [Nostalgex from the Roku Channel Store](https://channelstore.roku.com/details/78a8bf8bdef46a9723940dcc2c2b7b28:8f1b9fc7f18549fa95ef9198511d2e13/nostalgex), or from your Roku account at [my.roku.com/account/add/NOSTALGEX](https://my.roku.com/account/add/NOSTALGEX) with the access code `NOSTALGEX`, then connect your server and pick a channel. The source is in [`roku/`](roku/).
 
 <a id="android-app"></a>
-## <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play" height="28" align="center"></a> Android TV app (open beta)
+## <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play" height="28" align="center"></a> Android TV app `release 18`
 
-An app for Android TV and Google TV. Connect one or more servers, then flip channels with the remote. Works with Plex, Jellyfin and Emby. The open beta is on Google Play in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand, with no invite needed. Needs Android 9 or newer.
+An app for Android TV and Google TV. Connect one or more servers, then flip channels with the remote. Works with Plex, Jellyfin and Emby. It is on Google Play in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand. Needs Android 9 or newer.
 
 **Quick start:** open [Nostalgex on Google Play](https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex) on your TV, install it, connect your server and pick a channel. The source is in [`android/`](android/), built by [owenvoke](https://github.com/owenvoke).
 
 <a id="web-tuner-web-tunerhtml--plex-tunerhtml"></a>
 <a id="web-tuner"></a>
-## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.25`
+## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.26`
 
 Nothing to install. Works on computers and phones.
 
@@ -57,7 +57,7 @@ Nothing to install. Works on computers and phones.
 
 <a id="run-it-on-your-server"></a>
 <a id="docker-container"></a>
-## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.25`
+## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.26`
 
 The same web tuner, packaged as a Docker container that runs on a computer at home, so it can reach servers the website can't. Most Plex users don't need it.
 
@@ -69,15 +69,19 @@ docker run -d --name nostalgex -p 8080:8080 --restart unless-stopped ghcr.io/cha
 
 Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker container guide](https://www.nostalgex.app/self-host).
 
-**Latest: `tuner-v1.0.25`.** OPEN ON WEATHER: a row in Settings, LOCAL WEATHER, under LOCATION, that opens the tuner on CH 299 instead of the last channel (off until you turn it on). On the hosted tuner CH 299 now keeps the screen awake, and subtitles show as clean white text with an outline and no black box. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.25). Already running it? `docker compose pull && docker compose up -d`.
+**Latest: `tuner-v1.0.26`.** THE TELLY, eight channels of British, Irish, Aussie and Kiwi TV and films (CH 140 to 147). Franchise channels now need 12 hours of films and episodes before they air, and keep their numbers. A help screen when sign-in finds no server. Plex no longer burns in a subtitle you didn't pick, and Jellyfin libraries that group movies into collections list their films again. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.26). Already running it? `docker compose pull && docker compose up -d`.
 
-<a id="whats-new-in-1035"></a>
-## What's new in 1.0.35
+<a id="whats-new-in-1036"></a>
+## What's new in 1.0.36
 
-[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.35)
+[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.36)
 
-- **OPEN ON WEATHER.** In Settings, Channels & Bundles, Local Weather. Turn it on and Nostalgex opens on LOCAL WEATHER, channel 299, instead of your last channel. It needs a location set.
-- **Fixes:** LOCAL WEATHER no longer lets the screensaver start, so it keeps your Apple TV awake like a show or a film and the sleep timer still turns it off, the guide goes full screen after GUIDE TIMEOUT on LOCAL WEATHER like on other channels, Retro mode no longer shows a stretched line along the edge of some 4K and Dolby Vision films or draws a faint light line around the edge of the screen, and the holiday bundle banner in the guide matches the guide's text size.
+- **THE TELLY.** Eight channels of British, Irish, Australian and New Zealand shows and films from your library, CH 140 to 147: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE. Turn it on in Settings, Channels & Bundles.
+- **Franchise channels.** A franchise found in your library needs 12 hours of programming to get a channel, and it keeps its channel number from CH 311. A classic franchise channel your library can't fill for 12 hours stays in Settings, off by default. Five new classics: STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS and ROCKY with Creed, CH 306 to 310. JASON BOURNE is now found in your library like other franchises.
+- **A TUNING IN screen** while your guide loads, and a faster launch.
+- **A "can't reach your server" screen** with steps to try and a TRY AGAIN button.
+- **MY COLLECTIONS.** Your own collections are named that in the guide.
+- **Fixes:** on Jellyfin, movies inside a collection no longer go missing when the server groups movies into collections. On Plex, a subtitle track no longer makes your server re-encode the whole picture, subtitles Plex used to burn in no longer show, and 1080p HEVC files in MKV play as a remux instead of a full transcode. The guide's now line lines up with the shows, there's no NO CHANNELS FOUND flash while your saved guide loads, and START OVER on the loading screen works while a sign-in is reading your libraries.
 
 ## Join in
 
@@ -166,6 +170,34 @@ No analytics, no scripts or fonts from a CDN, and no MusicBrainz or Deezer looku
 **Known limits:**
 
 - **A reverse proxy puts the wall back.** If the tuner is behind https and Jellyfin is plain http, the browser blocks Jellyfin again. Serve both the same way.
+- **nginx in front of it.** No CORS headers, websocket or upgrade headers are needed, and adding `Access-Control-Allow-*` changes nothing (the page and the container are the same origin). At the root of a host name:
+
+  ```nginx
+  server {
+      listen 80;
+      server_name nostalgex.example.com;
+      location / {
+          proxy_pass http://127.0.0.1:8080;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+      }
+  }
+  ```
+
+  Under a path, keep the trailing slash on both the location and `proxy_pass`, and redirect the bare path. The pages load their scripts and styles by relative address, so `/nostalgex` without the slash shows the buttons with every script and style missing, and they do nothing:
+
+  ```nginx
+  location = /nostalgex { return 301 $scheme://$http_host/nostalgex/; }
+  location /nostalgex/ {
+      proxy_pass http://127.0.0.1:8080/;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+  }
+  ```
+
+  Your sign-in is kept in the browser per address, so a new address starts at the connect screen: press JELLYFIN or EMBY under CONNECT TO PLEX and sign in again.
 - **Surround audio on TV browsers.** Some can't decode 5.1. Try a laptop or phone first, and use the Apple TV app on a TV.
 - **Music video genres** from MusicBrainz and Deezer are off. Titles and artists still show.
 
@@ -248,7 +280,7 @@ Each film series in your library (Star Wars, Rocky, whatever you own) gets its o
 <a id="maintained"></a>
 Nostalgex has been on the App Store since April 19, 2026, and gets updates every month. I'm one person, and I read every issue.
 
-- **Releases:** 1.0.35 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
+- **Releases:** 1.0.36 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
 - **Dev log:** [docs/DEVLOG.md](docs/DEVLOG.md) explains why things changed and what's still half done.
 - **Outside contributors:** thank you to [@w6trp](https://github.com/w6trp) for #18, #19, #20 and #21 in 1.0.26, and to [@Gorbataras](https://github.com/Gorbataras) for [#5](https://github.com/chadMueller/Nostalgex/pull/5) and [#7](https://github.com/chadMueller/Nostalgex/pull/7) (Emby seek fix, and no more sound over a black picture on Jellyfin and Emby).
 - **Tests** run in CI on every push to `main` and on every pull request.

@@ -152,6 +152,23 @@ enum ChannelScheduleBuilder {
     /// Detect and resolve cross-channel conflicts where the same item plays
     /// on multiple channels simultaneously. Lower channel IDs win; the higher
     /// channel's nowPlaying is bumped to its upNext.
+    /// Every channel's schedule at `now`, conflicts resolved: the guide's whole grid. Pure and off the main actor's
+    /// back (it reads and may pack daily manifests); the guide's rebuilds and the launch's hand-off both use it.
+    nonisolated static func buildAll(
+        channels: [Channel],
+        at now: Date,
+        credentialFingerprint: String
+    ) -> [Int: ChannelSchedule] {
+        var schedules: [Int: ChannelSchedule] = [:]
+        for channel in channels {
+            if let schedule = buildSchedule(for: channel, at: now, credentialFingerprint: credentialFingerprint) {
+                schedules[channel.id] = schedule
+            }
+        }
+        resolveConflicts(&schedules)
+        return schedules
+    }
+
     static func resolveConflicts(_ schedules: inout [Int: ChannelSchedule]) {
         var nowPlayingByItem: [String: [(channelID: Int, schedule: ChannelSchedule)]] = [:]
         for (channelID, schedule) in schedules {
@@ -262,5 +279,18 @@ enum ChannelScheduleBuilder {
         let nowUnix = Int(now.timeIntervalSince1970)
         let snapped = (nowUnix / 1800) * 1800
         return Date(timeIntervalSince1970: Double(snapped))
+    }
+}
+
+/// What the guide puts on screen from one build of its grid: the schedules and the half-hour window they were built
+/// for, always together. The window used to move to the current half hour as a rebuild started while the previous
+/// grid stayed up until the rebuild landed, so across a half-hour boundary the old grid was drawn against the new window.
+struct GuideGridLanding {
+    let schedules: [Int: ChannelSchedule]
+    let windowStart: Date
+
+    init(schedules: [Int: ChannelSchedule], builtAt: Date) {
+        self.schedules = schedules
+        windowStart = ChannelScheduleBuilder.windowStart(at: builtAt)
     }
 }

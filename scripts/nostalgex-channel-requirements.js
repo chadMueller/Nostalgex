@@ -25,6 +25,12 @@
     }
     if ((r.studios || []).length) lines.push(`Studio: ${r.studios.join(' or ')}`);
     if ((r.networks || []).length) lines.push(`Network: ${r.networks.join(' or ')}`);
+    if ((r.countries || []).length) {
+      // The country table's first name for each code (nostalgex-channel-filter.cjs countryName).
+      const CF = global.NostalgexChannelFilter;
+      const name = (c) => (CF && CF.countryName && CF.countryName(c)) || String(c).toUpperCase();
+      lines.push(`From: ${r.countries.map(name).join(', ')}`);
+    }
 
     const y = r.yearRange;
     if (y) {

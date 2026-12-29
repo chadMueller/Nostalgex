@@ -101,6 +101,8 @@ function fixture({ hls = false, backend = 'jellyfin', subtitles = false, reporti
     pickAudioStream: () => null,
     // Plex tracks (#249) are driven for real by scripts/plex-tracks-browser-smoke.mjs; the fixture's Plex file has none.
     loadPlexStreams: async () => null, pickPlexSubtitle: () => null,
+    // The real helper's answer for a fixture with no subtitle pick; scripts/web-tuner-player-smoke.mjs runs the real one.
+    plexSubtitleQuery: () => '&subtitles=none',
     // The capped retry (#258) is driven for real by scripts/playback-recovery-browser-smoke.mjs.
     effectiveQualityFor: () => 'auto',
     CHANNELS: [], plexConnected: true, appState: 'connect', retroMode: false,

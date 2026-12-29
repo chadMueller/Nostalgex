@@ -13,7 +13,7 @@ updated: 2026-12-09
 
 # Tunarr vs ErsatzTV vs Nostalgex: Which One for Apple TV?
 
-> Tunarr, ErsatzTV and Nostalgex all turn your Plex, Jellyfin or Emby library into live TV channels, but they get there differently. Tunarr and ErsatzTV are free, open source channel servers: you install them next to your media server, build the lineup, and they share it as a fake HDHomeRun tuner or an M3U playlist that other players can open. Nostalgex is a free, open source app on the TV itself, on Apple TV, Roku, Android TV and Google TV (open beta) or in a browser, and it builds 130+ channels from your library on its own. Pick a server tool if you want to program channels for lots of devices. Pick Nostalgex if you want to flip channels on the couch tonight.
+> Tunarr, ErsatzTV and Nostalgex all turn your Plex, Jellyfin or Emby library into live TV channels, but they get there differently. Tunarr and ErsatzTV are free, open source channel servers: you install them next to your media server, build the lineup, and they share it as a fake HDHomeRun tuner or an M3U playlist that other players can open. Nostalgex is a free, open source app on the TV itself, on Apple TV, Roku, Android TV and Google TV (on Google Play) or in a browser, and it builds 130+ channels from your library on its own. Pick a server tool if you want to program channels for lots of devices. Pick Nostalgex if you want to flip channels on the couch tonight.
 
 I should say up front that I built Nostalgex, so take my opinions here with the right amount of salt. I also spent a long time running the server tools before I wrote a line of it, and I still think they're great. If you're comparing all three, the table below is the useful part. If you really just want to flip channels on the couch, keep reading, because you might not need a server at all.
 
@@ -24,8 +24,8 @@ Tunarr and ErsatzTV are free, open source channel servers. You install them next
 | | Tunarr | ErsatzTV | Nostalgex |
 |---|---|---|---|
 | What it is | A channel server you run | A channel server you run (the original app is labeled Legacy) | An app on your TV or in a browser |
-| Install | Docker, Unraid, or standalone binaries for Linux, Windows and macOS. Binaries need your own FFmpeg. | Docker, Unraid, or binaries for Windows, macOS and Linux | Install the app from the App Store, the Roku Channel Store (code NOSTALGEX) or Google Play (open beta). Nothing to install on your server for the TV apps. |
-| Where you watch | Plex, Jellyfin or Emby Live TV, or any IPTV player | Plex, Jellyfin or Emby Live TV, or any IPTV player | Apple TV, Roku, Android TV and Google TV (open beta), the web tuner in a browser, or a Docker container |
+| Install | Docker, Unraid, or standalone binaries for Linux, Windows and macOS. Binaries need your own FFmpeg. | Docker, Unraid, or binaries for Windows, macOS and Linux | Install the app from the App Store, the Roku Channel Store (code NOSTALGEX) or Google Play. Nothing to install on your server for the TV apps. |
+| Where you watch | Plex, Jellyfin or Emby Live TV, or any IPTV player | Plex, Jellyfin or Emby Live TV, or any IPTV player | Apple TV, Roku, Android TV and Google TV (on Google Play), the web tuner in a browser, or a Docker container |
 | Who builds the channels | You, in a web editor. An experimental Auto Create wizard builds a channel from a preset | You, in its web UI | Nostalgex, on its own: 130+ channels in bundles |
 | Shares channels as M3U or tuner | Yes: HDHomeRun tuner, M3U, XMLTV, HLS | Yes: M3U, XMLTV, HLS, MPEG-TS (works with HDHomeRun) | No |
 | Media servers | Plex, Jellyfin, Emby and local files | Plex, Jellyfin, Emby and more | Plex, Jellyfin and Emby |
@@ -50,7 +50,7 @@ Here's every option at a glance, checked December 7, 2026. The rest of the post 
 | JellyStream | Jellyfin or any IPTV player | Yes | You set genre rules, it fills the schedule | Yes | Free, open source |
 | Live Channels plugin | Any Jellyfin app | Inside Jellyfin | Yes | Through Jellyfin Live TV | Free, open source |
 | NostalgiaTV | Android TV, Android and Amazon devices | Optional Docker server | Prebuilt channels plus custom ones | Yes, with its server | Free, with a paid Pro upgrade |
-| Nostalgex | Apple TV, Roku Channel Store, Android TV and Google TV (open beta on Google Play), a web browser or a Docker container | No | No, it builds every channel | No | Free, open source |
+| Nostalgex | Apple TV, Roku Channel Store, Android TV and Google TV (on Google Play), a web browser or a Docker container | No | No, it builds every channel | No | Free, open source |
 
 If you want to dig into any of them, start with the [Tunarr README](https://github.com/chrisbenincasa/tunarr/), [JellyStream](https://github.com/oarko/jellystream), the [Live Channels plugin](https://github.com/JPKribs/jellyfin-plugin-livechannels) and [NostalgiaTV on Google Play](https://play.google.com/store/apps/details?id=com.nostalgiatv). NostalgiaTV is a separate app from a different developer, and a good one if your house runs on Android TV or Fire TV.
 
@@ -97,7 +97,7 @@ Here's what you give up with [Nostalgex](/?utm_source=blog&utm_medium=internal&u
 * **No handmade schedules.** You don't build channels or time slots. Nostalgex builds every channel and schedule from your library on its own. If you want Seinfeld at 7 and a movie at 9 every night, that's a Tunarr job.
 * **No tuner or M3U output.** Nothing gets shared out to Plex Live TV, Kodi or other players.
 * **No recording.**
-* **Apple TV, Roku, Android TV and the web.** The Apple TV app, the [Roku Channel Store app](/roku?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) (add it with code NOSTALGEX), the [Android TV and Google TV app](/android?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh), which is in open beta on Google Play for Android 9 and up, the [web tuner](/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) in a browser, and a [Docker container](/self-host?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) for Jellyfin or Emby servers that don't have https. There is no Fire TV version.
+* **Apple TV, Roku, Android TV and the web.** The Apple TV app, the [Roku Channel Store app](/roku?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) (add it with code NOSTALGEX), the [Android TV and Google TV app](/android?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh), which is on Google Play for Android 9 and up, the [web tuner](/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) in a browser, and a [Docker container](/self-host?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) for Jellyfin or Emby servers that don't have https. There is no Fire TV version.
 
 XDA Developers [tried Nostalgex with a Jellyfin server](https://www.xda-developers.com/this-jellyfin-plugin-made-my-media-library-feel-like-old-school-cable-tv/) in October and landed in the same place: much easier than Tunarr or ErsatzTV, with less control over individual channels. That's a fair summary.
 
@@ -122,7 +122,7 @@ My honest version:
 * You already run ErsatzTV and it works: **keep it**, keep it updated.
 * You want music video channels: **ErsatzTV** handles those well.
 * Your house runs on Fire TV, or you want to build your own channels on Android: **NostalgiaTV**.
-* You watch on Apple TV, Roku, or an Android TV or Google TV and want to flip channels tonight without programming anything: **[Nostalgex](https://apps.apple.com/app/apple-store/id6762563534?pt=128802261&ct=blog_tunarr_vs_ersatztv&mt=8)**. On Roku, search the Channel Store or add it with code NOSTALGEX ([more on the Roku app](/blog/nostalgex-on-roku?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh)). On Android TV and Google TV it is an open beta on Google Play ([the Android page](/android?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh)). If your Jellyfin or Emby server is on plain http, run the web tuner in a [Docker container](/self-host?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) instead of the hosted tuner.
+* You watch on Apple TV, Roku, or an Android TV or Google TV and want to flip channels tonight without programming anything: **[Nostalgex](https://apps.apple.com/app/apple-store/id6762563534?pt=128802261&ct=blog_tunarr_vs_ersatztv&mt=8)**. On Roku, search the Channel Store or add it with code NOSTALGEX ([more on the Roku app](/blog/nostalgex-on-roku?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh)). On Android TV and Google TV it is on Google Play ([the Android page](/android?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh)). If your Jellyfin or Emby server is on plain http, run the web tuner in a [Docker container](/self-host?utm_source=blog&utm_medium=internal&utm_campaign=tunarr_vs_ersatztv_refresh) instead of the hosted tuner.
 
 You can also run both. Nothing stops you from keeping Tunarr for the bedroom Roku and using Nostalgex in the living room.
 

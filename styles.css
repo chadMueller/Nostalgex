@@ -3100,26 +3100,33 @@ sup.tm { font-size: 0.32em; vertical-align: top; position: relative; top: 0.35em
    house parts (.btn-outline, .cta-sticker, .server-mark).
    ══════════════════════════════════════════════════════════════════ */
 
-/* Apple TV, Roku, then the web tuner. Apple TV and Roku share the first row and
-   the Roku line sits under its button; the web tuner button has the row below.
-   .cta-sticker is absolutely positioned, so the Roku button is its anchor. */
+/* Apple TV, Roku, Android TV, then the web tuner. Apple TV and Roku share the first
+   row; Android TV and the web tuner share the row below.
+   .cta-sticker is absolutely positioned, so the Android button is its anchor. */
 .page-home .hero-actions {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: 28px 16px;
 }
-.page-home .hero-roku .btn { position: relative; }
-.page-home .hero-roku .cta-sticker { top: -21px; right: -22px; }
-.page-home .hero-tuner { grid-column: 1 / -1; justify-self: start; }
-/* A phone gets one column: Apple TV, Roku and its line, the web tuner. The buttons
-   run full width, so the sticker hangs inside the Roku one. */
+.page-home .hero-roku .btn,
+.page-home .hero-android .btn { position: relative; }
+.page-home .hero-android .cta-sticker { top: -21px; right: -22px; }
+.page-home .hero-tuner { justify-self: start; }
+/* While the hero is split in two columns (1025px up to about 1180px) the copy column
+   is too narrow for the web tuner button beside the Android one, so the tuner goes
+   back to its own row. */
+@media (min-width: 1025px) and (max-width: 1180px) {
+  .page-home .hero-tuner { grid-column: 1 / -1; }
+}
+/* A phone gets one column: Apple TV, Roku, Android TV, the web tuner. The buttons
+   run full width, so the sticker hangs inside the Android one. */
 @media (max-width: 560px) {
   .page-home .hero-actions { grid-template-columns: 1fr; }
   .page-home .hero-tuner { grid-column: auto; justify-self: stretch; }
 }
 @media (max-width: 480px) {
-  .page-home .hero-roku .cta-sticker { right: 16px; }
+  .page-home .hero-android .cta-sticker { right: 16px; }
 }
 
 .page-home .hero-servers {

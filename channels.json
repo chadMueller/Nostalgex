@@ -1,5 +1,5 @@
 {
-  "version": 50,
+  "version": 52,
   "exclusiveRules": [
     {
       "channelIDs": [
@@ -5681,6 +5681,248 @@
           "Documentary"
         ]
       }
+    }
+  ],
+  "addOns": [
+    {
+      "id": "the-telly",
+      "requires": [
+        "countries"
+      ],
+      "bundles": [
+        {
+          "id": "telly",
+          "name": "THE TELLY",
+          "description": "British, Irish, Aussie and Kiwi TV and films",
+          "channelIDs": [
+            426,
+            427,
+            428,
+            429,
+            430,
+            431,
+            432,
+            433
+          ]
+        }
+      ],
+      "channels": [
+        {
+          "id": 426,
+          "number": 140,
+          "name": "BRITCOM",
+          "colorHex": "#E4002B",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "type": "episode",
+            "countries": [
+              "GB",
+              "IE",
+              "AU",
+              "NZ"
+            ],
+            "genres": {
+              "include": [
+                "Comedy"
+              ],
+              "exclude": [
+                "Kids",
+                "Children"
+              ]
+            },
+            "matchTmdbGenres": true
+          }
+        },
+        {
+          "id": 427,
+          "number": 141,
+          "name": "PANEL SHOWS",
+          "colorHex": "#FFB81C",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "type": "episode",
+            "countries": [
+              "GB",
+              "IE",
+              "AU",
+              "NZ"
+            ],
+            "keywords": [
+              "panel show",
+              "panel game",
+              "celebrity panel"
+            ],
+            "genres": {
+              "include": [
+                "Talk",
+                "News"
+              ]
+            },
+            "keywordGatedGenres": [
+              "Talk",
+              "News"
+            ]
+          }
+        },
+        {
+          "id": 428,
+          "number": 142,
+          "name": "TELLY DRAMA",
+          "colorHex": "#1D3F8F",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "type": "episode",
+            "countries": [
+              "GB",
+              "IE",
+              "AU",
+              "NZ"
+            ],
+            "genres": {
+              "include": [
+                "Drama"
+              ],
+              "exclude": [
+                "Kids",
+                "Children"
+              ]
+            },
+            "matchTmdbGenres": true
+          }
+        },
+        {
+          "id": 429,
+          "number": 143,
+          "name": "PROPER COPPERS",
+          "colorHex": "#5B7F95",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "type": "episode",
+            "countries": [
+              "GB",
+              "IE",
+              "AU",
+              "NZ"
+            ],
+            "keywords": [
+              "police detective",
+              "detective",
+              "detective inspector",
+              "murder mystery",
+              "whodunit",
+              "cosy crime",
+              "cozy mystery",
+              "amateur detective",
+              "private detective",
+              "female detective",
+              "police procedural",
+              "murder investigation"
+            ],
+            "keywordsRequireAnyGenre": [
+              "Crime",
+              "Mystery"
+            ]
+          }
+        },
+        {
+          "id": 430,
+          "number": 144,
+          "name": "PERIOD PIECE",
+          "colorHex": "#7A4A8C",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "type": "episode",
+            "countries": [
+              "GB",
+              "IE",
+              "AU",
+              "NZ"
+            ],
+            "keywords": [
+              "period drama",
+              "costume drama",
+              "historical drama",
+              "period piece",
+              "regency era",
+              "victorian era",
+              "edwardian era",
+              "tudor",
+              "18th century",
+              "19th century"
+            ],
+            "keywordsRequireAnyGenre": [
+              "Drama"
+            ]
+          }
+        },
+        {
+          "id": 431,
+          "number": 145,
+          "name": "TELLY DOCS",
+          "colorHex": "#2E8B57",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "countries": [
+              "GB",
+              "IE",
+              "AU",
+              "NZ"
+            ],
+            "genres": {
+              "include": [
+                "Documentary"
+              ]
+            },
+            "matchTmdbGenres": true
+          }
+        },
+        {
+          "id": 432,
+          "number": 146,
+          "name": "AUSSIE TV",
+          "colorHex": "#00843D",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "type": "episode",
+            "countries": [
+              "AU",
+              "NZ"
+            ],
+            "genres": {
+              "exclude": [
+                "Kids",
+                "Children",
+                "Animation"
+              ]
+            },
+            "matchTmdbGenres": true
+          }
+        },
+        {
+          "id": 433,
+          "number": 147,
+          "name": "PICTURE HOUSE",
+          "colorHex": "#C8A2C8",
+          "category": "telly",
+          "minItems": 5,
+          "rules": {
+            "type": "movie",
+            "countries": [
+              "GB",
+              "IE",
+              "AU",
+              "NZ"
+            ]
+          }
+        }
+      ]
     }
   ]
 }
