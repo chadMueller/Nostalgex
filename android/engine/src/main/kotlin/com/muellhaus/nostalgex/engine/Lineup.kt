@@ -96,12 +96,12 @@ class Lineup(
         private set
 
     /** How long the last build spent working out per-item facts (all its filter passes). */
-    var prepareMs = 0L
-        private set
+    val prepareMs: Long get() = prepareNanos.get() / 1_000_000
+    private val prepareNanos = java.util.concurrent.atomic.AtomicLong()
 
-    /** How many channels the last build's filter passes worked through (the startup log line). */
-    var channelsFiltered = 0
-        private set
+    /** How many channels the filter passes since the last build worked through, the classics' pass included (the startup log line). */
+    val channelsFiltered: Int get() = filteredCount.get()
+    private val filteredCount = AtomicInteger()
 
     /** Each channel's guide at the last rebuild, after one title on two channels was resolved. */
     var schedules: Map<Int, Schedule> = emptyMap()
@@ -125,8 +125,8 @@ class Lineup(
     ): Set<String> {
         this.collections = collections
         val opts = ChannelFilter.Options(memberships, config.exclusiveRules, backend)
-        prepareMs = 0
-        channelsFiltered = 0
+        prepareNanos.set(0)
+        filteredCount.set(0)
         this.items = items
         this.opts = opts
         pools.clear()
@@ -324,7 +324,7 @@ class Lineup(
             val slice = items.subList(from, minOf(items.size, from + FILTER_SLICE))
             val t0 = System.nanoTime()
             val facts = opts.factsOf(slice)
-            prepareMs += (System.nanoTime() - t0) / 1_000_000
+            prepareNanos.addAndGet(System.nanoTime() - t0)
             defs.parallelStream().forEach { def ->
                 val taken = ChannelFilter.filterPool(slice, channels.getValue(def.id), opts, facts)
                 acc.getValue(def.id).addAll(taken) // one list per def, and a def runs on one thread at a time
@@ -333,7 +333,7 @@ class Lineup(
             from += FILTER_SLICE
         } while (from < items.size)
         for (def in defs) into[def.id] = acc.getValue(def.id)
-        channelsFiltered += defs.size
+        filteredCount.addAndGet(defs.size)
     }
 
     private fun bundleChannelIds(bundles: Set<String>) = config.bundles.filter { it.id in bundles }.flatMap { it.channelIDs }.toSet()
