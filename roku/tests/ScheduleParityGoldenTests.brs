@@ -39,12 +39,17 @@ function NxRunScheduleParityGoldenTests(goldenPath as String, zonesPath as Strin
             NxClearManifests()
             ' EPISODE ORDER (I-103): a fixture names its order, CLASSIC RERUNS where it names none.
             if fx.episodeOrder = "shuffle" then NxSetEpisodeOrder("shuffle") else NxSetEpisodeOrder("classic")
+            ' FILM ROTATION and the SAME-DAY RULE (I-158): on, unless a fixture turns one off.
+            NxSetFilmRotation(fx.filmRotation <> false)
+            NxSetSameDayRule(fx.sameDayRule <> false)
             NxParityCase(r, c.name, fx, want, cover)
         end if
     end for
     g.nxTzOffsets = invalid
     NxSetLineup(invalid)
     NxSetEpisodeOrder("classic")
+    NxSetFilmRotation(true)
+    NxSetSameDayRule(true)
 
     ' The golden file covers what it claims, so a pass here means something. (The EPISODE ORDER file holds the
     ' orders other than CLASSIC RERUNS over the Plex fixture and claims none of this.)

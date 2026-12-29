@@ -3,6 +3,24 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (Roku: film rotation and the same-day rule, ported from the Apple TV)
+
+**Shipped.** Nowhere. Branch `roku/film-rotation`, on `integration/film-rotation` (the web engine and the Apple TV port). For a release after 1.0.17. The Roku CI job compares against the shared goldens, so this has to land with them.
+
+**Why.** Chad's repeated-films complaint (I-158). The engine half is the web's, the second half is the Apple TV's; this is the third surface.
+
+**Changed.**
+- `source/schedule/FilmRotation.brs` (new): the hash and scramble in LongInteger over UTF-16 units, the sequel mark, the slices and the rotation. `DailyManifest.brs`: `NxPickCandidate` takes the day range and the rotation (the 64-bit score, the window that stops at tomorrow's slice, no hand-over to the filler loop while the rule is on); `NxPackDay` rotates the day's order. The switches and the fingerprint suffix are in `EpisodeOrder.brs` with the episode order's.
+- Text is read as UTF-8 bytes and decoded by hand: on the stick `Len` counts code points and in the test interpreter UTF-16 units, so no rule here depends on either. The sequel mark is parsed from the end of the title, not by `roRegex` (PCRE is not JavaScript's `\s`, `.` and `$`); the sequel grouping now uses the same parser. Lower case is a table (Latin, Greek with the final sigma, Cyrillic, Armenian, fullwidth, U+0130); `LCase` is not used past ASCII.
+- A film's slice is looked up by server and key, so two films two servers number alike stay two entries. The hash text is the plain key.
+- The slices are kept per channel on the pool's memo, and the key's hash fold once per key, not once per channel.
+
+**Tests.** `film-rotation-golden.json`: 313 checks pass in the interpreter and on the stick (the stories and the five pools included, so the composed and decomposed "e acute" are two stories). `schedule-parity-golden.json` 730, `episode-order-golden.json` 135, the schedule, DST, lineup, episode order, cross-channel, daily refresh and small library suites unchanged.
+
+**Measured on the Streaming Stick Plus** (OS 16.0.4, test data): a lineup of 40 film channels of 750 films each, drawn from 3,000 films, one day packed for all of them. Rules off: 6.9 s first day, 4.4 s the day after. Rotation only: 13.5 s and 4.85 s. Rotation and same-day rule: 13.4 s and 5.0 s. The extra first-day time is cutting each pool into slices once (about 165 ms a pool of 750); the same-day rule adds about 3 percent to a day. Available memory fell by about 1.5 MB over two days in all three, so the slices are not measurable there.
+
+**Not done.** Letters outside the lower-case table come back unchanged (Latin Extended-B, C and D, Georgian, Cherokee, Glagolitic, Coptic, Deseret). The Roku guide keys a day by the bare ratingKey (`NxPoolPrepare`'s lookup, `NxPackDay`'s byKey, the occupancy, what aired yesterday), so two servers that number films alike collide, as the web's did before #397: a probe with two servers' films under the same four keys gave 16 of 16 programmes from the second server, none from the first. Not fixed here. A show whose episodes fail to load in a scan is tried again three times, then dropped with a console line only; nothing tells the viewer, and the smaller guide is saved as whole (I-162). Not fixed here.
+
 ## 2026-12-29 (web engine: film rotation and the same-day rule, on a private branch)
 
 **Shipped.** Nowhere. Branch `web/film-rotation`, on `origin/main`. The Apple TV, Android and Roku do not have it, so the shared goldens on this branch move and theirs cannot pass until each ports it.

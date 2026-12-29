@@ -46,6 +46,11 @@ sub Main(args = invalid as Dynamic)
         print "  schedule parity took "; timer.TotalMilliseconds(); " ms"
     end if
     timer.Mark()
+    if NxTestWants("film-rotation") then
+        failures = failures + NxRunFilmRotationTests("pkg:/tests/vectors/film-rotation-golden.json")
+        print "  film rotation took "; timer.TotalMilliseconds(); " ms"
+    end if
+    timer.Mark()
     if NxTestWants("episode-order") then
         failures = failures + NxRunEpisodeOrderTests("pkg:/tests/vectors/schedule.json")
         print "  episode order took "; timer.TotalMilliseconds(); " ms"

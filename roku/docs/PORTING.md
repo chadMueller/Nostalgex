@@ -14,7 +14,7 @@ and already pinned to the Apple TV.
 | Upstream | Here | State |
 |----------|------|-------|
 | `channels.json`, `channels-memberships.json` | `data/`, unchanged | symlinks to the repo root; `scripts/stage.sh` copies the files into the package |
-| `scripts/nostalgex-daily-manifest.js` (Swift: `SchedulePoolOrdering.swift`, `DailyManifestScheduler.swift`) | `source/schedule/DailyManifest.brs`, `source/guide/Lineup.brs` | ported, passing on device; each day is packed across the whole lineup so one title is not on two channels at once (below) |
+| `scripts/nostalgex-daily-manifest.js` (Swift: `SchedulePoolOrdering.swift`, `DailyManifestScheduler.swift`) | `source/schedule/DailyManifest.brs`, `source/guide/Lineup.brs` | ported, passing on device; each day is packed across the whole lineup so one title is not on two channels at once (below). FILM ROTATION and the SAME-DAY RULE (I-158, `FilmRotation.swift`) are in `source/schedule/FilmRotation.brs` ([below](#film-rotation-and-the-same-day-rule)) |
 | `scripts/nostalgex-channel-filter.cjs` (Swift: `AppState+Channels.swift` `filterItems`) | `source/filter/ChannelFilter.brs` | ported, passing on device |
 | `plex-tuner.html`: `getTimeFilteredPool`, bundles, `minItems` | BrightScript | with the guide |
 | What airs, after the Apple TV (web tuner 1.0.7, `f9b5562`): pools in library order, minutes truncated (`minutesFromPlexMs`, `minutesFromTicks`); the guide's 24-hour window (`ChannelScheduleBuilder.buildSchedule`); one title on two channels kept by the lowest channel id (`resolveConflicts`); the next pick (`AppState.advanceToNextItem`: `findConflict`, `advancePick`) | `source/plex/PlexLibrary.brs`, `source/mediabrowser/MediaBrowserLibrary.brs`, `source/guide/Advance.brs`, `components/GuideView.brs` | ported; upstream's `scripts/schedule-parity-golden.json`, from the Apple TV's own code, passing off-device and on the 55R617 (`tests/ScheduleParityGoldenTests.brs`, 314 checks), and matched live against upstream (below). As on the web, the guide shows a title given way unmarked rather than the next programme as on now |
@@ -1201,3 +1201,31 @@ at `6f05937` with 5,363 items on one server:
   them through Plex's own Live TV guide. It works on any Plex client with no
   app, but it has Plex's look, not Nostalgex's. That look is the reason this
   port exists.
+
+## Film rotation and the same-day rule
+
+I-158. `source/schedule/FilmRotation.brs` and the changes in `NxPickCandidate`, `NxPickNext` and `NxPackDay`
+(`source/schedule/DailyManifest.brs`) port the rules written above `rotationHash` in `scripts/nostalgex-daily-manifest.js`.
+`tests/FilmRotationTests.brs` runs `scripts/film-rotation-golden.json` (the Apple TV's answers: the hash, the stories and
+five pools), and the three film-rotation cases of `schedule-parity-golden.json` run the whole day.
+
+- A film-only channel (2 or more items, every item with a runtime a movie, music videos included) cuts its films into slices of
+  about a day and offers one slice a day. On such a channel a film that another channel has on the same day is passed over
+  while there is a choice, and the look-ahead window never reaches a film due two or more days on. Mixed and show channels pack
+  as before. Nothing is stored: a Roku guide is built in memory, so there is no schema to move.
+- Text is read as UTF-8 bytes (`roByteArray`) and decoded to code points by hand. The device counts a string in code points and
+  the interpreter in UTF-16 units, so `Len`, `Mid` and `Asc` are not used on a title. The hash runs over UTF-16 units (a code
+  point above U+FFFF counts twice) in LongInteger.
+- The sequel mark is parsed from the end of the title by hand (`NxParseSequelMark`), not by `roRegex`: the device's regex is PCRE,
+  and `\s`, `.` and `$` are not JavaScript's. It also replaced the regex in `NxGroupSequelParts`, so the two agree.
+- Lower case is `NxLowerCodePoint`'s table, not `LCase`: Latin-1, Latin Extended-A and Additional, Greek (with the final sigma),
+  Cyrillic, Armenian, fullwidth Latin, Kelvin, Angstrom, Ohm, U+0130. Not covered, and returned unchanged: Latin Extended-B, C and D,
+  Georgian, Cherokee, Glagolitic, Coptic, Deseret and the other small cased scripts. A film whose story text is in one of those
+  would be grouped with the other case of itself on the web and apart from it here.
+- Stories are keyed on their UTF-16 code units, so a composed and a decomposed "e acute" are two stories.
+- A film's slice is looked up by its server and key (`NxSliceKey`), so two films that two servers number alike stay two entries. The
+  hash text of a film is "<channel>|<key>", with no server in it.
+- The slices are kept per channel on the pool's memo (`NxRotationSlices`), so a pool is cut once, not at every pack.
+- The switches (`NxSetFilmRotation`, `NxSetSameDayRule`, both on) are for the tests and for measuring; they sit in
+  `source/guide/EpisodeOrder.brs` with the fingerprint suffix, so a day packed with one off is packed again.
+
