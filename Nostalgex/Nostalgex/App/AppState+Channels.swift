@@ -440,9 +440,7 @@ extension AppState {
         // Build static channel lookup for duplicate detection
         // Only check channels below the dynamic collection range (static channels)
         let staticChannels = allChannels.filter { $0.id < CollectionCategory.franchises.idBase }
-        let staticChannelLookup: [(name: String, label: String)] = staticChannels.map {
-            (name: $0.name.lowercased(), label: "CH \($0.number) \($0.name)")
-        }
+        let staticChannelLookup = CollectionStockMatch.entries(for: staticChannels)
 
         // Scan collections on each selected server against that server's own movies.
         // Collection ratingKeys are server-local, so match per server and give each
@@ -538,35 +536,9 @@ extension AppState {
                     continue
                 }
 
-                // Check for matching static channel (fuzzy: strip "collection", compare substrings)
-                let collectionClean = collection.title.lowercased()
-                    .replacingOccurrences(of: " collection", with: "")
-                    .replacingOccurrences(of: "collection", with: "")
-                    .replacingOccurrences(of: "'s", with: "s")
-                    .replacingOccurrences(of: "\u{2019}s", with: "s") // curly apostrophe
-                    .trimmingCharacters(in: .whitespaces)
-
-                // Extract decade from collection name (e.g., "2000s" -> "00s", "1980s" -> "80s")
-                let decadeNormalized: String? = {
-                    let digits = collectionClean.filter { $0.isNumber }
-                    if digits.count == 4, let year = Int(digits) {
-                        let short = year % 100
-                        return String(format: "%02ds", short)
-                    } else if digits.count == 2 {
-                        return "\(digits)s"
-                    }
-                    return nil
-                }()
-
-                let matched = staticChannelLookup.first { entry in
-                    if entry.name.contains(collectionClean) || collectionClean.contains(entry.name) {
-                        return true
-                    }
-                    if let decade = decadeNormalized, entry.name.contains(decade) {
-                        return true
-                    }
-                    return false
-                }
+                // A stock channel this collection's name matches, for the "Exists:" warning.
+                let matched = CollectionStockMatch.label(
+                    title: collection.title, items: matchedItems, in: staticChannelLookup)
 
                 let collectionID = PlexAPIService.compositeID(serverID: server.machineIdentifier, ratingKey: collection.ratingKey)
                 // Resolve enrichment eagerly into a plain map so the classifier can use
@@ -588,12 +560,12 @@ extension AppState {
                     movieCount: matchedMovies,
                     items: matchedItems,
                     enabled: enabledCollectionKeys.contains(collectionID),
-                    matchedChannel: matched?.label,
+                    matchedChannel: matched,
                     contentOverlap: overlap,
                     category: category
                 ))
                 let overlapLog = overlap.map { " (overlap: \($0.percent)% on \($0.channelName))" } ?? ""
-                print("[Plex90] COLLECTIONS: '\(collection.title)' -> \(membersLog) [\(category.rawValue)]\(matched.map { " (matches \($0.label))" } ?? "")\(overlapLog)")
+                print("[Plex90] COLLECTIONS: '\(collection.title)' -> \(membersLog) [\(category.rawValue)]\(matched.map { " (matches \($0))" } ?? "")\(overlapLog)")
             }
         }
 

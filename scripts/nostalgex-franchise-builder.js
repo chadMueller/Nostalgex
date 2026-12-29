@@ -581,7 +581,7 @@
 
   /**
    * The stock channel a server collection maps to: the lowest stock channel id that
-   * 2+ members reach through a dictionary collection id, or null. Mirrors
+   * 2+ members (and 60 percent of its films) reach through a dictionary collection id, or null. Mirrors
    * `FranchiseChannelBuilder.stockChannel(forCollectionItems:)`.
    */
   function stockChannelForCollectionItems(opts) {
@@ -599,7 +599,10 @@
       if (!def || def.stockChannelID === null || !available.has(def.stockChannelID)) continue;
       hits.set(def.stockChannelID, (hits.get(def.stockChannelID) || 0) + 1);
     }
-    const qualifying = Array.from(hits).filter(([, n]) => n >= 2).map(([id]) => id);
+    // Films only (enrichment is a film's), and the members that reach a channel must be 2+ and 60 percent of them:
+    // a big mixed list holding two Star Wars films is the viewer's own and stays under MY COLLECTIONS.
+    const films = items.filter((it) => it && (!it.type || it.type === 'movie')).length;
+    const qualifying = Array.from(hits).filter(([, n]) => n >= 2 && n * 5 >= films * 3).map(([id]) => id);
     return qualifying.length ? Math.min(...qualifying) : null;
   }
 

@@ -33,14 +33,23 @@ enum CollectionClassifier {
         //    list that happens to hold two films of one series still lands in Custom.
         if isGeneratedListCollection(lower) { return .custom }
 
-        // 0.5 Enriched truth: if 2+ of the collection's items share a non-nil TMDB
-        //    franchiseID (belongs_to_collection), it is a real franchise collection no
-        //    matter how the name reads. This replaces the string guesswork below whenever
-        //    the library is enriched; the heuristics remain the fallback for items that
-        //    have no enrichment yet.
+        // 0.5 Enriched truth: when 2+ of the collection's films share a non-nil TMDB
+        //    franchiseID (belongs_to_collection) AND those films are most of the
+        //    collection (`isMost`), it is a real franchise collection no matter how the name
+        //    reads. Two films of one series inside a big mixed list ("4K", a decade, a
+        //    studio) are not: Chad, 2026-12-28, "my collections - anything that isn't a
+        //    franchise should appear here - correct? and franchises should only be
+        //    franchises". The heuristics remain the fallback for un-enriched items.
         if let enrichmentFor, sharesFranchiseID(items, enrichmentFor: enrichmentFor) {
             return .franchises
         }
+
+        // 0.6 A holiday list ("Christmas", "Halloween Movies", "Holiday Classics"): its
+        //    films share the holiday's word, which reads like a franchise to the rules
+        //    below, but it is the viewer's own set. Only when the name is nothing but
+        //    holiday and filler words; a real franchise named for a holiday with enriched
+        //    films was already caught at 0.5.
+        if isHolidayList(lower) { return .custom }
 
         // 1. Known franchise names (catches tricky ones like James Bond)
         if isKnownFranchise(lower) { return .franchises }
@@ -51,10 +60,10 @@ enum CollectionClassifier {
         // 3. Repeating name detection -- if 3+ items share a common title word/phrase, it's a franchise
         if items.count >= 3 && hasRepeatingNames(items) { return .franchises }
 
-        // 4. The collection's own name in 2+ of its titles. Catches franchises that read
-        //    like a person ("John Wick", "Hunger Games") when a sequel drops the name
-        //    ("Parabellum", "Catching Fire") and step 3 misses. A person's name almost
-        //    never appears in their films' titles more than once.
+        // 4. The collection's own name in most of its titles (2+ and `isMost`). Catches
+        //    franchises that read like a person ("John Wick", "Hunger Games") when a
+        //    sequel drops the name ("Parabellum", "Catching Fire") and step 3 misses. A
+        //    person's name almost never appears in their films' titles more than once.
         if nameAppearsInTitles(lower, items: items) { return .franchises }
 
         // 5. Everything else, actor and director sets included. NOTABLE STARS used to
@@ -63,24 +72,69 @@ enum CollectionClassifier {
         return .custom
     }
 
-    /// True when 2+ items share the same non-nil TMDB franchiseID. Two films from one
-    /// TMDB collection is a strong franchise signal; actor/director sets (Tom Hanks,
-    /// Christopher Nolan) hold films from many different collections, so they never trip
-    /// this. One film alone is not enough — a collection of one is not a franchise.
+    /// The share a franchise signal has to cover: `count` of `total` is at least 2 and at
+    /// least 60 percent (count * 5 >= total * 3, whole numbers, so every port agrees). The
+    /// 60 matches the other overlap checks (the fold's "already on CH N"). Used by the
+    /// enriched test, the name-in-titles test and the stock fold
+    /// (`FranchiseChannelBuilder.stockChannel(forCollectionItems:)`).
+    static func isMost(_ count: Int, of total: Int) -> Bool {
+        count >= 2 && total > 0 && count * 5 >= total * 3
+    }
+
+    /// True when the most common non-nil TMDB franchiseID among the films is `isMost` of
+    /// them. Actor/director sets (Tom Hanks, Christopher Nolan) hold films from many
+    /// different collections, so they never trip this, and neither does a big mixed list
+    /// with two films of one series. One film alone is never enough.
     private static func sharesFranchiseID(_ items: [PlexMediaItem],
                                           enrichmentFor: (PlexMediaItem) -> MediaEnrichment?) -> Bool {
         var counts: [Int: Int] = [:]
         for item in items {
             guard let fid = enrichmentFor(item)?.franchiseID else { continue }
             counts[fid, default: 0] += 1
-            if counts[fid]! >= 2 { return true }
         }
-        return false
+        return isMost(counts.values.max() ?? 0, of: items.count)
     }
 
     private static func nameAppearsInTitles(_ lowerName: String, items: [PlexMediaItem]) -> Bool {
         guard lowerName.count >= 3 else { return false }
-        return items.filter { $0.title.lowercased().contains(lowerName) }.count >= 2
+        return isMost(items.filter { $0.title.lowercased().contains(lowerName) }.count, of: items.count)
+    }
+
+    // MARK: - Holiday lists
+
+    /// The occasions a viewer gathers films for, as whole words of the cleaned, lowercased
+    /// collection name ("valentine's" arrives as "valentine"). "New year" and "new years"
+    /// are matched as phrases in `isHolidayList`.
+    static let holidayWords: Set<String> = [
+        "christmas", "xmas", "x-mas", "holiday", "holidays", "halloween", "thanksgiving",
+        "easter", "valentine", "valentines", "hanukkah", "chanukah", "kwanzaa"
+    ]
+
+    /// Words a holiday list's name may carry besides the holiday ("Christmas Movies",
+    /// "Holiday Classics", "Family Christmas Favorites").
+    private static let holidayFiller: Set<String> = [
+        "the", "a", "an", "and", "&", "of", "my", "our", "family", "kids", "movies", "movie",
+        "films", "film", "classics", "classic", "favorites", "favourites", "specials", "special", "season",
+        "day", "eve"
+    ]
+
+    /// True when the name holds a holiday word and nothing else but filler and numbers
+    /// ("Christmas", "Christmas 2024", "Halloween Movies"). "A Christmas Story" or "The
+    /// Santa Clause" carry other words, so they are not holiday lists by name.
+    static func isHolidayList(_ lowerName: String) -> Bool {
+        var name = " " + lowerName + " "
+        var sawHoliday = false
+        for phrase in ["new years", "new year"] where name.contains(" \(phrase) ") {
+            name = name.replacingOccurrences(of: " \(phrase) ", with: " ")
+            sawHoliday = true
+        }
+        let words = name.split(whereSeparator: { $0 == " " || $0 == "," || $0 == ":" }).map(String.init)
+        for word in words {
+            if holidayWords.contains(word) { sawHoliday = true; continue }
+            if holidayFiller.contains(word) || word.allSatisfy(\.isNumber) { continue }
+            return false
+        }
+        return sawHoliday
     }
 
     // MARK: - Generated / list collections
@@ -120,6 +174,9 @@ enum CollectionClassifier {
         "fantastic four", "blade",
         "hellboy", "spawn", "the crow",
         "teenage mutant ninja turtles", "tmnt",
+        // MCU films scatter across dozens of small TMDB collections, so the enriched share
+        // test (0.5) never sees a majority in a "Marvel" collection (2026-12-28).
+        "marvel", "mcu",
 
         // Spy / Action (different titles per film)
         "james bond", "007",

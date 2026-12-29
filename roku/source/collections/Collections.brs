@@ -287,6 +287,17 @@ function NxCollectionsMatchStatic(title as Dynamic, staticChannels as Object) as
     return invalid
 end function
 
+' True when every member is a music video. The stock channels are films and
+' shows, so a name match means nothing for one (isMusicVideoSet upstream).
+function NxCollectionsIsMusicVideoSet(items as Object) as Boolean
+    if items = invalid or items.Count() = 0 then return false
+    for each it in items
+        if it = invalid then return false
+        if NxToStr(it.librarySource) <> "musicVideo" then return false
+    end for
+    return true
+end function
+
 ' Math.round((count / total) * 100), in Doubles as JS has it: 23 of 40 is
 ' 57.49999999999999 there, so 57. Int() of a Double is exact here.
 function NxCollectionsPercent(count as Integer, total as Integer) as Integer
@@ -505,11 +516,13 @@ function NxCollectionsBuildCandidates(raw as Object, indexByServer as Object, ct
                 id: NxToStr(c.id), title: NxFranchiseUpper(title), serverTitle: title,
                 movieCount: counts.movies, showCount: counts.shows, episodeCount: counts.episodes,
                 items: items, enabled: enabledKeys.DoesExist(NxToStr(c.id)),
-                matchedChannel: NxCollectionsMatchStatic(c.title, staticChannels),
+                matchedChannel: invalid,
                 ' One entry per show, so a long show does not outweigh the rest.
                 contentOverlap: NxCollectionsContentOverlap(NxCollectionsRepresentatives(items), ctx.manifest, channelsByID),
                 foldedInto: invalid
             }
+            ' A set of music videos is not a copy of a film channel: "80's" is not 80S SITCOMS.
+            if not NxCollectionsIsMusicVideoSet(items) then candidate.matchedChannel = NxCollectionsMatchStatic(c.title, staticChannels)
             candidate.foldedInto = NxCollectionFold(candidate, targets, defs)
             ' Stable insertion by title, code-point order.
             i = out.Count()

@@ -302,8 +302,10 @@ enum FranchiseChannelBuilder {
     /// The stock channel a Plex/Jellyfin server collection maps to, if any, decided by
     /// the TMDB franchiseIDs of its member items. Lets the scan path fold a server
     /// collection into a stock channel instead of showing it twice. Returns the stock
-    /// channel id when 2+ members share a dictionary-mapped franchiseID (the lowest
-    /// such channel if several qualify).
+    /// channel id when the members whose franchiseID the dictionary maps to it are 2+ AND
+    /// most of the collection's films (`CollectionClassifier.isMost`, 60 percent): a big
+    /// mixed list holding two Star Wars films is the viewer's own and stays under MY
+    /// COLLECTIONS (Chad, 2026-12-28). The lowest such channel if several qualify.
     static func stockChannel(
         forCollectionItems items: [PlexMediaItem],
         enrichmentFor: (PlexMediaItem) -> MediaEnrichment?,
@@ -326,9 +328,12 @@ enum FranchiseChannelBuilder {
                   availableStockChannelIDs.contains(stockID) else { continue }
             stockHits[stockID, default: 0] += 1
         }
-        // Lowest qualifying channel, so a mixed collection always answers the same way
-        // (dictionary order is not stable; the web port picks the same one).
-        return stockHits.filter { $0.value >= 2 }.keys.min()
+        // Films only: enrichment is a film's, and a collection's shows are checked by
+        // `FranchiseCollectionFold.carriesEveryShow`.
+        let films = items.filter { $0.type == .movie }.count
+        // Lowest qualifying channel, so the answer never depends on dictionary order (the
+        // web port picks the same one).
+        return stockHits.filter { CollectionClassifier.isMost($0.value, of: films) }.keys.min()
     }
 
     // MARK: - Helpers

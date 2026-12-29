@@ -50,8 +50,13 @@ function NxCollectionClassify(title as Dynamic, items as Object) as String
     '    the franchise id so a popular list holding two films of one series
     '    still lands in OTHER COLLECTIONS.
     if NxClassifyIsGeneratedList(lower) then return "custom"
-    ' 0.5 Two or more films sharing a TMDB collection.
+    ' 0.5 Two or more films sharing a TMDB collection that are most of the
+    '    collection's films (NxClassifyIsMost), so two films of one series in a
+    '    big mixed list ("4K", a decade, a studio) don't make it a franchise.
     if NxClassifySharesFranchiseID(items) then return "franchises"
+    ' 0.6 A holiday list: the name is only holiday and filler words. After 0.5,
+    '    so a real franchise named for a holiday with enriched films stays one.
+    if NxClassifyIsHolidayList(lower) then return "custom"
     ' 1. Known franchise names.
     for each name in NxClassifyKnownFranchises()
         if Instr(1, lower, name) > 0 then return "franchises"
@@ -62,7 +67,7 @@ function NxCollectionClassify(title as Dynamic, items as Object) as String
     end for
     ' 3. A word or a title prefix shared by 3 or more titles.
     if items.Count() >= 3 and NxClassifyHasRepeatingNames(items) then return "franchises"
-    ' 4. The collection's own name in 2 or more of its titles.
+    ' 4. The collection's own name in most of its titles (2 or more, NxClassifyIsMost).
     if NxClassifyNameInTitles(lower, items) then return "franchises"
     ' 5. Everything else, actor and director sets included.
     return "custom"
@@ -98,19 +103,92 @@ function NxClassifyIsGeneratedList(lower as String) as Boolean
     return false
 end function
 
-' Two or more items with the same TMDB collection id.
+' The share a franchise signal has to cover: count of total is at least 2 and
+' at least 60 percent (count * 5 >= total * 3, whole numbers). Upstream's
+' CollectionClassifier.isMost; the shared-id test, the name-in-titles test and
+' the stock fold (NxFranchiseCollectionStockChannel) all use it.
+function NxClassifyIsMost(count as Integer, total as Integer) as Boolean
+    return count >= 2 and total > 0 and count * 5 >= total * 3
+end function
+
+' The most common TMDB collection id among the films is most of them.
 function NxClassifySharesFranchiseID(items as Object) as Boolean
     counts = {}
+    best = 0
     for each it in items
         fid = NxFranchiseEnrichment(it).fid
         if fid <> invalid then
             k = fid.ToStr()
             if counts[k] = invalid then counts[k] = 0
             counts[k] = counts[k] + 1
-            if counts[k] >= 2 then return true
+            if counts[k] > best then best = counts[k]
         end if
     end for
+    return NxClassifyIsMost(best, items.Count())
+end function
+
+' The occasions a viewer gathers films for, as whole words of the cleaned,
+' lowercased collection name ("valentine's" arrives as "valentine"). "New year"
+' and "new years" are matched as phrases in NxClassifyIsHolidayList.
+function NxClassifyHolidayWords() as Object
+    return ["christmas", "xmas", "x-mas", "holiday", "holidays", "halloween", "thanksgiving", "easter", "valentine", "valentines", "hanukkah", "chanukah", "kwanzaa"]
+end function
+
+' Words a holiday list's name may carry besides the holiday.
+function NxClassifyHolidayFiller() as Object
+    return ["the", "a", "an", "and", "&", "of", "my", "our", "family", "kids", "movies", "movie", "films", "film", "classics", "classic", "favorites", "favourites", "specials", "special", "season", "day", "eve"]
+end function
+
+function NxClassifyInList(list as Object, word as String) as Boolean
+    for each w in list
+        if w = word then return true
+    end for
     return false
+end function
+
+' True when the name holds a holiday word and nothing else but filler and
+' numbers ("Christmas", "Christmas 2024", "Halloween Movies"). "A Christmas
+' Story" and "The Santa Clause" carry other words, so they are not.
+function NxClassifyIsHolidayList(lowerName as String) as Boolean
+    name = " " + lowerName + " "
+    sawHoliday = false
+    for each phrase in ["new years", "new year"]
+        if Instr(1, name, " " + phrase + " ") > 0 then
+            name = NxClassifyReplace(name, " " + phrase + " ", " ")
+            sawHoliday = true
+        end if
+    end for
+    holidays = NxClassifyHolidayWords()
+    filler = NxClassifyHolidayFiller()
+    word = ""
+    n = name.Len()
+    for i = 1 to n + 1
+        ch = " "
+        if i <= n then ch = Mid(name, i, 1)
+        if ch = " " or ch = "," or ch = ":" then
+            if word <> "" then
+                if NxClassifyInList(holidays, word) then
+                    sawHoliday = true
+                else if NxClassifyInList(filler, word) or NxClassifyAllDigits(word) then
+                    ' filler
+                else
+                    return false
+                end if
+                word = ""
+            end if
+        else
+            word = word + ch
+        end if
+    end for
+    return sawHoliday
+end function
+
+function NxClassifyAllDigits(w as String) as Boolean
+    for i = 1 to w.Len()
+        c = Asc(Mid(w, i, 1))
+        if c < 48 or c > 57 then return false
+    end for
+    return w.Len() > 0
 end function
 
 function NxClassifyKnownFranchises() as Object
@@ -124,6 +202,7 @@ function NxClassifyKnownFranchises() as Object
         "fantastic four", "blade",
         "hellboy", "spawn", "the crow",
         "teenage mutant ninja turtles", "tmnt",
+        "marvel", "mcu",
         "james bond", "007",
         "jack ryan", "jack reacher",
         "the equalizer",
@@ -242,12 +321,12 @@ function NxClassifyIsTrimmable(ch as String) as Boolean
     return NxClassifyIsPunct(ch)
 end function
 
-' nameAppearsInTitles: a name of 3+ characters inside 2 or more titles.
+' nameAppearsInTitles: a name of 3+ characters inside most of the titles (2 or more, NxClassifyIsMost).
 function NxClassifyNameInTitles(lowerName as String, items as Object) as Boolean
     if lowerName.Len() < 3 then return false
     hits = 0
     for each it in items
         if Instr(1, NxFranchiseLower(NxToStr(it.title)), lowerName) > 0 then hits = hits + 1
     end for
-    return hits >= 2
+    return NxClassifyIsMost(hits, items.Count())
 end function

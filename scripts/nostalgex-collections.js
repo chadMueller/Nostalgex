@@ -321,6 +321,9 @@
     'fantastic four', 'blade',
     'hellboy', 'spawn', 'the crow',
     'teenage mutant ninja turtles', 'tmnt',
+    // MCU films scatter across dozens of small TMDB collections, so the enriched share test never sees a
+    // majority in a "Marvel" collection.
+    'marvel', 'mcu',
     'james bond', '007',
     'jack ryan', 'jack reacher',
     'the equalizer',
@@ -366,23 +369,70 @@
     return GENERATED_SOURCES.some((s) => lower.includes(s)) || GENERATED_PHRASES.some((p) => lower.includes(p));
   }
 
-  /** True when 2+ items share the same TMDB collection id. One film alone is not a series. */
+  /**
+   * The share a franchise signal has to cover: `count` of `total` is at least 2 and at least 60 percent
+   * (count * 5 >= total * 3, whole numbers, so every port agrees). Mirrors `CollectionClassifier.isMost`.
+   * Used by the enriched test, the name-in-titles test and the stock fold.
+   */
+  function isMost(count, total) {
+    return count >= 2 && total > 0 && count * 5 >= total * 3;
+  }
+
+  /**
+   * True when the most common TMDB collection id among the films is `isMost` of them. Two films of one
+   * series inside a big mixed list ("4K", a decade, a studio) are not a franchise; one film alone never is.
+   */
   function sharesFranchiseID(items, enrichmentFor) {
     const counts = new Map();
+    let top = 0;
     for (const item of items) {
       const fid = franchiseIDOf(enrichmentFor, item);
       if (fid === null) continue;
       const n = (counts.get(fid) || 0) + 1;
       counts.set(fid, n);
-      if (n >= 2) return true;
+      if (n > top) top = n;
     }
-    return false;
+    return isMost(top, items.length);
   }
 
-  /** The collection's own name in 2+ of its titles ("John Wick" when a sequel is "Parabellum"). */
+  /** The collection's own name in most of its titles ("John Wick" when a sequel is "Parabellum"): 2+ and `isMost`. */
   function nameAppearsInTitles(lowerName, items) {
     if (graphemes(lowerName).length < 3) return false;
-    return items.filter((it) => String(it.title || '').toLowerCase().includes(lowerName)).length >= 2;
+    return isMost(items.filter((it) => String(it.title || '').toLowerCase().includes(lowerName)).length, items.length);
+  }
+
+  // The occasions a viewer gathers films for: whole words of the cleaned, lowercased collection name
+  // ("valentine's" arrives as "valentine"). "New year" and "new years" are matched as phrases.
+  const HOLIDAY_WORDS = new Set([
+    'christmas', 'xmas', 'x-mas', 'holiday', 'holidays', 'halloween', 'thanksgiving',
+    'easter', 'valentine', 'valentines', 'hanukkah', 'chanukah', 'kwanzaa',
+  ]);
+  // Words a holiday list's name may carry besides the holiday ("Christmas Movies", "Holiday Classics").
+  const HOLIDAY_FILLER = new Set([
+    'the', 'a', 'an', 'and', '&', 'of', 'my', 'our', 'family', 'kids', 'movies', 'movie',
+    'films', 'film', 'classics', 'classic', 'favorites', 'favourites', 'specials', 'special', 'season',
+    'day', 'eve',
+  ]);
+
+  /**
+   * True when the name holds a holiday word and nothing else but filler and numbers ("Christmas",
+   * "Christmas 2024", "Halloween Movies"). "A Christmas Story" or "The Santa Clause" carry other words.
+   * Mirrors `CollectionClassifier.isHolidayList`.
+   */
+  function isHolidayList(lowerName) {
+    let name = ' ' + lowerName + ' ';
+    let sawHoliday = false;
+    for (const phrase of ['new years', 'new year']) {
+      const spaced = ' ' + phrase + ' ';
+      if (name.includes(spaced)) { name = name.split(spaced).join(' '); sawHoliday = true; }
+    }
+    const words = name.split(/[ ,:]+/).filter((w) => w.length);
+    for (const word of words) {
+      if (HOLIDAY_WORDS.has(word)) { sawHoliday = true; continue; }
+      if (HOLIDAY_FILLER.has(word) || /^\p{N}+$/u.test(word)) continue;
+      return false;
+    }
+    return sawHoliday;
   }
 
   /** Swift `String.hasPrefix`: Character by Character, after canonical normalization. */
@@ -436,7 +486,7 @@
    * sequels, OTHER COLLECTIONS ("custom") is actors, directors and the viewer's own sets.
    *
    * `items` are the collection's resolved library items. `enrichmentFor` defaults to
-   * `item.enrichment`; a TMDB `franchiseID` shared by 2+ films is the authoritative
+   * `item.enrichment`; a TMDB `franchiseID` shared by most of the films (2+, 60 percent) is the authoritative
    * signal, the title rules below it are the fallback for films with no enrichment yet.
    */
   function classify(title, items, enrichmentFor) {
@@ -463,15 +513,18 @@
     // 0. Service-generated lists ("IMDb Popular"), before the franchise id so a popular
     //    list that holds two films of one series still lands in OTHER COLLECTIONS.
     if (isGeneratedListCollection(lower)) return 'custom';
-    // 0.5 Two or more films sharing a TMDB collection.
+    // 0.5 Two or more films sharing a TMDB collection, and they are most of the collection's films.
     if (sharesFranchiseID(list, lookup)) return 'franchises';
+    // 0.6 A holiday list: only holiday and filler words in the name. A franchise named for a holiday with
+    //     enriched films was caught at 0.5.
+    if (isHolidayList(lower)) return 'custom';
     // 1. Known franchise names.
     if (KNOWN_FRANCHISES.some((name) => lower.includes(name))) return 'franchises';
     // 2. Franchise keywords.
     if (FRANCHISE_KEYWORDS.some((word) => lower.includes(word))) return 'franchises';
     // 3. A word or a title prefix shared by 3 or more titles.
     if (list.length >= 3 && hasRepeatingNames(list)) return 'franchises';
-    // 4. The collection's own name in 2 or more of its titles.
+    // 4. The collection's own name in most of its titles (2+ and `isMost`).
     if (nameAppearsInTitles(lower, list)) return 'franchises';
     // 5. Everything else, actor and director sets included.
     return 'custom';
@@ -639,7 +692,8 @@
         episodeCount: counts.episodes,
         items,
         enabled: enabledKeys.has(c.id),
-        matchedChannel: matchStaticChannel(c.title, staticChannels),
+        // A set of music videos is not a copy of a film channel: "80's" is not "80S SITCOMS".
+        matchedChannel: isMusicVideoSet(items) ? null : matchStaticChannel(c.title, staticChannels),
         // One entry per show, so a long show does not outweigh the rest of the set.
         contentOverlap: contentOverlap(titleRepresentatives(items), ctx.manifest, channelsByID),
         foldedInto: null,
@@ -653,6 +707,11 @@
     }
     out.sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
     return out;
+  }
+
+  /** True when every member is a music video (the stock channels are films and shows, so a name match means nothing). */
+  function isMusicVideoSet(items) {
+    return items.length > 0 && items.every((it) => it && it.librarySource === 'musicVideo');
   }
 
   /** Swift `duplicateWarning`, without the warning glyph. */
@@ -953,6 +1012,8 @@
     CAPACITY,
     MIN_MOVIES,
     classify,
+    isMost,
+    isHolidayList,
     keptInDisplayOrder,
     assignStickyNumbers,
     encodeNumberMap,
