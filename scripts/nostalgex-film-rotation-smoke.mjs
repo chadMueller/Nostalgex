@@ -7,7 +7,9 @@
  *   1. The golden vectors (hash, scramble, slices, orders). `--write` writes the file from the engine.
  *   2. The slices cut the films into L stacks at least a day long, each film in exactly one.
  *   3. Alone on a lineup, a film channel's day opens from today's slice, every day, and no film airs twice in a day.
- *   4. A mixed channel (any episode in the pool) and a channel of one slice are packed as they were.
+ *   4. A mixed channel (any episode in the pool) and a channel of one slice are packed as they were; a mixed channel that shares
+ *      all its films with a film channel airs the same days with both switches on as with both off (the same-day rule is for
+ *      film-only channels).
  *   5. Both switches off is the packing every build before aired (the Apple TV's golden "off" case is held to it too).
  *   6. The same-day rule: two channels with most of their films in common air fewer of the same film in a day, and
  *      the rule never leaves a channel without a programme (the day is still full).
@@ -29,7 +31,12 @@ const check = (label, ok, detail = "") => { if (ok) passed++; else failures.push
 const { M, store } = loadEngine();
 
 // ── 1. The vectors ───────────────────────────────────────────────────────────────────────────────
-const HASH_TEXTS = ["", "40|5001", "7|abc-123", "62|1", "62|2", "62|3", "201|9f1c2e5a7b3d4c6e8f0a1b2c3d4e5f60", "1|a:100", "44|#the long way part", "44|#caf\u00e9 \u00fcber"];
+const HASH_TEXTS = ["", "40|5001", "7|abc-123", "62|1", "62|2", "62|3", "201|9f1c2e5a7b3d4c6e8f0a1b2c3d4e5f60", "1|a:100", "44|#the long way part", "44|#caf\u00e9 \u00fcber",
+  "44|#caf\u00e9\u00a0\u00fcber", "44|#\u03bf\u03b4\u03bf\u03c2", "44|#\u03bf\u03b4\u03bf\u03a3", "44|#\ud83c\udfac clip", "44|#i\u0307stanbul"];
+// Titles and the story (lower-cased, trimmed) and part the sequel mark finds in each, or null: the spec's regex and its Unicode corners.
+const STORY_TITLES = ["The Long Way: Part 2", "The Long Way\u00a0Part 3", "Caf\u00e9 \u00dcber - PART 1", "\u039f\u0394\u039f\u03a3: Part 2", "\u0130stanbul Part 1",
+  "\ud83c\udfac Clip - PT 12", "Film Pt. 7", "Film Pt.7", "Trailing Part 2\u00a0", "Part 1", "  Part 1", "Film Part 100", "Film Part 007", "Film Part\uff12",
+  "Two\nLines Part 2", "Part 1 Part 2", "Film (Part 2)", "Film: Part", "Spacey\ufeff Part 2", "Film,Part 2"];
 const film = (id, minutes, title = `Film ${id}`) => ({ ratingKey: id, title, type: "movie", duration: minutes, addedAt: 0 });
 function pools() {
   const a = [];
@@ -43,6 +50,7 @@ function pools() {
   for (let i = 0; i < 40; i++) d.push(film(`m${i}`, 90 + (i % 6) * 12));
   const sagas = [["The Long Way", 4], ["Café Über", 3], ["Dune Runner", 2], ["Night Shift", 4]];
   sagas.forEach(([name, parts], s) => { for (let p = 1; p <= parts; p++) d.splice(3 + s * 9 + p, 0, film(`saga${s}-${p}`, 100 + p * 7, `${name}: Part ${p}`)); });
+  d.push(film("solo-2", 97, "Solo Quest: Part 2"));   // a lone part: still a story, key text "44|#solo quest"
   return [{ name: "thirty-six films, three slices", channelId: 40, pool: a }, { name: "twelve equal films, one slice", channelId: 41, pool: b }, { name: "sixty films, ids out of order", channelId: 9, pool: c },
     { name: "forty films and four stories in parts", channelId: 44, pool: d }];
 }
@@ -54,15 +62,17 @@ function vectors() {
       "FILM ROTATION (I-158): what every platform must reproduce, bit for bit. Written by scripts/nostalgex-film-rotation-smoke.mjs --write from the web engine",
       "until the Apple TV's code writes it. The algorithm is in the comment above rotationHash in scripts/nostalgex-daily-manifest.js.",
       "hash: text -> hash(text), the 31-bit scramble (splitmix64(hash) >> 33).",
-      "pools: channelId, items as [id, minutes], L (the slices), slices id -> slice, and orders: for each day number, the ids of the pool in library order",
+      "stories: a movie's title -> the story (lower-cased, trimmed) and the part its sequel mark gives, or null, null: the regex and its Unicode corners.",
+      "pools: channelId, items as [id, minutes, title] (in library order; the title is what the sequel mark reads), L (the slices), slices id -> slice, and orders: for each day number, the ids of the pool in library order",
       "after rotateFilms (the pool's own order standing in for the daily shuffle), so only the rotation shows.",
     ],
     hash: HASH_TEXTS.map((t) => [t, M.rotationHashForTest(t), M.rotationScrambleForTest(t)]),
+    stories: STORY_TITLES.map((t) => { const m = M.sequelMarkForTest({ type: "movie", title: t }); return [t, m ? m.base : null, m ? m.ordinal : null]; }),
     pools: pools().map(({ name, channelId, pool }) => {
       const r = M.rotationSlices(pool, channelId);
       const order = {};
       for (const d of DAYS) order[d] = M.rotateFilms(pool, pool, channelId, d).map((i) => i.ratingKey);
-      return { name, channelId, items: pool.map((i) => [i.ratingKey, i.duration]), L: r ? r.L : 1, slices: r ? Object.fromEntries(r.slices) : null, orders: order };
+      return { name, channelId, items: pool.map((i) => [i.ratingKey, i.duration, i.title]), L: r ? r.L : 1, slices: r ? Object.fromEntries(r.slices) : null, orders: order };
     }),
   };
   return out;
@@ -76,6 +86,7 @@ if (process.argv.includes("--write")) {
   const want = JSON.parse(readFileSync(goldenPath, "utf8"));
   const got = JSON.parse(JSON.stringify(vectors()));
   check("hash and scramble vectors", JSON.stringify(got.hash) === JSON.stringify(want.hash));
+  check("sequel marks: the story and part of each title", JSON.stringify(got.stories) === JSON.stringify(want.stories));
   for (let i = 0; i < want.pools.length; i++) {
     check(`slices: ${want.pools[i].name}`, JSON.stringify(got.pools[i].slices) === JSON.stringify(want.pools[i].slices) && got.pools[i].L === want.pools[i].L);
     check(`orders: ${want.pools[i].name}`, JSON.stringify(got.pools[i].orders) === JSON.stringify(want.pools[i].orders));
@@ -133,6 +144,31 @@ function packAlone(pool, channelId, n, sk, opts = {}) {
   const a = packAlone(small.pool, 41, 3, "small-on");
   const b = packAlone(small.pool, 41, 3, "small-off", { rotation: false, sameDay: false });
   check("a channel of one slice is packed as it was", JSON.stringify(a) === JSON.stringify(b));
+}
+
+// A mixed channel that shares every one of its films with a film channel: the film channel is first in the lineup, so the mixed
+// channel packs against its day. With both switches on it airs the days it airs with both off: episodes are not pushed ahead of the
+// films the other channel has on (the same-day rule is for film-only channels, short pools of one slice included). The first day only:
+// from the second on, the film channel itself avoids the films the mixed channel's night run-over has on (it is a film channel, the rule
+// is meant to), and the mixed channel packs against that.
+{
+  const shared = [];
+  for (let i = 0; i < 6; i++) shared.push(film(`sh${i}`, 120));       // 720 minutes: one slice, so the film channel is not rotated
+  const eps = [];
+  for (let e = 0; e < 20; e++) eps.push({ ratingKey: `se${e}`, title: `Show ${e % 4}`, type: "episode", showKey: `s${e % 4}`, duration: 30, addedAt: 0, seTag: `S01E${String(e + 1).padStart(2, "0")}` });
+  const mixed = [...shared, ...eps];
+  const run = (on, sk) => {
+    M.setFilmRotation(on); M.setSameDayRule(on);
+    M.setLineup([{ channel: { id: 50 }, pool: shared }, { channel: { id: 51 }, pool: mixed }]);
+    const days = [];
+    for (let d = 0; d < 1; d++) days.push(M.getManifestBlocks({ id: 51 }, mixed, dayMs(d), sk).map((b) => b.item.ratingKey));
+    return days;
+  };
+  const on = run(true, "mixed-share-on");
+  const off = run(false, "mixed-share-off");
+  check("a mixed channel sharing all its films with a film channel airs the same days with both switches on and off", JSON.stringify(on) === JSON.stringify(off));
+  const filmShare = (days) => days.reduce((n, day) => n + day.filter((k) => k.startsWith("sh")).length, 0) / days.reduce((n, day) => n + day.length, 0);
+  check("that mixed channel still airs films (not only episodes)", filmShare(on) > 0.15, `${(filmShare(on) * 100).toFixed(0)}% of its programmes`);
 }
 
 // ── 5. Switches ──────────────────────────────────────────────────────────────────────────────────
