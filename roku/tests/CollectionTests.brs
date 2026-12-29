@@ -339,6 +339,80 @@ sub NxClClassifierCases(r as Object)
     ' Upstream drops "'s" before its list, so this one misses "child's play".
     NxCheck(r, "classify: Child's Play Collection, as upstream", NxCollectionClassify("Child's Play Collection", []), "custom")
     NxCheck(r, "classify: stop words don't count", NxCollectionClassify("Mixed", NxClFilms(["The One", "The Two", "The Three"])), "custom")
+
+    ' CollectionClassifierTests, "MY COLLECTIONS is everything that isn't a franchise" (2026-12-28).
+    ' testTheShareIsTwoAndSixtyPercent
+    NxCheck(r, "isMost 1 of 1", NxClBool(NxClassifyIsMost(1, 1)), "false")
+    NxCheck(r, "isMost 2 of 2", NxClBool(NxClassifyIsMost(2, 2)), "true")
+    NxCheck(r, "isMost 2 of 3", NxClBool(NxClassifyIsMost(2, 3)), "true")
+    NxCheck(r, "isMost 2 of 4", NxClBool(NxClassifyIsMost(2, 4)), "false")
+    NxCheck(r, "isMost 3 of 5", NxClBool(NxClassifyIsMost(3, 5)), "true")
+    NxCheck(r, "isMost 59 of 100", NxClBool(NxClassifyIsMost(59, 100)), "false")
+    NxCheck(r, "isMost 60 of 100", NxClBool(NxClassifyIsMost(60, 100)), "true")
+    NxCheck(r, "isMost 0 of 0", NxClBool(NxClassifyIsMost(0, 0)), "false")
+    ' testMixedListsWithTwoFilmsOfASeriesAreMine
+    filler = ["Amber", "Basalt", "Cobalt", "Dune", "Ember", "Fjord", "Granite", "Harbor", "Indigo", "Juniper", "Kestrel", "Lagoon"]
+    for each spec in [{ t: "4K Picks", n: 10 }, { t: "1990s", n: 8 }, { t: "Harbor Lights Pictures", n: 4 }]
+        pair = NxClFilms(["Starfall", "Starfall Returns"])
+        for each it in pair
+            it.enrichment = { franchiseID: 70001 }
+        end for
+        films = []
+        films.Append(pair)
+        for i = 0 to spec.n - 1
+            films.Push(NxClFilm(filler[i], filler[i]))
+        end for
+        NxCheck(r, "classify: " + spec.t + " with two films of a series is mine", NxCollectionClassify(spec.t, films), "custom")
+    end for
+    ' testTheNameInTwoTitlesOfABigListIsNotAFranchise
+    drive = NxClFilms(["Midnight Drive", "Midnight Drive Again", "Amber", "Basalt", "Cobalt", "Dune", "Ember", "Fjord"])
+    NxCheck(r, "classify: the name in 2 of 8 titles", NxCollectionClassify("Midnight Drive", drive), "custom")
+    NxCheck(r, "classify: the name in 2 of 3 titles", NxCollectionClassify("Midnight Drive", NxClFilms(["Midnight Drive", "Midnight Drive Again", "Amber"])), "franchises")
+    ' testRealFranchisesStayFranchises
+    three = NxClFilms(["Alpha", "Bravo", "Charlie"])
+    for each it in three
+        it.enrichment = { franchiseID: 80002 }
+    end for
+    NxCheck(r, "classify: Moon Harbor, three of three", NxCollectionClassify("Moon Harbor", three), "franchises")
+    patrol = NxClFilms(["Night Patrol 1", "Night Patrol 2", "Night Patrol 3", "Night Patrol 4", "Desert Run"])
+    for i = 0 to 3
+        patrol[i].enrichment = { franchiseID: 80001 }
+    end for
+    NxCheck(r, "classify: Night Patrol, four of five", NxCollectionClassify("Night Patrol Collection", patrol), "franchises")
+    saga = NxClFilms(["Wizard Year 1", "Wizard Year 2", "Wizard Year 3", "Wizard Year 4", "Wizard Year 5", "Wizard Year 6", "Beasts One", "Beasts Two"])
+    for i = 0 to 7
+        saga[i].enrichment = { franchiseID: 80003 }
+        if i >= 6 then saga[i].enrichment = { franchiseID: 80004 }
+    end for
+    NxCheck(r, "classify: Wizard Years, six of eight", NxCollectionClassify("Wizard Years", saga), "franchises")
+    small = NxClFilms(["Delta", "Echo", "Foxtrot"])
+    small[0].enrichment = { franchiseID: 80005 }
+    small[1].enrichment = { franchiseID: 80005 }
+    NxCheck(r, "classify: Signal Corps, two of three", NxCollectionClassify("Signal Corps", small), "franchises")
+    ' testHolidayListsAreMine
+    xmas = NxClFilms(["A Christmas Story", "Christmas Vacation", "The Christmas Chronicles", "Elf", "Christmas With the Kranks", "Home Alone"])
+    NxCheck(r, "classify: Christmas", NxCollectionClassify("Christmas", xmas), "custom")
+    NxCheck(r, "classify: Christmas Movies", NxCollectionClassify("Christmas Movies", xmas), "custom")
+    NxCheck(r, "classify: Holiday Classics 2024", NxCollectionClassify("Holiday Classics 2024", xmas), "custom")
+    NxCheck(r, "holiday list: halloween", NxClBool(NxClassifyIsHolidayList("halloween")), "true")
+    NxCheck(r, "holiday list: new year eve", NxClBool(NxClassifyIsHolidayList("new year eve")), "true")
+    NxCheck(r, "holiday list: valentine day movies", NxClBool(NxClassifyIsHolidayList("valentine day movies")), "true")
+    NxCheck(r, "holiday list: a christmas story", NxClBool(NxClassifyIsHolidayList("a christmas story")), "false")
+    NxCheck(r, "holiday list: the santa clause", NxClBool(NxClassifyIsHolidayList("the santa clause")), "false")
+    NxCheck(r, "holiday list: movies", NxClBool(NxClassifyIsHolidayList("movies")), "false")
+    ' testFranchisesNamedForAHolidayStay
+    slasher = NxClFilms(["Halloween", "Halloween II", "Halloween Kills"])
+    for each it in slasher
+        it.enrichment = { franchiseID: 91361 }
+    end for
+    NxCheck(r, "classify: Halloween Collection, enriched", NxCollectionClassify("Halloween Collection", slasher), "franchises")
+    NxCheck(r, "classify: The Santa Clause", NxCollectionClassify("The Santa Clause", NxClFilms(["The Santa Clause", "The Santa Clause 2", "The Santa Clause 3"])), "franchises")
+    ' testAMarvelCollectionIsAFranchise
+    mcu = NxClFilms(["Iron Man", "Thor", "Captain America: The First Avenger", "Black Widow"])
+    mcu[0].enrichment = { franchiseID: 131292 }
+    mcu[1].enrichment = { franchiseID: 131296 }
+    mcu[2].enrichment = { franchiseID: 131295 }
+    NxCheck(r, "classify: Marvel names the franchise", NxCollectionClassify("Marvel", mcu), "franchises")
 end sub
 
 ' One film per title, keyed by its title.

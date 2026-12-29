@@ -205,7 +205,11 @@ object Collections {
 
     fun channelLabel(ch: StockChannel) = "CH ${ch.number ?: ch.id} ${ch.name}"
 
-    /** Name-similarity match against the stock lineup (Swift `staticChannelLookup`). */
+    /** True when every member is a music video: the stock channels are films and shows, so a name match means nothing. */
+    fun isMusicVideoSet(items: List<MediaItem>): Boolean =
+        items.isNotEmpty() && items.all { it.librarySource == "musicVideo" }
+
+    /** Name-similarity match against the stock lineup (Swift `CollectionStockMatch`). */
     fun matchStaticChannel(title: String?, staticChannels: List<StockChannel>): String? {
         val clean = cleanTitle(title)
         if (clean.isEmpty()) return null
@@ -446,7 +450,8 @@ object Collections {
                 episodeCount = counts.episodes,
                 items = items,
                 enabled = c.id in ctx.enabledKeys,
-                matchedChannel = matchStaticChannel(c.title, ctx.staticChannels),
+                // A set of music videos is not a copy of a film channel: "80's" is not 80S SITCOMS.
+                matchedChannel = if (isMusicVideoSet(items)) null else matchStaticChannel(c.title, ctx.staticChannels),
                 // One entry per show, so a long show does not outweigh the rest of the set.
                 contentOverlap = contentOverlap(titleRepresentatives(items), ctx.manifest, channelsByID),
                 foldedInto = null,

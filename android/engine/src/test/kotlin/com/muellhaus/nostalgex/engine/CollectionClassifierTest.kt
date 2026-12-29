@@ -165,7 +165,7 @@ class CollectionClassifierTest {
             val got = CollectionClassifier.classify(c["title"]!!.jsonPrimitive.content, items)
             assertEquals(c["name"]!!.jsonPrimitive.content, c["expected"]!!.jsonPrimitive.content, got.wire)
         }
-        assertEquals(65, cases.size)
+        assertEquals(74, cases.size)
     }
 
     @Test fun blockGoldenVectors() {

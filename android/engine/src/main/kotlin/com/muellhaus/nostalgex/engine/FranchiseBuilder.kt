@@ -605,8 +605,8 @@ object FranchiseBuilder {
         )
 
     /**
-     * The stock channel a server collection maps to: the lowest stock channel id that 2+
-     * members reach through a dictionary collection id, or null. Mirrors
+     * The stock channel a server collection maps to: the lowest stock channel id that 2+ members, and most
+     * of the collection's films, reach through a dictionary collection id, or null. Mirrors
      * `FranchiseChannelBuilder.stockChannel(forCollectionItems:)`.
      */
     fun stockChannelForCollectionItems(
@@ -624,6 +624,10 @@ object FranchiseBuilder {
             if (stock !in available) continue
             hits[stock] = (hits[stock] ?: 0) + 1
         }
-        return hits.filter { it.value >= 2 }.keys.minOrNull()
+        // Films only: enrichment is a film's. The members whose id the dictionary maps to a stock channel must be
+        // 2+ and most of the collection's films (CollectionClassifier.isMost): a big mixed list holding two Star
+        // Wars films is the viewer's own and stays under MY COLLECTIONS.
+        val films = items.count { it.type == "movie" }
+        return hits.filter { CollectionClassifier.isMost(it.value, films) }.keys.minOrNull()
     }
 }

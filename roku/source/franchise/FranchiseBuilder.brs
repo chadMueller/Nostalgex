@@ -1081,13 +1081,18 @@ function NxFranchiseGrouping(name as String, placement as Object, b as Object, i
 end function
 
 ' The stock channel a server collection maps to: the lowest stock channel that
-' two or more members reach through a dictionary collection id, or invalid.
-' Upstream's stockChannelForCollectionItems.
+' members reach through a dictionary collection id, when they are 2 or more and
+' most of the collection's films (NxClassifyIsMost, 60 percent), or invalid. A
+' big mixed list holding two Star Wars films stays the viewer's own. Films
+' only: enrichment is a film's. Upstream's stockChannelForCollectionItems.
 function NxFranchiseCollectionStockChannel(items as Object, defs as Object, availableStockChannelIDs as Dynamic) as Dynamic
     available = NxFranchiseIntSet(availableStockChannelIDs)
     byCollectionID = NxFranchiseCollectionMap(defs)
     hits = {}
+    films = 0
     for each item in NxList(items)
+        ' A film is typed "movie", or carries no type (the golden files' items).
+        if item.type = invalid or item.type = "movie" then films = films + 1
         fid = NxFranchiseEnrichment(item).fid
         if fid <> invalid then
             def = byCollectionID[fid.ToStr()]
@@ -1107,7 +1112,7 @@ function NxFranchiseCollectionStockChannel(items as Object, defs as Object, avai
     best = invalid
     for each k in hits
         h = hits[k]
-        if h.count >= 2 then
+        if NxClassifyIsMost(h.count, films) then
             if best = invalid then
                 best = h.id
             else if h.id < best then

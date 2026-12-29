@@ -3,6 +3,26 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-28 (all platforms: MY COLLECTIONS holds everything that isn't a franchise)
+
+**Shipped.** Nowhere yet. Branch `collections/rule-all-platforms`: the Apple TV rule and its ports to the web tuner and Docker, Roku and Android, as one change.
+
+**Why.** Chad: "my collections - anything that isn't a franchise should appear here - correct? and franchises should only be franchises". Two films of one series made a whole server collection a franchise, and two films of a stock franchise folded the whole collection into that channel and hid it. A big mixed list (4K, a decade, a studio) vanished or sat under FRANCHISES, and a Christmas list read as a franchise because its films share the word.
+
+**Changed, the same on every platform.**
+- The three franchise tests (films sharing a TMDB franchise id, the collection's own name in its titles, the fold into a stock franchise channel) each need 2 or more films that are also at least 60 percent of the collection's films: count * 5 >= total * 3, whole numbers, films only.
+- A holiday list (the name is only holiday and filler words: "Christmas", "Holiday Classics 2024") is MY COLLECTIONS, checked after the enriched test, so a franchise named for a holiday whose films share a TMDB id stays one.
+- "marvel" and "mcu" join the known franchise names: MCU films scatter across many small TMDB collections, so no one id is a majority.
+- Switches were already saved by collection id, so a collection switched on before stays on when it changes group (it moves to CH 400) and a new row starts off.
+- Files: Apple TV `CollectionClassifier.swift`, `FranchiseChannelBuilder.swift`; web `scripts/nostalgex-collections.js`, `scripts/nostalgex-franchise-builder.js`; Roku `roku/source/collections/CollectionClassifier.brs`, `roku/source/franchise/FranchiseBuilder.brs`; Android `CollectionClassifier.kt`, `FranchiseBuilder.kt`.
+
+**Also fixed: music videos named for a decade.** A music video collection called "80's" or "90's" warned "Exists: CH 20 80S SITCOMS" (or CH 5 90S SITCOMS), because the name match reads "80's" as the decade 80s. A collection whose members are all music videos never matches a stock channel by name now: the stock channels are films and shows. A film collection with the same name, or one only partly music videos, still matches. Shown failing first on each platform (Apple TV, Roku and Android all named 80S SITCOMS and 90S SITCOMS), then fixed: Apple TV `CollectionStockMatch.swift` (the name match moved out of `AppState+Channels.swift` so it can be tested), web `isMusicVideoSet` in `scripts/nostalgex-collections.js`, Roku `NxCollectionsIsMusicVideoSet` in `Collections.brs`, Android `Collections.isMusicVideoSet`. The case is in the collection vectors the web engine writes (`roku/tests/gen-collections.mjs`), which Roku and Android both check, and in `CollectionStockMatchTests.swift` and the web collections smoke.
+
+**Proof.** The shared goldens, written by the Apple TV's code: `scripts/franchise-lineup-golden.json` (nine new classifier cases and a lineup where a switched-on decade list stays on at CH 400) and `scripts/franchise-golden.json` `collectionFolds` (the old two-and-two case now folds nowhere; three new cases). Each platform's own tests cover the edges. Checked on a real library: the mixed lists moved to MY COLLECTIONS and every real franchise stayed.
+
+**Next.** Ship with each platform's next release. Roku: not looked at on the stick.
+
+
 ## 2026-12-26 (web tuner: two Plex servers whose titles share ids each keep their own programmes)
 
 **Why.** A Plex ratingKey is a small number that is only unique on its own server, so two servers in one guide have many titles that share one. The web tuner stored a day's programmes by that number alone. On a channel holding both, every shared number came back as the title of the server read last: the other server's title never aired, and the one that did sat in a slot of the wrong length. With 60 films on each of two servers under the same numbers, 9 of 15 programmes in the next 24 hours had the other film's slot, and only one server's films were on. The Apple TV has the server in the id (`PlexAPIService.compositeID`).

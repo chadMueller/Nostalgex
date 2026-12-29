@@ -260,6 +260,38 @@ const marvel = { id: 101, number: 101, name: "MARVEL", itemPool: [] };
   }
 }
 
+// ── MY COLLECTIONS is everything that is not a franchise (Chad, 2026-12-28) ──
+{
+  const film = (title, fid) => ({ id: title, title, type: "movie", ratingKey: title, enrichment: fid ? { franchiseID: fid } : undefined });
+  const filler = ["Amber", "Basalt", "Cobalt", "Dune", "Ember", "Fjord", "Granite", "Harbor", "Indigo", "Juniper", "Kestrel", "Lagoon"].map((t) => film(t));
+  const pair = [film("Starfall", 70001), film("Starfall Returns", 70001)];
+  check("share: 2 of 2 is most", [C.isMost(2, 2), C.isMost(2, 3), C.isMost(2, 4), C.isMost(1, 1), C.isMost(60, 100), C.isMost(59, 100), C.isMost(0, 0)], [true, true, false, false, true, false, false]);
+  check("a 4K list with two films of one series is MY COLLECTIONS", C.classify("4K Picks", [...pair, ...filler.slice(0, 10)]), "custom");
+  check("a decade list with two films of one series is MY COLLECTIONS", C.classify("1990s", [...pair, ...filler.slice(0, 8)]), "custom");
+  check("a real franchise stays one", C.classify("Moon Harbor", [film("Alpha", 80002), film("Bravo", 80002), film("Charlie", 80002)]), "franchises");
+  check("a franchise with one odd extra film stays one", C.classify("Night Patrol Collection", [...[1, 2, 3, 4].map((n) => film(`Night Patrol ${n}`, 80001)), film("Desert Run")]), "franchises");
+  const midnight = [film("Midnight Drive"), film("Midnight Drive Again"), ...filler.slice(0, 6)];
+  check("the name in two titles of a big list is MY COLLECTIONS", C.classify("Midnight Drive", midnight), "custom");
+  check("the name in two of three titles is a franchise", C.classify("Midnight Drive", midnight.slice(0, 3)), "franchises");
+  const xmas = [film("A Christmas Story"), film("Christmas Vacation"), film("The Christmas Chronicles"), film("Elf"), film("Christmas With the Kranks"), film("Home Alone")];
+  check("holiday lists are MY COLLECTIONS", ["Christmas", "Christmas Movies", "Holiday Classics 2024"].map((t) => C.classify(t, xmas)), ["custom", "custom", "custom"]);
+  check("holiday name test", [C.isHolidayList("halloween"), C.isHolidayList("new year eve"), C.isHolidayList("valentine day movies"), C.isHolidayList("a christmas story"), C.isHolidayList("the santa clause"), C.isHolidayList("movies")], [true, true, true, false, false, false]);
+  check("a franchise named for a holiday stays one when its films say so", C.classify("Halloween", [film("Halloween", 91361), film("Halloween II", 91361), film("Halloween Kills", 91361)]), "franchises");
+  check("marvel and mcu are known names", [C.classify("Marvel", filler.slice(0, 3)), C.classify("MCU Movies", filler.slice(0, 3))], ["franchises", "franchises"]);
+  // Switches are saved by the collection's id: one switched on before keeps its switch when it changes group; new rows start off.
+  const stocked = new Map();
+  const raw = [{ id: "srv:1", title: "4K Picks", childKeys: [...pair, ...filler.slice(0, 10)].map((i) => i.ratingKey), serverKey: "s" }, { id: "srv:2", title: "Other Set", childKeys: filler.map((i) => i.ratingKey), serverKey: "s" }];
+  const index = new Map([["s", new Map([...pair, ...filler].map((i) => [String(i.ratingKey), i]))]]);
+  const cands = C.buildCandidates(raw, index, { classify: true, enabledKeys: new Set(["srv:1"]) });
+  const mv = [1, 2, 3].map((n) => ({ id: `mv${n}`, title: `Video ${n}`, type: "movie", ratingKey: `mv${n}`, librarySource: "musicVideo" }));
+  const stock80 = [{ id: 423, number: 423, name: "80S SITCOMS" }, { id: 92, number: 92, name: "THE 80S" }];
+  const mvCands = C.buildCandidates([{ id: "srv:80", title: "80's", childKeys: ["mv1", "mv2", "mv3"], serverKey: "s" }], new Map([["s", new Map(mv.map((i) => [i.ratingKey, i]))]]), { staticChannels: stock80 });
+  check("music videos named 80's do not warn that they exist as a film channel", mvCands.map((c) => c.matchedChannel), [null]);
+  const filmCands = C.buildCandidates([{ id: "srv:81", title: "80's", childKeys: ["Amber", "Basalt", "Cobalt"], serverKey: "s" }], index, { staticChannels: stock80 });
+  check("a film collection named 80's still matches a stock 80s channel", filmCands.map((c) => !!c.matchedChannel), [true]);
+  check("a collection that was on stays on in MY COLLECTIONS, a new one starts off", cands.map((c) => [c.id, c.category, c.enabled]), [["srv:1", "custom", true], ["srv:2", "custom", false]]);
+}
+
 if (failures.length) {
   console.error(`collections smoke: ${failures.length} failed, ${pass} passed`);
   for (const f of failures) console.error("  - " + f);

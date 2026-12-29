@@ -231,6 +231,20 @@ airs in CH 310-399 and an OTHER COLLECTIONS row in CH 400-499 (the blocks
 above). A row already mostly on another channel says so ("N% already on CH X")
 and is dimmed while off.
 
+What makes a collection a franchise (Apple TV, 2026-12-28, ported as is): the
+shared-TMDB-id, own-name-in-titles and stock-franchise fold tests each need 2
+or more films that are also at least 60 percent of the collection's films
+(`NxClassifyIsMost`: count * 5 >= total * 3). Two films of one series in a big
+mixed list ("4K", a decade, a studio) leave it under MY COLLECTIONS and no
+longer fold it away. A holiday list (the name is only holiday and filler words,
+`NxClassifyIsHolidayList`) is MY COLLECTIONS, checked after the enriched test.
+"marvel" and "mcu" are known names. Switches are saved by collection id, so one
+that is on stays on when the collection changes group, and new rows start off.
+Differences: an item with no type counts as a film in the stock fold (the
+golden files' items carry none), and a name's number words are ASCII digits.
+A collection whose members are all music videos never gets the "Exists: CH N"
+name match (`NxCollectionsIsMusicVideoSet`): "80's" is not 80S SITCOMS.
+
 Settings lists them as the Apple TV's 1.0.29 CHANNELS & BUNDLES does (N-028),
 as one list under that tab until its link rows and pages are ported (#188's
 second PR; the rail itself is [below](#settings-as-a-rail-and-a-pane)). The

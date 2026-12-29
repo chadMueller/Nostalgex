@@ -486,6 +486,265 @@
     {"id":"g3","type":"movie","title":"ΑΒΓ ΗΘΙ"}
    ],
    "expected": "franchises"
+  },
+  {
+   "name": "my collections: a big mixed list with two Star Wars films",
+   "title": "4K Picks",
+   "items": [
+    {
+     "id": "a1",
+     "type": "movie",
+     "title": "Star Wars: Episode IV - A New Hope",
+     "enrichment": {"franchiseID":10,"franchiseName":"Star Wars Collection"}
+    },
+    {
+     "id": "a2",
+     "type": "movie",
+     "title": "Star Wars: Episode V - The Empire Strikes Back",
+     "enrichment": {"franchiseID":10,"franchiseName":"Star Wars Collection"}
+    },
+    {"id":"a-0","type":"movie","title":"Amber"},
+    {"id":"a-1","type":"movie","title":"Basalt"},
+    {"id":"a-2","type":"movie","title":"Cobalt"},
+    {"id":"a-3","type":"movie","title":"Dune"},
+    {"id":"a-4","type":"movie","title":"Ember"},
+    {"id":"a-5","type":"movie","title":"Fjord"},
+    {"id":"a-6","type":"movie","title":"Granite"},
+    {"id":"a-7","type":"movie","title":"Harbor"},
+    {"id":"a-8","type":"movie","title":"Indigo"},
+    {"id":"a-9","type":"movie","title":"Juniper"}
+   ],
+   "expected": "custom"
+  },
+  {
+   "name": "my collections: a decade list",
+   "title": "1990s",
+   "items": [
+    {
+     "id": "b1",
+     "type": "movie",
+     "title": "Starfall",
+     "enrichment": {"franchiseID":70001,"franchiseName":"Starfall Collection"}
+    },
+    {
+     "id": "b2",
+     "type": "movie",
+     "title": "Starfall Returns",
+     "enrichment": {"franchiseID":70001,"franchiseName":"Starfall Collection"}
+    },
+    {"id":"b-0","type":"movie","title":"Amber"},
+    {"id":"b-1","type":"movie","title":"Basalt"},
+    {"id":"b-2","type":"movie","title":"Cobalt"},
+    {"id":"b-3","type":"movie","title":"Dune"},
+    {"id":"b-4","type":"movie","title":"Ember"},
+    {"id":"b-5","type":"movie","title":"Fjord"},
+    {"id":"b-6","type":"movie","title":"Granite"},
+    {"id":"b-7","type":"movie","title":"Harbor"}
+   ],
+   "expected": "custom"
+  },
+  {
+   "name": "my collections: a studio list",
+   "title": "Harbor Lights Pictures",
+   "items": [
+    {
+     "id": "c1",
+     "type": "movie",
+     "title": "Starfall",
+     "enrichment": {"franchiseID":70001,"franchiseName":"Starfall Collection"}
+    },
+    {
+     "id": "c2",
+     "type": "movie",
+     "title": "Starfall Returns",
+     "enrichment": {"franchiseID":70001,"franchiseName":"Starfall Collection"}
+    },
+    {"id":"c-0","type":"movie","title":"Amber"},
+    {"id":"c-1","type":"movie","title":"Basalt"},
+    {"id":"c-2","type":"movie","title":"Cobalt"},
+    {"id":"c-3","type":"movie","title":"Dune"}
+   ],
+   "expected": "custom"
+  },
+  {
+   "name": "my collections: a holiday list",
+   "title": "Christmas",
+   "items": [
+    {"id":"d1","type":"movie","title":"A Christmas Story"},
+    {"id":"d2","type":"movie","title":"Christmas Vacation"},
+    {
+     "id": "d3",
+     "type": "movie",
+     "title": "The Christmas Chronicles",
+     "enrichment": {"franchiseID":70002,"franchiseName":"The Christmas Chronicles Collection"}
+    },
+    {
+     "id": "d4",
+     "type": "movie",
+     "title": "The Christmas Chronicles: Part Two",
+     "enrichment": {"franchiseID":70002,"franchiseName":"The Christmas Chronicles Collection"}
+    },
+    {"id":"d5","type":"movie","title":"Elf"},
+    {"id":"d6","type":"movie","title":"Christmas With the Kranks"}
+   ],
+   "expected": "custom"
+  },
+  {
+   "name": "franchises: a real franchise with an odd extra film",
+   "title": "Night Patrol Collection",
+   "items": [
+    {
+     "id": "e1",
+     "type": "movie",
+     "title": "Night Patrol",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {
+     "id": "e2",
+     "type": "movie",
+     "title": "Night Patrol 2",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {
+     "id": "e3",
+     "type": "movie",
+     "title": "Night Patrol 3",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {
+     "id": "e4",
+     "type": "movie",
+     "title": "Night Patrol 4",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {"id":"e5","type":"movie","title":"Desert Run"}
+   ],
+   "expected": "franchises"
+  },
+  {
+   "name": "franchises: a 3-film franchise",
+   "title": "Moon Harbor",
+   "items": [
+    {
+     "id": "f1",
+     "type": "movie",
+     "title": "Moon Harbor",
+     "enrichment": {"franchiseID":80002,"franchiseName":"Moon Harbor Collection"}
+    },
+    {
+     "id": "f2",
+     "type": "movie",
+     "title": "Return to Moon Harbor",
+     "enrichment": {"franchiseID":80002,"franchiseName":"Moon Harbor Collection"}
+    },
+    {
+     "id": "f3",
+     "type": "movie",
+     "title": "Moon Harbor Forever",
+     "enrichment": {"franchiseID":80002,"franchiseName":"Moon Harbor Collection"}
+    }
+   ],
+   "expected": "franchises"
+  },
+  {
+   "name": "franchises: a 3-film franchise, one film not enriched yet",
+   "title": "Signal Corps",
+   "items": [
+    {
+     "id": "g1",
+     "type": "movie",
+     "title": "Signal Corps",
+     "enrichment": {"franchiseID":80005,"franchiseName":"Signal Corps Collection"}
+    },
+    {
+     "id": "g2",
+     "type": "movie",
+     "title": "Signal Lost",
+     "enrichment": {"franchiseID":80005,"franchiseName":"Signal Corps Collection"}
+    },
+    {"id":"g3","type":"movie","title":"Final Transmission"}
+   ],
+   "expected": "franchises"
+  },
+  {
+   "name": "franchises: a saga with a spin-off pair",
+   "title": "Wizard Years",
+   "items": [
+    {
+     "id": "h1",
+     "type": "movie",
+     "title": "Wizard Year 1",
+     "enrichment": {"franchiseID":80003,"franchiseName":"Wizard Years Collection"}
+    },
+    {
+     "id": "h2",
+     "type": "movie",
+     "title": "Wizard Year 2",
+     "enrichment": {"franchiseID":80003,"franchiseName":"Wizard Years Collection"}
+    },
+    {
+     "id": "h3",
+     "type": "movie",
+     "title": "Wizard Year 3",
+     "enrichment": {"franchiseID":80003,"franchiseName":"Wizard Years Collection"}
+    },
+    {
+     "id": "h4",
+     "type": "movie",
+     "title": "Wizard Year 4",
+     "enrichment": {"franchiseID":80003,"franchiseName":"Wizard Years Collection"}
+    },
+    {
+     "id": "h5",
+     "type": "movie",
+     "title": "Wizard Year 5",
+     "enrichment": {"franchiseID":80003,"franchiseName":"Wizard Years Collection"}
+    },
+    {
+     "id": "h6",
+     "type": "movie",
+     "title": "Wizard Year 6",
+     "enrichment": {"franchiseID":80003,"franchiseName":"Wizard Years Collection"}
+    },
+    {
+     "id": "h7",
+     "type": "movie",
+     "title": "Beasts One",
+     "enrichment": {"franchiseID":80004,"franchiseName":"Beasts Collection"}
+    },
+    {
+     "id": "h8",
+     "type": "movie",
+     "title": "Beasts Two",
+     "enrichment": {"franchiseID":80004,"franchiseName":"Beasts Collection"}
+    }
+   ],
+   "expected": "franchises"
+  },
+  {
+   "name": "franchises: named for a holiday, enriched",
+   "title": "Halloween Collection",
+   "items": [
+    {
+     "id": "i1",
+     "type": "movie",
+     "title": "Halloween",
+     "enrichment": {"franchiseID":91361,"franchiseName":"Halloween Collection"}
+    },
+    {
+     "id": "i2",
+     "type": "movie",
+     "title": "Halloween II",
+     "enrichment": {"franchiseID":91361,"franchiseName":"Halloween Collection"}
+    },
+    {
+     "id": "i3",
+     "type": "movie",
+     "title": "Halloween Kills",
+     "enrichment": {"franchiseID":91361,"franchiseName":"Halloween Collection"}
+    }
+   ],
+   "expected": "franchises"
   }
  ],
  "blocks": [
@@ -915,7 +1174,7 @@
      {"category":"franchises","foldedInto":"SPY KIDS","id":"c-spy","title":"SPY KIDS BOX"},
      {"category":"franchises","foldedInto":"STAR TREK","id":"c-trek","title":"TREK ANTHOLOGY"},
      {"category":"franchises","id":"c-voyager-mix","title":"VOYAGER MIX","foldedInto":null},
-     {"category":"custom","foldedInto":"CH 301 MARVEL","id":"c-marvel","title":"MARVEL COLLECTION"},
+     {"category":"franchises","foldedInto":"CH 301 MARVEL","id":"c-marvel","title":"MARVEL COLLECTION"},
      {"category":"custom","id":"c-disney","title":"DISNEY CLASSICS","foldedInto":null}
     ],
     "channels": [
@@ -1251,7 +1510,7 @@
      {"category":"franchises","foldedInto":"SPY KIDS","id":"c-spy","title":"SPY KIDS BOX"},
      {"category":"franchises","foldedInto":"STAR TREK","id":"c-trek","title":"TREK ANTHOLOGY"},
      {"category":"franchises","id":"c-voyager-mix","title":"VOYAGER MIX","foldedInto":null},
-     {"category":"custom","foldedInto":"CH 301 MARVEL","id":"c-marvel","title":"MARVEL COLLECTION"},
+     {"category":"franchises","foldedInto":"CH 301 MARVEL","id":"c-marvel","title":"MARVEL COLLECTION"},
      {"category":"custom","id":"c-disney","title":"DISNEY CLASSICS","foldedInto":null}
     ],
     "channels": [
@@ -7903,6 +8162,204 @@
     "channels": [{"id":1000000,"items":["mx1","mx2","mx3"],"kind":"found","name":"THE MATRIX","number":311}],
     "overCap": {},
     "guide": [311]
+   }
+  },
+  {
+   "name": "mixed and holiday lists are mine; a switched-on one stays on",
+   "about": "Chad, 2026-12-28: \"my collections - anything that isn't a franchise should appear here - correct? and franchises should only be franchises\". STAR WARS (CH 300) is in the lineup. A decade list holds two of its films among ten, a holiday list shares the word Christmas, and Night Patrol is a real franchise with one odd extra film. The decade list and Night Patrol were switched on (the decade list as a franchise collection, before the rule). The decade list stays on and airs under MY COLLECTIONS at CH 400, the holiday list is under MY COLLECTIONS and starts off, and Night Patrol stays a franchise: it folds into the found NIGHT PATROL franchise as before.",
+   "packageOn": true,
+   "enabledFranchiseIDs": [],
+   "disabledFranchiseIDs": [],
+   "enabledCollectionIDs": ["c-decade","c-patrol"],
+   "stock": {"100":["sw1","sw2","sw3"]},
+   "items": [
+    {
+     "id": "sw1",
+     "type": "movie",
+     "title": "Star Wars: Episode IV - A New Hope",
+     "enrichment": {"franchiseID":10,"franchiseName":"Star Wars Collection"}
+    },
+    {
+     "id": "sw2",
+     "type": "movie",
+     "title": "Star Wars: Episode V - The Empire Strikes Back",
+     "enrichment": {"franchiseID":10,"franchiseName":"Star Wars Collection"}
+    },
+    {
+     "id": "sw3",
+     "type": "movie",
+     "title": "Star Wars: Episode VI - Return of the Jedi",
+     "enrichment": {"franchiseID":10,"franchiseName":"Star Wars Collection"}
+    },
+    {"id":"x-0","type":"movie","title":"Amber"},
+    {"id":"x-1","type":"movie","title":"Basalt"},
+    {"id":"x-2","type":"movie","title":"Cobalt"},
+    {"id":"x-3","type":"movie","title":"Dune"},
+    {"id":"x-4","type":"movie","title":"Ember"},
+    {"id":"x-5","type":"movie","title":"Fjord"},
+    {"id":"x-6","type":"movie","title":"Granite"},
+    {"id":"x-7","type":"movie","title":"Harbor"},
+    {"id":"d1","type":"movie","title":"A Christmas Story"},
+    {"id":"d2","type":"movie","title":"Christmas Vacation"},
+    {"id":"d3","type":"movie","title":"The Christmas Chronicles"},
+    {"id":"d4","type":"movie","title":"Elf"},
+    {"id":"d5","type":"movie","title":"Christmas With the Kranks"},
+    {
+     "id": "e1",
+     "type": "movie",
+     "title": "Night Patrol",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {
+     "id": "e2",
+     "type": "movie",
+     "title": "Night Patrol 2",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {
+     "id": "e3",
+     "type": "movie",
+     "title": "Night Patrol 3",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {
+     "id": "e4",
+     "type": "movie",
+     "title": "Night Patrol 4",
+     "enrichment": {"franchiseID":80001,"franchiseName":"Night Patrol Collection"}
+    },
+    {"id":"e5","type":"movie","title":"Desert Run"}
+   ],
+   "collections": [
+    {
+     "id": "c-decade",
+     "title": "1990s",
+     "members": ["sw1","sw2","x-0","x-1","x-2","x-3","x-4","x-5","x-6","x-7"],
+     "matchedChannel": null,
+     "contentOverlap": null
+    },
+    {
+     "id": "c-holiday",
+     "title": "Christmas",
+     "members": ["d1","d2","d3","d4","d5"],
+     "matchedChannel": null,
+     "contentOverlap": null
+    },
+    {
+     "id": "c-patrol",
+     "title": "Night Patrol Collection",
+     "members": ["e1","e2","e3","e4","e5"],
+     "matchedChannel": null,
+     "contentOverlap": null
+    }
+   ],
+   "manifest": null,
+   "exclusiveRules": [],
+   "expected": {
+    "found": [
+     {
+      "covered": 100,
+      "enabled": false,
+      "fromDictionary": true,
+      "id": "dict:STAR WARS",
+      "movies": ["sw1","sw2","sw3"],
+      "name": "STAR WARS",
+      "tvItems": []
+     },
+     {
+      "enabled": false,
+      "fromDictionary": false,
+      "id": "tmdb:80001",
+      "movies": ["e1","e2","e3","e4"],
+      "name": "NIGHT PATROL",
+      "tvItems": [],
+      "covered": null
+     }
+    ],
+    "stockPools": {"100":["sw1","sw2","sw3"]},
+    "switchedOffStock": [],
+    "rows": [
+     {
+      "channelNumber": 102,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:HARRY POTTER",
+      "name": "HARRY POTTER",
+      "stockChannelID": 102
+     },
+     {
+      "channelNumber": 106,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:JASON BOURNE",
+      "name": "JASON BOURNE",
+      "stockChannelID": 106
+     },
+     {
+      "channelNumber": 103,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:JURASSIC PARK",
+      "name": "JURASSIC PARK",
+      "stockChannelID": 103
+     },
+     {
+      "channelNumber": 104,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:LORD OF THE RINGS",
+      "name": "LORD OF THE RINGS",
+      "stockChannelID": 104
+     },
+     {
+      "channelNumber": 101,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:MARVEL",
+      "name": "MARVEL",
+      "stockChannelID": 101
+     },
+     {
+      "channelNumber": 105,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:MISSION IMPOSSIBLE",
+      "name": "MISSION IMPOSSIBLE",
+      "stockChannelID": 105
+     },
+     {
+      "countLabel": "4 movies",
+      "enabled": false,
+      "id": "tmdb:80001",
+      "name": "NIGHT PATROL",
+      "stockChannelID": null,
+      "channelNumber": null
+     },
+     {
+      "channelNumber": 300,
+      "countLabel": "3 movies",
+      "enabled": true,
+      "id": "dict:STAR WARS",
+      "name": "STAR WARS",
+      "stockChannelID": 100
+     }
+    ],
+    "collections": [
+     {"category":"custom","id":"c-decade","title":"1990S","foldedInto":null},
+     {"category":"custom","id":"c-holiday","title":"CHRISTMAS","foldedInto":null},
+     {"category":"franchises","foldedInto":"NIGHT PATROL","id":"c-patrol","title":"NIGHT PATROL COLLECTION"}
+    ],
+    "channels": [
+     {
+      "id": 1020000,
+      "items": ["sw1","sw2","x-0","x-1","x-2","x-3","x-4","x-5","x-6","x-7"],
+      "kind": "otherCollection",
+      "name": "1990S",
+      "number": 400
+     }
+    ],
+    "overCap": {},
+    "guide": [300,400]
    }
   }
  ]

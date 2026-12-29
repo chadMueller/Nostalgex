@@ -374,6 +374,41 @@ final class FranchiseNumberingTests: XCTestCase {
         XCTAssertTrue(row.resolve(itemLookup: [:], enabledIDs: state.enabledFranchiseIDs).enabled)
     }
 
+    // MARK: - A collection that changes group (2026-12-28)
+
+    /// The MY COLLECTIONS rule moves mixed and holiday collections out of FRANCHISES. A viewer's switch is saved by
+    /// collection id, never by group or number, so one switched on as a franchise collection stays on under MY
+    /// COLLECTIONS (its number moves from the CH 311 block to CH 400) and one never switched on stays off.
+    func testASwitchedOnCollectionThatMovesToMYCOLLECTIONSStaysOnAndOneNeverSwitchedOnStaysOff() {
+        UserDefaults.standard.set(["decade"], forKey: collectionsKey)
+
+        let before = makeState()
+        before.discoveredCollections = [
+            collection("decade", category: .franchises, enabled: before.enabledCollectionKeys.contains("decade")),
+            collection("holiday", category: .franchises, enabled: before.enabledCollectionKeys.contains("holiday"))
+        ]
+        before.materializeDynamicChannels()
+        XCTAssertEqual(inBlock(before, .collectionFranchises).map(\.name), ["DECADE"])
+        XCTAssertEqual(numbers(before, .collectionFranchises), [311])
+
+        // The next launch: the scan files both under MY COLLECTIONS and resolves each switch from the saved ids.
+        let after = makeState()
+        after.discoveredCollections = [
+            collection("decade", category: .custom, enabled: after.enabledCollectionKeys.contains("decade")),
+            collection("holiday", category: .custom, enabled: after.enabledCollectionKeys.contains("holiday"))
+        ]
+        after.materializeDynamicChannels()
+        after.applyBundleFilter()
+
+        XCTAssertEqual(after.enabledCollectionKeys, ["decade"], "nothing rewrote the saved switches")
+        XCTAssertEqual(after.discoveredCollections.map(\.enabled), [true, false])
+        XCTAssertTrue(inBlock(after, .collectionFranchises).isEmpty)
+        XCTAssertEqual(inBlock(after, .otherCollections).map(\.name), ["DECADE"])
+        XCTAssertEqual(numbers(after, .otherCollections), [400])
+        XCTAssertTrue(after.channels.contains { $0.number == 400 && $0.name == "DECADE" }, "it airs in the guide")
+        XCTAssertFalse(after.channels.contains { $0.name == "HOLIDAY" }, "a new MY COLLECTIONS row starts off")
+    }
+
     // MARK: - Default-on franchises
 
     private func enrichment(_ fid: Int, _ name: String) -> MediaEnrichment {
