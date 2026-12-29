@@ -87,12 +87,14 @@ class PlexLibrary(private val client: PlexClient) {
                 continue
             }
             try {
-                val items = fetchSectionPaged(server, section.str("key")!!) { loaded, total ->
+                val onPage = { loaded: Int, total: Int? ->
                     progress.update(ScanProgress(index, sections.size, title, type, baseCount + out.size + if (type == "show") 0 else loaded,
                         sectionTotal = total.takeIf { type != "show" }, sectionDone = loaded.takeIf { type != "show" }))
                 }
                 val isMusicVideoSection = MUSIC_VIDEO_SECTION.containsMatchIn(title.trim())
                 if (type == "show") {
+                    // The shows keep only what their episodes take from them (slimShow): a section of them is held whole while their episodes are read.
+                    val items = fetchSectionPaged(server, section.str("key")!!, onPage) { slimShow(it) }
                     var shows = 0
                     for (batch in items.chunked(5)) {
                         val results = coroutineScope { batch.map { show -> async { showEpisodes(server, show, isMusicVideoSection) } }.awaitAll() }
@@ -101,7 +103,8 @@ class PlexLibrary(private val client: PlexClient) {
                         progress.update(ScanProgress(index, sections.size, title, type, baseCount + out.size, shows, items.size))
                     }
                 } else {
-                    items.mapNotNullTo(out) { movieItem(server, it, type, isMusicVideoSection) }
+                    // Each page becomes programmes as it arrives: the section's raw answers are never all held at once (the vitals OutOfMemoryErrors of release 18).
+                    out.addAll(fetchSectionPaged(server, section.str("key")!!, onPage) { movieItem(server, it, type, isMusicVideoSection) })
                 }
                 onSection(out.subList(sectionStart, out.size).toList())
                 tally.read()
@@ -118,24 +121,34 @@ class PlexLibrary(private val client: PlexClient) {
         return out
     }
 
-    private suspend fun fetchSectionPaged(server: PlexServer, key: String, onPage: (Int, Int?) -> Unit): List<JsonObject> {
-        val all = ArrayList<JsonObject>()
+    /**
+     * A section read page by page; `keep` turns each raw item into what the scan holds of it, or drops it (null). The raw items of a page
+     * are garbage once it is converted: the whole section's answers (a movie's tree is about 12 KB, against about 3 KB of programme) were
+     * held together before, and a library of tens of thousands ran a TV out of heap (release 18's OutOfMemoryErrors in getJson, seTag).
+     */
+    private suspend fun <T : Any> fetchSectionPaged(server: PlexServer, key: String, onPage: (Int, Int?) -> Unit, keep: (JsonObject) -> T?): List<T> {
+        val all = ArrayList<T>()
+        var loaded = 0
         var start = 0
         while (true) {
             // includeGuids=1 puts tmdb:// ids on each item, for the membership manifest.
             val container = client.get(server, "/library/sections/$key/all?includeGuids=1&X-Plex-Container-Start=$start&X-Plex-Container-Size=$PAGE_SIZE")["MediaContainer"]?.jsonObject
                 ?: JsonObject(emptyMap())
             val page = container.array("Metadata")
-            all.addAll(page)
+            page.mapNotNullTo(all, keep)
+            loaded += page.size
             val total = container.long("totalSize")?.toInt()
-            onPage(all.size, total)
+            onPage(loaded, total)
             if (page.isEmpty()) break
-            if (total != null && all.size >= total) break
+            if (total != null && loaded >= total) break
             if (total == null && page.size < PAGE_SIZE) break
             start += PAGE_SIZE
         }
         return all
     }
+
+    /** A show's own answer less what showEpisodes never reads (cast, crew, media): the same keys it reads, the same values. */
+    internal fun slimShow(show: JsonObject): JsonObject = JsonObject(show.filterKeys { it in SHOW_KEYS })
 
     private suspend fun showEpisodes(server: PlexServer, show: JsonObject, isMusicVideoSection: Boolean): List<MediaItem> {
         val showGenres = show.array("Genre").mapNotNull { it.str("tag") }
@@ -246,6 +259,9 @@ class PlexLibrary(private val client: PlexClient) {
     companion object {
         private const val TAG = "Nostalgex"
         private const val PAGE_SIZE = 300
+        /** Every key showEpisodes reads of a show (and tmdbId: guid and the Guid array). */
+        private val SHOW_KEYS = setOf("ratingKey", "title", "summary", "year", "originallyAvailableAt", "contentRating", "rating", "userRating", "studio", "thumb",
+            "Genre", "Country", "Guid", "guid")
         private val MUSIC_VIDEO_SECTION = Regex("music.?video|^music$|^mvs?$", RegexOption.IGNORE_CASE)
         private val MUSIC = Regex("music", RegexOption.IGNORE_CASE)
         private val TMDB = Regex("tmdb://(\\d+)")
