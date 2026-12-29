@@ -134,6 +134,21 @@ function NxRunMediaBrowserTests(vectorsPath as String, fixturePath as String) as
         if Instr(1, p, "/Items") > 0 then asked = asked + Mid(p, Instr(1, p, "ParentId=") + 9, 4) + ","
     end for
     NxCheck(r, "non-video libraries: only the film library is asked for items", asked, "film,")
+    ' I-148: every item read asks Jellyfin not to collapse a collection into one BoxSet row (which NxMbAskedOnly
+    ' would drop, with its films), on a later page and for shows and episodes too.
+    uncollapsed = 0
+    reads = 0
+    for each p in nonVideo.paths
+        if Instr(1, p, "/Items") > 0 then
+            reads = reads + 1
+            if Instr(1, p, "&CollapseBoxSetItems=false") = 0 then uncollapsed = uncollapsed + 1
+        end if
+    end for
+    NxCheck(r, "I-148: the scan's item reads all carry CollapseBoxSetItems=false", NxToStr(reads > 0 and uncollapsed = 0), "true")
+    for each types in ["Movie", "Series", "Episode", "Movie,MusicVideo"]
+        NxCheck(r, "I-148: " + types + " page 3 carries it", NxToStr(Instr(1, NxMbItemsPath("u", "p", types, 400), "&CollapseBoxSetItems=false") > 0), "true")
+    end for
+    NxCheck(r, "I-148: it is the last parameter, after SortBy, as the web tuner asks", Right(NxMbItemsPath("u", "p", "Movie", 0), 42), "&SortBy=SortName&CollapseBoxSetItems=false")
     NxCheck(r, "non-video libraries: and its items come back", NxToStr(got.Count()), "2")
     ' A last page that crosses the ceiling is the cut at the library's end, the next library counted, not started (N-090).
     NxScanCapSet(0)

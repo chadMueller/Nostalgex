@@ -62,6 +62,24 @@ check('the G-key overlay guards requestFullscreen',
   /document\.documentElement\.requestFullscreen &&/.test(tuner)
   || /documentElement\.requestFullscreen\)\s*\{/.test(tuner));
 
+// 5. Plex subtitles (#382). A transcode URL that leaves `subtitles` out gets the account's own default, which burns
+//    a subtitle in when the account has subtitles always on or a forced or ASS track. Only a pick burns on purpose.
+const subFn = /function plexSubtitleQuery\(burned, pick\) \{[\s\S]*?\n  \}\n/.exec(tuner);
+check('the Plex subtitle query helper exists', !!subFn);
+if (subFn) {
+  const plexSubtitleQuery = new Function(`${subFn[0]}; return plexSubtitleQuery;`)();
+  check('no subtitle picked sends subtitles=none', plexSubtitleQuery(false, null) === '&subtitles=none',
+    plexSubtitleQuery(false, null));
+  check('a page-drawn subtitle (not burned) sends subtitles=none',
+    plexSubtitleQuery(false, { index: 7, external: true }) === '&subtitles=none');
+  check('a picked embedded subtitle burns and names its stream',
+    plexSubtitleQuery(true, { index: 7 }) === '&subtitles=burn&subtitleStreamID=7',
+    plexSubtitleQuery(true, { index: 7 }));
+}
+check('the Plex HLS URL builder uses the helper',
+  /\+ plexSubtitleQuery\(subtitleBurned, subtitlePick\)/.test(tuner));
+check('no Plex HLS URL builds subtitles inline any more', !/subtitleBurned \? `&subtitles=burn/.test(tuner));
+
 if (failed) {
   console.error(`\nweb tuner player smoke: ${failed} failed`);
   process.exit(1);

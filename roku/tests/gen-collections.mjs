@@ -251,6 +251,19 @@ export async function collectionsVectors(upstream) {
       { id: "b:2", title: "B short", childKeys: ["1", "3"], serverKey: "b" },
     ], { enabledKeys: ["b:1"] });
   }
+  {
+    // A set of music videos is never a copy of a film or TV channel by name: "80's" is not
+    // 80S SITCOMS. A film set with the same name still matches, and so does a set that is
+    // only partly music videos.
+    const vid = (k) => ({ ...mv(`v${k}`, null), title: `Video ${k}`, librarySource: "musicVideo" });
+    const items = [1, 2, 3, 4, 5, 6].map(vid).concat([1, 2, 3].map((k) => mv(k, null)));
+    run("music videos never match a stock channel by name", items, [
+      { id: "srv:mv80", title: "80's", childKeys: ["v1", "v2", "v3"], serverKey: "srv" },
+      { id: "srv:mv90", title: "90's", childKeys: ["v4", "v5", "v6"], serverKey: "srv" },
+      { id: "srv:film80", title: "80's Films", childKeys: ["1", "2", "3"], serverKey: "srv" },
+      { id: "srv:mix80", title: "80's Mix", childKeys: ["v1", "v2", "1"], serverKey: "srv" },
+    ], { staticChannels: lineup, channels: lineup });
+  }
 
   // ── Plex calls ──
   const plexCases = [];

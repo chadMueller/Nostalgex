@@ -15,10 +15,19 @@ function NxRunGuideNavTests() as Integer
     NxCheck(r, "up first no wrap", NxGuideStep(0, 17, "up").ToStr(), "-1")
     NxCheck(r, "other key", NxGuideStep(3, 17, "left").ToStr(), "-1")
 
-    NxCheck(r, "back off live returns", NxGuideBack(5, 2, 0, true), "live")
-    NxCheck(r, "back later in the row returns", NxGuideBack(2, 2, 3, false), "live")
-    NxCheck(r, "back on live stops an encode", NxGuideBack(2, 2, 0, true), "stop")
-    NxCheck(r, "back on live, direct play, leaves", NxGuideBack(2, 2, 0, false), "leave")
+    ' BACK (I-140): off the live programme it goes back there; on it, it asks "Exit Nostalgex?" and only EXIT leaves.
+    NxCheck(r, "back off live returns", NxGuideBack(5, 2, 0, true, false), "live")
+    NxCheck(r, "back later in the row returns", NxGuideBack(2, 2, 3, false, false), "live")
+    NxCheck(r, "back off live returns even when confirmed", NxGuideBack(5, 2, 0, true, true), "live")
+    NxCheck(r, "back on live asks first (encoding)", NxGuideBack(2, 2, 0, true, false), "ask")
+    NxCheck(r, "back on live asks first (direct play)", NxGuideBack(2, 2, 0, false, false), "ask")
+    NxCheck(r, "EXIT on live stops an encode", NxGuideBack(2, 2, 0, true, true), "stop")
+    NxCheck(r, "EXIT on live, direct play, leaves", NxGuideBack(2, 2, 0, false, true), "leave")
+    NxCheck(r, "the question's words", NxExitPromptTitle(), "Exit Nostalgex?")
+    NxCheck(r, "STAY is first, so it holds the focus", NxExitPromptAnswers()[0] + "," + NxExitPromptAnswers()[1], "STAY,EXIT")
+    NxCheck(r, "right goes to EXIT", NxExitPromptMove(0, "right").ToStr(), "1")
+    NxCheck(r, "left goes to STAY", NxExitPromptMove(1, "left").ToStr(), "0")
+    NxCheck(r, "another key keeps the focus", NxExitPromptMove(1, "OK").ToStr(), "1")
 
     ' GUIDE TEXT SIZE (I-060), the Apple TV's three steps (appletv/guide-text-three-steps):
     ' DEFAULT (raw "normal") titles, numbers and names 20, times and the heading

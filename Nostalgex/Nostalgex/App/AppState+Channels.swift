@@ -62,6 +62,13 @@ extension AppState {
         return "v\(config.version), \(config.channels.count) ch, CH132=\(ch122), CH65 title rules=\(ch65Titles)"
     }
 
+    /// Whether a channel with a country rule is in a switched-on package, so enrichment reads again the kept rows
+    /// that have no origin countries (docs/COUNTRY-RULE.md, section 5). Off, nobody pays for a refetch they never see.
+    func enabledPackagesUseCountries(_ configChannels: [Channel]) -> Bool {
+        let ids = Set(bundles.filter { enabledBundleIDs.contains($0.id) }.flatMap(\.channelIDs))
+        return configChannels.contains { ids.contains($0.id) && !($0.rules?.countries ?? []).isEmpty }
+    }
+
     // MARK: - Bundle management
 
     func toggleBundle(_ bundle: ChannelBundle) {
@@ -94,6 +101,10 @@ extension AppState {
         }
 
         saveBundlePreferences(byViewer: byViewer)
+
+        // A package with a country channel switched on after this library's enrichment pass: that pass read the
+        // rows with no origin countries again only if such a channel was already on (docs/COUNTRY-RULE.md, 5).
+        refetchOriginsAfterEnableIfNeeded(newlyEnabled)
 
         // Collection category bundles: scan if enabling and no collections discovered yet
         let needsCollectionScan = discoveredCollections.isEmpty
@@ -429,9 +440,7 @@ extension AppState {
         // Build static channel lookup for duplicate detection
         // Only check channels below the dynamic collection range (static channels)
         let staticChannels = allChannels.filter { $0.id < CollectionCategory.franchises.idBase }
-        let staticChannelLookup: [(name: String, label: String)] = staticChannels.map {
-            (name: $0.name.lowercased(), label: "CH \($0.number) \($0.name)")
-        }
+        let staticChannelLookup = CollectionStockMatch.entries(for: staticChannels)
 
         // Scan collections on each selected server against that server's own movies.
         // Collection ratingKeys are server-local, so match per server and give each
@@ -527,35 +536,9 @@ extension AppState {
                     continue
                 }
 
-                // Check for matching static channel (fuzzy: strip "collection", compare substrings)
-                let collectionClean = collection.title.lowercased()
-                    .replacingOccurrences(of: " collection", with: "")
-                    .replacingOccurrences(of: "collection", with: "")
-                    .replacingOccurrences(of: "'s", with: "s")
-                    .replacingOccurrences(of: "\u{2019}s", with: "s") // curly apostrophe
-                    .trimmingCharacters(in: .whitespaces)
-
-                // Extract decade from collection name (e.g., "2000s" -> "00s", "1980s" -> "80s")
-                let decadeNormalized: String? = {
-                    let digits = collectionClean.filter { $0.isNumber }
-                    if digits.count == 4, let year = Int(digits) {
-                        let short = year % 100
-                        return String(format: "%02ds", short)
-                    } else if digits.count == 2 {
-                        return "\(digits)s"
-                    }
-                    return nil
-                }()
-
-                let matched = staticChannelLookup.first { entry in
-                    if entry.name.contains(collectionClean) || collectionClean.contains(entry.name) {
-                        return true
-                    }
-                    if let decade = decadeNormalized, entry.name.contains(decade) {
-                        return true
-                    }
-                    return false
-                }
+                // A stock channel this collection's name matches, for the "Exists:" warning.
+                let matched = CollectionStockMatch.label(
+                    title: collection.title, items: matchedItems, in: staticChannelLookup)
 
                 let collectionID = PlexAPIService.compositeID(serverID: server.machineIdentifier, ratingKey: collection.ratingKey)
                 // Resolve enrichment eagerly into a plain map so the classifier can use
@@ -577,12 +560,12 @@ extension AppState {
                     movieCount: matchedMovies,
                     items: matchedItems,
                     enabled: enabledCollectionKeys.contains(collectionID),
-                    matchedChannel: matched?.label,
+                    matchedChannel: matched,
                     contentOverlap: overlap,
                     category: category
                 ))
                 let overlapLog = overlap.map { " (overlap: \($0.percent)% on \($0.channelName))" } ?? ""
-                print("[Plex90] COLLECTIONS: '\(collection.title)' -> \(membersLog) [\(category.rawValue)]\(matched.map { " (matches \($0.label))" } ?? "")\(overlapLog)")
+                print("[Plex90] COLLECTIONS: '\(collection.title)' -> \(membersLog) [\(category.rawValue)]\(matched.map { " (matches \($0))" } ?? "")\(overlapLog)")
             }
         }
 
@@ -1536,11 +1519,15 @@ extension AppState {
         let genresRequireAllLower = rules.genres?.requireAll.map { $0.lowercased() } ?? []
         let editorialOverridesLower = rules.editorialOverrides?.map { $0.lowercased() } ?? []
         let contentRatingsSet: Set<String>? = rules.contentRatings.map { Set($0) }
+        let countriesWanted = CountryRule.wanted(rules.countries)
 
         let matched = cached.compactMap { cache -> PlexMediaItem? in
             // Emby Dolby Vision profile 5: on no channel, whatever the rules say.
             if cache.leftOffChannels { return nil }
             let item = cache.item
+            // The country rule is a gate in front of every way in, the manifest and editorial overrides included.
+            if !countriesWanted.isEmpty,
+               !CountryRule.matches(item, enrichment: cache.enrichment, want: countriesWanted) { return nil }
             // Title used for matching is lowercased + has any trailing " (YYYY)"
             // suffix stripped (Plex's TMDB-Movie agent often appends release year
             // to disambiguate; rules like "Bluey" should still match "Bluey (2018)").

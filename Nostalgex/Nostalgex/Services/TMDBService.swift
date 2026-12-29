@@ -105,6 +105,7 @@ struct TMDBService {
             awards: nil,
             franchiseID: franchiseID,
             franchiseName: franchiseName,
+            originCountries: Self.originCountries(from: json),
             fetchedAt: Date()
         )
     }
@@ -127,6 +128,19 @@ struct TMDBService {
         let key = mediaType == "tv" ? "results" : "keywords"
         guard let list = keywordsObj[key] as? [[String: Any]] else { return [] }
         return list.compactMap { $0["name"] as? String }
+    }
+
+    /// TMDB's `origin_country` (`["GB"]`), else the codes of `production_countries`, upper case, each once.
+    /// The same as `originCountries` in scripts/nostalgex-enrichment.js.
+    static func originCountries(from json: [String: Any]) -> [String] {
+        var codes = (json["origin_country"] as? [Any] ?? []).compactMap { $0 as? String }
+        if codes.isEmpty {
+            codes = (json["production_countries"] as? [Any] ?? [])
+                .compactMap { ($0 as? [String: Any])?["iso_3166_1"] as? String }
+        }
+        var seen = Set<String>()
+        return codes.map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     private func extractNetworks(from json: [String: Any]) -> [String] {

@@ -45,8 +45,11 @@ function NxMbViewsPath(kind as String, userId as String, includeHidden = false a
 end function
 
 ' One page of items under a parent, with the fields the channel rules read.
+' CollapseBoxSetItems=false: with Jellyfin's "Group movies into collections" on, a recursive read answers a collection
+' as one BoxSet row in place of its films, and NxMbAskedOnly drops that row, so every film in a collection went
+' missing (I-148). Emby has no such setting and ignores it.
 function NxMbItemsPath(userId as String, parentId as String, types as String, start as Integer) as String
-    return "/Items?userId=" + NxUrlEncode(userId) + "&ParentId=" + NxUrlEncode(parentId) + "&Recursive=true" + "&IncludeItemTypes=" + types + "&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations" + "&StartIndex=" + start.ToStr() + "&Limit=200&SortBy=SortName"
+    return "/Items?userId=" + NxUrlEncode(userId) + "&ParentId=" + NxUrlEncode(parentId) + "&Recursive=true" + "&IncludeItemTypes=" + types + "&Fields=ProviderIds,Overview,Genres,Studios,MediaSources,ProductionYear,PremiereDate,DateCreated,UserData,OfficialRating,CommunityRating,ProductionLocations" + "&StartIndex=" + start.ToStr() + "&Limit=200&SortBy=SortName" + "&CollapseBoxSetItems=false"
 end function
 
 ' A library's CollectionType, as the server sends it, as the kind of section

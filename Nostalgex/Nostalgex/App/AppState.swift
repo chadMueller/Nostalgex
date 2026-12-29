@@ -592,6 +592,9 @@ class AppState {
     let enrichmentService = EnrichmentService()
     /// The background refill after a snapshot restore found no enrichment rows (I-073).
     var enrichmentRefillTask: Task<Void, Never>?
+    /// Test seam: runs in place of the TMDB-only origin refetch (`refetchOriginsAfterEnableIfNeeded`) with the
+    /// library it would read. Nil in the app.
+    @ObservationIgnored var originRefetchHook: (@MainActor ([PlexMediaItem]) async -> Void)?
     let musicEnrichmentService = MusicEnrichmentService()
 
     // MARK: - Bundles & Exclusivity

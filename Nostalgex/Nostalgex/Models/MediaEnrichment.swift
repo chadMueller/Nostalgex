@@ -17,6 +17,10 @@ struct MediaEnrichment: Codable, Sendable {
     let networks: [String]              // TV only: ["Netflix", "HBO"]
     let productionCompanies: [String]   // ["Marvel Studios", "A24"]
     let tmdbGenres: [String]            // TMDB's genre list (may differ from Plex)
+    /// TMDB's `origin_country` as upper-case ISO codes (`production_countries` when it has none), for the
+    /// country rule (docs/COUNTRY-RULE.md). Nil when the row was fetched before the column existed: that is
+    /// unknown, not "no country". `[]` when TMDB lists none.
+    let originCountries: [String]?
 
     // OMDb fields (nullable — populated after Phase 2 rollout)
     let imdbRating: Double?             // 0.0 – 10.0
@@ -41,6 +45,7 @@ struct MediaEnrichment: Codable, Sendable {
         case networks
         case productionCompanies = "production_companies"
         case tmdbGenres = "tmdb_genres"
+        case originCountries = "origin_countries"
         case imdbRating = "imdb_rating"
         case imdbVotes = "imdb_votes"
         case rottenTomatoesScore = "rt_score"
@@ -62,6 +67,8 @@ struct MediaEnrichment: Codable, Sendable {
         networks = (try? c.decode([String].self, forKey: .networks)) ?? []
         productionCompanies = (try? c.decode([String].self, forKey: .productionCompanies)) ?? []
         tmdbGenres = (try? c.decode([String].self, forKey: .tmdbGenres)) ?? []
+        originCountries = (try? c.decodeIfPresent([String].self, forKey: .originCountries))?
+            .map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
         imdbRating = try c.decodeIfPresent(Double.self, forKey: .imdbRating)
         imdbVotes = try c.decodeIfPresent(Int.self, forKey: .imdbVotes)
         rottenTomatoesScore = try c.decodeIfPresent(Int.self, forKey: .rottenTomatoesScore)
@@ -78,6 +85,7 @@ struct MediaEnrichment: Codable, Sendable {
          keywords: [String], networks: [String], productionCompanies: [String], tmdbGenres: [String],
          imdbRating: Double?, imdbVotes: Int?, rottenTomatoesScore: Int?, metacriticScore: Int?, awards: String?,
          franchiseID: Int? = nil, franchiseName: String? = nil,
+         originCountries: [String]? = nil,
          fetchedAt: Date) {
         self.tmdbID = tmdbID
         self.imdbID = imdbID
@@ -86,6 +94,7 @@ struct MediaEnrichment: Codable, Sendable {
         self.networks = networks
         self.productionCompanies = productionCompanies
         self.tmdbGenres = tmdbGenres
+        self.originCountries = originCountries
         self.imdbRating = imdbRating
         self.imdbVotes = imdbVotes
         self.rottenTomatoesScore = rottenTomatoesScore
@@ -113,7 +122,34 @@ struct MediaEnrichment: Codable, Sendable {
             awards: omdb.awards,
             franchiseID: franchiseID,
             franchiseName: franchiseName,
+            originCountries: originCountries,
             fetchedAt: Date()
+        )
+    }
+}
+
+extension MediaEnrichment {
+    /// This row with the IMDb id and OMDb fields of the row it replaces. A row read again from TMDB only for its
+    /// origin countries has none of those, and dropping them would ask OMDb again and take the title off
+    /// IMDb-gated channels until it answered. The same as `withOMDbFrom` in scripts/nostalgex-enrichment.js.
+    func keepingOMDb(from kept: MediaEnrichment) -> MediaEnrichment {
+        MediaEnrichment(
+            tmdbID: tmdbID,
+            imdbID: kept.imdbID ?? imdbID,
+            mediaType: mediaType,
+            keywords: keywords,
+            networks: networks,
+            productionCompanies: productionCompanies,
+            tmdbGenres: tmdbGenres,
+            imdbRating: kept.imdbRating,
+            imdbVotes: kept.imdbVotes,
+            rottenTomatoesScore: kept.rottenTomatoesScore,
+            metacriticScore: kept.metacriticScore,
+            awards: kept.awards,
+            franchiseID: franchiseID,
+            franchiseName: franchiseName,
+            originCountries: originCountries,
+            fetchedAt: fetchedAt
         )
     }
 }

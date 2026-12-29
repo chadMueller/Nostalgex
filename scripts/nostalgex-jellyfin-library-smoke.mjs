@@ -240,6 +240,10 @@ for (const [label, options] of [["server answers as Jellyfin does", {}], ["serve
   check(`${tag}: the four episodes load`, items.filter((i) => i.type === "episode").length === 4, String(items.filter((i) => i.type === "episode").length));
   check(`${tag}: nothing else is in the library`, items.length === 6 + 5 + 4, `${items.length} items: ${keys.join(", ")}`);
 
+  const itemReads = requests.filter((r) => r.includes("/Items"));
+  const uncollapsed = itemReads.filter((r) => new URL(r, "http://x").searchParams.get("CollapseBoxSetItems") !== "false");
+  check(`${tag}: every item read carries CollapseBoxSetItems=false, so a grouped library still lists its films (I-148)`, itemReads.length > 0 && uncollapsed.length === 0, `${uncollapsed.length} of ${itemReads.length} reads without it`);
+
   const movies = typesAsked(requests, "lib-movies");
   check(`${tag}: Movies is asked for Movie and nothing else`, movies.length > 0 && movies.every((t) => t === "Movie"), JSON.stringify(movies));
   const clipAsk = typesAsked(requests, "lib-clips");
