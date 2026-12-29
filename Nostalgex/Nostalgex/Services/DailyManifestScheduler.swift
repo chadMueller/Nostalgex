@@ -160,7 +160,7 @@ enum DailyManifestScheduler {
             String(pool.count),
             pool.first?.id ?? "",
             pool.last?.id ?? ""
-        ].joined(separator: "|") + EpisodeOrder.current.fingerprintSuffix
+        ].joined(separator: "|") + EpisodeOrder.current.fingerprintSuffix + FilmScheduling.fingerprintSuffix
     }
 
     static func blocks(
@@ -416,6 +416,9 @@ enum DailyManifestScheduler {
     /// same holds for the episodes of a show. With no occupancy, or
     /// nothing on elsewhere, this is always 0: the channel's own order. Mirrors
     /// `pickCandidate` in scripts/nostalgex-daily-manifest.js.
+    /// SAME-DAY RULE (I-158): with `dayRange` (the local day, unix seconds), a film another channel has on some time that
+    /// day does not count as free: the first of the window free of both goes; failing that (and not `mustFit`) the one
+    /// with the least overlap in this slot, then the least on the day, the earliest of those. Episodes never wait for it.
     static func pickCandidate(
         _ queue: [PlexMediaItem],
         at t: Int,
@@ -426,7 +429,8 @@ enum DailyManifestScheduler {
         mustFit: Bool,
         skippingGated: Bool,
         keepingShowOrder: Bool = false,
-        avoidingShow: String? = nil
+        avoidingShow: String? = nil,
+        dayRange: (start: Int, end: Int)? = nil
     ) -> Int? {
         let n = min(lookahead, queue.count)
         var best = -1
@@ -444,8 +448,17 @@ enum DailyManifestScheduler {
             // The show that just had its turn (`avoidingShow`) is passed over; the caller asks again without it
             // when nothing else fits.
             if let avoidingShow, item.type == .episode, SchedulePoolOrdering.showIdentity(item) == avoidingShow { continue }
-            let overlap = occupancy?.overlap(key: item.id, start: t, end: t + playSeconds(i), excludingChannel: channelId,
-                                             skippingGated: skippingGated) ?? 0
+            let slot = occupancy?.overlap(key: item.id, start: t, end: t + playSeconds(i), excludingChannel: channelId,
+                                          skippingGated: skippingGated) ?? 0
+            // SAME-DAY RULE: a film on another channel some time today counts as overlapping too, but less than any
+            // overlap in this slot: a slot's seconds weigh 1,000,000 each, every candidate's, episodes' too, and the
+            // day's are capped under one of them.
+            var overlap = slot * 1_000_000
+            if let dayRange, let occupancy, item.type != .episode {
+                overlap += min(999_999, occupancy.overlap(
+                    key: item.id, start: dayRange.start, end: dayRange.end, excludingChannel: channelId,
+                    skippingGated: skippingGated))
+            }
             if overlap == 0 { return i }
             if overlap < bestOverlap {
                 bestOverlap = overlap
@@ -500,6 +513,9 @@ enum DailyManifestScheduler {
         let order = EpisodeOrder.current
         let seriesNext = order == .classicReruns ? SchedulePoolOrdering.seriesNext(pool) : [:]
         let keepsPairs = order == .classicReruns
+        // SAME-DAY RULE (I-158), read once so one day is one rule. Only where other channels' days are known.
+        let dayRange: (start: Int, end: Int)? = FilmScheduling.sameDayRule && occupancy != nil
+            ? (dayStartUnix, Int(dayEnd.timeIntervalSince1970)) : nil
         var blocks: [ManifestBlock] = []
         // What airs next from `queue`. Under CLASSIC RERUNS the second of a pair airs straight after the first,
         // wherever a programme picked ahead of the pair left it in the queue and whatever another channel has on;
@@ -516,7 +532,7 @@ enum DailyManifestScheduler {
                               playSeconds: { queue[$0].slotSeconds },
                               occupancy: occupancy, channelId: channelId,
                               avoidKey: avoidKey, mustFit: mustFit, skippingGated: gated,
-                              keepingShowOrder: keepsPairs, avoidingShow: avoidingShow)
+                              keepingShowOrder: keepsPairs, avoidingShow: avoidingShow, dayRange: dayRange)
             }
             if keepsPairs, let last, last.type == .episode,
                let other = pick(true, SchedulePoolOrdering.showIdentity(last)) {
@@ -524,8 +540,13 @@ enum DailyManifestScheduler {
             }
             return pick(mustFit, nil)
         }
-        let interleaved = SchedulePoolOrdering.interleaveByShow(
-            unplayed, seed: channelId, dayNumber: dayNumber, order: order, seriesNext: seriesNext
+        // FILM ROTATION (I-158): a films-only channel's day starts with today's slice of its films; premiere promotion
+        // and sequel grouping then work on that order, as they did on the interleaved one. The filler loop is unchanged.
+        let interleaved = FilmRotation.rotate(
+            SchedulePoolOrdering.interleaveByShow(
+                unplayed, seed: channelId, dayNumber: dayNumber, order: order, seriesNext: seriesNext
+            ),
+            pool: pool, channelId: channelId, dayNumber: dayNumber
         )
         let promoted = isPremiereChannel
             ? SchedulePoolOrdering.promoteRecentlyAdded(
