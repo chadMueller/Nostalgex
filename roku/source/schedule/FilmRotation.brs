@@ -163,6 +163,11 @@ function NxLowerCodePoint(c as Integer) as Integer
         end if
         return c
     end if
+    if c = 416 or c = 431 then return c + 1
+    if c >= 536 and c <= 539 then
+        if (c mod 2) = 0 then return c + 1
+        return c
+    end if
     if c >= 880 and c < 1024 then
         if c = 902 then return 940
         if c >= 904 and c <= 906 then return c + 37
@@ -172,7 +177,7 @@ function NxLowerCodePoint(c as Integer) as Integer
         if c >= 931 and c <= 939 then return c + 32
         return c
     end if
-    if c >= 1024 and c < 1280 then
+    if c >= 1024 and c < 1328 then
         if c <= 1039 then return c + 80
         if c <= 1071 then return c + 32
         if c >= 1120 and c <= 1153 then
@@ -188,7 +193,7 @@ function NxLowerCodePoint(c as Integer) as Integer
             if (c mod 2) = 1 then return c + 1
             return c
         end if
-        if c >= 1232 and c <= 1279 then
+        if c >= 1232 and c <= 1327 then
             if (c mod 2) = 0 then return c + 1
             return c
         end if
@@ -311,7 +316,7 @@ function NxParseSequelMark(c as Object) as Dynamic
     return { base: NxUnitsKey(units), units: units, ordinal: ordinal }
 end function
 
-' A string that is the same for the same units: the text itself when it is all ASCII, else "u:" and the numbers.
+' A string that is the same for the same units: the text itself when it is all ASCII, else a character past ASCII and the numbers.
 function NxUnitsKey(units as Object) as String
     plain = true
     for each u in units
@@ -327,7 +332,8 @@ function NxUnitsKey(units as Object) as String
         end for
         return s
     end if
-    s = "u:"
+    ' Starts with a character past ASCII, which no all-ASCII story's key can hold: the two forms never meet.
+    s = Chr(255)
     for each u in units
         s = s + u.ToStr() + ","
     end for
@@ -472,19 +478,33 @@ function NxBuildRotationSlices(pool as Object, channelId as Integer) as Dynamic
     ' and the prefix "<channel>|" is hashed once for the pool.
     hashItemPrefix = NxRotationHashUnits(NxTextUnits(chText + "|"))
     n = pool.Count()
-    ' A film with no mark is a group of its own, even where two servers give two films the same key; a story is one group, kept
-    ' at the pool index of its first part. No object is made for a lone film: its sort key is all there is.
+    ' A film with no mark is a group of its own, "<channel>|<key>": two films that two servers number alike are one group (they
+    ' share a slice, as on every platform), each still its own entry in the slices. A story is one group, "<channel>|#<story>". Both
+    ' are kept at the pool index of the first part. No object is made for a lone film: its sort key is all there is.
     storyAt = []
     sortKeys = []
     stories = invalid
+    firstOfKey = {}
+    firstOfKey.SetModeCaseSensitive()
+    twins = invalid
     for index = 0 to n - 1
         item = pool[index]
         storyAt.Push(invalid)
         mark = NxSequelMark(item)
         if mark = invalid then
-            kf = NxKeyFold(item.ratingKey)
-            hash = (hashItemPrefix * kf.pow + kf.fold) mod 2147483647&
-            sortKeys.Push(NxScrambleOfHash(hash) * 4194304& + index)
+            first = firstOfKey[item.ratingKey]
+            if first = invalid then
+                firstOfKey[item.ratingKey] = index
+                kf = NxKeyFold(item.ratingKey)
+                hash = (hashItemPrefix * kf.pow + kf.fold) mod 2147483647&
+                sortKeys.Push(NxScrambleOfHash(hash) * 4194304& + index)
+            else
+                ' The same key again (another server's film): into the first one's group.
+                if twins = invalid then twins = {}
+                tk = first.ToStr()
+                if twins[tk] = invalid then twins[tk] = []
+                twins[tk].Push(item)
+            end if
         else
             if stories = invalid then
                 stories = {}
@@ -519,6 +539,15 @@ function NxBuildRotationSlices(pool as Object, channelId as Integer) as Dynamic
             item = pool[at%]
             slices[NxSliceKey(item)] = slice%
             cum = cum + NxDuration(item) * 60&
+            if twins <> invalid then
+                more = twins[at%.ToStr()]
+                if more <> invalid then
+                    for each other in more
+                        slices[NxSliceKey(other)] = slice%
+                        cum = cum + NxDuration(other) * 60&
+                    end for
+                end if
+            end if
         else
             for each id in g.members
                 slices[id] = slice%

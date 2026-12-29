@@ -74,7 +74,8 @@ function NxRunFilmRotationTests(goldenPath as String) as Integer
         NxCheck(r, pl.name + " off", (off.Count() = pool.Count() and off[0].ratingKey = pool[0].ratingKey).ToStr(), "true")
     end for
 
-    ' Two servers that number two films alike: two entries, and the same text hashed for both ("<channel>|<key>", no server in it).
+    ' Two servers that number two films alike: two entries in the slices (looked up by server and key), one group, so one slice
+    ' ("<channel>|<key>" is what is hashed and grouped, with no server in it).
     two = []
     for srv = 0 to 1
         for k = 1 to 20
@@ -84,11 +85,30 @@ function NxRunFilmRotationTests(goldenPath as String) as Integer
     rt = NxRotationSlices(two, 7)
     NxCheck(r, "two servers keep 40 entries", rt.slices.Count().ToStr(), "40")
     NxCheck(r, "two servers cut into 4 slices", rt.l.ToStr(), "4")
-    byServer = [0, 0]
-    for each it in two
-        if NxRotationItemDue({ slices: rt.slices, l: rt.l, day: 0 }, it) = 0 then byServer[it.serverIndex] = byServer[it.serverIndex] + 1
+    same = 0
+    for k = 1 to 20
+        if rt.slices["0|" + k.ToStr()] = rt.slices["1|" + k.ToStr()] then same = same + 1
     end for
-    NxCheck(r, "each server has films due today", (byServer[0] > 0 and byServer[1] > 0).ToStr(), "true")
+    NxCheck(r, "a film and its twin on the other server share a slice", same.ToStr(), "20")
+    dueToday = 0
+    for each it in two
+        if NxRotationItemDue({ slices: rt.slices, l: rt.l, day: 0 }, it) = 0 then dueToday = dueToday + 1
+    end for
+    NxCheck(r, "a quarter of them are due today", dueToday.ToStr(), "10")
+    ' The same pool with one server's films alone: a film's group has the same scramble, so the slices of the shared keys line up.
+    solo = []
+    for k = 1 to 20
+        solo.Push({ ratingKey: k.ToStr(), duration: 150, title: "Film 0-" + k.ToStr(), type: "movie", serverIndex: 0 })
+    end for
+    rs = NxRotationSlices(solo, 7)
+    NxCheck(r, "one server's pool cuts into 2 slices", rs.l.ToStr(), "2")
+
+    ' The lower-case table's later additions.
+    NxCheck(r, "lower case S and T with comma below", NxLowerCodePoint(536).ToStr() + " " + NxLowerCodePoint(538).ToStr(), "537 539")
+    NxCheck(r, "lower case O and U with horn", NxLowerCodePoint(416).ToStr() + " " + NxLowerCodePoint(431).ToStr(), "417 432")
+    NxCheck(r, "lower case Cyrillic supplement", NxLowerCodePoint(1280).ToStr() + " " + NxLowerCodePoint(1326).ToStr(), "1281 1327")
+    ' The two forms of a story key never meet: an all-ASCII story and the same digits as text.
+    NxCheck(r, "an ASCII story key and a non-ASCII one differ", (NxUnitsKey([117, 58, 49, 44]) <> NxUnitsKey([233])).ToStr(), "true")
 
     ' The calendar date, whatever the zone: 1970-01-01 is 0, 2026-12-29 is 20816, a leap day counts.
     NxCheck(r, "day number 1970-01-01", NxDaysFromCivil(1970, 1, 1).ToStr(), "0")
