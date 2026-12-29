@@ -3,6 +3,22 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (Apple TV: Retro full screen keeps a 4:3 picture's shape)
+
+**Why.** Issue #375. In full screen with Retro on, a 4:3 show was stretched to fill the 16:9 screen by cropping, so it lost its top and bottom. Chad: "yes keep 4:3 in retro mode".
+
+**The rule.** In full screen with Retro on, a picture whose presentation width over height is more than 2% below the screen's (4:3, 1.37, 1.66) is as tall as the screen and centred, with black bars at the sides. 16:9 and wider fill the screen as before. Either way the 3% overscan (I-118) fills and clips inside that frame, and the scanlines, vignette and flicker sit in that frame only.
+
+**Changed.**
+- `RetroPicture.fullScreenBox` (`VideoAreaView.swift`) is the frame; `RetroFullScreenPicture` draws the picture and the CRT overlay in it, used by `PlayerView`.
+- `PlayerContainerView` is unchanged, so inside the frame it still fills, scales 3% and clips at its own bounds. Subtitles are laid out against the layer's bounds, now the picture's frame, so they stay on the picture.
+- The shape comes from the item's presentation size, so an anamorphic file is shaped as it is meant to be shown. `PicturePresentationSize` keeps the last size while a new item (one player per load) has none yet, so a 4:3 channel after a 4:3 channel never moves.
+- Not changed: the guide preview (already a 4:3 box), Retro off, and CH 299 LOCAL WEATHER, drawn over the whole screen.
+
+**Proof.** `RetroPictureTests` (the frame for 4:3, anamorphic DVDs, 16:9, scope, near-16:9 files, 1.66 and 1.37), `PicturePresentationSizeTests`, and `RetroFullScreenShotTests` (a test card in place of the video: bars pure black, the circle round, the overscan inside the frame). `RetroFirstFrameTimingTests` measures, with local files on the simulator, whether a 16:9 item's size arrives before its first frame is ready. The look on a real TV is still to be checked.
+
+**Next.** The web tuner, Roku and Android follow the same rule.
+
 ## 2026-12-30 (Apple TV: CH 07 on the info card, room under the last guide row, Plex identity check)
 
 **Shipped.** Nowhere yet. Branch `appletv/1.0.37-next`, on top of `appletv/scan-failures`, not on origin.

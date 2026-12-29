@@ -85,16 +85,25 @@ final class PicturePresentationSize: ObservableObject {
     func follow(_ player: AVPlayer?) {
         guard player !== self.player else { return }
         self.player = player
-        watch = player?.publisher(for: \.currentItem)
+        follow(sizes: player?.publisher(for: \.currentItem)
             .map { item -> AnyPublisher<CGSize, Never> in
                 item.map { $0.publisher(for: \.presentationSize).eraseToAnyPublisher() } ?? Just(.zero).eraseToAnyPublisher()
             }
             .switchToLatest()
+            .eraseToAnyPublisher())
+    }
+
+    /// The sizes themselves, delivered on the main queue. Separate so the tests can feed them.
+    func follow(sizes: AnyPublisher<CGSize, Never>?) {
+        watch = sizes?
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] size in
-                guard let self, size.width > 0, size.height > 0, size != self.size else { return }
-                self.size = size
-            }
+            .sink { [weak self] size in MainActor.assumeIsolated { self?.take(size) } }
+    }
+
+    /// A real size replaces the one held; zero (an item still loading, or no item) keeps it.
+    func take(_ size: CGSize) {
+        guard size.width > 0, size.height > 0, size != self.size else { return }
+        self.size = size
     }
 }
 
