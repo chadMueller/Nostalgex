@@ -27,7 +27,9 @@ enum DailyManifestStore {
     /// 2 has minute slots and is packed again once.
     /// 4: CLASSIC RERUNS airs two consecutive episodes of a show, not any two (EPISODE ORDER, I-103). A day stored at
     /// 3 is packed again once.
-    static let schemaVersion = 4
+    /// 6: FILM ROTATION and the SAME-DAY RULE (I-158). The web engine's number: its 5 was this app's 4, and 5 is skipped
+    /// here so both say 6. A day stored at 4 is packed again once.
+    static let schemaVersion = 6
     private static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]
@@ -48,7 +50,8 @@ enum DailyManifestStore {
     static func poolFingerprint(items: [PlexMediaItem]) -> String {
         // EPISODE ORDER (I-103) is part of it: a day packed under another order is packed again. CLASSIC RERUNS
         // adds nothing, so every day stored before the setting existed still matches.
-        let suffix = EpisodeOrder.current.fingerprintSuffix
+        // FILM ROTATION and the SAME-DAY RULE (I-158) too: a switch that is off adds to it; both on add nothing.
+        let suffix = EpisodeOrder.current.fingerprintSuffix + FilmScheduling.fingerprintSuffix
         let key = FingerprintMemo.Key(items: items, suffix: suffix)
         if let hit = FingerprintMemo.shared.value(for: key) { return hit }
         let value = uncachedPoolFingerprint(items: items, suffix: suffix)
@@ -57,7 +60,7 @@ enum DailyManifestStore {
     }
 
     /// The fingerprint worked out from scratch. `poolFingerprint` is the one to call; tests compare the two.
-    static func uncachedPoolFingerprint(items: [PlexMediaItem], suffix: String = EpisodeOrder.current.fingerprintSuffix) -> String {
+    static func uncachedPoolFingerprint(items: [PlexMediaItem], suffix: String = EpisodeOrder.current.fingerprintSuffix + FilmScheduling.fingerprintSuffix) -> String {
         let sorted = items.map { "\($0.id)@\($0.slotSeconds)" }.sorted().joined(separator: ",") + suffix
         let digest = SHA256.hash(data: Data(sorted.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()

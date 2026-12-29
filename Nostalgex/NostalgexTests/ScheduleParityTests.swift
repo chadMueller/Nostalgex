@@ -80,6 +80,14 @@ final class ScheduleParityTests: XCTestCase {
         let savedOrder = EpisodeOrder.current
         EpisodeOrder.current = (fx["episodeOrder"] as? String).flatMap(EpisodeOrder.init(rawValue:)) ?? .classicReruns
         defer { EpisodeOrder.current = savedOrder }
+        // FILM ROTATION and the SAME-DAY RULE (I-158): both on unless the fixture turns one off.
+        let savedRotation = FilmScheduling.filmRotation, savedSameDay = FilmScheduling.sameDayRule
+        FilmScheduling.filmRotation = (fx["filmRotation"] as? Bool) ?? true
+        FilmScheduling.sameDayRule = (fx["sameDayRule"] as? Bool) ?? true
+        defer {
+            FilmScheduling.filmRotation = savedRotation
+            FilmScheduling.sameDayRule = savedSameDay
+        }
         DailyManifestStore.clearAll(credentialFingerprint: fp)
         DailyManifestScheduler.invalidateMemo()
         defer {
