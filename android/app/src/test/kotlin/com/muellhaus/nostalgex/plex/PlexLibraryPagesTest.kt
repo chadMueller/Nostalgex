@@ -26,6 +26,9 @@ class PlexLibraryPagesTest {
     /** `totalSize` is left out of the movie section's answers when [reportTotal] is false (an older server). */
     @Volatile private var reportTotal = true
     @Volatile private var movieCount = 700
+    /** The film section's page that starts here answers with a server error, or -1 for none. */
+    @Volatile private var failMovieStart = -1
+    @Volatile private var withShows = true
 
     private fun movie(i: Int) = """{"ratingKey":"m$i","type":"movie","title":"Movie $i","addedAt":1700000000""" +
         (if (i % 10 == 9) "" else ""","duration":5400000""") + "}"
@@ -40,7 +43,8 @@ class PlexLibraryPagesTest {
             val size = q["X-Plex-Container-Size"]?.toInt() ?: 300
             val body = when {
                 path == "/library/sections" ->
-                    """{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies"},{"key":"2","type":"show","title":"Shows"}]}}"""
+                    """{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies"}""" + (if (withShows) ""","""+"""{"key":"2","type":"show","title":"Shows"}""" else "") + "]}}"
+                path == "/library/sections/1/all" && start == failMovieStart -> "FAIL"
                 path == "/library/sections/1/all" -> {
                     val end = minOf(movieCount, start + size)
                     val total = if (reportTotal) ""","totalSize":$movieCount""" else ""
@@ -57,6 +61,7 @@ class PlexLibraryPagesTest {
                         """"thumb":"/library/metadata/e1/thumb/1"}]}}"""
                 else -> """{"MediaContainer":{}}"""
             }.toByteArray()
+            if (String(body) == "FAIL") { ex.sendResponseHeaders(500, -1); ex.close(); return@createContext }
             ex.responseHeaders.add("Content-Type", "application/json")
             ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
@@ -137,5 +142,51 @@ class PlexLibraryPagesTest {
         assertEquals(setOf("ratingKey", "title", "Genre", "Guid", "guid", "summary"), slim.keys)
         assertFalse(slim.containsKey("Role"))
         assertTrue(slim["Genre"] == show["Genre"])
+    }
+
+    private class Spy : com.muellhaus.nostalgex.engine.SectionKeep {
+        val sections = ArrayList<List<com.muellhaus.nostalgex.engine.MediaItem>>()
+        val kept = ArrayList<String>()
+        override fun kept(key: String, stamp: String?): List<com.muellhaus.nostalgex.engine.MediaItem>? = null
+        override fun done(key: String, stamp: String?, items: List<com.muellhaus.nostalgex.engine.MediaItem>) { kept += key }
+    }
+
+    @Test fun aPageThatFailsMidSectionKeepsNothingOfThatSectionAndTheSectionCountsAsFailed() {
+        failMovieStart = 300
+        val spy = Spy()
+        val lib = PlexLibrary(PlexClient("client", "1.0.0"))
+        val items = runBlocking { lib.scan(plex, PlexLibrary.Progress { }, onSection = { spy.sections += it }, keep = spy) }
+        // The first page was already turned into films; none of them is kept, and the section is neither offered nor marked read in full.
+        assertTrue(items.none { it.type == "movie" })
+        assertEquals(listOf("e1"), items.map { it.ratingKey })
+        assertEquals(1, spy.sections.size)
+        assertTrue(spy.sections.single().none { it.type == "movie" })
+        assertEquals(listOf("2"), spy.kept)
+        assertEquals(listOf("0", "300"), movieStarts())
+    }
+
+    @Test fun aLibraryWhoseOnlySectionFailsMidwayIsAFailedScanNotAnEmptyOne() {
+        failMovieStart = 300
+        withShows = false
+        val lib = PlexLibrary(PlexClient("client", "1.0.0"))
+        val failed = try { runBlocking { lib.scan(plex, PlexLibrary.Progress { }) }; null } catch (e: com.muellhaus.nostalgex.engine.EveryLibraryFailed) { e }
+        assertTrue("the scan should have failed", failed != null)
+    }
+
+    /**
+     * Every key showEpisodes reads off a show, and tmdbId reads off a show (guid and the Guid array), must be in SHOW_KEYS: a key
+     * that slimShow drops reads as missing and the episodes quietly lose it. Read from the source, so a new read of the show fails here.
+     */
+    @Test fun showKeysCoverEveryKeyTheEpisodesReadOffTheirShow() {
+        val src = java.io.File("src/main/kotlin/com/muellhaus/nostalgex/plex/PlexLibrary.kt").readText()
+        val episodes = src.substringAfter("private suspend fun showEpisodes(").substringBefore("private fun movieItem(")
+        val tmdb = src.substringAfter("fun tmdbId(raw: JsonObject, isEpisode: Boolean)").substringBefore("if (isEpisode)")
+        val read = Regex("""\bshow\.\w+\("([^"]+)"\)""").findAll(episodes).map { it.groupValues[1] }.toSet() +
+            Regex("""\braw\.\w+\("([^"]+)"\)""").findAll(tmdb).map { it.groupValues[1] }.toSet()
+        assertTrue("found only $read", read.size >= 10)
+        assertEquals("keys read off a show but not kept by slimShow", emptySet<String>(), read - PlexLibrary.SHOW_KEYS)
+        // The show must not be handed to anything else that could read more of it.
+        val bare = Regex("""\bshow\b(?!\.)""").findAll(episodes.substringAfter("{").lines().joinToString("\n") { it.substringBefore("//") }).count()
+        assertEquals("show used other than as show.key(...) and tmdbId(show, false)", 1, bare)
     }
 }

@@ -260,7 +260,7 @@ class PlexLibrary(private val client: PlexClient) {
         private const val TAG = "Nostalgex"
         private const val PAGE_SIZE = 300
         /** Every key showEpisodes reads of a show (and tmdbId: guid and the Guid array). */
-        private val SHOW_KEYS = setOf("ratingKey", "title", "summary", "year", "originallyAvailableAt", "contentRating", "rating", "userRating", "studio", "thumb",
+        internal val SHOW_KEYS = setOf("ratingKey", "title", "summary", "year", "originallyAvailableAt", "contentRating", "rating", "userRating", "studio", "thumb",
             "Genre", "Country", "Guid", "guid")
         private val MUSIC_VIDEO_SECTION = Regex("music.?video|^music$|^mvs?$", RegexOption.IGNORE_CASE)
         private val MUSIC = Regex("music", RegexOption.IGNORE_CASE)
