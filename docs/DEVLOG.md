@@ -23,6 +23,21 @@ Commits carry the detail of *what*; this carries the *why*.
 **Next.** Ship with each platform's next release. Roku: not looked at on the stick.
 
 
+## 2026-12-28 (web tuner: every colour in one stylesheet)
+
+**Why.** The tuner's colours were written out where they were used: about 660 colour literals, 391 in the 3,800-line `<style>` block of `plex-tuner.html`, 166 elsewhere in that page and its scripts, and 108 in the sign-in and landing stylesheets. Changing a colour meant finding every copy of it. Standard practice is one stylesheet of named values that everything else reads.
+
+**Changed.**
+- `tuner/tokens.css` holds every colour as a named custom property (`--nx-text-55` is white at 55%, `--nx-genre-pop` is a genre colour). `tuner/tuner.css` is the page's style block moved out of `plex-tuner.html`, reading those names and holding no colour of its own.
+- `tuner/connect.css`, `tuner/signin.css` and the sign-in page (`web-tuner.html`) read the same tokens. Their own light, dark and black palettes and their colours named by hex and strength are in `tokens.css` too. The sign-in page now loads `tokens.css`.
+- Colours the page's scripts need as values (a canvas, genre and stripe colours, the QR code) are read from the stylesheet with `nxColor()`. The QR code is dark on light even if the stylesheet fails to load: it then draws with the QR library's own default.
+- `scripts/tuner-colour-check.mjs`, in `npm test` as `test:tuner-colours`, fails on a colour literal anywhere in the two pages, the four stylesheets and the scripts they load: hex with or without a space before it, `rgb()`, `rgba()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, and named colours in any case, in a stylesheet, an inline style, a style string, a canvas style or an SVG attribute. It also fails on a token used and not defined, a token defined and never used, and a `var()` that names nothing. The three shared palettes (weather artwork, weather severity, MY COLLECTIONS) are allowed by value, not by file. It now runs from a path with a space in it; before, it exited 0 without checking.
+- `scripts/tuner-style-proof.mjs` compares the same screens before and after from two checkouts, pixel by pixel, at phone, tablet, desktop and 960x540.
+
+**Not changed.** No colour, size or layout. The sign-in and landing stylesheets were also compared declaration by declaration with every token resolved to its value: 0 of 1,229 differ from before. `tuner/fonts.css` holds no colour. The shared palettes in `scripts/` are as they were: the Apple TV and Roku have the same values.
+
+**State.** 55 screens (the guide, Settings, the sign-in page) at phone, phone landscape, tablet, desktop and 960x540, compared before and after: identical, pixel for pixel. The sign-in screen, its error and waiting states, and the landing page's three palettes follow from the declaration comparison, not from screenshots of every state.
+
 ## 2026-12-26 (web tuner: two Plex servers whose titles share ids each keep their own programmes)
 
 **Why.** A Plex ratingKey is a small number that is only unique on its own server, so two servers in one guide have many titles that share one. The web tuner stored a day's programmes by that number alone. On a channel holding both, every shared number came back as the title of the server read last: the other server's title never aired, and the one that did sat in a slot of the wrong length. With 60 films on each of two servers under the same numbers, 9 of 15 programmes in the next 24 hours had the other film's slot, and only one server's films were on. The Apple TV has the server in the id (`PlexAPIService.compositeID`).
