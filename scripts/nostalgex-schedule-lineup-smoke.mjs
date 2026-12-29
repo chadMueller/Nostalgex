@@ -143,6 +143,10 @@ check("the same days whatever order the guide asks in", JSON.stringify(runs.guid
   const y = { channel: { id: 7, isPremiereChannel: false, timeRestrictions: null }, pool: x.pool };
   const clashesWithX = (src) => {
     const { M } = loadEngine(src);
+    // The memo is about which lineup a day was packed against, not about what the packing does with it. With the same-day rule on
+    // the packer keeps off another channel's films whether it sees that channel or not, so whether the stale memo shows as a clash
+    // depends on the pools; with it off a stale memo clashes, as it did.
+    M.setFilmRotation(false); M.setSameDayRule(false);
     let current = small;
     M.setLineup(() => current);                       // the page's one provider, never re-registered
     packDays(M, small, order(small.length, "guide"), [0]);
