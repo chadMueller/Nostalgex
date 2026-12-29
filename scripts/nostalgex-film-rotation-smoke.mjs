@@ -113,6 +113,24 @@ if (process.argv.includes("--write")) {
     && r.slices.get("cafe-nfc") !== r.slices.get("cafe-nfd"), `${a} ${b}`);
 }
 
+{
+  // A single film's hash text is its ratingKey, without the server id: the same pool with and without server ids gives the same
+  // slices (the web leaves Jellyfin and Emby items without one, the Apple TV stamps them), still keyed by the full item id.
+  const served = (server, n) => ({ ratingKey: String(5001 + n), serverID: server, title: `Film ${n}`, type: "movie", duration: 120, addedAt: 0 });
+  const withServer = Array.from({ length: 30 }, (_, n) => served("abc", n));
+  const without = Array.from({ length: 30 }, (_, n) => served(undefined, n));
+  const a = M.rotationSlices(withServer, 40), b = M.rotationSlices(without, 40);
+  const byKey = (r, pool, id) => JSON.stringify(pool.map((i) => [i.ratingKey, r.slices.get(id(i))]));
+  check("the same slices with and without server ids", a && b && a.L === b.L
+    && byKey(a, withServer, (i) => `abc:${i.ratingKey}`) === byKey(b, without, (i) => i.ratingKey)
+    && a.slices.has("abc:5001") && !a.slices.has("5001"));
+  // Two films with one ratingKey on two servers: one group (one slice), an entry each.
+  const twin = [...Array.from({ length: 30 }, (_, n) => served("a", n)), served("b", 0)];
+  const t = M.rotationSlices(twin, 41);
+  check("one ratingKey on two servers: an entry each, one slice", t && t.slices.size === twin.length
+    && t.slices.has("a:5001") && t.slices.get("a:5001") === t.slices.get("b:5001"));
+}
+
 // ── 2. The slices ────────────────────────────────────────────────────────────────────────────────
 for (const { name, channelId, pool } of pools()) {
   const r = M.rotationSlices(pool, channelId);

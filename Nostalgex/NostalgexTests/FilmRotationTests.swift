@@ -164,19 +164,45 @@ final class FilmRotationTests: XCTestCase {
         try data.write(to: URL(fileURLWithPath: out))
     }
 
-    /// The id in the hash text is the item's id: "serverID:ratingKey" where a pool spans servers
-    /// (PlexAPIService.compositeID), the ratingKey alone otherwise, as the web engine's itemID.
-    func testTheHashTextUsesTheServerAndRatingKeyId() throws {
+    /// A film on a server: the full id "serverID:ratingKey" (PlexAPIService.compositeID), the bare ratingKey, the server id.
+    private func served(_ server: String, _ ratingKey: String, minutes: Int) -> PlexMediaItem {
+        PlexMediaItem(
+            id: PlexAPIService.compositeID(serverID: server, ratingKey: ratingKey), title: "Film \(ratingKey)", artist: nil,
+            episodeTitle: nil, seTag: nil, summary: "", year: 1990, originallyAvailableAt: nil, contentRating: nil,
+            duration: minutes, ratingKey: ratingKey, partKey: nil, container: "mp4", videoCodec: nil, audioCodec: nil,
+            videoProfile: nil, bitrate: nil, genres: [], rating: 0, userRating: 0, type: .movie, thumb: nil, art: nil,
+            viewCount: 0, addedAt: 0, studio: nil, tmdbID: nil, imdbID: nil, librarySource: .movie,
+            serverID: server.isEmpty ? nil : server, exactDurationSeconds: nil)
+    }
+
+    /// A single film's hash text is "<channelId>|<ratingKey>", the item's own ratingKey without the server id, so a library
+    /// cuts the same slices whether a platform stamps server ids on its items or not (the web leaves Jellyfin and Emby items
+    /// without one). The slices are still keyed by the full id.
+    func testTheHashTextIsTheRatingKeyWithoutTheServerId() throws {
         XCTAssertEqual(PlexAPIService.compositeID(serverID: "abc", ratingKey: "5001"), "abc:5001")
-        XCTAssertEqual(PlexAPIService.compositeID(serverID: "", ratingKey: "5001"), "5001")
-        let pool = (0..<30).map { item(PlexAPIService.compositeID(serverID: "abc", ratingKey: String(5001 + $0)), minutes: 120) }
-        let s = try XCTUnwrap(FilmRotation.slices(pool: pool, channelId: 40))
-        let byScramble = pool.enumerated().sorted { a, b in
-            let ka = FilmRotation.scramble("40|\(a.element.id)"), kb = FilmRotation.scramble("40|\(b.element.id)")
-            return ka != kb ? ka < kb : a.offset < b.offset
+        let withServer = (0..<30).map { served("abc", String(5001 + $0), minutes: 120) }
+        let without = (0..<30).map { served("", String(5001 + $0), minutes: 120) }
+        let a = try XCTUnwrap(FilmRotation.slices(pool: withServer, channelId: 40))
+        let b = try XCTUnwrap(FilmRotation.slices(pool: without, channelId: 40))
+        XCTAssertEqual(a.count, b.count)
+        XCTAssertEqual(Set(a.byID.keys), Set(withServer.map(\.id)), "keyed by the full id")
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: withServer.map { ($0.ratingKey, a.byID[$0.id]!) }),
+                       Dictionary(uniqueKeysWithValues: without.map { ($0.ratingKey, b.byID[$0.id]!) }),
+                       "the same slices with and without server ids")
+        let byScramble = withServer.enumerated().sorted { x, y in
+            let kx = FilmRotation.scramble("40|\(x.element.ratingKey)"), ky = FilmRotation.scramble("40|\(y.element.ratingKey)")
+            return kx != ky ? kx < ky : x.offset < y.offset
         }.map(\.element.id)
-        XCTAssertEqual(FilmRotation.cutOrder(pool: pool, channelId: 40), byScramble)
-        XCTAssertEqual(s.count, 2)
+        XCTAssertEqual(FilmRotation.cutOrder(pool: withServer, channelId: 40), byScramble)
+    }
+
+    /// Two films with one ratingKey on two servers share a group, so a slice, and each keeps its own entry.
+    func testTwoFilmsWithOneRatingKeyOnTwoServersKeepTheirOwnEntries() throws {
+        let pool = (0..<30).map { served("a", String(100 + $0), minutes: 120) } + [served("b", "100", minutes: 120)]
+        let s = try XCTUnwrap(FilmRotation.slices(pool: pool, channelId: 41))
+        XCTAssertEqual(s.byID.count, pool.count, "an entry each")
+        XCTAssertNotNil(s.byID["a:100"])
+        XCTAssertEqual(s.byID["a:100"], s.byID["b:100"], "one group, one slice")
     }
 
     func testAChannelWithAnEpisodeInItIsLeftAsItWas() {
