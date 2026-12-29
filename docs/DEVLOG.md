@@ -253,6 +253,37 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **State.** Checked with generated libraries, not with two real servers. The golden files from the Apple TV still match byte for byte.
 
+## 2026-12-29 (Android: a Plex library of tens of thousands no longer runs a TV out of heap)
+
+**Shipped.** Nowhere yet. Branch `android/oom-scan-pages`, two commits on the release 19 code (`android/country-rule`): this one and the I-153 slice filter below it. Not in a store build.
+
+**Why.** Play vitals for release 18 showed nine memory issues in a day: `OutOfMemoryError` while a Plex section was read (`PlexClient.getJson`, `PlexLibrary.seTag`), while the lineup was built (`Collections.indexLibrary`, `ChannelFilter.itemPasses`) and on the minute clock (`DailyManifest.resolveBlocks`), a collector timeout, two ANRs that were waiting on the collector, and one abort inside the video decoder's allocation. All are the same thing: the heap was full. Release 19 changes the build (R8) and adds the country rule; neither changes how much a library holds, and the numbers below show the same limits for 18 and 19.
+
+**Cause.** `fetchSectionPaged` kept every raw answer of a section until the section ended. A film's answer is a tree of about 12 KB; what the app keeps of it is about 3 KB. A section of 30,000 films held about 480 MB of trees on top of the programmes. The background refresh does this again with the guide's library and lineup still held, so a library the app could load once could not be refreshed.
+
+**Changed.** `PlexLibrary.fetchSectionPaged` turns each page into programmes as it arrives (a film section), and a show keeps only the keys its episodes read (`slimShow`: no cast, crew or media). Nothing else about the read moves: the same items in the same order, the same skipped count, the same progress and the same requests.
+
+**Proof.** `PlexLibraryPagesTest`: its tests pass on the release 19 code too, except the one for `slimShow`, which is new. Smallest `-Xmx` a run survives, MB, a synthetic Plex server read by the real `PlexLibrary.scan`, built into a real `Lineup` (`load`), then read again with the first library and lineup held, as the background refresh does (`refresh`); 60 percent films, 40 percent episodes:
+
+| items | release | read | load | refresh |
+|---|---|---|---|---|
+| 20,000 | 18 | 256 | 256 | 352 |
+| 20,000 | 19 | 256 | 256 | 352 |
+| 20,000 | pages | 72 | 112 | 208 |
+| 50,000 | 18 | 616 | 616 | 848 |
+| 50,000 | 19 | 616 | 616 | 856 |
+| 50,000 | pages | 160 | 256 | 488 |
+| 50,000 | pages + slices | | 168 | 296 |
+| 100,000 | 19 | 1,216 | 1,216 | 1,680 |
+| 100,000 | pages | 304 | 496 | 960 |
+| 100,000 | pages + slices | | 304 | 576 |
+
+A library that is 85 percent episodes (20,000 items) is held by the lineup, not the read: 19 needs 112 to load and 208 to refresh, the pages alone change nothing, pages and slices need 80 and 136. Release 19 holds about 1 percent more than 18 (the countries on each item).
+
+**Half-done.** The numbers are a JVM's, not the TV's runtime; the basement TV's own reading (113 MB at 11,800 items, release 3) says the app adds about 55 MB of its own on top of a library. Which library the crashing users have is not known. A refresh still holds two libraries and two lineups until the new one is adopted.
+
+**Next.** Cut with the next Android release.
+
 ## 2026-12-26 (Android: the channel filter lets go of item facts a slice at a time, I-153)
 
 **Shipped.** Nowhere yet. Branch `android/i153-slice-filter`, one commit on main; not in a store build.
