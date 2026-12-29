@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (blog: merge main into jellyfin-weather-channel)
+
+**Why.** PR #368 conflicted with main on `docs/DEVLOG.md` and `public/sitemap.xml`. Android is live on Google Play, so the post's open beta lines were stale.
+
+**Changed.**
+- Merged `origin/main` into `cursor/jellyfin-weather-channel-c83c`. Kept main's newer DEVLOG entries and sitemap URLs. Kept this branch's 2026-12-12 lastmod on `/blog/jellyfin-weather-channel`.
+- `content/blog/jellyfin-weather-channel.md`: Android TV and Google TV are named as live on Google Play, not open beta, in the lede, the OPEN ON WEATHER list, and the FAQ. No version number: the post did not have one.
+- `npm run blog:render` regenerated `public/sitemap.xml` with `/blog/jellyfin-weather-channel` lastmod 2026-12-12. `/blog` lastmod stays the newest live post date from main.
+
+**Half-done.** Screenshots are not on R2. Same as the 2026-12-12 entry below.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
+
 ## 2026-12-28 (all platforms: MY COLLECTIONS holds everything that isn't a franchise)
 
 **Shipped.** Nowhere yet. Branch `collections/rule-all-platforms`: the Apple TV rule and its ports to the web tuner and Docker, Roku and Android, as one change.
@@ -427,6 +440,19 @@ Commits carry the detail of *what*; this carries the *why*.
 **Half-done.** Verified on the simulator only; the proof on a real Apple TV is still to do.
 
 **Next.** Ships with the next Apple TV build after a launch check on a real Apple TV. Web tuner, Roku and Android were checked by reading the code for the launch case: each shows its empty screen only after a load has finished. The sign-in case was found after that check and still needs the same read on each.
+
+## 2026-12-12 (blog: jellyfin weather channel)
+
+**Why.** Today's post: a local weather channel for Jellyfin and Plex (Emby too). LOCAL WEATHER is channel 299, and OPEN ON WEATHER can make it the first thing on. The copy was already approved (`draft: false`, date 2026-12-12); this session only put the file in `content/blog`. Build code is unchanged. `content/roku.json` is unchanged.
+
+**Changed.**
+- `content/blog/jellyfin-weather-channel.md`: added exactly as approved. Copy was not rewritten.
+- `scripts/media-sizes.json`: header.webp, local-weather-current.webp and local-weather-open-on-weather.webp listed at 1920x1080, cover.jpg at 1200x630, so `blog:render` can stamp width and height. The four R2 URLs returned 404; images are not on R2 yet and were not measured. None committed.
+- `npm run blog:render` wrote twenty-one live posts into `public/sitemap.xml`, including `/blog/jellyfin-weather-channel` with lastmod 2026-12-12. `/blog` lastmod is 2026-12-12.
+
+**Half-done.** Screenshots are not on R2. Needed: header.webp and cover.jpg (LOCAL WEATHER on CURRENT CONDITIONS, full uncropped 16:9), local-weather-current.webp (current conditions frame), local-weather-open-on-weather.webp (Local Weather settings page with OPEN ON WEATHER on and a real city set). They go to `site/blog/jellyfin-weather-channel/` separately. Not opened against the production URL. This PR is open only, waiting for Chad's OK.
+
+**Next.** Hold merge until screenshots are in and Chad OKs.
 
 ## 2026-12-11 (blog: refresh plex virtual channels from own movies)
 

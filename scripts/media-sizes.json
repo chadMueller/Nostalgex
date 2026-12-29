@@ -119,6 +119,22 @@
     "width": 1280,
     "height": 720
   },
+  "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/jellyfin-weather-channel/cover.jpg": {
+    "height": 630,
+    "width": 1200
+  },
+  "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/jellyfin-weather-channel/header.webp": {
+    "width": 1920,
+    "height": 1080
+  },
+  "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/jellyfin-weather-channel/local-weather-current.webp": {
+    "width": 1920,
+    "height": 1080
+  },
+  "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/jellyfin-weather-channel/local-weather-open-on-weather.webp": {
+    "width": 1920,
+    "height": 1080
+  },
   "https://pub-98e43e3b886d48018eab8387d373ddb4.r2.dev/site/blog/make-plex-feel-like-cable-tv/cover.jpg": {
     "height": 630,
     "width": 1200
