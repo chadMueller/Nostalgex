@@ -61,19 +61,27 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
     private fun filmSwitches() = FilmSwitches(filmRotation, sameDayRule)
 
     /**
-     * A channel's slices, cut once for the pool it airs from (the web engine caches them on the pool array): one entry per
-     * channel, held weakly by the pool's identity and size, so a pool that is replaced is cut again and the old one can go.
-     * Rotation reads them for each day packed, and a guide's three days are three packs of one pool.
+     * A channel's slices, cut once for the pool it airs from (the web engine caches them on the pool array): one entry per channel,
+     * kept while the pool is the same items in the same order. A pool listed again (the time limits, Watershed and a film with no
+     * runtime make a new list on every pack) is the same pool when it holds the same items, so it is not cut again; a library read
+     * again makes new items and is. The entry is the pool's own items and a number each ([FilmRotation.Slices]), no text, so the
+     * cache of a whole library is a few MB. Dropped with the stored days ([clearManifests]) and when the lineup is released.
      */
-    private class SliceMemo(val pool: java.lang.ref.WeakReference<List<MediaItem>>, val size: Int, val slices: FilmRotation.Slices?)
-    private val sliceMemo = HashMap<Int, SliceMemo>()
+    private val sliceMemo = HashMap<Int, FilmRotation.Slices>()
 
-    private fun slicesFor(pool: List<MediaItem>, channelId: Int): FilmRotation.Slices? = synchronized(sliceMemo) {
-        sliceMemo[channelId]?.let { if (it.pool.get() === pool && it.size == pool.size) return it.slices }
-        FilmRotation.slices(pool, channelId).also { sliceMemo[channelId] = SliceMemo(java.lang.ref.WeakReference(pool), pool.size, it) }
+    internal fun slicesFor(pool: List<MediaItem>, channelId: Int): FilmRotation.Slices? = synchronized(sliceMemo) {
+        sliceMemo[channelId]?.let { if (it.isCutFrom(pool)) return it }
+        // A pool that gets no slices (shows in it, under two days of films) is turned away before anything is built; nothing to keep.
+        FilmRotation.slices(pool, channelId).also { if (it != null) sliceMemo[channelId] = it else sliceMemo.remove(channelId) }
     }
 
-    /** The items with a duration, as the list itself when all have one, so the pool a caller holds keeps its identity (the slices are held by it). */
+    /** Drops the cached slices: the lineup is gone (sign-out, a switch) and its pools with it. */
+    fun clearSlices() = synchronized(sliceMemo) { sliceMemo.clear() }
+
+    /** How many channels hold cached slices (tests). */
+    internal fun cachedSliceCount(): Int = synchronized(sliceMemo) { sliceMemo.size }
+
+    /** The items with a duration, as the list itself when all have one. */
     private fun withDuration(pool: List<MediaItem>): List<MediaItem> = if (pool.all { it.duration > 0 }) pool else pool.filter { it.duration > 0 }
 
     // ── Local days ───────────────────────────────────────────────────────
@@ -126,6 +134,7 @@ class DailyManifest(private val zone: ZoneId, private val store: ManifestStore) 
         store.keys().filter { it.startsWith(prefix) }.forEach(store::remove)
         occupancyMemo = null
         lineupGeneration++
+        clearSlices()
     }
 
     /** Drops stored days before yesterday: the next day only ever reads the one before it. */

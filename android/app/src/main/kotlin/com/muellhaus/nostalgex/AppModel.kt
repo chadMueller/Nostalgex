@@ -1346,6 +1346,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         mbServer = null
         libraryStore.clear()
         sectionStore.clear()
+        lineup?.release()
         lineup = null
         guideLoad = null
         showPicker()
@@ -2000,6 +2001,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                     var phaseNow = LoadPhase.PREPARING
                     if (inGuide) {
                         // The old guide goes, and the empty guide says why (the loading pattern); the old server's schedules must not show.
+                        lineup?.release()
                         lineup = null
                         guideLoad = GuideLoad(afterSwitch)
                     }

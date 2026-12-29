@@ -237,7 +237,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (Android engine: film rotation and the same-day rule, on a private branch)
 
-**Shipped.** Nowhere. Branch `android/film-rotation`, on the web and Apple TV work (`integration/film-rotation`). It goes into a later Android release, not the one in review.
+**Shipped.** Nowhere. Branch `android/film-rotation-2`, on the web and Apple TV work (`integration/film-rotation`).
 
 **Why.** The repeated-films complaint (I-158). The web engine and the Apple TV now rotate film channels and keep a film off a second channel the same day; Android had neither, so it kept showing the same films. This is the same algorithm in Kotlin.
 
@@ -245,11 +245,11 @@ Commits carry the detail of *what*; this carries the *why*.
 - `FilmRotation.kt` (new): the hash (257, modulus 2147483647, over UTF-16 units), splitmix64 shifted right 33 (unsigned), the sequel story grouping, slices cut from whole minutes, and the day's due order. All 64-bit `Long` arithmetic. The rotation day is the local calendar date's epoch day, so it matches the web and Apple TV across the clock changes (London 2027-03-28 and 29, Auckland).
 - `DailyManifest.kt`: `pickCandidate` counts a film on another channel the same local day as a smaller overlap than any slot overlap; the look-ahead stays 8 but never reaches a film due two days or more on while a channel rotates; `packDay` reorders each day by slice. Two switches (`filmRotation`, `sameDayRule`), both on; a day packed with one off carries it in the pool fingerprint. Stored days go from schema 5 to 6, so today's guide is packed once more after the update.
 - The "Part 2" test (`sequelMark`) is the one the sequel grouping already used, now with an end anchor, and a quick look at the end of the title before the regex. The quick look is tested against the regex on 300,000 titles and answers the same.
-- Slices are cached per channel and pool (weak reference), so the next day on the same engine does not cut them again.
+- Slices are cached per channel, so the next day on the same engine does not cut them again. An entry is the channel's own items and one small number each, no text, and it is kept while the pool holds the same items in the same order, so a pool listed again for each pack (time limits, Watershed, a film with no runtime) still hits. The cache is emptied with the stored days and when the lineup is released. MEMORY_PLACEHOLDER
 
 **Tests.** The three shared goldens are read as they are, nothing regenerated: `film-rotation-golden.json` (stories, hash and scramble, slices and orders), `schedule-parity-golden.json` (the three film-rotation cases with both switches on, only the rotation, and both off, plus the older four), `episode-order-golden.json`, and `schedule-dst-golden.json` (new test class, day start, next and previous in every zone). Also: a mixed channel that shares all its films with a film channel packs full days with the switches on and off; a channel opens from today's slice, airs no film twice in a day and none again inside the cycle; a stored schema 5 day is packed again; a title with the composed accent and one with the decomposed accent are two stories, as the golden's fifth pool pins; each parity case fails with the switches the wrong way round. 780 engine tests and the app tests pass.
 
-**Measured.** JVM, 50,000 items, 96 channels, packing one whole day for every channel, median of 5 warm runs. Both switches on cost 1.4 times the old engine for the first day and 1.02 times for the next day on the same engine; the rotation alone costs the same as both. The web engine measured 1.4 and the Apple TV is close.
+**Measured.** JVM, a made-up library of 50,000 items, 96 channels, packing one whole day for every channel, median of 5 warm runs. Both switches on cost 1.4 times the old engine for the first day and 1.02 times for the next day on the same engine; the rotation alone costs the same as both. The web engine measured 1.4.
 
 **Not changed.** No screens, no D-pad or BACK change, no Play listing or privacy change, no new storage beyond the schema bump.
 

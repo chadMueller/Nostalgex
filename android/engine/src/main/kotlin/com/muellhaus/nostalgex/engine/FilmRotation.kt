@@ -65,23 +65,70 @@ object FilmRotation {
     fun rotationDayNumber(dayStartSec: Long, zone: ZoneId): Long =
         java.time.Instant.ofEpochSecond(dayStartSec).atZone(zone).toLocalDate().toEpochDay()
 
-    /** The slices of a pool rotation applies to: item id to slice, and L (more than 1). */
-    class Slices(val byId: HashMap<String, Int>, val count: Int) {
-        /** How many days from `day` the slice of `item` comes up: 0 today, 1 tomorrow. A film with no slice is in slice 0. */
-        fun due(item: MediaItem, day: Long): Int = due(byId[itemId(item)] ?: 0, day, count)
+    /**
+     * The slices of a pool rotation applies to, and L (more than 1). Kept per channel for the session, so it holds no text: the pool's
+     * own items (by identity, in the pool's order) and each one's slice as a number. A lookup finds an item by identity, the item that
+     * was cut from the pool, so two titles that share a ratingKey on two servers are two entries and nothing is built from their ids.
+     * The ids as strings are made only for a test ([slicesById]).
+     */
+    class Slices internal constructor(private val items: Array<MediaItem>, private val slice: ShortArray, val count: Int) {
+        /** Open addressing over the identity hash, holding index + 1 into [items]; 0 is empty. A power of two, at least twice the items. */
+        private val table = IntArray(Integer.highestOneBit(maxOf(items.size, 2) * 2 - 1) shl 1).also { t ->
+            val mask = t.size - 1
+            for ((i, item) in items.withIndex()) {
+                var at = mix(System.identityHashCode(item)) and mask
+                while (t[at] != 0 && items[t[at] - 1] !== item) at = (at + 1) and mask
+                if (t[at] == 0) t[at] = i + 1
+            }
+        }
+
+        private fun mix(h: Int): Int = h xor (h ushr 16)
+
+        /** The slice of `item`, which must be one of the pool's items; a film that is not one is in slice 0. */
+        fun sliceOf(item: MediaItem): Int {
+            val mask = table.size - 1
+            var at = mix(System.identityHashCode(item)) and mask
+            while (true) {
+                val v = table[at]
+                if (v == 0) return 0
+                if (items[v - 1] === item) return slice[v - 1].toInt() and 0xFFFF
+                at = (at + 1) and mask
+            }
+        }
+
+        /** How many days from `day` the slice of `item` comes up: 0 today, 1 tomorrow. */
+        fun due(item: MediaItem, day: Long): Int = due(sliceOf(item), day, count)
+
+        /** Whether these were cut from exactly this pool: the same items, by identity, in the same order (a pool listed again by a filter that kept every item is one). */
+        fun isCutFrom(pool: List<MediaItem>): Boolean {
+            if (pool.size != items.size) return false
+            var i = 0
+            for (item in pool) if (items[i++] !== item) return false
+            return true
+        }
+
+        /** Item id to slice, for tests: it is made here and held by no one. */
+        fun slicesById(): Map<String, Int> = HashMap<String, Int>(items.size * 2).also { m -> for (item in items) m[itemId(item)] = sliceOf(item) }
     }
 
     /** The rotation test: 2 or more items, and every item with a duration above 0 is a film (music videos included). The same test decides which channels the same-day rule applies to, short pools (L = 1) too. */
     fun isFilmOnlyPool(pool: List<MediaItem>): Boolean = pool.size >= 2 && pool.all { it.duration <= 0 || it.type == "movie" }
 
     private class Group(val key: Long, val first: Int) {
-        val members = ArrayList<MediaItem>(1)
+        var members = IntArray(1)
+        var size = 0
         var seconds = 0L
+        fun add(index: Int) { if (size == members.size) members = members.copyOf(size * 2); members[size++] = index }
     }
 
     /** The slices of a pool rotation applies to, or null when it does not (not films only, or under two days of films). */
     fun slices(pool: List<MediaItem>, channelId: Int): Slices? {
         if (!isFilmOnlyPool(pool)) return null
+        // L from the total alone (every item counts, whatever its group), so a pool of under two days is turned away before it is grouped.
+        var total = 0L
+        for (item in pool) total += item.duration.toLong() * 60
+        val count = maxOf(1L, total / 86_400L)
+        if (total <= 0 || count <= 1) return null
         // scramble("<channelId>|..."), the prefix hashed once for the pool.
         val prefix = hash("$channelId|")
         val byText = HashMap<String, Group>()
@@ -90,22 +137,18 @@ object FilmRotation {
             val mark = DailyManifest.sequelMark(item)
             val text = if (mark != null) "#" + mark.base else itemId(item)
             val group = byText.getOrPut(text) { Group(scrambled(hash(prefix, text)), index).also { groups.add(it) } }
-            group.members.add(item)
+            group.add(index)
             group.seconds += item.duration.toLong() * 60
         }
         groups.sortWith(compareBy<Group>({ it.key }, { it.first }))
-        var total = 0L
-        for (g in groups) total += g.seconds
-        val count = maxOf(1L, total / 86_400L)
-        if (total <= 0 || count <= 1) return null
-        val byId = HashMap<String, Int>(pool.size * 2)
+        val slice = ShortArray(pool.size)
         var cum = 0L
         for (g in groups) {
-            val slice = (cum * count / total).toInt()
-            for (item in g.members) byId[itemId(item)] = slice
+            val s = (cum * count / total).toInt().toShort()
+            for (k in 0 until g.size) slice[g.members[k]] = s
             cum += g.seconds
         }
-        return Slices(byId, count.toInt())
+        return Slices(pool.toTypedArray(), slice, count.toInt())
     }
 
     /** How many days from `day` a slice comes up: 0 today, 1 tomorrow. */

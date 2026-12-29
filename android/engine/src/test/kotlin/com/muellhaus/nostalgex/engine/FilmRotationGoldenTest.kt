@@ -12,6 +12,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,7 +98,7 @@ class FilmRotationGoldenTest {
             } else {
                 assertEquals("$name: L", expectedL, slices?.count)
                 val want = p["slices"]!!.jsonObject.mapValues { it.value.jsonPrimitive.int }
-                assertEquals("$name: slices", want, slices!!.byId)
+                assertEquals("$name: slices", want, slices!!.slicesById())
             }
             // The pool's own order stands in for the daily shuffle, so only the rotation shows.
             for ((day, want) in p["orders"]!!.jsonObject) {
@@ -145,8 +147,9 @@ class FilmRotationGoldenTest {
     @Test fun allThePartsOfAStoryShareOneSlice() {
         val (_, channelId, pool) = goldenPools()[3]
         val s = FilmRotation.slices(pool, channelId)!!
+        val byId = s.slicesById()
         for ((story, parts) in listOf(0 to 4, 1 to 3, 2 to 2, 3 to 4)) {
-            val slices = (1..parts).map { s.byId["saga$story-$it"] }.toSet()
+            val slices = (1..parts).map { byId["saga$story-$it"] }.toSet()
             assertEquals("story $story", 1, slices.size)
         }
     }
@@ -165,7 +168,7 @@ class FilmRotationGoldenTest {
         // The golden file's fifth pool pins the two groups' slices; here the other half: one form of the accent is one story, in one slice.
         val oneForm = listOf(movie("c1", 90, "Caf\u00e9 Noir Part 1"), movie("c2", 90, "Caf\u00e9 Noir Part 2")) + others
         val t = FilmRotation.slices(oneForm, 50)!!
-        assertEquals(t.byId["c1"], t.byId["c2"])
+        assertEquals(t.slicesById()["c1"], t.slicesById()["c2"])
     }
 
     /** The id in the hash text is "<serverID>:<ratingKey>", the ratingKey alone where there is no serverID or an empty one (the web engine's itemID). */
@@ -175,10 +178,11 @@ class FilmRotationGoldenTest {
         assertEquals("5001", FilmRotation.itemId(MediaItem("5001")))
         val pool = (0 until 30).map { MediaItem((5001 + it).toString(), "Film", "movie", 120, 0, serverID = "abc") }
         val s = FilmRotation.slices(pool, 40)!!
-        assertEquals(pool.map { "abc:${it.ratingKey}" }.toSet(), s.byId.keys)
+        val byId = s.slicesById()
+        assertEquals(pool.map { "abc:${it.ratingKey}" }.toSet(), byId.keys)
         // Slices follow the scrambled "40|abc:<key>" order.
         val byScramble = pool.withIndex().sortedWith(compareBy({ FilmRotation.scramble("40|abc:${it.value.ratingKey}") }, { it.index })).map { "abc:${it.value.ratingKey}" }
-        val bySlice = byScramble.map { s.byId.getValue(it) }
+        val bySlice = byScramble.map { byId.getValue(it) }
         assertEquals("slices never go back as the scrambled order walks", bySlice.sorted(), bySlice)
     }
 
@@ -198,8 +202,8 @@ class FilmRotationGoldenTest {
         val pool = (0 until 9000).map { movie("b$it", 180) }
         val s = FilmRotation.slices(pool, 12)!!
         assertEquals(1125, s.count)
-        assertEquals((0 until 1125).toSet(), s.byId.values.toSet())
-        val perSlice = s.byId.values.groupingBy { it }.eachCount().values
+        assertEquals((0 until 1125).toSet(), s.slicesById().values.toSet())
+        val perSlice = s.slicesById().values.groupingBy { it }.eachCount().values
         assertTrue("every slice holds 8 films, one more or less: ${perSlice.min()}..${perSlice.max()}", perSlice.min() >= 7 && perSlice.max() <= 9)
     }
 
@@ -243,7 +247,7 @@ class FilmRotationGoldenTest {
         days.forEachIndexed { n, keys ->
             assertEquals("day $n: no film twice", keys.size, keys.toSet().size)
             val want = Math.floorMod(java.time.Instant.ofEpochMilli(dayMs(n)).atZone(ny).toLocalDate().toEpochDay(), r.count.toLong()).toInt()
-            assertEquals("day $n opens from today's slice", want, r.byId[keys[0]])
+            assertEquals("day $n opens from today's slice", want, r.slicesById()[keys[0]])
         }
     }
 
@@ -301,6 +305,34 @@ class FilmRotationGoldenTest {
         assertEquals("", FilmSwitches.ON.fingerprintSuffix)
     }
 
+    @Test fun aPoolListedAgainWithTheSameItemsKeepsItsSlicesAndOtherItemsCutThemAgain() {
+        val pool = (0 until 40).map { movie("m$it", 100 + it % 5) }
+        val m = DailyManifest(ny, InMemoryManifestStore())
+        val a = m.slicesFor(pool, 7)!!
+        assertSame("the same list", a, m.slicesFor(pool, 7))
+        assertSame("a new list of the same items in the same order (a filtered pool every pack)", a, m.slicesFor(pool.filter { true }, 7))
+        assertEquals(1, m.cachedSliceCount())
+        val reordered = m.slicesFor(pool.reversed(), 7)!!
+        assertNotSame("the same items in another order are cut again", a, reordered)
+        val read = pool.map { it.copy() }
+        assertNotSame("a library read again makes new items and is cut again", reordered, m.slicesFor(read, 7))
+        assertEquals("one entry per channel", 1, m.cachedSliceCount())
+        assertNull("a pool of shows under two days of films gets no slices", m.slicesFor(listOf(movie("x", 90)), 7))
+        assertEquals("and keeps nothing", 0, m.cachedSliceCount())
+    }
+
+    @Test fun theSliceCacheIsEmptiedWithTheStoredDaysAndOnRelease() {
+        val pool = (0 until 40).map { movie("m$it", 100 + it % 5) }
+        val m = DailyManifest(ny, InMemoryManifestStore())
+        m.slicesFor(pool, 1); m.slicesFor(pool, 2)
+        assertEquals(2, m.cachedSliceCount())
+        m.clearManifests("anything")
+        assertEquals(0, m.cachedSliceCount())
+        m.slicesFor(pool, 1)
+        m.clearSlices()
+        assertEquals(0, m.cachedSliceCount())
+    }
+
     @Test fun aDayStoredUnderSchema5IsPackedAgain() {
         val (_, channelId, pool) = goldenPools()[0]
         val store = InMemoryManifestStore()
@@ -311,8 +343,20 @@ class FilmRotationGoldenTest {
         val key = store.keys().first { "schema_${channelId}_" in it }
         val text = store.get(key)!!
         assertTrue("a stored day carries schema 6", "\"schemaVersion\":6" in text.replace(" ", ""))
-        store.set(key, text.replace("\"schemaVersion\":6", "\"schemaVersion\":5").replace("\"schemaVersion\": 6", "\"schemaVersion\": 5"))
-        assertEquals(fresh, DailyManifest(ny, store).also { it.setLineup { listOf(channel to pool) } }.getManifestBlocks(channel, pool, dayMs(0), "schema").map { it.item.ratingKey })
+        // Change the stored blocks first, so a stored day that is read back differs from a fresh one.
+        val first = fresh[0]
+        val other = pool.map { it.ratingKey }.first { it != first && it !in fresh }
+        val changed = Regex("\"ratingKey\"\\s*:\\s*\"" + Regex.escape(first) + "\"").replace(text, "\"ratingKey\":\"$other\"")
+        assertNotEquals("the stored text was changed", text, changed)
+        fun read(stored: String): List<String> {
+            store.set(key, stored)
+            return DailyManifest(ny, store).also { it.setLineup { listOf(channel to pool) } }.getManifestBlocks(channel, pool, dayMs(0), "schema").map { it.item.ratingKey }
+        }
+        val readBack = read(changed)
+        assertEquals("a schema 6 day is read back as stored (control)", other, readBack[0])
+        val asSchema5 = changed.replace("\"schemaVersion\":6", "\"schemaVersion\":5").replace("\"schemaVersion\": 6", "\"schemaVersion\": 5")
+        assertNotEquals(changed, asSchema5)
+        assertEquals("a schema 5 day is replaced by a fresh pack", fresh, read(asSchema5))
     }
 
     /** Two channels with most of their films in common air fewer of one film on both in a day with the same-day rule on, and each still has a full day. */
