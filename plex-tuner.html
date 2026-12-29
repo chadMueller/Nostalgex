@@ -7174,6 +7174,18 @@
   }
   loadTunerVersion();
 
+  // Settings pins its title and subtitle at the top of the pane. When they wrap (a narrow window) the pinned block is
+  // taller than its minimum, and a row reached by keyboard must scroll to just under the real bottom of it, so the scroll
+  // padding follows the block's measured height. Before it is measured the CSS minimum stands.
+  (function followSettingsHead() {
+    const head = document.querySelector('.config-pane-head'), main = document.querySelector('.config-main');
+    if (!head || !main || typeof ResizeObserver === 'undefined') return;
+    new ResizeObserver(() => {
+      const h = head.offsetHeight; // layout px: getBoundingClientRect is in zoomed screen px on short landscape windows
+      if (h > 0) main.style.setProperty('--cfg-head-live', h + 'px');
+    }).observe(head);
+  })();
+
   function showConfig() {
     configVisible = true;
     appState = 'config';

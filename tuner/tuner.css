@@ -2123,8 +2123,8 @@
     z-index: 2;
   }
   /* Below 701px the tab strip replaces the rail, and the panel is the whole screen under the CLOSE button
-     (a phone's centred logo is wide enough to run under it, so the panel starts below). */
-  @media (max-width: 700px) {
+     (a phone held upright has a centred logo wide enough to run under it, so the panel starts below; held sideways it clears it). */
+  @media (max-width: 700px) and (orientation: portrait) {
     .config-overlay { padding-top: 68px; }
   }
 
@@ -2210,7 +2210,7 @@
     /* The pane fills the rest: the title and subtitle are pinned (CLOSE sits on their line, at the right), the rows
        scroll under them, and the scrollbar is the window's edge. Rows are left aligned with the rail and stop at
        1400px so a label and its switch stay together on a very wide screen. */
-    .config-main { --cfg-head-h: 108px; overflow-y: auto; padding: 0 0 48px; min-width: 0; scroll-padding-top: var(--cfg-head-h); }
+    .config-main { --cfg-head-h: 108px; overflow-y: auto; padding: 0 0 48px; min-width: 0; scroll-padding-top: var(--cfg-head-live, var(--cfg-head-h)); }
     .config-main .config-sub, .config-main .config-tabs { display: none; }
     .config-main > :not(.config-pane-head) { max-width: 1400px; margin-inline: var(--cfg-pad); }
     .config-pane-head { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: var(--cfg-head-h); position: sticky; top: 0; z-index: 3; margin: 0; padding: 22px 150px 26px var(--cfg-pad); background: var(--cfg-ground); }

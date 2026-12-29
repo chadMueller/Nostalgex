@@ -9,9 +9,11 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `tuner/tuner.css`. Settings is the whole window: no box, border, radius or backdrop. The rail runs the full height on the left with one divider, the pane fills the rest, its title and subtitle stay at the top with CLOSE on their line, and only the rows scroll. Rows keep the Apple TV's side padding and stop at 1400px on a very wide screen. LARGE page size and the TV browser zoom steps fill the screen too, so their panel size rules are gone. Under 701px the tab strip stays and uses the whole screen. The key hints at the foot wrap instead of running off a narrow pane. Only existing tokens are used.
 
+**Phones.** The key hints at the foot of Settings (the arrow and enter legend) are hidden on phones and touch screens, where they have no keys to describe (3212f40f). On a narrow window the pinned title can wrap; the scroll padding follows its measured height so a row reached by keyboard never ends up under it. The extra space under the top edge that keeps the logo clear of CLOSE applies to a phone held upright only.
+
 **Not changed.** The rows, the tabs, the keys, the buttons.
 
-**State.** Looked at on classic at 390, 768, 960x540, 1440 and 1920 wide. Not run on the Apple TV, the Roku or Android, which already have their own layouts.
+**State.** Looked at 390, 768, 800, 960x540, 1440 and 1920 wide, and a phone held sideways. Not run on the Apple TV, the Roku or Android, which already have their own layouts.
 
 **Next.** Nothing for the other platforms: the Apple TV is the layout this follows.
 
