@@ -257,6 +257,7 @@ enum DailyManifestScheduler {
         let dayStartUnix = Int(dayStart.timeIntervalSince1970)
         let dayKey = DailyManifestStore.localDayKey(for: now, calendar: calendar)
         let dayNumber = DailyManifestStore.localDayNumber(for: now, calendar: calendar)
+        let rotationDay = DailyManifestStore.rotationDayNumber(for: dayStart, calendar: calendar)
         // By the calendar, not 86,400 s: the day after the clocks go forward, 24 hours before
         // midnight is two days back, and the no-repeat check would read the wrong day.
         let yesterdayKey = DailyManifestStore.previousLocalDayKey(before: now, calendar: calendar)
@@ -313,6 +314,7 @@ enum DailyManifestScheduler {
                 dayStart: dayStart,
                 dayEnd: dayEnd,
                 dayNumber: dayNumber,
+                rotationDay: rotationDay,
                 channelId: channel.id,
                 isPremiereChannel: channel.isPremiereChannel,
                 yesterdayAiredKeys: Set(prev.map(\.ratingKey)),
@@ -419,6 +421,9 @@ enum DailyManifestScheduler {
     /// SAME-DAY RULE (I-158): with `dayRange` (the local day, unix seconds), a film another channel has on some time that
     /// day does not count as free: the first of the window free of both goes; failing that (and not `mustFit`) the one
     /// with the least overlap in this slot, then the least on the day, the earliest of those. Episodes never wait for it.
+    /// With `dueOf` (a channel the rotation applies to) the window skips a film due 2 or more days on, the first of the
+    /// queue excepted, and when nothing in it is free the least overlap airs (`mustFit` is not asked for: the filler loop
+    /// would leave the rotation).
     static func pickCandidate(
         _ queue: [PlexMediaItem],
         at t: Int,
@@ -430,15 +435,19 @@ enum DailyManifestScheduler {
         skippingGated: Bool,
         keepingShowOrder: Bool = false,
         avoidingShow: String? = nil,
-        dayRange: (start: Int, end: Int)? = nil
+        dayRange: (start: Int, end: Int)? = nil,
+        dueOf: ((PlexMediaItem) -> Int)? = nil
     ) -> Int? {
         let n = min(lookahead, queue.count)
         var best = -1
-        var bestOverlap = Int.max
+        var bestOverlap = Int64.max  // 64-bit on every platform: a slot's seconds weigh 1,000,000 each
         for i in 0..<n {
             let item = queue[i]
             if n > 1, let avoidKey, item.id == avoidKey { continue }
             if i > 0, waitsForEarlierPart(queue, i) { continue }
+            // SAME-DAY RULE on a rotating channel: the window never reaches a film whose slice is after tomorrow's (due 2
+            // or more). Reaching for a film not on another channel today wore the rotation down on the channels packed last.
+            if let dueOf, i > 0, dueOf(item) > 1 { continue }
             // CLASSIC RERUNS (I-103): an episode never goes ahead of an earlier one of its show waiting before it,
             // so a pair is not split and a show's run stays in order.
             if keepingShowOrder, i > 0, item.type == .episode {
@@ -453,11 +462,14 @@ enum DailyManifestScheduler {
             // SAME-DAY RULE: a film on another channel some time today counts as overlapping too, but less than any
             // overlap in this slot: a slot's seconds weigh 1,000,000 each, every candidate's, episodes' too, and the
             // day's are capped under one of them.
-            var overlap = slot * 1_000_000
+            var overlap = Int64(slot) * 1_000_000
+            // Cannot win: its day term would only add to an overlap already no better than the best (the answer is
+            // the same without reading the day).
+            if overlap >= bestOverlap { continue }
             if let dayRange, let occupancy, item.type != .episode {
-                overlap += min(999_999, occupancy.overlap(
+                overlap += Int64(min(999_999, occupancy.overlap(
                     key: item.id, start: dayRange.start, end: dayRange.end, excludingChannel: channelId,
-                    skippingGated: skippingGated))
+                    skippingGated: skippingGated)))
             }
             if overlap == 0 { return i }
             if overlap < bestOverlap {
@@ -465,7 +477,9 @@ enum DailyManifestScheduler {
                 best = i
             }
         }
-        if mustFit { return nil }
+        // A rotating channel does not hand over to the filler loop (which holds the whole pool and ignores the slices):
+        // of the window's films it takes the one that overlaps least.
+        if mustFit, dueOf == nil { return nil }
         return best >= 0 ? best : 0
     }
 
@@ -486,6 +500,7 @@ enum DailyManifestScheduler {
         dayStart: Date,
         dayEnd: Date,
         dayNumber: Int,
+        rotationDay: Int? = nil,
         channelId: Int,
         isPremiereChannel: Bool,
         yesterdayAiredKeys: Set<String>,
@@ -516,6 +531,14 @@ enum DailyManifestScheduler {
         // SAME-DAY RULE (I-158), read once so one day is one rule. Only where other channels' days are known.
         let dayRange: (start: Int, end: Int)? = FilmScheduling.sameDayRule && occupancy != nil
             ? (dayStartUnix, Int(dayEnd.timeIntervalSince1970)) : nil
+        // FILM ROTATION: the slices are counted from the local calendar date (`rotationDay`), not `dayNumber`, which the
+        // daily shuffle's seeds keep using as they were. Cut once for the day; nil where rotation does not apply.
+        let rotationDayNumber = rotationDay ?? dayNumber
+        let slices = FilmScheduling.filmRotation ? FilmRotation.slices(pool: pool, channelId: channelId) : nil
+        // On a rotating channel under the same-day rule, how many days on an item's slice comes up (0 today).
+        let dueOf: ((PlexMediaItem) -> Int)? = (dayRange != nil ? slices : nil).map { s in
+            { item in FilmRotation.due(slice: s.byID[item.id] ?? 0, day: rotationDayNumber, count: s.count) }
+        }
         var blocks: [ManifestBlock] = []
         // What airs next from `queue`. Under CLASSIC RERUNS the second of a pair airs straight after the first,
         // wherever a programme picked ahead of the pair left it in the queue and whatever another channel has on;
@@ -532,7 +555,8 @@ enum DailyManifestScheduler {
                               playSeconds: { queue[$0].slotSeconds },
                               occupancy: occupancy, channelId: channelId,
                               avoidKey: avoidKey, mustFit: mustFit, skippingGated: gated,
-                              keepingShowOrder: keepsPairs, avoidingShow: avoidingShow, dayRange: dayRange)
+                              keepingShowOrder: keepsPairs, avoidingShow: avoidingShow, dayRange: dayRange,
+                              dueOf: dueOf)
             }
             if keepsPairs, let last, last.type == .episode,
                let other = pick(true, SchedulePoolOrdering.showIdentity(last)) {
@@ -541,12 +565,12 @@ enum DailyManifestScheduler {
             return pick(mustFit, nil)
         }
         // FILM ROTATION (I-158): a films-only channel's day starts with today's slice of its films; premiere promotion
-        // and sequel grouping then work on that order, as they did on the interleaved one. The filler loop is unchanged.
+        // and sequel grouping then work on that order, as they did on the interleaved one.
         let interleaved = FilmRotation.rotate(
             SchedulePoolOrdering.interleaveByShow(
                 unplayed, seed: channelId, dayNumber: dayNumber, order: order, seriesNext: seriesNext
             ),
-            pool: pool, channelId: channelId, dayNumber: dayNumber
+            slices: slices, dayNumber: rotationDayNumber
         )
         let promoted = isPremiereChannel
             ? SchedulePoolOrdering.promoteRecentlyAdded(

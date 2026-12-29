@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 import Darwin
 import os
 import UIKit
@@ -504,6 +505,111 @@ final class BigLibraryHarness: XCTestCase {
 
         XCTAssertEqual(itemCount, n)
         if !legacyMode { XCTAssertTrue(restored) }
+    }
+
+    /// FILM ROTATION and the SAME-DAY RULE (I-158): what packing one day for the whole guide costs with each switch.
+    /// A synthetic library of N items goes through the real `loadLibrary` and the bundled channels.json, as above;
+    /// then yesterday is packed (not timed) and today's lineup is packed and timed, R times per setting, the settings
+    /// taking turns so drift hits each alike. "off" is what every build before airs (the parity golden's -off case).
+    /// Run it in a Release build, one N per process:
+    ///
+    ///     TEST_RUNNER_NOSTALGEX_ROTATION_BENCH_N=50000 xcodebuild test -configuration Release ENABLE_TESTABILITY=YES ... \
+    ///       -only-testing:NostalgexTests/BigLibraryHarness/testFilmRotationPackCost
+    ///
+    /// Lines start with `[ROTBENCH]`; TEST_RUNNER_NOSTALGEX_BIGLIB_OUT also gets them.
+    func testFilmRotationPackCost() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let raw = env["NOSTALGEX_ROTATION_BENCH_N"], let n = Int(raw), n > 0 else {
+            throw XCTSkip("set TEST_RUNNER_NOSTALGEX_ROTATION_BENCH_N to time the film rotation pack")
+        }
+        let runs = Int(env["NOSTALGEX_ROTATION_BENCH_RUNS"] ?? "") ?? 5
+        let isolation = HarnessScope.begin("testFilmRotationPackCost")
+        defer { isolation.end() }
+        let serverID = "4f0c2b9e8a7d6c5b4a39281706f5e4d3c2b1a090"
+        let server = AppState.ServerRef(machineIdentifier: serverID, name: "Vault", baseURL: "http://127.0.0.1:9", owned: true, token: "srv")
+        LibrarySnapshotStore.clear()
+        DailyManifestStore.clearAll()
+        DailyManifestScheduler.invalidateMemo()
+        AppDefaults.standard.removeObject(forKey: AppState.initialLoadCompleteKey)
+        AppDefaults.standard.removeObject(forKey: "nostalgex_enabled_bundles")
+        let savedRotation = FilmScheduling.filmRotation, savedSameDay = FilmScheduling.sameDayRule
+        defer {
+            FilmScheduling.filmRotation = savedRotation
+            FilmScheduling.sameDayRule = savedSameDay
+            LibrarySnapshotStore.clear()
+            DailyManifestStore.clearAll()
+            DailyManifestScheduler.invalidateMemo()
+            AppDefaults.standard.removeObject(forKey: AppState.initialLoadCompleteKey)
+        }
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        let rec = Recorder()
+        func emit(_ line: String) { print("[ROTBENCH] \(line)"); rec.writeTrail("[ROTBENCH] \(line)") }
+
+        // Every bundle but the two seasonal ones, as the repeats investigation measured (I-158).
+        let bundles = ChannelConfigLoader.loadBundled().bundles.map(\.id).filter { $0 != "seasonal" && $0 != "tis-the-season" }
+        AppDefaults.standard.set(bundles, forKey: "nostalgex_enabled_bundles")
+        defer { AppDefaults.standard.removeObject(forKey: "nostalgex_enabled_bundles") }
+        let fixture = Self.makeLibrary(count: n, serverID: serverID)
+        let backend = FixtureBackend(serverID: serverID, items: fixture.items)
+        let store = InMemoryStore()
+        let state = AppState(credentialStore: store)
+        state.backendOverride = { _ in backend }
+        state.completePlexSignIn(token: "plex-account-token", servers: [server])
+        await state.loadLibrary()
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+        let channels = state.channels
+        let pools = channels.map { $0.filteredPool().filter { $0.duration > 0 } }
+        let filmsOnly = pools.filter { p in p.count >= 2 && p.allSatisfy { $0.type == .movie } }.count
+        emit("library \(state.allItems.count) items (\(fixture.mix)), guide \(channels.count) channels, \(filmsOnly) films-only, pools \(pools.map(\.count).min() ?? 0) to \(pools.map(\.count).max() ?? 0), \(runs) runs")
+
+        let fp = "rotbench-\(n)"
+        DailyManifestScheduler.setAdditionalLineup(channels, credentialFingerprint: fp)
+        defer {
+            DailyManifestScheduler.setAdditionalLineup([], credentialFingerprint: fp)
+            DailyManifestStore.clearAll(credentialFingerprint: fp)
+        }
+        let today = Date()
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+        let settings: [(name: String, rotation: Bool, sameDay: Bool)] = [("off", false, false), ("rotation", true, false), ("both", true, true)]
+        var times: [String: [Double]] = [:]
+        var blockCounts: [String: Int] = [:]
+        var digests: [String: String] = [:]
+        for run in 0..<runs {
+            for s in settings {
+                FilmScheduling.filmRotation = s.rotation
+                FilmScheduling.sameDayRule = s.sameDay
+                DailyManifestStore.clearAll(credentialFingerprint: fp)
+                DailyManifestScheduler.invalidateMemo()
+                _ = DailyManifestScheduler.blocks(for: channels[0], at: yesterday, credentialFingerprint: fp)
+                DailyManifestScheduler.invalidateMemo()
+                let t0 = CFAbsoluteTimeGetCurrent()
+                let first = DailyManifestScheduler.blocks(for: channels[0], at: today, credentialFingerprint: fp)
+                let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+                times[s.name, default: []].append(ms)
+                if run == 0 {
+                    // Every channel's day, as ids and times, hashed: a speed-up must leave this the same.
+                    var text = ""
+                    var count = 0
+                    for c in channels {
+                        for b in DailyManifestScheduler.blocks(for: c, at: today, credentialFingerprint: fp) {
+                            text += "\(c.id):\(b.item.id)@\(Int(b.startTime.timeIntervalSince1970))-\(Int(b.endTime.timeIntervalSince1970));"
+                            count += 1
+                        }
+                    }
+                    blockCounts[s.name] = count
+                    digests[s.name] = SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+                    _ = first
+                }
+            }
+        }
+        func median(_ a: [Double]) -> Double { let s = a.sorted(); return s[s.count / 2] }
+        let base = median(times["off"] ?? [1])
+        for s in settings {
+            let t = times[s.name] ?? []
+            emit("\(s.name): median \(String(format: "%.0f", median(t))) ms (runs \(t.map { String(format: "%.0f", $0) }.joined(separator: " "))), \(String(format: "%.2f", median(t) / base))x off, \(blockCounts[s.name] ?? 0) blocks, days \(digests[s.name] ?? "-")")
+        }
+        emit("done")
     }
 
     /// N-074, faster: what applying a new live channels.json costs on a big library. A library of N titles is loaded

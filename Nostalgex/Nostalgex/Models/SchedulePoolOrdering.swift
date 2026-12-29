@@ -283,13 +283,22 @@ enum SchedulePoolOrdering {
 
     /// Titles ending in an explicit part marker ("Mockingjay Part 1", "Deathly Hallows
     /// Part 2"). Anchored to the END of the title so mid-title words never match.
+    ///
+    /// The web engine's `/^(.*?)[\s:,-]+(?:part|pt\.?)\s*([0-9]{1,2})\s*$/i`, written out so ICU reads it as
+    /// JavaScript does: FILM ROTATION (I-158) hashes the story text, so it must be the same text to the code unit.
+    /// `\s` is JavaScript's set (ICU's lacks U+000B and U+FEFF), `.` stops only at JavaScript's four line terminators
+    /// (ICU's also at U+000B, U+000C, U+0085), and `\z` is the end of the title only (ICU's `$` also matches before a
+    /// final line break).
+    private static let jsSpace = #"[\t\n\x{0B}\f\r\x{20}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]"#
     private static let sequelMarker = try! NSRegularExpression(
-        pattern: #"^(.*?)[\s:,-]+(?:part|pt\.?)\s*([0-9]{1,2})\s*$"#,
+        pattern: #"^([^\n\r\x{2028}\x{2029}]*?)(?:"# + jsSpace + #"|[:,\-])+(?:part|pt\.?)"# + jsSpace
+            + #"*([0-9]{1,2})"# + jsSpace + #"*\z"#,
         options: [.caseInsensitive]
     )
 
     /// The story and part of a film titled with a part marker ("... Part 2"), the same test
-    /// `groupSequelParts` applies. Mirrors `sequelMark` in scripts/nostalgex-daily-manifest.js.
+    /// `groupSequelParts` applies. The story is lower-cased and trimmed as JavaScript's `toLowerCase().trim()` does.
+    /// Mirrors `sequelMark` in scripts/nostalgex-daily-manifest.js.
     static func sequelMark(_ item: PlexMediaItem) -> (base: String, ordinal: Int)? {
         guard item.type == .movie else { return nil }
         let title = item.title
@@ -298,8 +307,58 @@ enum SchedulePoolOrdering {
               let baseRange = Range(match.range(at: 1), in: title),
               let ordRange = Range(match.range(at: 2), in: title),
               let ordinal = Int(title[ordRange]) else { return nil }
-        let base = title[baseRange].lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = jsTrimmed(jsLowercased(String(title[baseRange])))
         return base.isEmpty ? nil : (base, ordinal)
+    }
+
+    /// JavaScript's `toLowerCase()`: the full, locale-free lower-case mapping, with the one rule that looks around
+    /// (Final_Sigma: a capital sigma that ends a word is ς). Swift's `lowercased()` gives σ there.
+    static func jsLowercased(_ text: String) -> String {
+        let scalars = Array(text.unicodeScalars)
+        var out = String.UnicodeScalarView()
+        for (i, scalar) in scalars.enumerated() {
+            if scalar.value == 0x03A3 {
+                out.append(isFinalSigma(scalars, i) ? "\u{03C2}" : "\u{03C3}")
+            } else {
+                out.append(contentsOf: scalar.properties.lowercaseMapping.unicodeScalars)
+            }
+        }
+        return String(out)
+    }
+
+    /// Unicode's Final_Sigma: a cased letter before (case-ignorable ones skipped) and none after.
+    private static func isFinalSigma(_ s: [Unicode.Scalar], _ i: Int) -> Bool {
+        var before = false
+        var j = i - 1
+        while j >= 0 {
+            let p = s[j].properties
+            if p.isCaseIgnorable { j -= 1; continue }
+            before = p.isCased
+            break
+        }
+        guard before else { return false }
+        var k = i + 1
+        while k < s.count {
+            let p = s[k].properties
+            if p.isCaseIgnorable { k += 1; continue }
+            return !p.isCased
+        }
+        return true
+    }
+
+    /// JavaScript's `trim()`: its white space and line terminators (U+FEFF trimmed, U+0085 not), where Foundation's
+    /// `.whitespacesAndNewlines` differs on both.
+    static func jsTrimmed(_ text: String) -> String {
+        func isJSSpace(_ s: Unicode.Scalar) -> Bool {
+            switch s.value {
+            case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF: return true
+            default: return false
+            }
+        }
+        let scalars = text.unicodeScalars
+        guard let first = scalars.firstIndex(where: { !isJSSpace($0) }),
+              let last = scalars.lastIndex(where: { !isJSSpace($0) }) else { return "" }
+        return String(scalars[first...last])
     }
 
     /// Reorders so films that are parts of one story air back to back in part order,
@@ -310,16 +369,9 @@ enum SchedulePoolOrdering {
 
         struct Marked { let index: Int; let base: String; let ordinal: Int }
         var marked: [Marked] = []
-        for (index, item) in items.enumerated() where item.type == .movie {
-            let title = item.title
-            let range = NSRange(title.startIndex..., in: title)
-            guard let match = sequelMarker.firstMatch(in: title, options: [], range: range),
-                  let baseRange = Range(match.range(at: 1), in: title),
-                  let ordRange = Range(match.range(at: 2), in: title),
-                  let ordinal = Int(title[ordRange]) else { continue }
-            let base = title[baseRange].lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !base.isEmpty else { continue }
-            marked.append(Marked(index: index, base: base, ordinal: ordinal))
+        for (index, item) in items.enumerated() {
+            guard let mark = sequelMark(item) else { continue }
+            marked.append(Marked(index: index, base: mark.base, ordinal: mark.ordinal))
         }
 
         var groups: [String: [Marked]] = [:]
