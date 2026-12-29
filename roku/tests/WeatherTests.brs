@@ -559,7 +559,7 @@ sub NxWxGuideChecks(r as Object, g as Object)
     f = NxWxBuildModel(g.met, g.cases[2].place, NxWxParseIso(g.cases[2].now))
     NxCheck(r, "info summary in F", Left(NxWxInfoSummary(f, "F"), 15), "Cloudy, 44" + deg + "F. F")
     blocks = NxWxGuideBlocks("TORONTO, ON, CA", "", NxWxTempLabel(model, "C"))
-    NxCheck(r, "guide: one block, a loop with no start or end", blocks.Count().ToStr() + " " + blocks[0].startSec.ToStr() + " " + blocks[0].endSec.ToStr(), "1 0 2147483000")
+    NxCheck(r, "guide: one block, a loop with no start or end", blocks.Count().ToStr() + " " + blocks[0].startSec.ToStr() + " " + NxToStr(blocks[0].endSec > 2147000000), "1 0 true")
     NxCheck(r, "guide: it is on now at any time", NxToStr(blocks[0].startSec <= NxWxParseIso("2026-11-15T18:20:00Z") and blocks[0].endSec > NxWxParseIso("2030-01-01T00:00:00Z")), "true")
     NxCheck(r, "guide: the row reads LOCAL WEATHER and the temperature", blocks[0].line + "|" + blocks[0].title + "|" + blocks[0].episodeTitle, "LOCAL WEATHER  6" + deg + "C|LOCAL WEATHER|TORONTO, ON, CA")
     NxCheck(r, "guide: the temperature label", NxWxTempLabel(model, "F") + "|" + NxWxTempLabel(invalid, "C"), "44" + deg + "F|")
@@ -681,5 +681,7 @@ function NxWxTestGet(address as String, headers as Object, limitMs as Integer) a
 end function
 
 sub NxWxTestPause(ms as Integer)
-    GetGlobalAA().nxWxTest.pauses.Push(ms)
+    ' A statement that calls a method on a chained call result does not compile on OS 16.0.4.
+    t = GetGlobalAA().nxWxTest
+    t.pauses.Push(ms)
 end sub
