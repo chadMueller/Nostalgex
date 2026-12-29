@@ -1219,7 +1219,7 @@ five pools), and the three film-rotation cases of `schedule-parity-golden.json` 
 - The sequel mark is parsed from the end of the title by hand (`NxParseSequelMark`), not by `roRegex`: the device's regex is PCRE,
   and `\s`, `.` and `$` are not JavaScript's. It also replaced the regex in `NxGroupSequelParts`, so the two agree.
 - Lower case is `NxLowerCodePoint`'s table, not `LCase`: Latin-1, Latin Extended-A and Additional, Greek (with the final sigma),
-  Cyrillic, Armenian, fullwidth Latin, Kelvin, Angstrom, Ohm, U+0130. Not covered, and returned unchanged: Latin Extended-B, C and D,
+  Cyrillic (with the Supplement), Armenian, fullwidth Latin, Romanian S and T with comma, Vietnamese O and U with horn, Kelvin, Angstrom, Ohm, U+0130. Not covered, and returned unchanged: the rest of Latin Extended-B, C and D,
   Georgian, Cherokee, Glagolitic, Coptic, Deseret and the other small cased scripts. A film whose story text is in one of those
   would be grouped with the other case of itself on the web and apart from it here.
 - Stories are keyed on their UTF-16 code units, so a composed and a decomposed "e acute" are two stories.
@@ -1228,4 +1228,13 @@ five pools), and the three film-rotation cases of `schedule-parity-golden.json` 
 - The slices are kept per channel on the pool's memo (`NxRotationSlices`), so a pool is cut once, not at every pack.
 - The switches (`NxSetFilmRotation`, `NxSetSameDayRule`, both on) are for the tests and for measuring; they sit in
   `source/guide/EpisodeOrder.brs` with the fingerprint suffix, so a day packed with one off is packed again.
+
+Not done:
+- The first launch of a new local day has no saved guide (its key holds the day), so it cuts the day from the saved pools. That is
+  about 0.84 s more than before on a 3,000-film, 64-channel library (guide on screen after 2.64 s, was 1.80 s), behind the
+  "Scheduling your channels" screen. Chad accepted it. A cleaner way, later: while the app sits idle in the evening, prepare and
+  save tomorrow's guide, so the first launch of the day finds it ready. Do not schedule that launch without the cut and swap the
+  guide afterwards: the guide would change under the viewer and differ from the other platforms.
+- A film's slice looks up by server and key, but the rest of the guide still keys by the bare ratingKey (separate branch,
+  `roku/server-ids`).
 
