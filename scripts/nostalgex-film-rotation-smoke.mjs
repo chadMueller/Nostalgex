@@ -36,7 +36,9 @@ const HASH_TEXTS = ["", "40|5001", "7|abc-123", "62|1", "62|2", "62|3", "201|9f1
 // Titles and the story (lower-cased, trimmed) and part the sequel mark finds in each, or null: the spec's regex and its Unicode corners.
 const STORY_TITLES = ["The Long Way: Part 2", "The Long Way\u00a0Part 3", "Caf\u00e9 \u00dcber - PART 1", "\u039f\u0394\u039f\u03a3: Part 2", "\u0130stanbul Part 1",
   "\ud83c\udfac Clip - PT 12", "Film Pt. 7", "Film Pt.7", "Trailing Part 2\u00a0", "Part 1", "  Part 1", "Film Part 100", "Film Part 007", "Film Part\uff12",
-  "Two\nLines Part 2", "Part 1 Part 2", "Film (Part 2)", "Film: Part", "Spacey\ufeff Part 2", "Film,Part 2"];
+  "Two\nLines Part 2", "Part 1 Part 2", "Film (Part 2)", "Film: Part", "Spacey\ufeff Part 2", "Film,Part 2",
+  // U+0085 (NEL) is no space for \s or trim() and "." takes it; U+180E is no space either; U+2003 is one.
+  "Film\u0085Part 2", "A\u0085B Part 2", "\u0085Film Part 2", "Film\u180e Part 2", "Film\u2003Part 2"];
 const film = (id, minutes, title = `Film ${id}`) => ({ ratingKey: id, title, type: "movie", duration: minutes, addedAt: 0 });
 function pools() {
   const a = [];
