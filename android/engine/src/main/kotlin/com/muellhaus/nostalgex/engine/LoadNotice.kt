@@ -16,6 +16,9 @@ object LoadNotice {
     /** How long GUIDE READY stays in the header. */
     const val READY_MS = 4000L
 
+    /** How long the same line stays when something did not load: long enough to read it from the sofa. */
+    const val INCOMPLETE_MS = 10_000L
+
     /** 4210 reads "4,210" whatever the TV's locale: the lines are the same on every platform. */
     fun count(n: Int): String = String.format(Locale.US, "%,d", n)
 
@@ -50,6 +53,22 @@ object LoadNotice {
     /** The header's line when it is finished, for [READY_MS]. */
     fun readyLine(n: Int): String = "GUIDE READY: ${count(n)} ${titles(n)}"
 
+    /**
+     * GUIDE READY, with what is missing (I-151: a read that lost shows said GUIDE READY alone). The shape is approved (Chad, 2026-12-29): "GUIDE READY: 840 TITLES, 12 SHOWS
+     * MISSING", one show or library the same ("1 SHOW MISSING", "1 LIBRARY MISSING"), and with more than one kind "12 SHOWS AND 1 LIBRARY MISSING";
+     * nothing else is added. A missing server is the same (Chad, 2026-12-29): "1 SERVER MISSING", "2 SERVERS MISSING", and "12 SHOWS AND 1 SERVER MISSING" with more than one kind. The same words on Plex, Jellyfin and Emby. Short on purpose: the header shares its row
+     * with the wordmark and SETTINGS, and "DID NOT LOAD" pushed SETTINGS off the row.
+     */
+    fun incompleteLine(titles: Int, shows: Int, libraries: Int, servers: Int): String {
+        val parts = listOfNotNull(
+            shows.takeIf { it > 0 }?.let { "${count(it)} ${if (it == 1) "SHOW" else "SHOWS"}" },
+            libraries.takeIf { it > 0 }?.let { "${count(it)} ${if (it == 1) "LIBRARY" else "LIBRARIES"}" },
+            servers.takeIf { it > 0 }?.let { "${count(it)} ${if (it == 1) "SERVER" else "SERVERS"}" },
+        )
+        val what = if (parts.size <= 1) parts.joinToString() else parts.dropLast(1).joinToString(", ") + " AND " + parts.last()
+        return "${readyLine(titles)}, $what MISSING"
+    }
+
     /** The block's title: a switch changes the guide, a first load or a rescan loads the library. */
     fun title(afterSwitch: Boolean) = if (afterSwitch) CHANGING else LOADING
 }
@@ -64,6 +83,11 @@ sealed interface HeaderNotice {
 
     data class Ready(val titles: Int) : HeaderNotice {
         override val line get() = LoadNotice.readyLine(titles)
+    }
+
+    /** The guide is up, but a read left out shows, libraries or servers that failed (I-151). */
+    data class Incomplete(val titles: Int, val shows: Int, val libraries: Int, val servers: Int) : HeaderNotice {
+        override val line get() = LoadNotice.incompleteLine(titles, shows, libraries, servers)
     }
 }
 
@@ -83,6 +107,7 @@ object SettingsLoadStatus {
     fun lines(load: GuideLoad?, header: HeaderNotice?): Lines? = when {
         load != null -> Lines(TITLE, load.readLine, load.detail.ifEmpty { null }, ready = false)
         header is HeaderNotice.Ready -> Lines(header.line, null, null, ready = true)
+        header is HeaderNotice.Incomplete -> Lines(header.line, null, null, ready = true)
         header is HeaderNotice.Updating -> Lines(header.line, null, null, ready = false)
         else -> null
     }

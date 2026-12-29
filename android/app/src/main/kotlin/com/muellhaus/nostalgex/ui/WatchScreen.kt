@@ -87,6 +87,7 @@ import com.muellhaus.nostalgex.engine.SeasonalInviteSize
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -306,6 +307,27 @@ fun WatchScreen(model: AppModel) {
                         rootView.keepScreenOn = awake
                         onDispose { rootView.keepScreenOn = false }
                     }
+                    // #375: full screen with Retro on, a picture narrower than the screen (4:3, 1.37, 1.66) is fitted to the screen's full
+                    // height and centred, black bars at the sides. The picture, its 3% overscan and the CRT look are that frame's; the weather,
+                    // the subtitles, the tuning card and the failure cards stay on the whole box. The guide's box is not touched.
+                    val exo = model.playback.player
+                    var pictureAspect by remember { mutableStateOf<Float?>(null) }
+                    DisposableEffect(exo) {
+                        // The last known shape is kept while a new item has none yet: no jump to full width and back on a channel change.
+                        fun take(size: VideoSize) { RetroPicture.displayAspect(size.width, size.height, size.pixelWidthHeightRatio)?.let { pictureAspect = it } }
+                        take(exo.videoSize)
+                        val listener = object : Player.Listener {
+                            override fun onVideoSizeChanged(videoSize: VideoSize) = take(videoSize)
+                        }
+                        exo.addListener(listener)
+                        onDispose { exo.removeListener(listener) }
+                    }
+                    val screenWidth = this@BoxWithConstraints.maxWidth.value
+                    // LOCAL WEATHER (CH 299) has no picture: no size while it is the channel, so its loop and the CRT look fill the screen and
+                    // do not sit in the strip of the last programme's frame (the Apple TV's rule).
+                    val aspect = if (model.channel?.weather == true) null else pictureAspect
+                    val frame = if (model.fullScreen && model.retroMode) RetroPicture.fullScreenBox(screenWidth, this@BoxWithConstraints.maxHeight.value, aspect) else null
+                    val frameModifier = if (frame != null && frame.width < screenWidth) Modifier.align(Alignment.Center).size(frame.width.dp, frame.height.dp) else Modifier.fillMaxSize()
                     key(layout) {
                         AndroidView(
                             factory = { ctx ->
@@ -329,7 +351,7 @@ fun WatchScreen(model: AppModel) {
                                 it.scaleY = scale
                             },
                             onRelease = { it.player = null },
-                            modifier = Modifier.fillMaxSize().clipToBounds(),
+                            modifier = frameModifier.clipToBounds(),
                         )
                     }
                     // LOCAL WEATHER (CH 299) has no programme: the app draws the loop over the empty player.
@@ -341,7 +363,7 @@ fun WatchScreen(model: AppModel) {
                     // Subtitles over the box, outside the zoomed frame, in the clean look (I-111, I-116).
                     SubtitleOverlay(model.playback.player, Modifier.fillMaxSize())
                     // RETRO MODE's CRT look over the picture, then the tuning card on a slow start.
-                    if (model.retroMode) CrtOverlay()
+                    if (model.retroMode) CrtOverlay(frameModifier)
                     TuningOverlay(
                         // While the library is read, the notice is in the guide's empty area, never over the video.
                         loading = model.item != null && model.delivery == null && model.failure == null && model.guideLoad == null,
@@ -605,16 +627,23 @@ private fun NavBar(panelWidth: Float, notice: HeaderNotice?, onSettings: () -> U
             modifier = Modifier.height(u(36)).width(u(272)),
             alignment = Alignment.CenterStart,
         )
-        Spacer(Modifier.weight(1f))
-        // The loading pattern's header line: UPDATING LIBRARY with a count while the library is read again behind the guide, then
-        // GUIDE READY for a few seconds. It reads aloud when it changes.
-        notice?.let {
-            Text(
-                it.line,
-                style = font(DMMonoMedium, DesignTokens.Size.CAPTION, if (it is HeaderNotice.Ready) Tokens.Yellow else Tokens.Text2),
-                maxLines = 1,
-                modifier = Modifier.padding(end = u(24)).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = it.line },
-            )
+        // The header line takes the room between the wordmark and SETTINGS and is cut there: a long one (I-151's list of what is missing) pushed
+        // SETTINGS off the row when it sat beside them as a third child.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            // The loading pattern's header line: UPDATING LIBRARY with a count while the library is read again behind the guide, then
+            // GUIDE READY for a few seconds. It reads aloud when it changes.
+            notice?.let {
+                Text(
+                    it.line,
+                    style = font(DMMonoMedium, DesignTokens.Size.CAPTION, if (it is HeaderNotice.Ready || it is HeaderNotice.Incomplete) Tokens.Yellow else Tokens.Text2),
+                    // Two lines at most, right-aligned: the room between the wordmark and SETTINGS holds about 38 characters, and the list of
+                    // what is missing runs to 60 (the first line ends where the words allow it).
+                    maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = u(16), end = u(16)).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = it.line },
+                )
+            }
         }
         Box(
             Modifier

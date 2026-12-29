@@ -26,6 +26,10 @@ import java.util.UUID
 
 /** The sign-in, the servers and the packages, kept across launches. */
 class Prefs(private val prefs: SharedPreferences) {
+    private companion object {
+        const val GAP_STREAK_KEY = "nostalgex_gap_streak"
+    }
+
     constructor(context: Context) : this(context.getSharedPreferences("nostalgex", Context.MODE_PRIVATE))
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -52,12 +56,12 @@ class Prefs(private val prefs: SharedPreferences) {
 
     /** A plex.tv sign-in: the account token with the servers chosen. */
     fun saveAccountSignIn(token: String, chosen: List<PlexServer>) {
-        prefs.edit().putString("plexToken", token).putBoolean("plexNoPlexTv", false).putString("servers", json.encodeToString(chosen)).apply()
+        prefs.edit().remove(GAP_STREAK_KEY).putString("plexToken", token).putBoolean("plexNoPlexTv", false).putString("servers", json.encodeToString(chosen)).apply()
     }
 
     /** LOCAL SERVER (NO PLEX.TV): one server, an empty token, the flag. */
     fun saveLocalPlexSignIn(server: PlexServer) {
-        prefs.edit().putString("plexToken", "").putBoolean("plexNoPlexTv", true).putString("servers", json.encodeToString(listOf(server))).apply()
+        prefs.edit().remove(GAP_STREAK_KEY).putString("plexToken", "").putBoolean("plexNoPlexTv", true).putString("servers", json.encodeToString(listOf(server))).apply()
     }
 
     /**
@@ -280,6 +284,11 @@ class Prefs(private val prefs: SharedPreferences) {
         get() = prefs.getLong("nostalgex_last_library_check_at", 0L)
         set(value) = prefs.edit().putLong("nostalgex_last_library_check_at", value).apply()
 
+    /** What each failed library or server has failed on, and since when, as GapStreak encodes it (#393). Null: the last read lost nothing. Cleared on sign-out and when the servers change. */
+    var gapStreak: String?
+        get() = prefs.getString(GAP_STREAK_KEY, null)
+        set(value) = prefs.edit().apply { if (value == null) remove(GAP_STREAK_KEY) else putString(GAP_STREAK_KEY, value) }.apply()
+
     var librarySignature: String?
         get() = prefs.getString("nostalgex_library_signature", null)
         set(value) = prefs.edit().putString("nostalgex_library_signature", value).apply()
@@ -316,7 +325,7 @@ class Prefs(private val prefs: SharedPreferences) {
 
     // The saved channel belongs to the lineup just left; the switch stays (the Apple TV's disconnect).
     fun signOut() = prefs.edit().remove("plexToken").remove("plexNoPlexTv").remove("libraryPickOwed").remove("servers").remove("mediaBrowser").remove(LaunchChannelMemory.SAVED_KEY)
-        .remove("nostalgex_last_load_at").remove("nostalgex_last_library_check_at").remove("nostalgex_library_signature").apply()
+        .remove("nostalgex_last_load_at").remove("nostalgex_last_library_check_at").remove("nostalgex_library_signature").remove(GAP_STREAK_KEY).apply()
 }
 
 /**

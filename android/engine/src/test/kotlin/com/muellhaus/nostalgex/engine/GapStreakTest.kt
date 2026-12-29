@@ -1,0 +1,190 @@
+package com.muellhaus.nostalgex.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A library or server that keeps failing is the server's after at least three refreshes AND a day, each counted on its own. Shows are
+ * not in the cap. The state holds hashes, counts and times only.
+ */
+class GapStreakTest {
+    private val url = "http://plex.example:32400"
+    private val hour = 3_600_000L
+    private val t0 = 1_800_000_000_000L
+
+    private fun lib(key: String = "1", u: String = url) = ScanGaps().apply { section(u, key, "Movies", "movie") }
+    private fun gaps(vararg shows: String, sections: List<String> = emptyList()) = ScanGaps().apply {
+        shows.forEach { show(url, it, "Show $it") }
+        sections.forEach { section(url, it, "Library $it", "movie") }
+    }
+
+    private fun run(state: Map<String, GapStreak.Entry>, g: ScanGaps, at: Long) = GapStreak.count(state, g, at)
+
+    @Test fun aLibraryThatFailsThreeTimesWithinMinutesIsStillCarried() {
+        var state = emptyMap<String, GapStreak.Entry>()
+        repeat(5) { n ->
+            val counted = run(state, lib(), t0 + n * 60_000L)
+            state = counted.state
+            assertEquals("launch ${n + 1}", 1, counted.carried.missingSections)
+            assertFalse(counted.leftToServer)
+        }
+        assertEquals(5, state.values.single().count)
+    }
+
+    @Test fun aLibraryIsLeftToTheServerOnlyAfterThreeRefreshesAndADay() {
+        var state = run(emptyMap(), lib(), t0).state
+        state = run(state, lib(), t0 + 10 * hour).state
+        // The third refresh, but not yet a day.
+        val third = run(state, lib(), t0 + 23 * hour)
+        assertEquals(1, third.carried.missingSections)
+        assertFalse(third.leftToServer)
+        // A day and three refreshes.
+        val fourth = run(third.state, lib(), t0 + 24 * hour)
+        assertEquals(0, fourth.carried.missingSections)
+        assertEquals(1, fourth.capped.missingSections)
+        assertTrue(fourth.leftToServer)
+        // And it stays left to the server while it keeps failing.
+        assertTrue(run(fourth.state, lib(), t0 + 30 * hour).leftToServer)
+    }
+
+    @Test fun aDayWithOnlyTwoRefreshesIsNotEnough() {
+        val state = run(emptyMap(), lib(), t0).state
+        val second = run(state, lib(), t0 + 48 * hour)
+        assertEquals(2, second.state.values.single().count)
+        assertFalse(second.leftToServer)
+        assertEquals(1, second.carried.missingSections)
+    }
+
+    @Test fun aLibraryThatAlwaysFailsIsCountedWhateverShowDropsEachTime() {
+        var state = emptyMap<String, GapStreak.Entry>()
+        var last: GapStreak.Counted? = null
+        // A different show lost on every refresh, over three days.
+        for (n in 0 until 6) {
+            last = run(state, gaps("show-$n", sections = listOf("1")), t0 + n * 14 * hour)
+            state = last.state
+        }
+        assertTrue("the library is left to the server", last!!.leftToServer)
+        assertEquals(1, last.capped.missingSections)
+        assertEquals(6, state.values.single().count)
+        // The shows are never in the cap: the show of this read is still carried, and no show is in the state.
+        assertEquals(listOf("show-5"), last.carried.missedShows().map { it.showKey })
+        assertEquals(1, state.size)
+    }
+
+    @Test fun showsAreCarriedWhateverTheirHistory() {
+        var state = emptyMap<String, GapStreak.Entry>()
+        repeat(10) { n -> state = run(state, gaps("s2"), t0 + n * 12 * hour).state }
+        val counted = run(state, gaps("s2"), t0 + 200 * hour)
+        assertEquals(1, counted.carried.missingShows)
+        assertFalse(counted.leftToServer)
+        assertTrue(counted.state.isEmpty())
+        assertNull(GapStreak.encode(counted.state))
+    }
+
+    @Test fun eachLibraryAndServerIsCountedOnItsOwn() {
+        // Library 1 fails from the start, library 2 only from the third refresh.
+        var state = emptyMap<String, GapStreak.Entry>()
+        state = run(state, lib("1"), t0).state
+        state = run(state, lib("1"), t0 + 12 * hour).state
+        val both = ScanGaps().apply { section(url, "1", "A", "movie"); section(url, "2", "B", "movie"); server("http://other:8096") }
+        val counted = run(state, both, t0 + 25 * hour)
+        assertEquals(listOf("1"), counted.capped.sections().map { it.key })
+        assertEquals(listOf("2"), counted.carried.sections().map { it.key })
+        assertEquals(listOf("http://other:8096"), counted.carried.missedServers().toList())
+        // Library 2 and the server are on their first refresh.
+        assertEquals(setOf(1), counted.state.values.map { it.count }.toSet() - setOf(3))
+    }
+
+    @Test fun aMissedServerFollowsTheSameRule() {
+        var state = emptyMap<String, GapStreak.Entry>()
+        val missed = ScanGaps().apply { server("http://nas:8096") }
+        state = run(state, missed, t0).state
+        state = run(state, missed, t0 + 12 * hour).state
+        val third = run(state, missed, t0 + 25 * hour)
+        assertTrue(third.leftToServer)
+        assertEquals(listOf("http://nas:8096"), third.capped.missedServers().toList())
+        assertTrue(third.carried.missedServers().isEmpty())
+    }
+
+    @Test fun aLibraryThatReadsAgainStartsFromNothing() {
+        var state = run(emptyMap(), lib(), t0).state
+        state = run(state, lib(), t0 + 12 * hour).state
+        val healed = run(state, ScanGaps(), t0 + 25 * hour)
+        assertTrue(healed.state.isEmpty())
+        // It fails again later: the first sighting is new, nothing is left to the server.
+        val again = run(healed.state, lib(), t0 + 40 * hour)
+        assertEquals(1, again.state.values.single().count)
+        assertEquals(t0 + 40 * hour, again.state.values.single().firstSeenMs)
+        assertFalse(again.leftToServer)
+    }
+
+    @Test fun oneLibraryComingBackLeavesTheOthersCounting() {
+        var state = emptyMap<String, GapStreak.Entry>()
+        val two = ScanGaps().apply { section(url, "1", "A", "movie"); section(url, "2", "B", "show") }
+        state = run(state, two, t0).state
+        state = run(state, two, t0 + 12 * hour).state
+        // Library 2 reads again; library 1 still fails.
+        val counted = run(state, lib("1"), t0 + 25 * hour)
+        assertTrue(counted.leftToServer)
+        assertEquals(1, counted.state.size)
+    }
+
+    @Test fun aClockThatJumpsBackwardsStartsTheDayAgain() {
+        var state = run(emptyMap(), lib(), t0).state
+        state = run(state, lib(), t0 + 12 * hour).state
+        // The clock is now before the first sighting (a reset, a wrong time corrected): the day is counted from now.
+        val back = run(state, lib(), t0 - 5 * hour)
+        assertEquals(3, back.state.values.single().count)
+        assertEquals(t0 - 5 * hour, back.state.values.single().firstSeenMs)
+        assertFalse(back.leftToServer)
+        // A day after the new anchor it is left to the server; not before.
+        assertFalse(run(back.state, lib(), t0 + 18 * hour).leftToServer)
+        assertTrue(run(back.state, lib(), t0 + 19 * hour).leftToServer)
+    }
+
+    @Test fun aClockThatIsOnlyALittleBehindKeepsTheCountAndNeverCapsEarly() {
+        var state = run(emptyMap(), lib(), t0).state
+        state = run(state, lib(), t0 + hour).state
+        val skewed = run(state, lib(), t0 + 30 * 60_000L)
+        assertFalse(skewed.leftToServer)
+    }
+
+    @Test fun theMovesAreAlwaysKept() {
+        val g = lib().also { it.moved("http://old:32400", "http://new:32400", "tok") }
+        var state = emptyMap<String, GapStreak.Entry>()
+        repeat(3) { n -> state = run(state, g, t0 + n * 20 * hour).state }
+        val capped = run(state, g, t0 + 80 * hour)
+        assertTrue(capped.leftToServer)
+        assertEquals("http://new:32400", capped.carried.moveOf("http://old:32400")?.url)
+    }
+
+    @Test fun theSavedStateHoldsNoTitleAndNoAddress() {
+        val g = ScanGaps().apply { section("http://192.168.1.20:32400", "7", "Family Movies", "movie"); server("http://nas.local:8096"); show(url, "k9", "Some Show") }
+        val text = GapStreak.encode(run(emptyMap(), g, t0).state)!!
+        assertFalse(text.contains("Family") || text.contains("http") || text.contains("192") || text.contains("nas") || text.contains("Some") || text.contains("k9"))
+        // A hash per library and server, a count and a time: two lines, no show.
+        assertEquals(2, text.lines().size)
+    }
+
+    @Test fun theSavedStateReadsBackAndGarbageIsNoStreak() {
+        val state = run(run(emptyMap(), lib(), t0).state, lib(), t0 + hour).state
+        val back = GapStreak.decode(GapStreak.encode(state))
+        assertEquals(state, back)
+        assertTrue(GapStreak.decode(null).isEmpty())
+        assertTrue(GapStreak.decode("").isEmpty())
+        assertTrue(GapStreak.decode("garbage").isEmpty())
+        assertTrue(GapStreak.decode("0123456789abcdef,x,5").isEmpty())
+        assertTrue(GapStreak.decode("0123456789abcdef,0,5").isEmpty())
+        assertTrue(GapStreak.decode("0123456789abcdef,2,-1").isEmpty())
+        // One bad line does not lose the others.
+        assertEquals(1, GapStreak.decode("junk\n0123456789abcdef,2,500").size)
+    }
+
+    @Test fun theOldSingleHashStateIsReadAsNoStreak() {
+        // What an earlier build saved: "count|signature". It starts the count again instead of failing.
+        assertTrue(GapStreak.decode("2|0123456789abcdef").isEmpty())
+    }
+}

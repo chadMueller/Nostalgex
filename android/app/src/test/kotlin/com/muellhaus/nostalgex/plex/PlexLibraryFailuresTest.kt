@@ -1,0 +1,186 @@
+package com.muellhaus.nostalgex.plex
+
+import com.muellhaus.nostalgex.engine.EveryLibraryFailed
+import com.muellhaus.nostalgex.engine.MediaItem
+import com.muellhaus.nostalgex.engine.ScanGaps
+import com.muellhaus.nostalgex.engine.SectionKeep
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * I-151 (#393): a show whose episodes fail to load is a gap, not an empty show. It is asked for once more at the end of its
+ * library, its episodes go back in the library's order, and what still fails is reported, so the library is not counted as read in
+ * full. A library that fails or comes back short is reported the same way. All against a fake server that fails on request.
+ */
+class PlexLibraryFailuresTest {
+    private lateinit var server: HttpServer
+    private lateinit var plex: PlexServer
+    private val allLeaves = java.util.Collections.synchronizedList(ArrayList<String>())
+    private val leafHits = ConcurrentHashMap<String, Int>()
+
+    /** Shows (by ratingKey) whose allLeaves answers 500 on the first N requests; Int.MAX_VALUE is for always. */
+    private val failFirst = ConcurrentHashMap<String, Int>()
+    @Volatile private var failMovies = false
+    @Volatile private var failShowList = false
+    /** The film library answers its first page, then an empty one, though it said it holds more. */
+    @Volatile private var shortMovies = false
+    @Volatile private var showCount = 6
+
+    private fun show(i: Int) = """{"ratingKey":"s$i","type":"show","title":"Show $i","guid":"plex://show/$i","Guid":[{"id":"tmdb://${1000 + i}"}]}"""
+    private fun episode(show: Int, n: Int) = """{"ratingKey":"s${show}e$n","type":"episode","title":"Episode $n","index":$n,"parentIndex":1,"duration":1500000,"addedAt":1700000000}"""
+
+    @Before fun start() {
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            val path = ex.requestURI.path
+            val q = (ex.requestURI.query ?: "").split('&').filter { it.contains('=') }.associate { it.substringBefore('=') to it.substringAfter('=') }
+            val start = q["X-Plex-Container-Start"]?.toInt() ?: 0
+            val size = q["X-Plex-Container-Size"]?.toInt() ?: 300
+            fun fail() { ex.sendResponseHeaders(500, -1); ex.close() }
+            val body: String = when {
+                path == "/library/sections" ->
+                    """{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies","updatedAt":5},{"key":"2","type":"show","title":"TV","updatedAt":6}]}}"""
+                path == "/library/sections/1/all" -> {
+                    if (failMovies) { fail(); return@createContext }
+                    // 10 films said, 4 sent when short.
+                    val total = 10
+                    val sent = if (shortMovies) (if (start == 0) 4 else 0) else minOf(total - start, size)
+                    """{"MediaContainer":{"totalSize":$total,"Metadata":[""" + (start until start + sent).joinToString(",") { """{"ratingKey":"m$it","type":"movie","title":"Film $it","duration":5400000}""" } + "]}}"
+                }
+                path == "/library/sections/2/all" && failShowList -> { fail(); return@createContext }
+                path == "/library/sections/2/all" ->
+                    """{"MediaContainer":{"totalSize":$showCount,"Metadata":[""" + (start until minOf(showCount, start + size)).joinToString(",") { show(it) } + "]}}"
+                path.startsWith("/library/metadata/s") && path.endsWith("/allLeaves") -> {
+                    val key = path.removePrefix("/library/metadata/").removeSuffix("/allLeaves")
+                    allLeaves += key
+                    val hit = leafHits.merge(key, 1, Int::plus)!!
+                    if (hit <= (failFirst[key] ?: 0)) { fail(); return@createContext }
+                    val n = key.removePrefix("s").toInt()
+                    """{"MediaContainer":{"Metadata":[${episode(n, 1)},${episode(n, 2)}]}}"""
+                }
+                else -> """{"MediaContainer":{}}"""
+            }
+            val bytes = body.toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        plex = PlexServer("Test", "machine1", "http://127.0.0.1:${server.address.port}", "token")
+    }
+
+    @After fun stop() = server.stop(0)
+
+    private class Kept : SectionKeep {
+        val done = ArrayList<String>()
+        override fun kept(key: String, stamp: String?): List<MediaItem>? = null
+        override fun done(key: String, stamp: String?, items: List<MediaItem>) { done += key }
+    }
+
+    private class Result(val items: List<MediaItem>, val gaps: ScanGaps, val kept: Kept)
+
+    private fun scan(): Result {
+        val gaps = ScanGaps()
+        val kept = Kept()
+        // No pause before the second try: the pause is for a real network.
+        val lib = PlexLibrary(PlexClient("client", "1.0.0"), retryPauseMs = 0)
+        val items = runBlocking { lib.scan(plex, PlexLibrary.Progress { }, keep = kept, gaps = gaps) }
+        return Result(items, gaps, kept)
+    }
+
+    private fun episodeKeys(r: Result) = r.items.filter { it.type == "episode" }.map { it.ratingKey }
+
+    @Test fun aLibraryThatReadsCleanHasNoGapsAndIsKeptWhole() {
+        val r = scan()
+        assertTrue(r.gaps.isEmpty)
+        assertEquals(listOf("1", "2"), r.kept.done)
+        assertEquals(12, episodeKeys(r).size)
+    }
+
+    @Test fun aShowThatFailsOnceIsReadOnTheSecondTryInItsPlaceInTheLibrary() {
+        failFirst["s2"] = 1
+        failFirst["s4"] = 1
+        val r = scan()
+        assertTrue("gaps: ${r.gaps.missedShows()}", r.gaps.isEmpty)
+        // The library's order, as if nothing had failed.
+        assertEquals((0 until 6).flatMap { listOf("s${it}e1", "s${it}e2") }, episodeKeys(r))
+        assertEquals("the section is whole, so it is kept", listOf("1", "2"), r.kept.done)
+        assertEquals("each failed show was asked for twice, the others once", listOf(1, 1, 2, 1, 2, 1), (0 until 6).map { leafHits["s$it"] })
+    }
+
+    @Test fun aShowThatFailsTwiceIsAGapTheRestOfTheLibraryIsKeptAndTheSectionIsNotCountedAsWhole() {
+        failFirst["s3"] = Int.MAX_VALUE
+        val r = scan()
+        assertEquals(listOf("s3"), r.gaps.missedShows().map { it.showKey })
+        assertEquals(listOf("Show 3"), r.gaps.missedShows().map { it.title })
+        assertEquals(0, r.gaps.missingSections)
+        assertEquals((0 until 6).filter { it != 3 }.flatMap { listOf("s${it}e1", "s${it}e2") }, episodeKeys(r))
+        // The film library is whole and kept; the TV library lost a show, so it is not (Apple TV's incompleteReads).
+        assertEquals(listOf("1"), r.kept.done)
+    }
+
+    @Test fun theSecondTryStopsAfterFourFailuresInARow() {
+        showCount = 12
+        for (i in 0 until 12) failFirst["s$i"] = Int.MAX_VALUE
+        val r = scan()
+        assertEquals(12, r.gaps.missingShows)
+        // Twelve in the first pass, then two pairs, then it gives up: not twelve more timeouts on a server that is not answering.
+        assertEquals(12 + 4, allLeaves.size)
+    }
+
+    @Test fun aShowThatFailedThenWorkedOnTheSecondTryDoesNotHideTheOnesThatDidNot() {
+        failFirst["s1"] = 1
+        failFirst["s2"] = Int.MAX_VALUE
+        val r = scan()
+        assertEquals(listOf("s2"), r.gaps.missedShows().map { it.showKey })
+        assertTrue("s1e1" in episodeKeys(r))
+        assertFalse("s2e1" in episodeKeys(r))
+    }
+
+    @Test fun aLibraryThatFailsIsAGapAndTheOtherIsStillRead() {
+        failMovies = true
+        val r = scan()
+        assertEquals(listOf("Movies"), r.gaps.sections().map { it.title })
+        assertEquals(listOf("movie"), r.gaps.sections().map { it.type })
+        assertEquals(12, episodeKeys(r).size)
+        assertEquals(listOf("2"), r.kept.done)
+    }
+
+    @Test fun aLibraryThatComesBackShortIsAGapAndIsNotKept() {
+        shortMovies = true
+        val r = scan()
+        assertEquals(listOf("Movies"), r.gaps.sections().map { it.title })
+        assertEquals(4, r.items.count { it.type == "movie" })
+        assertEquals(listOf("2"), r.kept.done)
+    }
+
+    @Test fun everyLibraryFailingIsStillAFailedScanAndNamesBothGaps() {
+        failMovies = true
+        failShowList = true
+        val gaps = ScanGaps()
+        try {
+            runBlocking { PlexLibrary(PlexClient("c", "1"), 0).scan(plex, PlexLibrary.Progress { }, gaps = gaps) }
+            fail("a server whose every library failed is not an empty library")
+        } catch (e: EveryLibraryFailed) {
+            assertEquals(listOf("Movies", "TV"), gaps.sections().map { it.title })
+        }
+    }
+
+    @Test fun theOrderOfTheEpisodesAfterARetryEqualsTheOrderOfACleanScan() {
+        val clean = scan().items.map { it.ratingKey }
+        leafHits.clear(); allLeaves.clear()
+        failFirst["s0"] = 1
+        failFirst["s5"] = 1
+        failFirst["s3"] = 1
+        assertEquals(clean, scan().items.map { it.ratingKey })
+    }
+}

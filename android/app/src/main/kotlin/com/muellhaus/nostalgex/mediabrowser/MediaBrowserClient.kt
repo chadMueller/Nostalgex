@@ -252,9 +252,11 @@ class MediaBrowserClient(val deviceId: String, private val versionName: String) 
         onSkippedNoRuntime: () -> Unit = {},
         /** Sections kept from a scan that didn't finish (#288); they hold no address or token. */
         keep: com.muellhaus.nostalgex.engine.SectionKeep = com.muellhaus.nostalgex.engine.SectionKeep.NONE,
+        /** What did not come back, named by this server's address (I-159, as Plex's). */
+        gaps: com.muellhaus.nostalgex.engine.ScanGaps = com.muellhaus.nostalgex.engine.ScanGaps(),
     ): List<MediaItem> = withContext(Dispatchers.IO) {
         fun stamp(items: List<MediaItem>) = items.map { it.copy(serverUrl = server.url, serverToken = server.token) }
-        library(server, cancelled).scan(progress, excluded, { onSection(stamp(it)) }, includeHidden, hiddenRead, onSkippedNoRuntime, keep).let(::stamp)
+        library(server, cancelled).scan(progress, excluded, { onSection(stamp(it)) }, includeHidden, hiddenRead, onSkippedNoRuntime, keep, gaps, server.url).let(::stamp)
     }
 
     /**

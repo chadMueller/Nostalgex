@@ -1,7 +1,10 @@
 package com.muellhaus.nostalgex.engine
 
 /** What a background refresh read: the items, whether the scan was cut short (STOP WAITING, a stall), and how long it took. */
-class RefreshRead(val items: List<MediaItem>, val abandoned: Boolean, val tookMs: Long)
+class RefreshRead(val items: List<MediaItem>, val abandoned: Boolean, val tookMs: Long, val gaps: ScanGaps = ScanGaps()) {
+    /** Some show or library could not be read (I-151): the read is not the library in full. */
+    val incomplete: Boolean get() = !gaps.isEmpty
+}
 
 /** What a refresh does to the app, one effect at a time, so the order and the guards are testable without a device. */
 interface RefreshEffects {
@@ -15,7 +18,10 @@ interface RefreshEffects {
     suspend fun scan(): RefreshRead
     suspend fun markLoaded(abandoned: Boolean)
 
-    /** A whole library was read: the kept sections have done their job, and the read's own figures are noted. */
+    /**
+     * A library was read: the read's own figures are noted. Unless the read had gaps (`read.incomplete`), the kept sections have
+     * done their job and are cleared.
+     */
     suspend fun readComplete(read: RefreshRead)
 
     suspend fun readCollections(): List<ServerCollection>
@@ -29,6 +35,21 @@ interface RefreshEffects {
     suspend fun adopt(enriched: List<MediaItem>)
 
     fun note(line: String)
+
+    /** What of the read's gaps is still missing from the guide once what the saved guide had was carried: the header counts these only. */
+    fun missing(gaps: ScanGaps) {}
+
+    /**
+     * Counts this read's gaps against the refreshes before it (GapStreak). Called once, for a refresh that counts: after the library in
+     * use is confirmed and the read was not abandoned, never for one that was replaced or cut short. The default counts nothing.
+     */
+    fun countGaps(gaps: ScanGaps): GapStreak.Counted = GapStreak.uncounted(gaps)
+
+    /**
+     * The read was whole except for libraries or servers left to the server (GapStreak): marked loaded like a full read, but with no
+     * signature to skip on, so the next check reads again and picks a library that came back up without waiting for the day's cap.
+     */
+    suspend fun markLoadedLeftToServer() = markLoaded(abandoned = false)
 }
 
 enum class RefreshResult {
@@ -57,10 +78,21 @@ class LibraryRefresh(private val current: () -> Boolean, private val fx: Refresh
             fx.markLoaded(abandoned = true)
             return RefreshResult.ABANDONED
         }
-        val items = read.items
-        fx.markLoaded(abandoned = false)
+        // The gaps are counted only now, for a refresh that counts (not a stale or an abandoned one). What a library has failed on for
+        // long enough is left to the server: it is not carried and the read is not forced again for it (GapStreak).
+        val counted = fx.countGaps(read.gaps)
+        val effective = RefreshRead(read.items, read.abandoned, read.tookMs, counted.carried)
+        // A read with gaps (a show or a library that failed) is not the library in full: what the guide had of the missing part
+        // stays (I-159), and the read is marked like an abandoned one, so the next check reads it again (I-151).
+        val merged = ScanCarry.mergeWithMissing(fx.savedItems, effective.items, effective.gaps)
+        val items = merged.items
+        if (!effective.gaps.isEmpty || counted.leftToServer) {
+            // The header counts what the guide lacks: what was not carried, and what is left to the server.
+            fx.missing(ScanGaps().also { it.addAll(merged.missing); it.addAll(counted.capped) })
+        }
+        if (effective.incomplete || !counted.leftToServer) fx.markLoaded(abandoned = effective.incomplete) else fx.markLoadedLeftToServer()
         if (!current()) return RefreshResult.STALE
-        fx.readComplete(read)
+        fx.readComplete(effective)
         val collections = fx.readCollections()
         if (!current()) return RefreshResult.STALE
         // Members in a new order (a smart collection after a play) are saved, so the next build follows the server's order, but

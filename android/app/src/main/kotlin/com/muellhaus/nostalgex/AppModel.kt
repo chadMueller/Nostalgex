@@ -20,6 +20,7 @@ import com.muellhaus.nostalgex.engine.LibraryLoadCommit
 import com.muellhaus.nostalgex.engine.LibraryPicker
 import com.muellhaus.nostalgex.engine.MediaBrowserLibrary
 import com.muellhaus.nostalgex.engine.LibraryRefresh
+import com.muellhaus.nostalgex.engine.ScanGaps
 import com.muellhaus.nostalgex.engine.LoadCommitEffects
 import com.muellhaus.nostalgex.engine.LoadCrashMark
 import com.muellhaus.nostalgex.engine.LoadMarkStore
@@ -44,6 +45,7 @@ import com.muellhaus.nostalgex.engine.AnalyticsTuneMethod
 import com.muellhaus.nostalgex.engine.DeepLink
 import com.muellhaus.nostalgex.engine.ServerTokens
 import com.muellhaus.nostalgex.engine.EveryLibraryFailed
+import com.muellhaus.nostalgex.engine.GapStreak
 import com.muellhaus.nostalgex.engine.GuideTimeout
 import com.muellhaus.nostalgex.engine.GuideTextSize
 import com.muellhaus.nostalgex.engine.MusicEnrichmentService
@@ -111,6 +113,7 @@ import com.muellhaus.nostalgex.playback.Playback
 import com.muellhaus.nostalgex.playback.WatchReporter
 import com.muellhaus.nostalgex.plex.PlexClient
 import com.muellhaus.nostalgex.plex.PlexHttpException
+import com.muellhaus.nostalgex.plex.AddressRecovery
 import com.muellhaus.nostalgex.plex.PlexLibrary
 import com.muellhaus.nostalgex.plex.PlexPin
 import com.muellhaus.nostalgex.plex.PlexServer
@@ -867,15 +870,19 @@ class AppModel(private val context: Context) : Playback.Listener {
     private fun showHeader(notice: HeaderNotice?) {
         readyJob?.cancel()
         headerNotice = notice
-        if (notice is HeaderNotice.Ready) readyJob = scope.launch {
-            delay(LoadNotice.READY_MS)
+        if (notice is HeaderNotice.Ready || notice is HeaderNotice.Incomplete) readyJob = scope.launch {
+            delay(if (notice is HeaderNotice.Incomplete) LoadNotice.INCOMPLETE_MS else LoadNotice.READY_MS)
             if (headerNotice === notice) headerNotice = null
         }
     }
 
-    /** The library is read and the guide is up: say so, with how many titles it holds. */
-    private fun guideReady() {
-        if (!demoMode) showHeader(HeaderNotice.Ready(libraryItems.size))
+    /** The library is read and the guide is up: say so, with how many titles it holds, and what did not load when something didn't (I-151). */
+    private fun guideReady(gaps: ScanGaps? = null) {
+        if (demoMode) return
+        showHeader(
+            if (gaps == null || gaps.isEmpty) HeaderNotice.Ready(libraryItems.size)
+            else HeaderNotice.Incomplete(libraryItems.size, gaps.missingShows, gaps.missingSections, gaps.missingServers),
+        )
     }
     private suspend fun musicApplied(items: List<MediaItem>): List<MediaItem> = withContext(Dispatchers.Default) { music.first.apply(items) }
     val enrichmentOn: Boolean get() = enrichment != null
@@ -1611,6 +1618,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         saveChoices(LibraryPicker.toggled(section, pickerState))
         track(AnalyticsEvent.SettingChanged("library_section", (!on).toString()))
         libraryStore.clear()
+        prefs.gapStreak = null
         playback.stop()
         loadLibrary(afterSwitch = true)
     }
@@ -1876,6 +1884,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         val included = current.any { it.machineIdentifier == server.machineIdentifier }
         if (included && current.size <= 1) return
         prefs.servers = if (included) current.filterNot { it.machineIdentifier == server.machineIdentifier } else current + server
+        // Another set of servers is another library: the counts of what failed on the one before are not carried over (GapStreak).
+        prefs.gapStreak = null
         // Settings stays open: the progress shows on this page (SettingsLoadStatus), and the guide shows its own block if the viewer leaves.
         playback.stop()
         loadLibrary(afterSwitch = true)
@@ -2058,16 +2068,22 @@ class AppModel(private val context: Context) : Playback.Listener {
                     val collections = if (scanned.abandoned) {
                         Log.i(TAG, "COLLECTIONS skipped: the scan was abandoned")
                         emptyList()
-                    } else readCollections(servers)
+                    } else readCollections(withMoves(servers, scanned.gaps))
                     val effects = object : LoadCommitEffects<Lineup> {
                         override suspend fun save(items: List<MediaItem>, collections: List<ServerCollection>) {
                             serverCollections = collections
-                            withContext(Dispatchers.IO) { libraryStore.save(servers, items, serverCollections) }
-                            // The whole library is read and saved: the kept sections have done their job (#288).
-                            if (!scanned.abandoned) sectionStore.clear()
+                            // A server that moved during the read is saved at its new address with the library read from it.
+                            commitMoves(scanned.gaps)
+                            withContext(Dispatchers.IO) { libraryStore.save(selectedServers, items, serverCollections) }
+                            // A read that lost shows or libraries is not read in full (I-151): marked like an abandoned one, so the next check reads it again,
+                            // for as many reads as the same gap lasts (GapStreak). After that the kept sections go too: the library is as the server gives it.
+                            val counted = if (scanned.abandoned) GapStreak.uncounted(scanned.gaps) else noteGapStreak(scanned.gaps)
+                            val forced = scanned.abandoned || !counted.carried.isEmpty
+                            // The whole library is read and saved: the kept sections have done their job (#288). A read with gaps keeps them, so the next read resumes.
+                            if (!scanned.abandoned && !forced) sectionStore.clear()
                             scannedItems = items
                             libraryUpdatedMs = System.currentTimeMillis()
-                            markLoaded(scanned.abandoned)
+                            markLoaded(forced, recheck = !forced && counted.leftToServer)
                             skippedNoRuntime = scanned.skippedNoRuntime
                         }
                         override suspend fun enrich(items: List<MediaItem>, remote: Boolean): List<MediaItem> {
@@ -2111,8 +2127,8 @@ class AppModel(private val context: Context) : Playback.Listener {
                     if (LibraryLoadCommit(current, effects).run(items, collections) == LoadResult.SHOWN) {
                         // The read is done and the guide is up: say so (the loading pattern's GUIDE READY), and start the music lookups,
                         // which a first full load has no refresh to start (the Apple TV's startDeferredMusicEnrichmentIfNeeded).
-                        track(AnalyticsEvent.LibraryLoadCompleted(lineup?.channels?.size ?: 0, scannedItems.size, inGuide, (SystemClock.elapsedRealtime() - loadStartedAt).toInt(), partial = false))
-                        guideReady()
+                        track(AnalyticsEvent.LibraryLoadCompleted(lineup?.channels?.size ?: 0, scannedItems.size, inGuide, (SystemClock.elapsedRealtime() - loadStartedAt).toInt(), partial = !scanned.gaps.isEmpty))
+                        guideReady(scanned.gaps)
                         startMusicEnrichment()
                     }
                 }
@@ -2160,7 +2176,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** Every library but those switched off, with where the scan has got to (on the main thread) and the server's name. */
     /** What a scan read, and whether some server's scan was abandoned (LibraryScanInterrupted). */
-    private class ScanResult(val items: List<MediaItem>, val abandoned: Boolean, val skippedNoRuntime: Int = 0)
+    private class ScanResult(val items: List<MediaItem>, val abandoned: Boolean, val skippedNoRuntime: Int = 0, val gaps: ScanGaps = ScanGaps())
 
     /** Nothing came back before the scan was abandoned (LibraryLoadStalled). */
     private class LoadStalled(val userInitiated: Boolean) : Exception("library scan abandoned")
@@ -2200,36 +2216,93 @@ class AppModel(private val context: Context) : Playback.Listener {
             val excluded = LibrarySection.excludedKeys(deselectedSections, servers.first().machineIdentifier)
             val hiddenRead = LibrarySection.excludedKeys(includedHidden, servers.first().machineIdentifier)
             val skipped = java.util.concurrent.atomic.AtomicInteger()
+            // What the server did not give back (a show that failed twice, a library that failed), as Plex's (I-151, I-159).
+            val mbGaps = ScanGaps()
             val (items, abandoned, _) = watched(foreground, mb.name) { onSection, cancelled ->
                 mediaBrowser.scan(mb, { p -> progress(p, mb.name) }, excluded, onSection, cancelled, mb.kind == "jellyfin", hiddenRead, { skipped.incrementAndGet() },
-                    keepFor(mb.serverId.ifEmpty { mb.url }, servers.first(), stampRequired = false))
+                    keepFor(mb.serverId.ifEmpty { mb.url }, servers.first(), stampRequired = false), mbGaps)
             }
-            return ScanResult(items, abandoned, skipped.get())
+            return ScanResult(items, abandoned, skipped.get(), mbGaps)
         }
         val library = PlexLibrary(plex)
+        // What the scan could not read, over every server (I-151); each server's attempt is kept apart until it is known to count.
+        val gaps = ScanGaps()
         // STOP WAITING ends the whole scan: no server after the press is read (#285, ServerScan).
         // Items read from the servers before, so the loading screen keeps counting across servers.
         var readSoFar = 0
         val totals = ServerScan.readAll(servers) { server ->
             try {
-                val (got, gaveUp, byViewer) = watched(foreground, server.name) { onSection, _ ->
-                    library.scan(server, { p -> progress(p, server.name) }, readSoFar,
-                        LibrarySection.excludedKeys(deselectedSections, server.machineIdentifier), onSection,
-                        keepFor(server.machineIdentifier, server, stampRequired = true))
+                // A saved address that no longer answers is looked up again at plex.tv, and the one that answers is read now and saved with
+                // the library (commitMoves), not before: a read cut short leaves the saved guide where it is found (#393). A stall is not
+                // an address that does not answer: the 210 s watch ends the read as it did, with no second full read.
+                val (got, gaveUp, byViewer) = AddressRecovery.readWithRecovery(
+                    server,
+                    find = ::rediscoverServer,
+                    onMoved = { from, to -> gaps.moved(from.url, to.url, to.token) },
+                ) { s ->
+                    val attempt = ScanGaps()
+                    val read = watched(foreground, s.name) { onSection, _ ->
+                        library.scan(s, { p -> progress(p, s.name) }, readSoFar,
+                            LibrarySection.excludedKeys(deselectedSections, s.machineIdentifier), onSection,
+                            keepFor(s.machineIdentifier, s, stampRequired = true), attempt)
+                    }
+                    gaps.addAll(attempt)
+                    read
                 }
                 readSoFar += got.size
                 ServerScan.Outcome.Read(got, gaveUp, byViewer)
             } catch (e: LoadStalled) {
                 ServerScan.Outcome.Stalled(e.userInitiated, e)
             } catch (e: EveryLibraryFailed) {
-                // A server whose every library failed adds nothing; the others still count (#198).
+                // A server whose every library failed adds nothing; the others still count (#198). A refresh keeps what the guide had of it (I-159).
                 Log.w(TAG, "Every library on ${server.name} failed", e)
+                gaps.server(selectedServers.firstOrNull { it.machineIdentifier == server.machineIdentifier }?.url ?: server.url)
                 ServerScan.Outcome.Failed(e)
             }
         }
         if (totals.serversSkipped > 0) Log.i(TAG, "STOP WAITING: ${totals.serversSkipped} server(s) not read; building from the ${totals.items.size} items kept")
         totals.error?.let { throw it }
-        return ScanResult(totals.items, totals.abandoned, library.skippedNoRuntime.get())
+        return ScanResult(totals.items, totals.abandoned, library.skippedNoRuntime.get(), gaps)
+    }
+
+    /** The server as plex.tv lists it now, when it answers on another address than the saved one; null when it cannot be asked or has not moved. */
+    private suspend fun rediscoverServer(server: PlexServer): PlexServer? {
+        // A local server with no plex.tv sign-in has nobody to ask (I-057).
+        if (mbServer != null || !PlexLocal.asksPlexTv(prefs.plexNoPlexTv)) return null
+        val token = prefs.plexToken?.takeIf { it.isNotEmpty() } ?: return null
+        val discovered = runCatching { plex.discoverServers(token, includeShared = true) }.getOrNull() ?: return null
+        val moved = AddressRecovery.movedTo(server, discovered)
+        Log.i(TAG, "SERVER ADDRESS \"${server.name}\" did not answer; looked up again: ${if (moved != null) "another address answers" else "no other address answers"}")
+        return moved
+    }
+
+    /** `servers` at the addresses the scan answered on: a server that moved during the read is at its new address (collections are read there). */
+    private fun withMoves(servers: List<PlexServer>, gaps: ScanGaps): List<PlexServer> =
+        servers.map { s -> gaps.moveOf(s.url)?.let { s.copy(url = it.url, token = it.token) } ?: s }
+
+    /**
+     * The new address of a server that moved during the read, saved together with the library read from it (the store files the library
+     * under its servers' addresses, so the two change in the same step): a refresh cut short before this leaves both as they were.
+     */
+    private fun commitMoves(gaps: ScanGaps) {
+        if (gaps.moveList().isEmpty()) return
+        prefs.servers = withMoves(prefs.servers, gaps)
+        availableServers = withMoves(availableServers, gaps)
+    }
+
+    /**
+     * The gap streak after a read that counts (GapStreak): each failed library and each missed server on its own, with when it was first
+     * seen. What failed long enough is left to the server; the rest is carried. A library that read again drops out of the count.
+     */
+    private fun noteGapStreak(gaps: ScanGaps): GapStreak.Counted {
+        val counted = GapStreak.count(GapStreak.decode(prefs.gapStreak), gaps, System.currentTimeMillis())
+        prefs.gapStreak = GapStreak.encode(counted.state)
+        if (!gaps.isEmpty) {
+            val most = counted.state.values.maxOfOrNull { it.count } ?: 0
+            Log.i(TAG, "GAPS ${gaps.missingShows} show(s), ${gaps.missingSections} library(ies), ${gaps.missingServers} server(s) not read; " +
+                "${counted.capped.missingSections} library(ies) and ${counted.capped.missingServers} server(s) left to the server, the longest failing on $most read(s)")
+        }
+        return counted
     }
 
     /**
@@ -2292,6 +2365,10 @@ class AppModel(private val context: Context) : Playback.Listener {
             if (!demoMode) showHeader(HeaderNotice.Updating(null))
             try {
                 var skipped = 0
+                // What the read could not get (I-151), for the header once the refresh is done.
+                var gapsSeen = ScanGaps()
+                // The servers that moved during the read, for the collections and for the save.
+                var movesSeen = ScanGaps()
                 val effects = object : RefreshEffects {
                     override val savedItems get() = saved
                     override val heldCollections get() = serverCollections
@@ -2300,20 +2377,30 @@ class AppModel(private val context: Context) : Playback.Listener {
                         val t0 = SystemClock.elapsedRealtime()
                         val scanned = scan(servers, foreground = false) { p, _ -> if (current() && !demoMode) showHeader(HeaderNotice.Updating(p.itemsSoFar)) }
                         skipped = scanned.skippedNoRuntime
-                        return RefreshRead(scanned.items, scanned.abandoned, SystemClock.elapsedRealtime() - t0)
+                        gapsSeen = scanned.gaps
+                        movesSeen = scanned.gaps
+                        return RefreshRead(scanned.items, scanned.abandoned, SystemClock.elapsedRealtime() - t0, scanned.gaps)
                     }
+                    // Counted by LibraryRefresh once the refresh is known to count (not replaced, not cut short): a library that failed for
+                    // long enough is the server's now, no more carrying, no more forced re-read for it (GapStreak).
+                    override fun countGaps(gaps: ScanGaps) = noteGapStreak(gaps)
+                    override suspend fun markLoadedLeftToServer() = this@AppModel.markLoaded(abandoned = false, recheck = true)
+                    /** What the saved guide could not stand in for: the header counts only this (I-151). */
+                    override fun missing(gaps: ScanGaps) { gapsSeen = gaps }
                     override suspend fun markLoaded(abandoned: Boolean) = this@AppModel.markLoaded(abandoned)
                     override suspend fun readComplete(read: RefreshRead) {
-                        // A whole library read: the kept sections have done their job (#288).
-                        sectionStore.clear()
+                        // A whole library read: the kept sections have done their job (#288). One with gaps keeps them for the next read.
+                        if (!read.incomplete) sectionStore.clear()
                         skippedNoRuntime = skipped
                         libraryUpdatedMs = System.currentTimeMillis()
                     }
-                    override suspend fun readCollections() = this@AppModel.readCollections(servers)
+                    override suspend fun readCollections() = this@AppModel.readCollections(withMoves(servers, movesSeen))
                     override suspend fun save(items: List<MediaItem>, collections: List<ServerCollection>) {
                         scannedItems = items
                         serverCollections = collections
-                        withContext(Dispatchers.IO) { libraryStore.save(servers, items, collections) }
+                        // A server that moved during the read is saved at its new address in the same step as the library read from it.
+                        commitMoves(movesSeen)
+                        withContext(Dispatchers.IO) { libraryStore.save(selectedServers, items, collections) }
                     }
                     override suspend fun enrich(items: List<MediaItem>) = this@AppModel.enrich(items, remote = true)
                     override fun note(line: String) { Log.i(TAG, line) }
@@ -2337,7 +2424,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 }
                 val result = LibraryRefresh(current, effects, alwaysSave).run()
                 // A refresh replaced by a new load leaves the header to it; one cut short keeps the old guide and says nothing.
-                if (readyAfter(result)) guideReady() else if (result != RefreshResult.STALE) showHeader(null)
+                if (readyAfter(result)) guideReady(gapsSeen) else if (result != RefreshResult.STALE) showHeader(null)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2566,9 +2653,11 @@ class AppModel(private val context: Context) : Playback.Listener {
      * A load or refresh finished: the clock and baseline the daily refresh reads. An abandoned
      * scan is backdated a day, so the next check reads it again, and carries no signature.
      */
-    private suspend fun markLoaded(abandoned: Boolean) {
+    private suspend fun markLoaded(abandoned: Boolean, recheck: Boolean = false) {
         val now = System.currentTimeMillis() / 1000
-        prefs.librarySignature = if (abandoned) null else currentSignature()
+        // `recheck`: a library or server is left to the server (GapStreak). No signature, so the 6-hour check reads it again instead of
+        // skipping on an unchanged signature for up to a day: a library that came back up is picked up there.
+        prefs.librarySignature = if (abandoned || recheck) null else currentSignature()
         prefs.lastLoadSec = if (abandoned) now - DailyRefresh.FORCE_AFTER_SECONDS else now
         prefs.lastCheckSec = now
     }
