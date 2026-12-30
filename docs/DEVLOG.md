@@ -152,6 +152,16 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Other platforms.** Android has it. The Apple TV and Roku each have their own branch for it. Roku copies the web engine's habits, so what changes here is a port item there: retry once at the end of a library, stop after 4 in a row, count the gaps, keep the saved episodes of a failed show.
 
+## 2026-12-30 (Android: the longest GUIDE READY line fits, a RESCAN cut short keeps the guide, a show's empty-looking answer is a failed show)
+
+**Why.** The Apple TV found two things in its missing-shows work: its longest header line was cut before MISSING, and a RESCAN stopped part way replaced the guide with the one library it had read. Android was checked for both. The third is the Plex section rule from the review, applied to a show's episodes.
+
+**Checked.** The header at 1920 by 1080 (960 by 540 points) on the Android 14 TV emulator, the real navigation bar with the wordmark and SETTINGS in the row: "GUIDE READY: 3,015 TITLES, 12 SHOWS, 2 LIBRARIES AND 1 SERVER MISSING" and the extreme "13,015 TITLES, 112 SHOWS, 12 LIBRARIES AND 2 SERVERS MISSING" both fit on two lines with MISSING whole, so nothing is shortened. Screenshots of the drawn header, not the text node. A RESCAN that is cut short (after one library, after one server with the viewer stopping on the second, by a stall in the last library, by a cancel) already kept the guide, the saved library and the load clock: `LibraryRefresh` returns before it writes for an abandoned read. Four tests now say so.
+
+**Changed.** A show whose episode answer has no Metadata and neither size nor totalSize is a failed show (a gap, asked twice), not a show with no episodes. size 0, totalSize 0 or an empty list is still a show with no episodes.
+
+**State.** On a private branch, not in a store build.
+
 ## 2026-12-29 (site: Android release 19)
 
 **Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
