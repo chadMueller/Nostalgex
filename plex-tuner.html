@@ -9032,7 +9032,12 @@
     } finally {
       if (isCurrent()) {
         lastReadWhole = done && !opts.incomplete && !(opts.missing && (opts.missing.shows || opts.missing.libraries || opts.missing.servers));   // a read given up on at the cap left them out for good
-        if (done && !(LL.session && LL.session.cutShort)) clearLibraryChoiceIf(choiceAtStart);   // finished with the choice it began with: the guide matches it
+        // A read that finished with a library or server still being tried saved nothing (skipCacheSave), so the saved guide still holds the old
+        // choice: the mark stays until a read saves its own, and the hourly retry (libraryChoiceOwed) goes on until then or until the cap.
+        if (done && !(LL.session && LL.session.cutShort) && !(opts.libsPending > 0)) clearLibraryChoiceIf(choiceAtStart);   // finished and saved with the choice it began with: the guide matches it
+        // A saved guide that left a show, library or server out keeps no fingerprint, whichever read saved it (a page load, RESCAN or the check),
+        // so the check that finds the server back reads instead of finding the library list unchanged.
+        if (done && !lastReadWhole) { try { localStorage.removeItem(LIBRARY_SIGNATURE_KEY); } catch (e) {} }
         if (done) LL.finish({ titles: allItemsCache.length, shows: opts.missing ? opts.missing.shows : 0, libraries: opts.missing ? opts.missing.libraries : 0, servers: opts.missing ? opts.missing.servers || 0 : 0 });
         else LL.abort();
       }
@@ -10028,7 +10033,8 @@
     // and 24 hours is given up on, so a show that always fails does not keep the guide incomplete, or read again on every page load, for ever.
     // A read that was overtaken (a sign-out, a switch, a newer read) remembers nothing.
     if (!options.isCurrent || options.isCurrent()) {
-      for (const id of gaps.tracked) if (id.startsWith(`${libServer}|`) && !lostIds.has(id)) gaps.loaded.add(id);   // asked about (or switched off) and not lost now
+      // A read that stopped did not ask about every library: one it never reached is not "not lost", and keeps its count.
+      if (!abandoned) for (const id of gaps.tracked) if (id.startsWith(`${libServer}|`) && !lostIds.has(id)) gaps.loaded.add(id);   // asked about (or switched off) and not lost now
       const asShows = abandoned ? [] : lostList.map((name) => ({ serverUrl: libServer, showKey: name, title: name }))
         .concat(serverList.map((v) => ({ serverUrl: 'srv', showKey: v.key, title: v.name })));
       const noted = SG.noteGaps(readScanGapState(), { ...gaps, shows: gaps.shows.concat(asShows) }, Date.now());

@@ -734,6 +734,79 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
       check(`${name}: server back after a give-up: and the fingerprint is kept again`, !!(await stored()), String(await stored()));
       await ctx.close();
     }
+    {
+      // 28. A library switched off while another library fails (still being tried): that read saves nothing, so the saved guide still holds the
+      // old choice. The mark must stay, or a reload brings the old guide back (the library that was switched off in it) and no read runs for 24
+      // hours. The hourly retry goes on until a read saves its own, and the 3 reads and 24 hours cap on the failing library ends it.
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5, second: true });
+      await readyLine(page);
+      const whole = total(8) + 5 + 3;
+      const mark = () => page.evaluate(() => localStorage.getItem("nostalgex_library_choice_pending"));
+      check(`${name}: switch with a library failing: all three libraries are in the first read`, (await guide(page)).length === whole, String((await guide(page)).length));
+      await page.evaluate(async () => { await refreshLibraryRows(); });
+      moviesDown = true;
+      await page.evaluate(() => { const sec = knownLibrarySections.find((s) => /documentar/i.test(s.title)); toggleLibrarySection(sec); });
+      await page.waitForTimeout(3500);
+      check(`${name}: switch with a library failing: that read saved nothing, so the saved guide is as it was`, (await saved(page))?.items === whole, JSON.stringify(await saved(page)));
+      check(`${name}: switch with a library failing: and the mark stays (nothing was saved with the new choice)`, !!(await mark()), String(await mark()));
+      listings = 0;
+      await visitAt(ctx, page, T0 + 10 * 60000, { reads: false });
+      check(`${name}: switch with a library failing: a reload within the hour opens on the saved guide`, (await guide(page)).length === whole, String((await guide(page)).length));
+      listings = 0;
+      await visitAt(ctx, page, T0 + 2 * H, { reads: false });
+      check(`${name}: switch with a library failing: a reload past the hour reads again (not after 24 hours)`, listings >= 1, String(listings));
+      check(`${name}: switch with a library failing: and the mark is still there while the library is tried`, !!(await mark()), String(await mark()));
+      await visitAt(ctx, page, T0 + 4 * H, { reads: false });
+      listings = 0;
+      await visitAt(ctx, page, T0 + 26 * H, { reads: false });
+      check(`${name}: switch with a library failing: at the cap the read saves its own guide, without the library switched off and without the one given up on`, (await saved(page))?.items === total(8) && (await guide(page)).length === total(8), `${JSON.stringify(await saved(page))}, ${(await guide(page)).length}`);
+      check(`${name}: switch with a library failing: and the mark is cleared by that read`, (await mark()) === null, String(await mark()));
+      listings = 0;
+      await visitAt(ctx, page, T0 + 28 * H, { reads: false });
+      check(`${name}: switch with a library failing: a reload after that makes no read`, listings === 0, String(listings));
+      await ctx.close();
+    }
+    {
+      // 26b. The fingerprint when the read that gives up on a server is a RESCAN or a page load, not the 6 hour check: the saved guide has no
+      // server, so the fingerprint of the library list kept from before must go too, or the check finds the list unchanged when the server is back.
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, second: true });
+      await readyLine(page);
+      const whole = total(8) + 3;
+      const stored = () => page.evaluate(() => localStorage.getItem("nostalgex_library_signature"));
+      await page.evaluate(() => { plexLibrarySignature = async () => "fp-1"; localStorage.setItem("nostalgex_library_signature", "fp-1"); });
+      second.down = true;
+      const rescanAt = async (t) => { await ctx.clock.setFixedTime(t); await page.evaluate(() => rescanLibrary()); await page.waitForTimeout(800); };
+      for (const k of [14, 21, 28]) await rescanAt(T0 + k * H);
+      await rescanAt(T0 + 40 * H);
+      check(`${name}: fingerprint after a RESCAN gave up on a server: the saved guide is without it`, (await saved(page))?.items === total(8), JSON.stringify(await saved(page)));
+      check(`${name}: fingerprint after a RESCAN gave up on a server: no fingerprint is kept`, (await stored()) === null, String(await stored()));
+      second.down = false;
+      await ctx.clock.setFixedTime(T0 + 47 * H);
+      await page.evaluate(() => refreshLibraryIfChanged());
+      await page.waitForTimeout(2500);
+      check(`${name}: fingerprint after a RESCAN gave up on a server: the next check reads and the server is back`, (await guide(page)).length === whole && (await saved(page))?.items === whole, `${(await guide(page)).length}, ${JSON.stringify(await saved(page))}`);
+      await ctx.close();
+    }
+    {
+      // 29. A read that was stopped did not ask about every library: the ones it never reached keep their failure count (a library that fails for
+      // good would otherwise start again at one, and never reach the cap, while stopped reads keep coming).
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5 });
+      await readyLine(page);
+      moviesDown = true;
+      const at = async (t) => { await ctx.clock.setFixedTime(t); await page.evaluate(() => fetchLibraryFromServer({ background: true, buildAllChannels: false }).catch(() => {})); await page.waitForTimeout(1500); };
+      await at(T0 + 1 * H);
+      await at(T0 + 3 * H);
+      const counted = await page.evaluate(() => localStorage.getItem("nostalgex_scan_gaps"));
+      check(`${name}: stopped read: the failing library is counted by the reads that asked about it`, !!counted && Object.keys(JSON.parse(counted)).length === 1 && JSON.parse(counted)[Object.keys(JSON.parse(counted))[0]].n === 2, String(counted));
+      await page.evaluate(async () => { await settleScanGaps([], newScanGaps({}), [], { isCurrent: () => true }, { abandoned: true }); });
+      check(`${name}: stopped read: that never reached the library, so its count is kept`, (await page.evaluate(() => localStorage.getItem("nostalgex_scan_gaps"))) === counted, String(await page.evaluate(() => localStorage.getItem("nostalgex_scan_gaps"))));
+      await page.evaluate(async () => { await settleScanGaps([], newScanGaps({}), [], { isCurrent: () => true }, { abandoned: false }); });
+      check(`${name}: stopped read: (control) a read that asked and found it answering forgets the count`, (await page.evaluate(() => localStorage.getItem("nostalgex_scan_gaps"))) === null, String(await page.evaluate(() => localStorage.getItem("nostalgex_scan_gaps"))));
+      await ctx.close();
+    }
   }
   {
     // 25. The mark that says the guide does not match the library choice yet: a page load and the next check read at once, once. A read that
