@@ -925,6 +925,28 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
       check(`${name}: no switch, a library fails on a background read: the whole guide stays, on screen and saved`, h.screen.all === whole && h.saved.all === whole && h.saved.incomplete === false && h.saved.film === 5, JSON.stringify(h));
       await ctx.close();
     }
+    for (const marked of [false, true]) {
+      // 28e. The 6 hour check reads in the background without a cause, so it follows the same rule: with the choice mark set a failing library
+      // does not keep the guide as it was (the saved guide is the new choice, short of it, and the mark is cleared); without a mark it does.
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5, second: true });
+      await readyLine(page);
+      const whole = total(8) + 5 + 3;
+      const mark = () => page.evaluate(() => localStorage.getItem("nostalgex_library_choice_pending"));
+      moviesDown = true;
+      if (marked) await page.evaluate(() => { localStorage.setItem("nostalgex_library_choice_pending", `${Date.now()}|0`); });
+      await ctx.clock.setFixedTime(T0 + 7 * H);
+      await page.evaluate(() => refreshLibraryIfChanged());
+      await page.waitForTimeout(3000);
+      const h = await held(page);
+      if (marked) {
+        check(`${name}: daily check with the choice mark: the guide on screen and the saved guide are the new read, short of the failing library`, h.screen.all === whole - 5 && h.saved.all === whole - 5 && h.saved.incomplete === true && h.saved.film === 0, JSON.stringify(h));
+        check(`${name}: daily check with the choice mark: and the mark is cleared`, (await mark()) === null, String(await mark()));
+      } else {
+        check(`${name}: daily check without a mark: a library that fails keeps the whole guide, on screen and saved`, h.screen.all === whole && h.saved.all === whole && h.saved.incomplete === false, JSON.stringify(h));
+      }
+      await ctx.close();
+    }
     {
       // 26b. The fingerprint when the read that gives up on a server is a RESCAN or a page load, not the 6 hour check: the saved guide has no
       // server, so the fingerprint of the library list kept from before must go too, or the check finds the list unchanged when the server is back.
@@ -973,7 +995,7 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     const { ctx, page } = await openGuide(kind, { clockAt: T0 });
     await readyLine(page);
     const whole = total(8);
-    const probe = () => page.evaluate(async () => ({ owed: libraryChoiceOwed(), mark: libraryChoiceMark(), cache: !!(await loadLibraryCache()), due: (() => { const LR = NostalgexLibraryRefresh; return LR.isDue(Date.now() / 1000, lastLibraryLoadAt / 1000, lastLibraryCheckAt / 1000); })() }));
+    const probe = () => page.evaluate(async () => ({ owed: libraryChoiceOwed(), mark: libraryChoiceMark(), cache: !!(await loadLibraryCache()), due: (() => { const LR = NostalgexLibraryRefresh; return LR.isDue(Date.now() / 1000, lastLibraryLoadAt / 1000, libraryCheckedAt(plexServerUrl) / 1000); })() }));
     const before = await probe();
     check(`${name}: choice mark: no mark, the saved guide is restored`, !before.owed && before.mark === "" && before.cache, JSON.stringify(before));
     await page.evaluate(([at]) => { localStorage.setItem("nostalgex_library_read_tried", `${at}|${plexServerUrl}`); noteLibraryChoiceChanged(); }, [T0 - 60000]);

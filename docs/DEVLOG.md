@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (web tuner: a background read of a big library gives the page back between blocks of titles)
+
+**Why.** The 6 hour check (above) and every background read rebuild the channels in the page the viewer is watching. On a made-up 20,000 title library that rebuild was 28 tasks over 50 ms, the longest 304 ms, and the guide on screen could not scroll in them: the CPU profile put 4.2 of 6.1 seconds in `repopulateChannelsFromLibrary` filtering every title for each channel, five channels between give-backs.
+
+**Changed.** `repopulateChannelsFromLibrary` filters each channel's pool a block of titles at a time through `scripts/nostalgex-sliced-filter.js` (12 ms slices, as the launch-time refilter already does), so the rows are the ones the one-pass filter returns and an overtaken read stops between slices. `finalizeLibraryWithMusicBrainz` starts the library extras (the franchise pass) a macrotask after the build, not in the same task. `plex-tuner.html`.
+
+**Measured** (20,000 titles, headless, a made-up Plex library; background read through the page, 1280x800 and 960x540 at 2x): 2 tasks over 50 ms at 67 to 70 ms and no frame gap over 67 ms, against 28 tasks, 304 ms and 292 ms before. At 2,000 titles: no task over 50 ms and no frame gap over 17 ms. The first load (5.5 s) and the background read (5.6 to 5.8 s) cost the same as before; the check's one fingerprint request answers in 3 ms.
+
+**Left.** The two remaining blocks (about 60 to 70 ms each) are the franchise pass over every eligible title (`FL.build`, `scripts/nostalgex-franchise-lineup.js`) and the library extras. The franchise file is the engine the Roku app copies, so slicing it is an engine change and a Roku port item. Not done here.
+
+**Tested.** `show-failures-browser-smoke.mjs` scenario 28e: the 6 hour check reads in the background without a cause, so it follows the choice rule of the entry for #406 above: with the choice mark set a failing library does not keep the old guide (the saved guide is the new read, short of it, the mark cleared), and without a mark a library that fails keeps the whole guide.
+
 ## 2026-12-30 (web tuner: the X-Plex-Token header on the /identity probe stays)
 
 **Asked.** `testConnection` sends `X-Plex-Token` on the /identity probe of every address plex.tv lists for a server, before the machine id in the answer is checked. /identity answers without a token, so the question was whether to drop the header.
