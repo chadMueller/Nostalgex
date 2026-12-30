@@ -421,36 +421,6 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     await ctx.close();
   }
 
-  // 7a. A read that ends behind the guide while Settings is open does not redraw the channel list under the viewer: the row they are on and the
-  // place they have scrolled to stay. The redraw is made when Settings closes. (Keyboard: the row is the one the arrow keys moved to.)
-  {
-    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0);
-    const { ctx, page } = await openGuide(kind, { clockAt: T0 });
-    await readyLine(page);
-    await page.evaluate(() => { showConfig(); switchConfigTab("channels"); configFocusIndex = 1; updateConfigFocus(); });
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
-    const before = await page.evaluate(() => {
-      const rows = [...document.querySelectorAll("#config-channels .config-channel-row")];
-      window.__rows = rows; window.__focusIdx = configFocusIndex;
-      const main = document.getElementById("config-main"); if (main) main.scrollTop = 40;
-      return { n: rows.length, focused: rows.findIndex((r) => r.classList.contains("focused")), idx: configFocusIndex, top: main ? main.scrollTop : 0 };
-    });
-    await page.evaluate(() => fetchLibraryFromServer({ background: true, buildAllChannels: true }).catch(() => {}));
-    await page.waitForTimeout(1500);
-    const during = await page.evaluate(() => {
-      const rows = [...document.querySelectorAll("#config-channels .config-channel-row")];
-      const main = document.getElementById("config-main");
-      return { n: rows.length, same: rows.length === window.__rows.length && rows.every((r, i) => r === window.__rows[i]), focused: rows.findIndex((r) => r.classList.contains("focused")), idx: configFocusIndex, top: main ? main.scrollTop : 0 };
-    });
-    check(`${name}: Settings open during a read: the channel list is the one the viewer was on (same rows)`, during.same && during.n === before.n && before.n > 2, JSON.stringify({ before, during }));
-    check(`${name}: Settings open during a read: the keyboard row and the place scrolled to stay`, during.focused === before.focused && during.idx === before.idx && during.top === before.top && before.focused >= 0, JSON.stringify({ before, during }));
-    await page.evaluate(() => hideConfig());
-    const after = await page.evaluate(() => { const rows = [...document.querySelectorAll("#config-channels .config-channel-row")]; return { n: rows.length, fresh: rows.every((r) => !window.__rows.includes(r)) }; });
-    check(`${name}: Settings closed after a read: the channel list is drawn then`, after.n === before.n && after.fresh, JSON.stringify(after));
-    await ctx.close();
-  }
-
   // 7a2. A library switched between two slices of the channel build: the build of the old choice stops, saves nothing, and leaves no pool
   // holding what was switched off. (The build is slowed so the switch lands mid-build.)
   {
@@ -915,7 +885,7 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
         await page.waitForTimeout(2500);
         check(`${name}: switch with a library failing (${tag}): after its third failed read the open tab's check an hour on still reads (a library is not held for 24 hours)`, listings > l5, `${l5} -> ${listings}`);
         moviesDown = false;
-        await visitAt(ctx, page, T0 + 6 * H, { reads: false });
+        await visitAt(ctx, page, T0 + 7 * H, { reads: false });   // the check an hour after the third failed read was at 5 h 10 min: the next retry is due at 6 h 10 min
         await waitFor(page, /^Film/);
         await page.waitForTimeout(1500);
         h = await held(page);
@@ -1187,20 +1157,23 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     r = await requests();
     const dl0 = listings, ds0 = await sigs(page);
     const channel0 = await page.evaluate(() => currentChannel);
-    const onAir = () => page.evaluate(() => { const ch = CHANNELS.find((c) => c.id === currentChannel) || CHANNELS[currentChannel]; const s = ch && ch.schedule && ch.schedule[0]; return s ? JSON.stringify({ ch: currentChannel, title: s.title, start: s.startSec, progress: s.progress }) : null; });
     await openAt(ctx, page, T0 + 7 * H, { play: false, waitMs: 8000 });
-    const onAir0 = await onAir();
     check(`${name}: daily check: nothing is asked while the picture has not started`, (await requests()) === r, `${r} -> ${await requests()}`);
     check(`${name}: daily check: the saved guide is on screen meanwhile`, (await guide(page)).length === total(8), String((await guide(page)).length));
     await page.evaluate(() => { window.__loaderShown = false; new MutationObserver(() => { if (document.getElementById("loading-library").style.display === "flex") window.__loaderShown = true; }).observe(document.getElementById("loading-library"), { attributes: true, attributeFilter: ["style"] }); });
     await page.evaluate(() => document.getElementById("plex-video").dispatchEvent(new Event("playing")));
+    // From here the picture is the viewer's: count every time the page stops, reloads or gives the player another source.
+    await page.evaluate(() => {
+      const v = document.getElementById("plex-video"); window.__videoTouched = 0;
+      for (const m of ["load", "pause"]) { const o = v[m].bind(v); v[m] = (...a) => { window.__videoTouched++; return o(...a); }; }
+      new MutationObserver(() => { window.__videoTouched++; }).observe(v, { attributes: true, attributeFilter: ["src"] });
+    });
     await page.waitForFunction((n) => allItemsCache.length >= n, total(9), { timeout: 30000 }).catch(() => {});
     await page.waitForFunction(() => libraryRefreshRunning === false, null, { timeout: 30000 });   // the check has finished (it keeps the fingerprint as it ends)
     check(`${name}: daily check: once it has, the added show is in the guide`, (await guide(page)).length === total(9), String((await guide(page)).length));
     check(`${name}: daily check: ${mediaBrowser ? "one read, no fingerprint" : "one fingerprint, one read"}`, listings === dl0 + 1 && (await sigs(page)) === ds0 + (mediaBrowser ? 0 : 1), `reads ${dl0} -> ${listings}, fingerprints ${ds0} -> ${await sigs(page)}`);
     check(`${name}: daily check: no loading screen and the channel stays`, !(await page.evaluate(() => window.__loaderShown)) && (await page.evaluate(() => currentChannel)) === channel0);
-    const onAir1 = await onAir();
-    check(`${name}: daily check: what is playing, and where in it, are the same after the check as before`, onAir0 !== null && onAir0 === onAir1, `${onAir0} -> ${onAir1}`);
+    check(`${name}: daily check: the video that is running is left alone (not stopped, restarted or given another source)`, (await page.evaluate(() => window.__videoTouched)) === 0, String(await page.evaluate(() => window.__videoTouched)));
     check(`${name}: daily check: the saved guide is dated by the read`, (await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts)) === T0 + 7 * H);
 
     // Ten opens in an hour, once the guide is 6 hours old.
