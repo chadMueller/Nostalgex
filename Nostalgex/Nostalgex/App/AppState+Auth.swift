@@ -368,6 +368,7 @@ extension AppState {
         // to see how often the row is used; the machine identifier is not analytics data.
         Analytics.track(.settingChanged(key: "server", value: wasIncluded ? "false" : "true"))
         LibrarySnapshotStore.clear()
+        markLibraryChoiceChanged()
         beginLoadInPlace(.changing)
         Task { await loadLibrary() }
     }
@@ -479,11 +480,19 @@ extension AppState {
         LibrarySectionSelectionStore.pickOwed = false
         Analytics.track(.settingChanged(key: "library_section", value: wasOn ? "false" : "true"))
         LibrarySnapshotStore.clear()
+        markLibraryChoiceChanged()
         // A different set of libraries is a different library: a scan already running (an
         // earlier toggle's, or a refresh) must not land the old set or save it (N-016).
         invalidateInFlightLibraryLoads()
         beginLoadInPlace(.changing)
         Task { await loadLibrary() }
+    }
+
+    /// A library or server switch (#406): until a read for it finishes, it is owed a read (at most once an hour after
+    /// the first), and the guide in memory, which may still hold what was switched off, is never saved.
+    func markLibraryChoiceChanged() {
+        libraryChoiceMark = LibraryChoiceMark(markedAt: Int(libraryClock().timeIntervalSince1970), triedAt: nil)
+        guideHoldsOldLibraryChoice = !allItems.isEmpty
     }
 
     /// Display name for a channel id, whether or not it has enough content to air.
@@ -1019,6 +1028,9 @@ extension AppState {
         // The gaps the last sign-in's reads were keeping go with it (I-162).
         scanGapLedger = ScanGapLedger()
         scanGapLedger.save()
+        // So does a library or server switch it had not read yet (#406).
+        libraryChoiceMark = nil
+        guideHoldsOldLibraryChoice = false
         // Today's schedules for the outgoing sign-in go with it. Computed before
         // clearCredentials resets the backend, or this would name the wrong directory.
         DailyManifestStore.clearAll(credentialFingerprint: scheduleCredentialFingerprint)

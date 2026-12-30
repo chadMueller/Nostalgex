@@ -34,8 +34,11 @@ extension AppState {
 
     /// The 15-minute tick's test: a check is due once 6 h have passed since the last load and since the last check. A read
     /// with gaps moves both back so it comes due an hour on (I-162). A function so tests can tick a fake clock.
+    /// A library or server switch no read has finished (#406) is due an hour after the last read that tried it, unless a
+    /// read is running.
     func libraryRefreshIsDue(now: Int) -> Bool {
-        now - lastLoadAtUnix >= LibrarySnapshotStore.refreshAfterSeconds
+        if libraryChoiceMark?.isOwed(now: now) == true, !isLoading, !isBackgroundRefreshing { return true }
+        return now - lastLoadAtUnix >= LibrarySnapshotStore.refreshAfterSeconds
             && now - lastLibraryCheckAtUnix >= LibrarySnapshotStore.refreshAfterSeconds
     }
 

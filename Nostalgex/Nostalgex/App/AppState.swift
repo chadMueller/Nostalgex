@@ -396,6 +396,15 @@ class AppState {
     var guideReadyMissing: ScanMissing = .none
     /// How long each failing show, library or server has been kept, and when the last read with gaps was (I-162).
     @ObservationIgnored var scanGapLedger = ScanGapLedger.load()
+    /// A library or server switch no finished read has saved a guide for yet (#406, `LibraryChoiceMark`). Saved as it
+    /// changes, so it outlives a relaunch.
+    @ObservationIgnored var libraryChoiceMark = LibraryChoiceMark.load() {
+        didSet { if libraryChoiceMark != oldValue { LibraryChoiceMark.save(libraryChoiceMark) } }
+    }
+    /// The guide in memory is still the one from before a library or server switch: it may hold what was switched off,
+    /// so it is not saved (`saveLibrarySnapshotIfNeeded`) and a read keeps only items that name their library from it.
+    /// False once a read for the new choice puts its own titles in. Not saved: the switch clears the saved guide.
+    @ObservationIgnored var guideHoldsOldLibraryChoice = false
     /// The library code's clock: the gap ledger, the once-an-hour re-read and the load stamps. Tests move it.
     @ObservationIgnored var libraryClock: () -> Date = { Date() }
     @ObservationIgnored var guideReadyTask: Task<Void, Never>?

@@ -20,6 +20,7 @@ final class ScanGapTests: XCTestCase {
         scope = HarnessScope.begin("scan-gaps")
         LibraryScanProgressStore.clearAll()
         LibrarySnapshotStore.clear()
+        LibraryChoiceMark.save(nil)
         ShowSecondPass.pause = .zero
     }
 
@@ -29,6 +30,7 @@ final class ScanGapTests: XCTestCase {
         LibrarySnapshotStore.waitForPendingSaves()
         LibraryScanProgressStore.clearAll()
         LibrarySnapshotStore.clear()
+        LibraryChoiceMark.save(nil)
         scope.end()
         try await super.tearDown()
     }
@@ -1127,5 +1129,151 @@ final class ScanGapTests: XCTestCase {
         XCTAssertEqual(titles(state, server: "srv-up"), 210)
         XCTAssertEqual(state.guideReadyMissing, ScanMissing(servers: 1), "a failed server, not a stall")
         XCTAssertEqual(state.headerLoadNotice?.text, "GUIDE READY: 210 TITLES, 1 SERVER MISSING")
+    }
+
+    // MARK: A library switch the read did not finish (#406)
+
+    private func settle(_ state: AppState) async throws {
+        let deadline = Date().addingTimeInterval(30)
+        while state.guideLoadInPlace != nil || state.isLoading, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    private func unix(_ clock: Clock) -> Int { Int(clock.now.timeIntervalSince1970) }
+
+    /// Movies is switched off and the read after the switch fails. Nothing may save the guide still on screen (it holds
+    /// Movies) for a relaunch to bring back as fresh, and the switch is read again an hour on, not after 6 hours or 24.
+    func testASwitchWhoseReadFailsIsNotSavedAndIsReadAgainAnHourOn() async throws {
+        let libs = Libs()
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let state = signedInState(on: s, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        XCTAssertEqual(ids(state, library: "2").count, 150)
+        await state.refreshAvailableLibrarySections()
+        let movies = try XCTUnwrap(state.librarySectionsForSettings.first { $0.sectionKey == "2" })
+
+        libs.set(sections: LoopbackReply(delayMs: 0, body: ["error": "Internal Server Error"], status: 500))
+        state.toggleLibrarySection(movies)
+        try await settle(state)
+        XCTAssertNotNil(state.errorMessage, "the read after the switch failed")
+        // A package switched on or a channel rebuild saves the guide in memory; this one is from before the switch.
+        state.saveLibrarySnapshotIfNeeded()
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+        let relaunch = signedInState(on: s, clock: clock)
+        let restored = await relaunch.restoreLibraryFromSnapshotIfNeeded()
+        XCTAssertTrue(!restored || ids(relaunch, library: "2").isEmpty,
+                      "a relaunch brought back the library that was switched off: \(ids(relaunch, library: "2").count) titles")
+
+        libs.set()
+        clock.now += 30 * 60
+        XCTAssertFalse(state.libraryRefreshIsDue(now: unix(clock)), "not again within the hour")
+        clock.now += 31 * 60
+        XCTAssertTrue(state.libraryRefreshIsDue(now: unix(clock)), "the switch is read again an hour on")
+        await state.refreshLibraryIfChanged()
+        XCTAssertTrue(ids(state, library: "2").isEmpty, "read again: the library switched off is gone")
+        XCTAssertEqual(ids(state, library: "3").count, 40)
+        XCTAssertEqual(ids(state, library: "4").count, 20)
+    }
+
+    /// The read after the switch is stopped (STOP WAITING) after one library: the mark stays and the switch is read
+    /// again an hour on; the read that finishes clears it. Nothing saved ever holds the library switched off.
+    func testAStoppedSwitchReadKeepsTheMarkAndTheReadThatFinishesClearsIt() async throws {
+        let libs = Libs()
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let state = signedInState(on: s, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        await state.refreshAvailableLibrarySections()
+        let movies = try XCTUnwrap(state.librarySectionsForSettings.first { $0.sectionKey == "2" })
+
+        libs.set(slow: ["3": 5000])
+        let musicReads = libs.readCount("4")
+        state.toggleLibrarySection(movies)
+        let deadline = Date().addingTimeInterval(4)
+        while libs.readCount("4") == musicReads, Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        state.stopWaitingForLibraryScan()
+        try await settle(state)
+        XCTAssertNotNil(state.libraryChoiceMark, "a stopped read leaves the mark")
+        XCTAssertTrue(ids(state, library: "2").isEmpty)
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+        let relaunch = signedInState(on: s, clock: clock)
+        if await relaunch.restoreLibraryFromSnapshotIfNeeded() {
+            XCTAssertTrue(ids(relaunch, library: "2").isEmpty, "the saved guide never holds the library switched off")
+        }
+
+        libs.set()
+        clock.now += 3601
+        XCTAssertTrue(state.libraryRefreshIsDue(now: unix(clock)))
+        await state.refreshLibraryIfChanged()
+        XCTAssertNil(state.libraryChoiceMark, "the read that finished clears it")
+        XCTAssertEqual(ids(state, library: "3").count, 40)
+        XCTAssertEqual(ids(state, library: "4").count, 20)
+        XCTAssertFalse(state.libraryRefreshIsDue(now: unix(clock) + 3601), "and nothing is owed any more")
+    }
+
+    /// The read after the switch finishes with another library still failing: it saves its own guide (the failing
+    /// library's own titles kept, Movies gone) and clears the mark, as the web tuner does.
+    func testAFinishedSwitchReadWithALibraryFailingSavesItsOwnGuide() async throws {
+        let libs = Libs()
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let state = signedInState(on: s, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        await state.refreshAvailableLibrarySections()
+        let movies = try XCTUnwrap(state.librarySectionsForSettings.first { $0.sectionKey == "2" })
+
+        libs.set(failing: ["3"])
+        state.toggleLibrarySection(movies)
+        try await settle(state)
+        XCTAssertNil(state.libraryChoiceMark, "a finished read clears the mark, a library still failing or not")
+        XCTAssertTrue(ids(state, library: "2").isEmpty)
+        XCTAssertEqual(ids(state, library: "3").count, 40, "the failing library's own titles are kept")
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+        let relaunch = signedInState(on: s, clock: clock)
+        let restored = await relaunch.restoreLibraryFromSnapshotIfNeeded()
+        XCTAssertTrue(restored, "it saved its own guide")
+        XCTAssertTrue(ids(relaunch, library: "2").isEmpty)
+        XCTAssertEqual(ids(relaunch, library: "3").count, 40)
+    }
+
+    /// A switch whose reads keep failing is tried at most once an hour: each failed try moves the next one an hour on,
+    /// and the mark outlives a relaunch.
+    func testAFailingSwitchIsTriedAtMostOnceAnHour() async throws {
+        let libs = Libs()
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let state = signedInState(on: s, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        await state.refreshAvailableLibrarySections()
+        let movies = try XCTUnwrap(state.librarySectionsForSettings.first { $0.sectionKey == "2" })
+
+        libs.set(sections: LoopbackReply(delayMs: 0, body: ["error": "Internal Server Error"], status: 500))
+        state.toggleLibrarySection(movies)
+        try await settle(state)
+        let switchedAt = unix(clock)
+        XCTAssertEqual(state.libraryChoiceMark?.triedAt, switchedAt, "the switch's own read tried it")
+        XCTAssertFalse(state.libraryRefreshIsDue(now: switchedAt + 3599))
+        clock.now += 3600
+        XCTAssertTrue(state.libraryRefreshIsDue(now: unix(clock)))
+        await state.refreshLibraryIfChanged()
+        XCTAssertEqual(state.libraryChoiceMark?.triedAt, unix(clock), "the failed try moves the next one an hour on")
+        XCTAssertFalse(state.libraryRefreshIsDue(now: unix(clock) + 1800))
+        XCTAssertTrue(state.libraryRefreshIsDue(now: unix(clock) + 3600))
+        XCTAssertEqual(LibraryChoiceMark.load(), state.libraryChoiceMark, "saved, so a relaunch still owes the read")
     }
 }

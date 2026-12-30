@@ -210,6 +210,15 @@ extension AppState {
         let viewerChanged = guideLoadInPlace == .changing
         // Read by the scan's own tasks; ended by a sign-out, a server switch or a library change.
         let scanFlag = scanSessionFlag
+        // A library or server switch no read has finished yet (#406): this read tries it, so the next try is an hour on.
+        if var mark = libraryChoiceMark {
+            mark.triedAt = Int(libraryClock().timeIntervalSince1970)
+            libraryChoiceMark = mark
+        }
+        let choiceTried = libraryChoiceMark
+        // The guide in memory may still hold what that switch turned off: only items that name their library are kept
+        // from it, never by kind, and a library turned off is never one of them (`turnedOff`).
+        let carriesFromOldChoice = guideHoldsOldLibraryChoice
 
         // The sign-in this load is for. Taken after server recovery, which may itself
         // replace the server list. Checked after every await that precedes a commit: a
@@ -500,8 +509,9 @@ extension AppState {
                 // The libraries turned off now: their saved items never stay, even for a server that failed.
                 let turnedOff = deselectedLibrarySectionKeys
                     .union(availableLibrarySections.filter(isLibrarySectionDeselected).map(\.id))
-                let kept = ScanCarry.merge(saved: carries ? allItems : [], read: merged, gaps: counted.carried,
-                                           byKind: !viewerChanged, turnedOff: turnedOff)
+                let saved = !carries ? [] : carriesFromOldChoice ? allItems.filter { $0.libraryKey != nil } : allItems
+                let kept = ScanCarry.merge(saved: saved, read: merged, gaps: counted.carried,
+                                           byKind: !viewerChanged && !carriesFromOldChoice, turnedOff: turnedOff)
                 merged = kept.items
                 var stillMissing = kept.missing
                 stillMissing.add(counted.capped)
@@ -540,6 +550,8 @@ extension AppState {
                 return
             }
             allItems = merged
+            // The guide is this read's now, for the library choice as it is (#406).
+            guideHoldsOldLibraryChoice = false
             libraryScanFieldsVersion = LibrarySnapshotStore.scanFieldsVersion
             scanItemsFound = merged.count
             skippedNoRuntimeCount = skippedNoRuntime
@@ -681,6 +693,9 @@ extension AppState {
                 scanGapLedger = nextLedger
                 scanGapLedger.save()
             }
+            // A read that finished saves its own guide, a library still failing or not: the switch it set out with is done
+            // (#406). One cut short (STOP WAITING, a stall) leaves the mark, and it is tried again an hour on.
+            if !scanWasAbandoned, libraryChoiceMark != nil, libraryChoiceMark == choiceTried { libraryChoiceMark = nil }
             saveLibrarySnapshotIfNeeded(clearsScanProgress: !readPartial)
             LibraryLoadProbe.mark("snapshotSaved")
 
@@ -803,8 +818,10 @@ extension AppState {
         }
         lastLibraryCheckAtUnix = now
         let age = now - lastLoadAtUnix
+        // A library or server switch no read has finished (#406) is read whatever the server's signature says.
+        let choiceOwed = libraryChoiceMark?.isOwed(now: now) == true
         let current = await currentLibrarySignature()
-        if LibraryChangeSignature.shouldSkipRefresh(ageSeconds: age, stored: librarySignature, current: current,
+        if !choiceOwed, LibraryChangeSignature.shouldSkipRefresh(ageSeconds: age, stored: librarySignature, current: current,
                                                     hardCapSeconds: LibrarySnapshotStore.forceRefreshAfterSeconds) {
             print("[Plex90] REFRESH: library unchanged on server (\(age / 3600)h since scan), skipping rebuild")
             isLibraryStale = false
@@ -897,6 +914,8 @@ extension AppState {
             librarySignature = nil
             InstallDiagnostics.note("snapshot: read by an older scan (version \(savedScanFields ?? 0)), refreshing in background")
         }
+        // A library or server switch no read has finished yet (#406): the restored guide is read again behind it.
+        if libraryChoiceMark?.isOwed(now: Int(libraryClock().timeIntervalSince1970)) == true { isStale = true }
         isLibraryStale = isStale
         InstallDiagnostics.note("snapshot: restored, stale=\(isStale), enrichment rows=\(enrichmentService.cache.count)")
         if refillEnrichmentAfterRestoreIfNeeded() == nil {
@@ -1138,6 +1157,12 @@ extension AppState {
     /// the snapshot has committed.
     func saveLibrarySnapshotIfNeeded(clearsScanProgress: Bool = false) {
         guard !isUITestStubLibrarySuccess else { return }
+        // The guide in memory is from before a library or server switch no read has finished: saved, it would bring back
+        // at the next launch what the viewer switched off, as if it were fresh (#406). The read that finishes saves.
+        guard !guideHoldsOldLibraryChoice else {
+            print("[Plex90] SNAPSHOT: not saved, the guide is from before the library switch")
+            return
+        }
         let payload = LibrarySnapshotStore.makePayload(
             identity: snapshotIdentitySeed,
             serverName: serverName,
