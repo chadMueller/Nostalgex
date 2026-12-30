@@ -4398,7 +4398,10 @@
 
   // OPEN IN PLEX / JELLYFIN / EMBY: a link to the item in the server's own web app, in a new tab (Chad 2026-11-15: the same as the
   // Apple TV's OPEN IN PLEX, on every server). Jellyfin and Emby ask for the server's id, which their public info answers; until it
-  // has, the link is made without it (both web apps open the item on the server they are served from).
+  // has, the link is made without it (both web apps open the item on the server they are served from). plex.tv gives a Plex server's id
+  // when the servers are chosen in the tuner; the start page's sign-in and a saved login keep only the address, so there the server is
+  // asked too, and there is no link until it has answered. The answer is for the link alone: the libraries switched off under such a
+  // login are kept under the server's name, and an id put on the server now would switch them on again.
   //   Plex:     https://app.plex.tv/desktop/#!/server/{machineIdentifier}/details?key=/library/metadata/{id}
   //   Jellyfin: {server}/web/#/details?id={id}&serverId={serverId}
   //   Emby:     {server}/web/index.html#!/item?id={id}&serverId={serverId}   (Emby's router takes the #! form: checked on 4.10.1.0)
@@ -4406,16 +4409,21 @@
   let mediaServerIdFor = '';
   let mediaServerIdAskedAt = 0;      // when the id was last asked for (once a minute at most, so a server that is down is not asked every second)
   function ensureMediaServerId() {
-    if (!isMediaBrowserBackend(mediaBackend) || !plexServerUrl) return;
+    const plex = mediaBackend === 'plex';
+    if (plex ? !(selectedServers.length === 1 && !selectedServers[0].machineIdentifier) : !isMediaBrowserBackend(mediaBackend)) return;
+    if (!plexServerUrl) return;
     const url = plexServerUrl;
     if (mediaServerIdFor === url) return;
     if (mediaServerId !== null) mediaServerId = null;   // an id from another server is never used
     const now = Date.now();
     if (mediaServerIdAskedAt && now - mediaServerIdAskedAt < 60000) return;
     mediaServerIdAskedAt = now;
-    fetch(`${url}/System/Info/Public`, { headers: { 'Accept': 'application/json' } })
+    fetch(url + (plex ? '/identity' : '/System/Info/Public'), { headers: { 'Accept': 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d && d.Id && url === plexServerUrl) { mediaServerId = String(d.Id); mediaServerIdFor = url; updateOpenInLink(shownInfoItem); } })
+      .then((d) => {
+        const id = d && (plex ? d.MediaContainer && d.MediaContainer.machineIdentifier : d.Id);
+        if (id && url === plexServerUrl) { mediaServerId = String(id); mediaServerIdFor = url; updateOpenInLink(shownInfoItem); }
+      })
       .catch(() => {});
   }
   function openInTarget(item) {
@@ -4423,7 +4431,7 @@
     const id = encodeURIComponent(String(item.ratingKey));
     if (mediaBackend === 'plex') {
       const server = item.serverUrl ? selectedServers.find((s) => s.url === item.serverUrl) : selectedServers[0];
-      const machine = server && server.machineIdentifier;
+      const machine = server && (server.machineIdentifier || (server.url === plexServerUrl && mediaServerIdFor === plexServerUrl && mediaServerId));
       if (!machine) return null;
       return { label: 'OPEN IN PLEX', url: `https://app.plex.tv/desktop/#!/server/${encodeURIComponent(machine)}/details?key=${encodeURIComponent('/library/metadata/' + item.ratingKey)}` };
     }
