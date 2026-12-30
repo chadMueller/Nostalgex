@@ -14,6 +14,7 @@ import android.util.Log
 import com.muellhaus.nostalgex.engine.PlainAddress
 import com.muellhaus.nostalgex.engine.ServerResolve
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -45,8 +46,14 @@ data class PlexServer(
     val owned: Boolean = true,
     /** The saved address is plex.tv's relay (the last resort), found when no direct address answered: a launch asks again for a direct one (#399). */
     val relay: Boolean = false,
-    /** The saved address is the plain home address (http, a private IPv4), the last try before the relay: every launch asks again for a secure one (#399). */
-    val plain: Boolean = false,
+    /**
+     * The address in use is the plain home address (http, a private IPv4), the last try before the relay (#399). Never written to disk
+     * ([Transient]): a server that is on its plain address is saved at another one ([SavedServers.storable]) and the plain address is found
+     * again, with every rule, at each launch and after each change of network.
+     */
+    @Transient val plain: Boolean = false,
+    /** Where a server that is on its plain address is saved when it has no earlier saved address: a secure or relay address plex.tv lists for it. Never written to disk. */
+    @Transient val fallbackUrl: String? = null,
 )
 
 /** A plex.tv/link code; `expiresIn` is how long plex.tv keeps it, in seconds, when it says (#284). */
@@ -168,9 +175,21 @@ class PlexClient(private val clientId: String, versionName: String) {
                     owned = (r["owned"] as? JsonPrimitive)?.booleanOrNull == true,
                     relay = conn.relay,
                     plain = PlainAddress.isPlainUrl(conn.uri),
+                    fallbackUrl = savedFallback(r),
                 )
             }
         }.awaitAll().filterNotNull()
+    }
+
+    /**
+     * The address a server that is on its plain address is saved at when nothing earlier is saved for it: the first secure (https, not relay)
+     * address plex.tv lists for it, else the relay. Listed, not proved: it is only where the next launch starts looking.
+     */
+    internal fun savedFallback(resource: JsonObject): String? {
+        val listed = resource["connections"]?.let { it as? JsonArray }?.map { it.jsonObject } ?: return null
+        fun uri(c: JsonObject) = (c["uri"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        fun relay(c: JsonObject) = (c["relay"] as? JsonPrimitive)?.booleanOrNull == true
+        return listed.firstOrNull { !relay(it) && uri(it) != null }?.let(::uri) ?: listed.firstOrNull { relay(it) && uri(it) != null }?.let(::uri)
     }
 
     private val probe = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
@@ -186,6 +205,8 @@ class PlexClient(private val clientId: String, versionName: String) {
      * is the check that decides an address is dead, and a page that is not Plex is not a server that answers.)
      */
     suspend fun identity(server: PlexServer) {
+        // A server saved with no address (its only address was the plain one, never saved) has nothing to ask: it is looked up at plex.tv.
+        if (server.url.isBlank()) throw java.io.IOException("no saved address")
         withContext(Dispatchers.IO) {
             (if (server.plain) plainProbe else probe).newCall(identityRequest(server.url)).execute().use { res ->
                 if (!res.isSuccessful) throw PlexHttpException(res.code, "${server.url}/identity")

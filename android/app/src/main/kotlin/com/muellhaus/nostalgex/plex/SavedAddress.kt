@@ -48,7 +48,10 @@ object SavedAddress {
      * address, not carried over: a server moved off the relay must not stay marked as one (plex.tv would be asked at every launch).
      */
     fun movedTo(server: PlexServer, url: String, token: String): PlexServer {
-        val there = server.copy(url = url, token = token, relay = false, plain = PlainAddress.isPlainUrl(url))
+        val plain = PlainAddress.isPlainUrl(url)
+        // A server moved onto its plain address keeps, as the address to save, the one it was saved at (never the plain one).
+        val saved = if (plain) (if (server.plain) server.fallbackUrl else server.url) else null
+        val there = server.copy(url = url, token = token, relay = false, plain = plain, fallbackUrl = saved)
         return there.copy(relay = isRelay(there))
     }
 

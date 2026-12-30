@@ -26,3 +26,14 @@ internal fun deviceLinks(context: Context): List<PlainAddress.Link> = runCatchin
     val all = cm.allNetworks.map { n -> net(n) ?: PlainAddress.Net(vpn = true, links = emptyList()) }
     PlainAddress.linksToUse(active, all)
 }.getOrDefault(emptyList())
+
+/**
+ * Which network the TV is on, as one string: the default network itself (a new one is a new handle even at the same address), its IPv4
+ * addresses and whether any VPN is up. A change of it is a change of where the plain home address could be answered from (#399).
+ */
+internal fun networkSignature(context: Context): String = runCatching {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return "none"
+    val active = cm.activeNetwork?.toString() ?: "none"
+    val vpn = cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != false }
+    "$active|vpn=$vpn|" + deviceLinks(context).joinToString(",") { "${it.address}/${it.prefixLength}" }
+}.getOrDefault("unknown")

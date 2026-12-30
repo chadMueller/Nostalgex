@@ -3,6 +3,10 @@ package com.muellhaus.nostalgex
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -116,6 +120,8 @@ import com.muellhaus.nostalgex.playback.Playback
 import com.muellhaus.nostalgex.playback.WatchReporter
 import com.muellhaus.nostalgex.plex.PlexClient
 import com.muellhaus.nostalgex.plex.deviceLinks
+import com.muellhaus.nostalgex.plex.networkSignature
+import com.muellhaus.nostalgex.engine.PlainAddress
 import com.muellhaus.nostalgex.plex.PlexHttpException
 import com.muellhaus.nostalgex.plex.AddressRecovery
 import com.muellhaus.nostalgex.plex.SavedAddress
@@ -842,6 +848,49 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** The saved addresses checked beside the saved guide at launch, and the look-up a failed play starts (#399), ended the same way. */
     private val addressPass = BackgroundPass(scope)
     private val addressLimiter = SavedAddress.Limiter()
+
+    /**
+     * The plain home address is held only while the TV is on the network it was found on (#399). A change of the default network, or a VPN
+     * coming up, drops every plain address at once: the servers read as they are saved, what is on screen is put on them, and the saved
+     * addresses are checked again (which finds the plain one again, with every rule, if the new network allows it).
+     */
+    private var networkSeen = networkSignature(context)
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = changed()
+        override fun onLost(network: Network) = changed()
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = changed()
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = changed()
+        private fun changed() { scope.launch(Dispatchers.Main.immediate) { onNetworkMaybeChanged() } }
+    }
+
+    private fun onNetworkMaybeChanged() {
+        val now = networkSignature(context)
+        if (now == networkSeen) return
+        networkSeen = now
+        val playingOnPlain = PlainAddress.isPlainUrl(item?.serverUrl)
+        if (!prefs.dropPlainAddresses()) return
+        Log.i(TAG, "NETWORK changed: the plain home address is dropped and looked for again")
+        // What the viewer was watching came from the dropped address: it stops here (nothing more is sent to it) and starts again on the saved one.
+        if (playingOnPlain) { watchReporter.stop(); playback.stop() }
+        val saved = prefs.servers
+        availableServers = availableServers.mapNotNull { s ->
+            if (!s.plain) s else saved.firstOrNull { it.machineIdentifier == s.machineIdentifier } ?: s.fallbackUrl?.let { s.copy(url = it, plain = false, fallbackUrl = null) }
+        }
+        scannedItems = placed(scannedItems)
+        scope.launch {
+            val restamped = placed(libraryItems)
+            libraryItems = restamped
+            val fresh = if (restamped.isEmpty() || mbServer != null) null else buildLineup(restamped, "network")
+            if (fresh != null && fresh.channels.isNotEmpty()) {
+                val id = channel?.id
+                lineup = fresh
+                channel = fresh.channels.firstOrNull { it.id == id } ?: channel
+                scheduleTick++
+            }
+            if (lineup != null) mendThenRefresh(selectedServers, scannedItems)
+            if (playingOnPlain) channel?.takeIf { !it.weather }?.let { play(lineup?.tune(it)) }
+        }
+    }
     private val addressLookups = SavedAddress.Lookups()
 
     /** The library load (loadLibrary): ended the same way, so a load the viewer signed out of mid-way saves and shows nothing. */
@@ -1053,6 +1102,9 @@ class AppModel(private val context: Context) : Playback.Listener {
         prefs.migrateFranchiseDefaultsIfNeeded().takeIf { it.isNotEmpty() }
             ?.let { Log.i(TAG, "FRANCHISES: kept the former defaults as they were (${it.sorted().joinToString(", ")})") }
         watchReporter.setChoices(prefs.showNowPlaying, prefs.markWatched)
+        // The plain home address gets a report only while it is the address in use (#399).
+        watchReporter.urlAllowed = { url -> !PlainAddress.isPlainUrl(url) || prefs.isServerAddress(url) }
+        runCatching { context.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
         playback.quality = streamQuality
         playback.mediaBrowserServer = mbServer
         playback.player.addListener(object : Player.Listener {
@@ -2422,7 +2474,13 @@ class AppModel(private val context: Context) : Playback.Listener {
     }
 
     /** The moved servers are saved at their new address, the items are put on it, and the guide is rebuilt there with the channel kept. */
-    private suspend fun adoptMovedAddresses(mended: SavedAddress.Mended) {
+    private suspend fun adoptMovedAddresses(found: SavedAddress.Mended) {
+        // A plain home address is adopted only if it is still on a network the TV is on, with no VPN up: the network may have changed since it was found.
+        val links = if (found.moves.any { it.second.plain }) deviceLinks(context) else emptyList()
+        val moves = found.moves.filter { (_, to) -> !to.plain || PlainAddress.onLink(runCatching { java.net.URI(to.url).host }.getOrNull(), links) }
+        if (moves.size < found.moves.size) Log.i(TAG, "SERVER ADDRESS a plain home address found is not on the network the TV is on now; left")
+        if (moves.isEmpty()) return
+        val mended = SavedAddress.Mended(found.servers, moves)
         for ((from, to) in mended.moves) {
             Log.i(TAG, "SERVER ADDRESS \"${to.name}\" no longer answers where it was saved; it answers elsewhere now, saved there")
             addressLimiter.moved(keyOf(from))
@@ -3155,6 +3213,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         // A load the scope's cancel ends no longer clears its own mark (it is not current): clear it here, so Back during a long load
         // is not counted as an unfinished load at the next cold start.
         loadMark.released()
+        runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         scope.cancel()
         nowPlayingSession.release()
         weather.release()

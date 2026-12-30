@@ -58,6 +58,13 @@ class WatchReporter(private val plexHeaders: Map<String, String>, private val me
     private var current: Tracker? = null
 
     /** The two switches, applied to the programme playing as well as the next (updateReporting). */
+    /**
+     * Whether a report may go to this address (#399): the plain home address only while the app still holds it as found on this network,
+     * so a programme that started on it and is still playing when the network changes sends nothing more to it (the end of the session
+     * included). Set by the model; open to everything until then.
+     */
+    @Volatile var urlAllowed: (String) -> Boolean = { true }
+
     fun setChoices(nowPlaying: Boolean, markWatched: Boolean) {
         this.nowPlaying = nowPlaying
         this.markWatched = markWatched
@@ -88,6 +95,7 @@ class WatchReporter(private val plexHeaders: Map<String, String>, private val me
 
     /** One request, blocking, on the queue's thread. A network error is null. */
     private fun send(method: String, url: String, headers: Map<String, String> = emptyMap(), body: String? = null): Response? = try {
+        if (!urlAllowed(url)) throw java.io.IOException("not sent: the plain home address is no longer in use")
         val b = Request.Builder().url(url).header("Accept", "application/json")
         headers.forEach { (k, v) -> b.header(k, v) }
         when {
