@@ -8,10 +8,11 @@ Commits carry the detail of *what*; this carries the *why*.
 **Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
 
 **Changed.**
-- `content/changelog.json`: a new top entry, Android "release 19" (a smaller app; Up works in the Now Playing panel's lists; no subtitle burn-in on Plex; no double THE in the seasonal invite). It has no NEW CHANNELS section, because there are none. `index.html`'s changelog region is re-rendered from it.
+- `content/changelog.json`: a new top entry, Android "release 19": THE TELLY (eight channels, CH 140 to 147) and a smaller app, with fixes for Jellyfin collections, Up in the Now Playing panel's lists, Plex subtitle burn-in and the double THE. `index.html`'s changelog region is re-rendered from it. The first version of this entry came from the five commits on top of main and missed THE TELLY and the Jellyfin fix, which are in the range from release 18's tag to release 19's; the entry now follows that range.
 - `README.md`: the Android heading says `release 19`.
 - Two blog posts no longer say "(release 18)" next to Google Play, so they don't go stale at the next release.
 - `scripts/render-changelog.mjs`: a comment only.
+- The GitHub release notes and the entry above were corrected on the same day.
 
 **Not changed.** `/android` has nothing in it that release 19 made untrue: it makes no claim about subtitles, Up or the app's size. #382 is also a Roku issue and stays open; #391 (Android, Up) is closed.
 
@@ -19,13 +20,13 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (Android release 19 is live on Google Play)
 
-**Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. It was built from the five commits this change brings to main: Up works inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, R8 on for the release build, and versionCode 19.
+**Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. Compared with release 18 (`android-v1.0.0-18`..`android-v1.0.0-19`) it has THE TELLY on Android TV (the country rule, #378 and the Android port, eight channels, CH 140 to 147), Jellyfin collections no longer hiding movies (I-148), Up working inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, and R8 (a smaller app). #403 brought the last five of those commits to main; the rest were already there.
 
 **Changed.** The release's code, squashed into one commit on main, plus the State lines of the three Android entries it carries (R8, Up in the panel's lists, no subtitle burn-in), which still said "nowhere yet" or "not in a store build yet". The two titles that were named in the #382 entry and in a comment of `PlexServerStream.kt` are now "a title with an ASS track". Comment and docs only.
 
 **Not changed.** #382 is also about Roku, which does not have the fix in a store yet, so it stays open. The site and the README follow in a separate change.
 
-**State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (the collections changes), so main is ahead of the store build.
+**State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (#398, MY COLLECTIONS), so main is ahead of the store build.
 
 ## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
 
@@ -118,7 +119,7 @@ Commits carry the detail of *what*; this carries the *why*.
 - `how-channels-work.html` and two blog posts: the franchise rule said three films. On Apple TV, the web tuner and Android it is 12 hours of films and episodes, and Roku still uses three films. The franchise post also has the classic channels at CH 300 to 310 and your own franchises from CH 311.
 - This file: the State line of the Apple TV 1.0.36 entries is live.
 
-**Not changed.** `channels.json` stays v52 on main, so the channel pages and lineup on the site don't list THE TELLY or the five new classics yet. They go live with v53, after Roku 1.0.17 is out. The site shows the App Store version only.
+**Not changed.** `channels.json` stays v52 on main. THE TELLY is an add-on in v52, so it already works in the apps that read add-ons, but the channel pages and lineup on the site come from the file's main channel list and don't show it. The five new classics (CH 306 to 310) are in v53 only and go live with it, after Roku 1.0.17 is out. The site shows the App Store version only.
 
 **State.** On the branch `appletv/golive-1.0.36`, not pushed. The tag, the GitHub release and the merge are the orchestrator's.
 
@@ -333,7 +334,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Half-done.** Not run on a real Apple TV or against a real Jellyfin or Emby library.
 
-**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`. THE TELLY's channels ride in `channels.json` v53, which is in the app's bundle but not on main: the live file stays v52 until Roku 1.0.17 is out.
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`. The five new classic franchise channels (CH 306 to 310) are in `channels.json` v53, which is in the app's bundle but not on main: the live file stays v52 until Roku 1.0.17 is out. THE TELLY is an add-on in v52.
 
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
