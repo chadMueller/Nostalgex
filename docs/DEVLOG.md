@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (web tuner and Docker 1.0.28: one Plex server that refuses no longer signs the viewer out)
+
+**Why.** With more than one Plex server, a 401 or 403 from any one of them (its library list, a section page) ended the whole read. The tab took it as "the login was refused": it forgot the sign-in and the saved guide and said PLEX SESSION REJECTED. SIGN IN AGAIN, and every other server's titles went with it. A start-up check, RESCAN or server switch hitting the same server just logged and never updated the guide. Found on Android first (the web had the same shape).
+
+**Changed.** `fetchPlexLibraryFromServer` counts a refusing server as a failed server, the way it counts one that is off (3 reads and 24 hours, then 1 SERVER MISSING; its saved titles stay meanwhile). The sign-in is forgotten only when plex.tv itself refuses the account's token (the same `/api/v2/user` check the page makes at start-up). When every server refuses and plex.tv is fine, or cannot be asked, the load screen says so (EVERY SERVER REFUSED THE SIGN-IN. YOUR PLEX ACCOUNT IS FINE) and the saved sign-in and guide stay (the line ends RELOAD THE PAGE OR SIGN IN AGAIN, because a reload can meet the same refusal). RESCAN and a server switch finish with the servers that answer; the automatic refresh keeps the old guide until the 3 reads and 24 hours rule has run out, as it does for a server that is off. Jellyfin and Emby do not share the path (one server, their own check): a real 401 there still means sign in again. `scripts/server-refused-browser-smoke.mjs` (`npm run test:server-refused`) runs the real page against two stub servers. `tunerVersion` is 1.0.28, with the README headings, the Latest line and the changelog entry.
+
+**State.** Prepared on a branch from the 1.0.27 main; not merged, not tagged.
+
 ## 2026-12-30 (web tuner and Docker 1.0.27; the Apple TV, Android and Roku work of the same round reaches main)
 
 **Changed.** `package.json` `tunerVersion` is 1.0.27 and the README headings and Latest line follow it. `content/changelog.json` has the web 1.0.27 entry, released. The release carries film rotation (I-158), several Plex servers kept across tabs (I-170), the 6 hour check on page open (I-169), the DOWNLOAD button, and what has been on main since 1.0.26: missing shows and switched-off libraries (#393, #406) and the full-window Settings.

@@ -49,7 +49,7 @@ An app for Android TV and Google TV. Connect one or more servers, then flip chan
 
 <a id="web-tuner-web-tunerhtml--plex-tunerhtml"></a>
 <a id="web-tuner"></a>
-## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.27`
+## <a href="https://www.nostalgex.app/web-tuner"><img src="https://unpkg.com/lucide-static@1.58.0/icons/monitor-play.svg" alt="Web tuner" height="28" align="center"></a> Web tuner `1.0.28`
 
 Nothing to install. Works on computers and phones.
 
@@ -57,7 +57,7 @@ Nothing to install. Works on computers and phones.
 
 <a id="run-it-on-your-server"></a>
 <a id="docker-container"></a>
-## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.27`
+## <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker logo" height="28" align="center"> Docker container `1.0.28`
 
 The same web tuner, packaged as a Docker container that runs on a computer at home, so it can reach servers the website can't. Most Plex users don't need it.
 
@@ -69,7 +69,7 @@ docker run -d --name nostalgex -p 8080:8080 --restart unless-stopped ghcr.io/cha
 
 Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker container guide](https://www.nostalgex.app/self-host).
 
-**Latest: `tuner-v1.0.27`.** Film channels repeat movies a lot less, and the same movie rarely airs on two channels on the same day. When a show, library or server doesn't load, the guide says what's missing. New movies and shows turn up by themselves when you open the page. With more than one Plex server, you stay signed in across tabs. A DOWNLOAD button has the Apple TV, Roku and Android TV apps in one place, and Settings uses the whole window. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.27). Already running it? `docker compose pull && docker compose up -d`.
+**Latest: `tuner-v1.0.28`.** One Plex server that refuses you no longer signs you out or empties the guide: the other servers still build it, and the one that refused shows as missing. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.28). Already running it? `docker compose pull && docker compose up -d`.
 
 <a id="whats-new-in-1036"></a>
 ## What's new in 1.0.36
