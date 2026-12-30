@@ -63,8 +63,14 @@ export async function mediaBrowserVectors(upstream) {
   // read no storage here: nothing is switched off, and a library hidden on Jellyfin is not read until it is switched on.
   new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-library-picker.js"), "utf8"))(globalThis, globalThis);
   new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-library-selection.js"), "utf8"))(globalThis, globalThis);
-  // The scan asks a show that failed once more at the end of its library and counts what is still missing (#393).
+  // The scan's rules for a show that failed (#393). The web asks it once more at the end of its library. The ports are held
+  // to the exact request list, and that second pass is not in the Roku scan, so it is left out here: these are the requests
+  // and items of the first pass. A port that adds the second pass tests it on its own.
   new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-scan-gaps.js"), "utf8"))(globalThis, globalThis);
+  const firstPassOnly = {
+    ...globalThis.NostalgexScanGaps,
+    retryFailedShows: async (failed) => ({ found: failed.map(() => null), still: failed }),
+  };
 
   const requests = [];
   let result = null;
@@ -79,6 +85,7 @@ export async function mediaBrowserVectors(upstream) {
       isFirstLibraryLoad: () => false, state: {},
     },
     NostalgexMusicBrainz: globalThis.NostalgexMusicBrainz,
+    NostalgexScanGaps: firstPassOnly,
     // The web tuner's later steps (MusicBrainz lookups, channel building)
     // aren't the scan: keep what the scan made.
     finalizeLibraryWithMusicBrainz: async (items) => { result = items; return items; },
