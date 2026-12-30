@@ -688,6 +688,9 @@
     z-index: 45;
   }
   .m-top-notice { flex: 1 1 auto; min-width: 0; text-align: center; }
+  /* The words of what a read left out, when even the short form does not fit the room (nostalgex-library-load.js): a smaller face, then a second line. */
+  .top-notice[data-fit], .m-top-notice[data-fit] { font-size: max(12px, calc(var(--nx-fs) * 0.8)); }
+  .top-notice[data-fit="wrap"], .m-top-notice[data-fit="wrap"] { white-space: normal; text-overflow: clip; line-height: 1.15; }
   /* Settings covers the guide, so it carries the same words under its title. */
   .cfg-load-status {
     display: flex;
@@ -877,6 +880,9 @@
     width: 100%;
     transition: background 0.2s;
   }
+
+  /* The APPLE TV side button is a link (<a class="v-btn">): without this the browser draws its underline under the label. */
+  a.v-btn, a.v-btn:hover, a.v-btn:visited { text-decoration: none; }
 
   .v-btn:hover {
     background: var(--nx-accent);
@@ -2126,6 +2132,26 @@
      (a phone held upright has a centred logo wide enough to run under it, so the panel starts below; held sideways it clears it). */
   @media (max-width: 700px) and (orientation: portrait) {
     .config-overlay { padding-top: 68px; }
+  }
+  /* Held sideways (667x375, 568x320) there is no room for 68px of header. The tab strip is pinned to the top of the panel with CLOSE
+     inside it, so the rows scroll under an opaque strip and never under CLOSE (an ON button there closed Settings on a tap), and the
+     heading has room above it. The strip is 52px; CLOSE sits in it, the tabs stop short of it. */
+  @media (max-width: 700px) and (orientation: landscape) {
+    .config-panel { scroll-padding-top: 60px; }
+    .config-sub { margin-bottom: 8px; padding-top: 12px; }
+    .config-tabs {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      box-sizing: border-box;
+      min-height: 52px;
+      align-items: flex-end;
+      gap: 14px;
+      margin-bottom: 12px;
+      padding-right: 104px;
+      background: var(--cfg-ground);
+    }
+    .config-close { top: 6px; right: 14px; z-index: 4; }
   }
 
   /* ══════════════════════════════════════

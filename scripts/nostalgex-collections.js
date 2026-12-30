@@ -869,6 +869,21 @@
   }
 
   /**
+   * The list one Plex answer carries (`listKey`: 'Metadata' for titles, 'Directory' for libraries). An answer that is a success but has no
+   * list in it did not work: it is not an empty library or a show with no episodes, so it throws and the read goes the failed way (a library
+   * is lost, a show is asked again). Plex says an empty list with `size: 0` (and no list at all), so that stays an empty list.
+   * Roku: a port item (PlexPaged), the same rule.
+   */
+  function plexPageList(data, listKey, what) {
+    const container = data && typeof data === 'object' ? data.MediaContainer : null;
+    if (container && typeof container === 'object') {
+      if (Array.isArray(container[listKey])) return container[listKey];
+      if (container.size === 0 || container.totalSize === 0) return [];
+    }
+    throw new Error(`The answer${what ? ` for ${what}` : ''} had no list of ${listKey === 'Directory' ? 'libraries' : 'titles'} in it`);
+  }
+
+  /**
    * Every entry of one Plex list endpoint, read in windows. `getJSON(path, { start, size })`
    * returns the parsed JSON and must send the window (plexWindowPath); `listKey` is the array on
    * the MediaContainer ('Metadata' for items, 'Directory' for library sections). The walk ends at
@@ -882,7 +897,7 @@
     for (let n = 0; n < PLEX_MAX_PAGES; n++) {
       const data = await getJSON(path, { start, size: pageSize });
       const container = (data && data.MediaContainer) || {};
-      const page = Array.isArray(container[listKey]) ? container[listKey] : [];
+      const page = plexPageList(data, listKey, path);
       const idOf = (entry) => {
         const id = entry && (entry.ratingKey != null ? entry.ratingKey : entry.key);
         return id == null ? null : String(id);
@@ -1037,6 +1052,7 @@
     PLEX_PAGE_SIZE,
     plexWindowPath,
     fetchPlexPaged,
+    plexPageList,
     fetchPlexCollections,
     fetchBoxSetCollections,
   };

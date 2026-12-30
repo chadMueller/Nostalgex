@@ -15,7 +15,7 @@
  *   the longest stretch the main thread was busy (a long task) and how many, the most requests the server had in
  *   flight at once, and how many it was asked.
  *
- * Env: N (titles, default 1200), BACKEND=jellyfin|emby (default both), LATENCY_MS (server think time per request, default 0),
+ * Env: N (titles, default 1200), BACKEND=jellyfin|emby (default both), LATENCY_MS (server think time per request, default 5),
  *   PAGE_LATENCY_MS (extra think time for a full 200-title page, default 0), MEASURE=1, WAIT_MS (default 900000), TUNER_ROOT=/path (another checkout, e.g. origin/main, as a negative control).
  * Needs Playwright (not a dependency): PLAYWRIGHT=/path/to/playwright/index.mjs, or a resolvable `playwright`.
  * Run: `npm run test:mediabrowser-libraries:browser`. Headless only.
@@ -30,7 +30,9 @@ const root = process.env.TUNER_ROOT ? resolve(process.env.TUNER_ROOT) : fileURLT
 const N = Number(process.env.N || 1200);
 const MEASURE = !!process.env.MEASURE || N > 3000;
 const SCALE_ONLY = !!process.env.SCALE_ONLY;   // skip the choice checks (they read the whole library more than once)
-const LATENCY = Number(process.env.LATENCY_MS || 0);
+// 5 ms of think time by default. At 0 the stub answered a page within a millisecond of being asked, so whether the next pages were still in flight when the
+// following one was asked came down to the clock (about 1 run in 6 saw only one at a time, on this branch and on main alike). A server always takes a moment.
+const LATENCY = Number(process.env.LATENCY_MS ?? 5);
 const PAGE_LATENCY = Number(process.env.PAGE_LATENCY_MS || 0);   // extra think time for a full page of 200 titles (a real server builds its answer from the database)
 const WAIT_MS = Number(process.env.WAIT_MS || 900000);
 const BACKENDS = process.env.BACKEND ? [process.env.BACKEND] : ["jellyfin", "emby"];

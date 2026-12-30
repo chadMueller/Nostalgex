@@ -30,6 +30,8 @@ const selectionPath = path.join(root, "scripts/nostalgex-library-selection.js");
 const collectionsPath = path.join(root, "scripts/nostalgex-collections.js");
 const franchiseBuilderPath = path.join(root, "scripts/nostalgex-franchise-builder.js");
 const franchiseLineupPath = path.join(root, "scripts/nostalgex-franchise-lineup.js");
+// A show that fails to load is a gap, kept or retried (the scan asks for it).
+const scanGapsPath = path.join(root, "scripts/nostalgex-scan-gaps.js");
 // The loaders read minutes and dates through the schedule engine, as the page loads it first.
 const manifestPath = path.join(root, "scripts/nostalgex-daily-manifest.js");
 const tuner = fs.readFileSync(tunerPath, "utf8");
@@ -165,7 +167,7 @@ function fakeServer(video) {
 
 const PAGE_FUNCTIONS = [
   "backendDisplayName", "pickBestVersion", "formatDuration", "channelFilter", "filterItems",
-  "fetchJellyfinLibraryFromServer", "fetchJellyfinLibraryScan", "isMediaBrowserBackend", "collectionServerKeyForItem",
+  "fetchJellyfinLibraryFromServer", "fetchJellyfinLibraryScan", "settleScanGaps", "newScanGaps", "readScanGapState", "writeScanGapState", "scanStopped", "isMediaBrowserBackend", "collectionServerKeyForItem",
   "refreshDynamicChannels", "franchiseItemKey", "franchisePackageOn", "franchiseBundleChannelIDs", "rulePoolOf", "isRuntimeChannel",
 ];
 
@@ -197,6 +199,7 @@ function page(backend, server) {
     // STOP WAITING: a background scan has no watch.
     scanSignal: () => undefined, scanIsAbandoned: () => false, noteScanAnswer() {}, startScanWatch() {}, endScanWatch() {}, abandonedScanError: () => new Error("abandoned"),
     // refreshDynamicChannels
+    loadLibraryCache: async () => null,
     allItemsCache: [], allChannelsUnfiltered: [], rawCollections: null, collectionCandidates: [],
     collectionsOverCap: 0, enabledCollectionKeys: new Set(), currentChannel: null,
     franchiseDefinitions: [], enabledFranchiseIDs: new Set(), disabledFranchiseIDs: new Set(), frozenFranchiseIDs: new Set(), foundFranchises: [], franchiseRows: [], franchiseOverCap: 0, FRANCHISES_BUNDLE_ID: "franchises",
@@ -205,7 +208,7 @@ function page(backend, server) {
     applyBundleFilter() {}, renderConfig() {}, renderActiveGuide() {}, renderBundleList() {}, buildChannelSchedule() {},
   };
   vm.createContext(ctx);
-  for (const p of [manifestPath, urlsPath, pickerPath, selectionPath, filterPath, collectionsPath, franchiseBuilderPath, franchiseLineupPath]) vm.runInContext(fs.readFileSync(p, "utf8"), ctx, { filename: p });
+  for (const p of [manifestPath, urlsPath, pickerPath, selectionPath, filterPath, collectionsPath, franchiseBuilderPath, franchiseLineupPath, scanGapsPath]) vm.runInContext(fs.readFileSync(p, "utf8"), ctx, { filename: p });
   vm.runInContext((/const BACKEND_NAMES = \{[^}]*\};/.exec(tuner) || [""])[0].replace("const ", "var "), ctx);
   for (const name of PAGE_FUNCTIONS) vm.runInContext(extractFunction(tuner, name), ctx, { filename: `plex-tuner.html#${name}` });
   ctx.logs = logs;
