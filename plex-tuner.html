@@ -3202,6 +3202,15 @@
   // ══════════════════════════════════════
   // RENDER CONFIG
   // ══════════════════════════════════════
+  // A read that finishes behind the guide redraws the channel list of Settings. With Settings open that clears the list under the viewer: the
+  // row they are on, and the place they had scrolled to, are gone. So the redraw waits until Settings closes (hideConfig); the counts line is text only
+  // and is drawn at once.
+  let configRenderOwed = false;
+  function renderConfigBehindSettings() {
+    if (configVisible) { configRenderOwed = true; renderLibraryCoverage(); return; }
+    configRenderOwed = false;
+    renderConfig();
+  }
   function renderConfig() {
     renderLibraryCoverage();
     const container = document.getElementById('config-channels');
@@ -7032,7 +7041,10 @@
     const choiceOwed = libraryChoiceOwed();   // the guide does not match the library choice yet: the check reads now, without the 6 hours, the fingerprint or the hourly limit
     // A saved guide that left something out is read again an hour after it was saved, as a page load does (loadLibraryCache), not 6 hours on:
     // the hourly rule below still holds the check back while a read was tried in the last hour.
-    const retryIncomplete = savedGuideIncomplete && Date.now() - lastLibraryLoadAt >= globalThis.NostalgexScanGaps.GAP_RETRY_MS;
+    // Not while a show that has failed 3 reads waits for its 24 hours, whatever else is due: the 6 hour check too would read the whole library
+    // every 6 hours for a day, and a guide that left something out holds no fingerprint to find the library unchanged.
+    if (!choiceOwed && savedGuideIncomplete && Date.now() < incompleteHeldUntil()) return;
+    const retryIncomplete = savedGuideIncomplete && Date.now() >= incompleteRetryDueAt(stampInThePast(lastLibraryLoadAt));
     if (!choiceOwed && !retryIncomplete && !LR.isDue(nowSec, lastLibraryLoadAt / 1000, libraryCheckedAt(plexServerUrl) / 1000)) return;
     if (!choiceOwed && Date.now() - libraryReadTriedAt(plexServerUrl) < globalThis.NostalgexScanGaps.GAP_RETRY_MS) return;
     noteLibraryChecked();
@@ -7247,6 +7259,7 @@
 
   function hideConfig() {
     configVisible = false;
+    if (configRenderOwed) { configRenderOwed = false; renderConfig(); }   // a read finished while Settings was open: its channels are drawn now
     appState = currentChannel ? 'player' : 'connect';
     document.getElementById('config-overlay').classList.remove('open');
     renderActiveGuide(); // refresh guide with updated channels
@@ -8503,9 +8516,11 @@
   function libraryStampAt(key, url) {
     try {
       const [at, ...rest] = String(localStorage.getItem(key) || '').split('|');
-      return rest.join('|') === (url || '') ? (Number(at) || 0) : 0;
+      return rest.join('|') === (url || '') ? stampInThePast(Number(at) || 0) : 0;
     } catch (e) { return 0; }
   }
+  // A read time in the future (the clock was set back since) counts as 0: left as it is, it would hold every read off until the clock caught up with it.
+  function stampInThePast(at) { return at > Date.now() ? 0 : at; }
   // The library choice changed (a library or a server switched on or off) and the guide does not match it yet: a read the viewer asked for
   // was stopped or failed and the guide that was on screen was kept (a part must not replace the whole, so the guide still holds what was
   // switched off). Web titles carry no library id, so they cannot be filtered by it; the guide is read again instead. Until a read finishes
@@ -8527,6 +8542,20 @@
   function noteLibraryChoiceRetried() { const m = libraryChoiceMark(); if (m.endsWith('|0')) { try { lsSet(LIBRARY_CHOICE_KEY, m.slice(0, -1) + '1'); } catch (e) {} } }
   function clearLibraryChoiceIf(mark) { if (mark && libraryChoiceMark() === mark) { try { localStorage.removeItem(LIBRARY_CHOICE_KEY); } catch (e) {} } }
   function libraryReadTriedAt(url) { return libraryStampAt(LIBRARY_TRIED_KEY, url); }
+  /**
+   * When a saved guide that left something out is read again: an hour after it was saved while any show, library or server that failed has had
+   * fewer than 3 failed reads, and once every one of them has had 3, at the 24 hour point (the first failure plus 24 hours: the read that
+   * gives it up). Without this a single show that never loads made an open tab, and every page load, read the whole library every hour for a
+   * day. The counts are the ones the reads keep (nostalgex_scan_gaps, scripts/nostalgex-scan-gaps.js); with none kept it is the hour.
+   */
+  function incompleteRetryDueAt(savedAt) { return Math.max(savedAt + globalThis.NostalgexScanGaps.GAP_RETRY_MS, incompleteHeldUntil()); }
+  /** The 24 hour point while every failed show, library or server has had its 3 failed reads (no read before it, the 6 hour check included); 0 when one has had fewer. */
+  function incompleteHeldUntil() {
+    const SG = globalThis.NostalgexScanGaps;
+    const entries = Object.values(readScanGapState()).filter(e => e && Number.isFinite(e.first) && Number.isFinite(e.n));
+    if (!entries.length || entries.some(e => e.n < SG.GAP_GIVE_UP_READS)) return 0;
+    return Math.min(...entries.map(e => e.first + SG.GAP_GIVE_UP_MS));
+  }
   // When the library was last checked for changes (the 6 hour check below), kept across page loads for the server it was made against, so a
   // page opened ten times in an hour makes one check (one request to a Plex server, one whole read on Jellyfin or Emby), not ten.
   const LIBRARY_CHECKED_KEY = 'nostalgex_library_checked';
@@ -8537,14 +8566,15 @@
     try {
       const parsed = await NostalgexStorage.libraryCache.load();
       if (!parsed) return null;
-      const { ts, url, items } = parsed;
+      const { url, items } = parsed;
+      const ts = stampInThePast(Number(parsed.ts) || 0);   // a guide dated in the future counts as the oldest: it is read again
       if (parsed.v !== LIBRARY_CACHE_VERSION) return null;
       if (url !== plexServerUrl) return null;
       const RETRY = globalThis.NostalgexScanGaps.GAP_RETRY_MS;
       const triedLately = Date.now() - libraryReadTriedAt(url) < RETRY;
       const stale = (Date.now() - ts > LIBRARY_CACHE_TTL && !triedLately)   // past its 24 hours: read again, unless a read was tried in the last hour (it failed, or it would have saved)
         || (parsed.scanRevision !== LIBRARY_SCAN_REVISION && !triedLately)   // an older scan's guide is read again, and a try that failed is not repeated by every page load
-        || (parsed.incomplete === true && Date.now() - ts >= RETRY && !triedLately)   // a guide that lost shows is read again by a page load once it is an hour old, not on every load
+        || (parsed.incomplete === true && Date.now() >= incompleteRetryDueAt(ts) && !triedLately)   // a guide that lost shows is read again by a page load once it is an hour old (see incompleteRetryDueAt), not on every load
         || libraryChoiceOwed();   // the library choice changed and no read has finished with it: read now, whatever was tried an hour ago (once: the read marks it tried)
       if (stale && !allowStale) return null;
       restoreSeTags(items);
@@ -8633,7 +8663,7 @@
 
     autoGenerateChannels(allItems);
     if (buildAll) autoEnableBundlesWithContent();
-    renderConfig();
+    renderConfigBehindSettings();
     // Counted behind the guide once the pools are built, so it never competes with the build.
     scheduleLibraryCoverage();
 

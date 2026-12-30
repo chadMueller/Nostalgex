@@ -421,6 +421,91 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     await ctx.close();
   }
 
+  // 7a. A read that ends behind the guide while Settings is open does not redraw the channel list under the viewer: the row they are on and the
+  // place they have scrolled to stay. The redraw is made when Settings closes. (Keyboard: the row is the one the arrow keys moved to.)
+  {
+    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0);
+    const { ctx, page } = await openGuide(kind, { clockAt: T0 });
+    await readyLine(page);
+    await page.evaluate(() => { showConfig(); switchConfigTab("channels"); configFocusIndex = 1; updateConfigFocus(); });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const before = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll("#config-channels .config-channel-row")];
+      window.__rows = rows; window.__focusIdx = configFocusIndex;
+      const main = document.getElementById("config-main"); if (main) main.scrollTop = 40;
+      return { n: rows.length, focused: rows.findIndex((r) => r.classList.contains("focused")), idx: configFocusIndex, top: main ? main.scrollTop : 0 };
+    });
+    await page.evaluate(() => fetchLibraryFromServer({ background: true, buildAllChannels: true }).catch(() => {}));
+    await page.waitForTimeout(1500);
+    const during = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll("#config-channels .config-channel-row")];
+      const main = document.getElementById("config-main");
+      return { n: rows.length, same: rows.length === window.__rows.length && rows.every((r, i) => r === window.__rows[i]), focused: rows.findIndex((r) => r.classList.contains("focused")), idx: configFocusIndex, top: main ? main.scrollTop : 0 };
+    });
+    check(`${name}: Settings open during a read: the channel list is the one the viewer was on (same rows)`, during.same && during.n === before.n && before.n > 2, JSON.stringify({ before, during }));
+    check(`${name}: Settings open during a read: the keyboard row and the place scrolled to stay`, during.focused === before.focused && during.idx === before.idx && during.top === before.top && before.focused >= 0, JSON.stringify({ before, during }));
+    await page.evaluate(() => hideConfig());
+    const after = await page.evaluate(() => { const rows = [...document.querySelectorAll("#config-channels .config-channel-row")]; return { n: rows.length, fresh: rows.every((r) => !window.__rows.includes(r)) }; });
+    check(`${name}: Settings closed after a read: the channel list is drawn then`, after.n === before.n && after.fresh, JSON.stringify(after));
+    await ctx.close();
+  }
+
+  // 7a2. A library switched between two slices of the channel build: the build of the old choice stops, saves nothing, and leaves no pool
+  // holding what was switched off. (The build is slowed so the switch lands mid-build.)
+  {
+    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0);
+    const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5 });
+    await readyLine(page);
+    check(`${name}: switch between slices: the films are in the first guide`, (await held(page)).screen.film === 5);
+    await page.evaluate(async () => { await refreshLibraryRows(); });
+    await page.evaluate(() => { const SF = NostalgexSlicedFilter; window.__make = SF.makeSlicer; SF.makeSlicer = (o) => window.__make({ ...o, sliceMs: 0, yieldFn: () => new Promise((r) => setTimeout(r, 100)) }); });
+    await page.evaluate(() => { window.__read = fetchLibraryFromServer({ background: true, buildAllChannels: true }).catch(() => {}); });
+    await page.waitForFunction(() => NostalgexLibraryLoad.state.channelBuildIndex >= 2, null, { timeout: 30000 });
+    await page.evaluate(() => { NostalgexSlicedFilter.makeSlicer = window.__make; const sec = knownLibrarySections.find((s) => /^movies/i.test(s.title)); toggleLibrarySection(sec); });
+    await page.waitForFunction(() => rescanRunning === false, null, { timeout: 60000 });
+    await page.waitForTimeout(1500);
+    const h = await held(page);
+    check(`${name}: switch between slices: the guide and the saved guide have no films`, h.screen.film === 0 && h.saved.film === 0 && h.saved.all === total(8), JSON.stringify(h));
+    const pools = await page.evaluate(() => CHANNELS.every((ch) => (ch.itemPool || []).every((it) => !/^Film/.test(it.title || ""))));
+    check(`${name}: switch between slices: no channel pool holds a film`, pools === true, String(pools));
+    await ctx.close();
+  }
+
+  // 7b. A show that never loads: an hour on from each failed read the guide is read again, but only until the show has had its 3 failed reads.
+  // After the third, nothing reads (the open tab's hourly retry and its 6 hour check, a page load) until the 24 hour point of the first failure,
+  // where the show is given up on. Before, the open tab read the whole library every hour for the day.
+  {
+    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+    const { ctx, page } = await openGuide(kind, { clockAt: T0 });
+    await readyLine(page);
+    plan.always = new Set([4]); calls[4] = 0;
+    await visitAt(ctx, page, T0 + 25 * H, { reads: true });   // failed read 1
+    await visitAt(ctx, page, T0 + 26 * H, { reads: true });   // failed read 2
+    await visitAt(ctx, page, T0 + 27 * H, { reads: true });   // failed read 3
+    const l0 = listings;
+    for (const h of [28, 30, 34, 40, 48]) { await ctx.clock.setFixedTime(T0 + h * H); await page.evaluate(() => refreshLibraryIfChanged()); await page.waitForTimeout(1500); }
+    check(`${name}: a show with 3 failed reads: the open tab's checks (1, 3, 7, 13 and 21 hours on) make no read`, listings === l0, `${l0} -> ${listings}`);
+    await visitAt(ctx, page, T0 + 36 * H, { reads: false });
+    check(`${name}: a show with 3 failed reads: a page load 9 hours on makes no read either`, listings === l0, `${l0} -> ${listings}`);
+    await visitAt(ctx, page, T0 + 49 * H, { reads: true });
+    check(`${name}: a show with 3 failed reads: at the 24 hour point it is given up on and the guide is saved whole`, (await guide(page)).length === total(7) && JSON.stringify(await saved(page)) === JSON.stringify({ items: 42, incomplete: false }), `${(await guide(page)).length} ${JSON.stringify(await saved(page))}`);
+    await ctx.close();
+  }
+
+  // 7c. A read time in the future (the clock was set back since) counts as 0: it holds nothing off.
+  {
+    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+    const { ctx, page } = await openGuide(kind, { clockAt: T0 });
+    await readyLine(page);
+    const url = await page.evaluate(() => plexServerUrl);
+    await page.evaluate(([at, u]) => { localStorage.setItem("nostalgex_library_read_tried", `${at}|${u}`); localStorage.setItem("nostalgex_library_checked", `${at}|${u}`); }, [T0 + 400 * H, url]);
+    listings = 0;
+    await visitAt(ctx, page, T0 + 25 * H, { reads: false });
+    check(`${name}: a read tried "in the future" does not hold a 25 hour old guide's read off`, listings >= 1, String(listings));
+    await ctx.close();
+  }
+
   // 8. A show deleted from the server leaves the guide (it did not fail: it is not there).
   {
     const { ctx, page } = await openGuide(kind, {});
@@ -824,7 +909,7 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
       check(`${name}: switch with a library failing (${tag}): and a reload after that`, h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
       if (recover) {
         moviesDown = false;
-        await visitAt(ctx, page, T0 + 6 * H, { reads: false });
+        await visitAt(ctx, page, T0 + 25 * H, { reads: false });   // the third failed read was at 4 hours: the next one is the 24 hour point
         await waitFor(page, /^Film/);
         await page.waitForTimeout(1500);
         h = await held(page);
@@ -1096,7 +1181,9 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     r = await requests();
     const dl0 = listings, ds0 = await sigs(page);
     const channel0 = await page.evaluate(() => currentChannel);
+    const onAir = () => page.evaluate(() => { const ch = CHANNELS.find((c) => c.id === currentChannel) || CHANNELS[currentChannel]; const s = ch && ch.schedule && ch.schedule[0]; return s ? JSON.stringify({ ch: currentChannel, title: s.title, start: s.startSec, progress: s.progress }) : null; });
     await openAt(ctx, page, T0 + 7 * H, { play: false, waitMs: 8000 });
+    const onAir0 = await onAir();
     check(`${name}: daily check: nothing is asked while the picture has not started`, (await requests()) === r, `${r} -> ${await requests()}`);
     check(`${name}: daily check: the saved guide is on screen meanwhile`, (await guide(page)).length === total(8), String((await guide(page)).length));
     await page.evaluate(() => { window.__loaderShown = false; new MutationObserver(() => { if (document.getElementById("loading-library").style.display === "flex") window.__loaderShown = true; }).observe(document.getElementById("loading-library"), { attributes: true, attributeFilter: ["style"] }); });
@@ -1106,6 +1193,8 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     check(`${name}: daily check: once it has, the added show is in the guide`, (await guide(page)).length === total(9), String((await guide(page)).length));
     check(`${name}: daily check: ${mediaBrowser ? "one read, no fingerprint" : "one fingerprint, one read"}`, listings === dl0 + 1 && (await sigs(page)) === ds0 + (mediaBrowser ? 0 : 1), `reads ${dl0} -> ${listings}, fingerprints ${ds0} -> ${await sigs(page)}`);
     check(`${name}: daily check: no loading screen and the channel stays`, !(await page.evaluate(() => window.__loaderShown)) && (await page.evaluate(() => currentChannel)) === channel0);
+    const onAir1 = await onAir();
+    check(`${name}: daily check: what is playing, and where in it, are the same after the check as before`, onAir0 !== null && onAir0 === onAir1, `${onAir0} -> ${onAir1}`);
     check(`${name}: daily check: the saved guide is dated by the read`, (await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts)) === T0 + 7 * H);
 
     // Ten opens in an hour, once the guide is 6 hours old.
