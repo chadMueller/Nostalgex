@@ -964,7 +964,13 @@ extension AppState {
         LibrarySnapshotStore.clear()
         DailyManifestStore.clearAll(credentialFingerprint: scheduleCredentialFingerprint)
         beginLoadInPlace(.loading)
+        let session = librarySessionGeneration
         await loadLibrary()
+        // The read failed (the guide stays on screen): put the guide back on disk too, or a relaunch before the next good
+        // read would find no saved guide, since it was cleared above (I-162: a failed read always keeps the saved guide).
+        if librarySessionGeneration == session, hasCredentials, errorMessage != nil, !allItems.isEmpty {
+            saveLibrarySnapshotIfNeeded()
+        }
     }
 
     func disconnect() {
@@ -1016,7 +1022,6 @@ extension AppState {
         // The gaps the last sign-in's reads were keeping go with it (I-162).
         scanGapLedger = ScanGapLedger()
         scanGapLedger.save()
-        missingLastLoad = .none
         // Today's schedules for the outgoing sign-in go with it. Computed before
         // clearCredentials resets the backend, or this would name the wrong directory.
         DailyManifestStore.clearAll(credentialFingerprint: scheduleCredentialFingerprint)

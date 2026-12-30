@@ -25,15 +25,18 @@ extension AppState {
                 // Live channel rules (N-074): a check at most once in `ChannelConfigStore.checkInterval`, and a newer
                 // copy applied if this is a safe point (AppState+LiveChannels).
                 await self?.checkLiveChannelRules()
-                let now = Int(Date().timeIntervalSince1970)
-                let lastLoad = self?.lastLoadAtUnix ?? 0
-                let lastCheck = self?.lastLibraryCheckAtUnix ?? 0
-                if now - lastLoad >= LibrarySnapshotStore.refreshAfterSeconds,
-                   now - lastCheck >= LibrarySnapshotStore.refreshAfterSeconds {
-                    await self?.refreshLibraryIfChanged()
+                if let self, self.libraryRefreshIsDue(now: Int(self.libraryClock().timeIntervalSince1970)) {
+                    await self.refreshLibraryIfChanged()
                 }
             }
         }
+    }
+
+    /// The 15-minute tick's test: a check is due once 6 h have passed since the last load and since the last check. A read
+    /// with gaps moves both back so it comes due an hour on (I-162). A function so tests can tick a fake clock.
+    func libraryRefreshIsDue(now: Int) -> Bool {
+        now - lastLoadAtUnix >= LibrarySnapshotStore.refreshAfterSeconds
+            && now - lastLibraryCheckAtUnix >= LibrarySnapshotStore.refreshAfterSeconds
     }
 
     // MARK: - Channel control

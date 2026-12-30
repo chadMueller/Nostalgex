@@ -5,6 +5,8 @@ import Network
 struct LoopbackReply {
     let delayMs: Int
     let body: Any
+    /// The HTTP status: a failing server can answer 500 with a JSON body.
+    var status: Int = 200
 }
 
 /// A minimal HTTP/1.1 server on 127.0.0.1 for tests that load a library through a backend's
@@ -86,7 +88,7 @@ final class LoopbackJSONServer: @unchecked Sendable {
         lock.unlock()
         let reply = route(path, query)
         let body = (try? JSONSerialization.data(withJSONObject: reply?.body ?? [:])) ?? Data()
-        let status = reply == nil ? "404 Not Found" : "200 OK"
+        let status = reply.map { $0.status == 200 ? "200 OK" : "\($0.status) Error" } ?? "404 Not Found"
         var out = Data("HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
         out.append(body)
         queue.asyncAfter(deadline: .now() + .milliseconds(reply?.delayMs ?? 0)) {

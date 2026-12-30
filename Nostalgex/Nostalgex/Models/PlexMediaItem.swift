@@ -107,6 +107,10 @@ struct PlexMediaItem: Identifiable, Hashable {
     /// Jellyfin and Emby `ProductionLocations`. An episode carries its show's. Read only by the country rule
     /// (`CountryRule`, docs/COUNTRY-RULE.md). Optional so older snapshots still decode; nil until the next scan.
     var countries: [String]? = nil
+    /// The key of the library the item was read from (Plex section key, Jellyfin or Emby library id), stamped by the
+    /// scan. Lets a read with a failed library keep exactly that library's saved items (`ScanCarry`, I-162). Optional
+    /// so older snapshots still decode; nil until the next full scan, and then the kind of item stands in for it.
+    var libraryKey: String? = nil
 }
 
 extension PlexMediaItem {
@@ -138,7 +142,8 @@ extension PlexMediaItem {
             audioStreamID: part == nil ? audioStreamID : part?.audioStreamID,
             hasHDR10ColorMetadata: part == nil ? hasHDR10ColorMetadata : part?.hasHDR10ColorMetadata,
             parentRatingKey: parentRatingKey,
-            countries: countries
+            countries: countries,
+            libraryKey: libraryKey
         )
     }
 
@@ -174,7 +179,7 @@ extension PlexMediaItem: Codable {
         case viewCount, addedAt, studio, tmdbID, imdbID, librarySource, serverID
         case additionalPartKeys
         case videoBitDepth, doviProfile, videoWidth, videoHeight, mediaIndex, partIndex, playbackParts, exactDurationSeconds
-        case showKey, parentRatingKey, countries
+        case showKey, parentRatingKey, countries, libraryKey
     }
 
     init(from decoder: Decoder) throws {
@@ -225,6 +230,7 @@ extension PlexMediaItem: Codable {
         showKey = try c.decodeIfPresent(String.self, forKey: .showKey)
         parentRatingKey = try c.decodeIfPresent(String.self, forKey: .parentRatingKey)
         countries = try c.decodeIfPresent([String].self, forKey: .countries)
+        libraryKey = try c.decodeIfPresent(String.self, forKey: .libraryKey)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -275,5 +281,6 @@ extension PlexMediaItem: Codable {
         try c.encodeIfPresent(showKey, forKey: .showKey)
         try c.encodeIfPresent(parentRatingKey, forKey: .parentRatingKey)
         try c.encodeIfPresent(countries, forKey: .countries)
+        try c.encodeIfPresent(libraryKey, forKey: .libraryKey)
     }
 }

@@ -56,7 +56,7 @@ extension AppState {
     }
 
     #if DEBUG
-    /// Test-only: `-uiTestGuideLoadFixture <changing|loading|stalled|schedule|updating|ready>` puts demo mode's guide in one
+    /// Test-only: `-uiTestGuideLoadFixture <changing|loading|stalled|schedule|updating|ready|missing>` puts demo mode's guide in one
     /// state of the loading pattern for screenshots. Never set in a shipping run.
     func applyGuideLoadFixtureIfRequested() {
         let args = ProcessInfo.processInfo.arguments
@@ -79,6 +79,10 @@ extension AppState {
             scanItemsFound = 4210
         case "ready":
             guideReadyTitles = 4210   // held, not timed, so the screenshot can find it
+        case "missing":
+            // The longest GUIDE READY line (I-162), held for the screenshot that checks it fits the header.
+            guideReadyTitles = 12345
+            guideReadyMissing = ScanMissing(shows: 12, libraries: 2, servers: 1)
         default:
             break
         }
@@ -194,9 +198,12 @@ extension AppState {
         }
 
         let isBackground = background && !channels.isEmpty
-        // What the guide has now, so a read with gaps keeps the part that failed (ScanCarry, I-162): a refresh, or RESCAN
-        // LIBRARY with the guide up. A server or library switch and a first load start from what they read.
-        let carrySource: [PlexMediaItem] = (isBackground || guideLoadInPlace == .loading) ? allItems : []
+        // Whether a read with gaps keeps what the guide has of the part that failed (ScanCarry, I-162): a refresh, RESCAN
+        // LIBRARY, or a server or library switch with the guide up; a first load starts from what it reads. The guide is
+        // read when the scan ends, not held here for the whole scan. After a switch only items that name their library
+        // are kept (`byKind` false), so a library just turned off never stays by standing in for another of its kind.
+        let carries = isBackground || guideLoadInPlace != nil
+        let viewerChanged = guideLoadInPlace == .changing
         // Read by the scan's own tasks; ended by a sign-out, a server switch or a library change.
         let scanFlag = scanSessionFlag
 
@@ -249,7 +256,6 @@ extension AppState {
         loadCancelRequested = false
         isLoadStalling = false
         lostSectionsLastLoad = []
-        missingLastLoad = .none
 
         if isBackground {
             isBackgroundRefreshing = true
@@ -484,7 +490,8 @@ extension AppState {
             if !scanWasAbandoned {
                 let counted = scanGapLedger.counting(gaps, now: Int(libraryClock().timeIntervalSince1970))
                 nextLedger = counted.ledger
-                let kept = ScanCarry.merge(saved: carrySource, read: merged, gaps: counted.carried)
+                let kept = ScanCarry.merge(saved: carries ? allItems : [], read: merged, gaps: counted.carried,
+                                           byKind: !viewerChanged)
                 merged = kept.items
                 var stillMissing = kept.missing
                 stillMissing.add(counted.capped)
@@ -492,10 +499,9 @@ extension AppState {
                 gapPartial = !counted.carried.isEmpty
                 readPartial = gapPartial
                 if !gaps.isEmpty {
-                    InstallDiagnostics.note("LOAD: gaps \(gaps.shows.count) show(s), \(gaps.libraries.count) library(ies), \(gaps.servers.count) server(s); kept \(counted.carried.missing), no longer kept \(counted.capped.missing), missing \(missing)")
+                    InstallDiagnostics.note("LOAD: gaps \(gaps.shows.count) show(s), \(gaps.libraries.count) library(ies), \(gaps.servers.count) server(s); kept \(counted.carried.missing), no longer kept \(counted.capped.missing), short as last time \(counted.settled.shows.count + counted.settled.libraries.count), missing \(missing)")
                 }
             }
-            missingLastLoad = missing
 
             merged = Self.dedupingItems(merged, servers: selectedServers)
             // Belt and braces under the generation check: an item stamped with a server
@@ -504,6 +510,24 @@ extension AppState {
             if foreign > 0 {
                 print("[Plex90] LOAD: dropped \(foreign) item(s) from servers that are not signed in")
                 merged = merged.filter { itemBelongsToConnectedServers($0) }
+            }
+            // A background refresh with no titles at all never replaces a guide that has them (the web tuner once read a
+            // failed answer as "no libraries" and saved an empty guide): the guide and its snapshot stay, and the library
+            // is read again in an hour. A load the viewer asked for (RESCAN LIBRARY, a server or library switch) takes an
+            // empty library as it is, so a server that was emptied can always be cleared. A failed read never gets here.
+            if merged.isEmpty, !allItems.isEmpty, isBackground {
+                let now = Int(libraryClock().timeIntervalSince1970)
+                print("[Plex90] LOAD: the read came back with no titles, keeping the guide's \(allItems.count) and reading again in an hour")
+                InstallDiagnostics.note("LOAD: empty read kept the guide (\(allItems.count) titles)")
+                scanGapLedger.lastPartialReadAt = now
+                scanGapLedger.save()
+                lastLoadAtUnix = min(lastLoadAtUnix, now - 86_400)
+                lastLibraryCheckAtUnix = now - LibrarySnapshotStore.refreshAfterSeconds + ScanGapLedger.rereadSeconds
+                isLoading = false
+                isBackgroundRefreshing = false
+                isLibraryStale = true
+                endLoadInPlace(readWhole: false)
+                return
             }
             allItems = merged
             libraryScanFieldsVersion = LibrarySnapshotStore.scanFieldsVersion

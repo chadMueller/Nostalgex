@@ -227,6 +227,28 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `tuner/tuner.css`, one landscape rule. The tab strip is pinned to the top of the panel on an opaque ground with room kept on its right for CLOSE, CLOSE sits above it, and the heading has room above it. The rows scroll under the strip, not under CLOSE. The portrait phone and every wider window are unchanged. First try left the strip above CLOSE in the stacking order (the probe showed the strip answering a tap on CLOSE once scrolled), so CLOSE has its own z-index. `scripts/settings-close-landscape-browser-smoke.mjs` checks four landscape sizes: the point under CLOSE is CLOSE, no tab runs under it, the heading has room, the strip stays pinned.
 
+## 2026-12-29 (Apple TV: a show that fails to load is not a show with no episodes, #393)
+
+**Shipped.** Nowhere yet. Branch `appletv/scan-failures` on the private remote.
+
+**Why.** I-162: a show whose episode request failed during a scan was read as a show with no episodes. The read was saved as whole, a background refresh dropped the show's saved episodes, and GUIDE READY said nothing. Found on Jellyfin, Emby and the Plex one-request-per-show path. The Plex bulk sweep fails the whole library instead, which the scan already flagged.
+
+**Changed.**
+- A failed show is asked once more at the end of its library, after a 2 s pause: Plex two at a time, Jellyfin and Emby one at a time. The second pass stops after 4 failures in a row, on a sign-out, a server switch or a library change (`ShowSecondPass`, `ScanSession`).
+- The scan returns what it could not read (`ScanGaps`): shows, libraries and servers, with how many items each sent and, for a list that ended before the server's total, the count and the total.
+- A Jellyfin or Emby show whose episode list ends short keeps the episodes that came (it used to lose them all).
+- A refresh keeps the saved part of what failed (`ScanCarry`): a show's saved episodes by server id and show key, a library's own saved items by the library key every item now carries (`PlexMediaItem.libraryKey`), a server's whole saved part. A show or title gone from the server goes as before, and so does a library the viewer turned off. Items from a snapshot made before library keys stand in by kind and source (a music video library never holds a deleted film), and not at all after a switch the viewer made.
+- After 3 failed reads and 24 h, a gap is no longer kept and the read counts as whole (`ScanGapLedger`). A read with gaps saves no change stamp and is read again, at most once an hour.
+- A short list with the same count and total as that library's or show's last short read is taken as whole: a server whose total is always higher than what it sends gets one extra read, not hourly reads and a missing library for good. A short list with a different count every read is held only until the 3 reads and 24 h, like any gap; something that sent titles is never counted as missing.
+- GUIDE READY says what the guide has nothing of, for 10 s, in the header and in the Settings status bar: "GUIDE READY: 36 TITLES, 2 SHOWS MISSING", the same line as Android's. A show or library that sent anything, or whose saved part was kept, is not counted. A server that could not be read while another was is "1 SERVER MISSING". Chad approved every form on 2026-12-29, the three-kind one included: "2 SHOWS, 1 LIBRARY AND 1 SERVER MISSING".
+- A success with no list in it (Plex with no `Directory` or `Metadata` and no `size` 0, Jellyfin or Emby with no `Items`) is a failed read, never "no libraries". A background refresh with no titles at all never replaces a guide that has them: the guide and its snapshot stay and it is read again in an hour. A load the viewer asked for (RESCAN LIBRARY in Settings, SERVERS & ACCOUNTS, or a server or library switch) takes an empty library as it is. A RESCAN whose read fails puts the guide back on disk, since RESCAN clears the snapshot before it reads. Any answer that is not a success was already a failed read on all three.
+
+**Not changed.** The Plex bulk sweep. Address recovery. Android keeps libraries and servers only; the Apple TV also caps shows.
+
+**State.** `ScanGapTests` (the backends against a loopback server, and the app on a fake clock) plus the scan and snapshot suites. Not run on a TV.
+
+**Next.** Roku: check its per-show fetch for the same silent skip. Web tuner: its own fix, the empty library list included.
+
 ## 2026-12-29 (web tuner: Settings fills the whole window)
 
 **Why.** Chad: the web tuner's Settings should use the full screen, laid out like the Apple TV's. It was a centred, bordered box over a blurred backdrop, with panel sizes that grew by steps on a TV browser.

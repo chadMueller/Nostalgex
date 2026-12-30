@@ -394,8 +394,6 @@ class AppState {
     var guideReadyTitles: Int? = nil
     /// What the read that GUIDE READY is for left out (I-162): said on the same line ("2 SHOWS MISSING").
     var guideReadyMissing: ScanMissing = .none
-    /// What the last finished read left out of the guide: shows, libraries and servers it has nothing of (I-162).
-    var missingLastLoad: ScanMissing = .none
     /// How long each failing show, library or server has been kept, and when the last read with gaps was (I-162).
     @ObservationIgnored var scanGapLedger = ScanGapLedger.load()
     /// The library code's clock: the gap ledger, the once-an-hour re-read and the load stamps. Tests move it.

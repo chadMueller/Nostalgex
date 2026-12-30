@@ -58,10 +58,10 @@ enum LoadNotice {
     /// How long GUIDE READY stays when something did not load: long enough to read from the sofa.
     static let incompleteSeconds: Double = 10
 
-    /// GUIDE READY with what is missing (I-162: a read that lost shows said GUIDE READY alone). The shape Chad approved on
-    /// Android (2026-12-29): "GUIDE READY: 36 TITLES, 2 SHOWS MISSING", "1 SHOW MISSING", "1 LIBRARY MISSING", and with
-    /// more than one kind "12 SHOWS AND 1 LIBRARY MISSING". A server that could not be read is "1 SERVER MISSING". The same
-    /// words on Plex, Jellyfin and Emby, and as Android's `LoadNotice.incompleteLine`.
+    /// GUIDE READY with what is missing (I-162: a read that lost shows said GUIDE READY alone). The same line as Android's
+    /// `LoadNotice.incompleteLine`: "GUIDE READY: 36 TITLES, 2 SHOWS MISSING", "1 SHOW MISSING", "1 LIBRARY MISSING", and
+    /// with more than one kind "12 SHOWS AND 1 LIBRARY MISSING". A server that could not be read is "1 SERVER MISSING".
+    /// The same words on Plex, Jellyfin and Emby.
     static func incompleteLine(_ n: Int, missing: ScanMissing) -> String {
         guard !missing.isEmpty else { return readyLine(n) }
         var parts: [String] = []

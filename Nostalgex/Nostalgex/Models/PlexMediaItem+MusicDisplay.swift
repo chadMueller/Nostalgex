@@ -54,7 +54,8 @@ extension PlexMediaItem {
             imdbID: imdbID,
             librarySource: librarySource, serverID: serverID, additionalPartKeys: additionalPartKeys,
             videoBitDepth: videoBitDepth, doviProfile: doviProfile, videoWidth: videoWidth, videoHeight: videoHeight,
-            mediaIndex: mediaIndex, partIndex: partIndex, playbackParts: playbackParts, exactDurationSeconds: exactDurationSeconds
+            mediaIndex: mediaIndex, partIndex: partIndex, playbackParts: playbackParts, exactDurationSeconds: exactDurationSeconds,
+            libraryKey: libraryKey
         )
     }
 
@@ -73,7 +74,8 @@ extension PlexMediaItem {
             viewCount: viewCount, addedAt: addedAt, studio: studio, tmdbID: tmdbID, imdbID: imdbID,
             librarySource: librarySource, serverID: serverID, additionalPartKeys: additionalPartKeys,
             videoBitDepth: videoBitDepth, doviProfile: doviProfile, videoWidth: videoWidth, videoHeight: videoHeight,
-            mediaIndex: mediaIndex, partIndex: partIndex, playbackParts: playbackParts, exactDurationSeconds: exactDurationSeconds
+            mediaIndex: mediaIndex, partIndex: partIndex, playbackParts: playbackParts, exactDurationSeconds: exactDurationSeconds,
+            libraryKey: libraryKey
         )
     }
 

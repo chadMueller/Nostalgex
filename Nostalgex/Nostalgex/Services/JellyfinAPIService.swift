@@ -31,7 +31,7 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
     let gapRecorder = ScanGapRecorder()
     var scanGaps: ScanGaps { gapRecorder.current }
     /// Lists that ended before the server's own total: the library they were for came back short.
-    let shortReads = ScanSkipCounter()
+    let shortReads = ShortReadLog()
     var skippedNoRuntime: Int { scanSkips.count }
 
     /// Stable per-install device id. Reuses the same UUID Plex uses so the value is
@@ -137,7 +137,13 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             throw PlexAPIService.APIError.invalidResponse
         }
         let (data, response) = try await Self.session.data(for: req)
-        return try Self.decode(ItemsResponse.self, data: data, response: response).Items ?? []
+        // A success with no list in it is a failed read, never "this server has no libraries" (the servers always send
+        // `Items`, empty or not).
+        guard let views = try Self.decode(ItemsResponse.self, data: data, response: response).Items else {
+            print("[Jellyfin] LIBRARIES: a success with no list in it, read as a failure")
+            throw PlexAPIService.APIError.invalidResponse
+        }
+        return views
     }
 
     /// The query of the request that lists a user's libraries: `userId`, and `includeHidden=true`
@@ -250,7 +256,9 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             if let kept = checkpoint?.resumable(sectionKey: section.key, signature: nil) {
                 print("[Jellyfin] RESUME: section '\(section.title)' kept from the earlier scan, \(kept.items.count) items")
                 scanSkips.add(kept.skippedNoRuntime)
-                allItems.append(contentsOf: kept.items)
+                var keptItems = kept.items
+                keptItems.stampLibrary(section.key)
+                allItems.append(contentsOf: keptItems)
                 progress?(LoadProgressEvent(
                     sectionIndex: i, totalSections: sections.count, sectionTitle: section.title,
                     sectionType: section.type, itemsLoadedSoFar: allItems.count, showsCompleted: nil, totalShows: nil
@@ -259,8 +267,8 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             }
             let skipsBeforeSection = scanSkips.count
             let incompleteBeforeSection = incompleteReads.count
-            let shortBeforeSection = shortReads.count
-            let items: [PlexMediaItem]
+            let shortBeforeSection = shortReads.mark()
+            var items: [PlexMediaItem]
             do {
                 if section.type == "show" {
                     items = try await fetchShowsSection(section) { showsDone, totalShows, episodesSoFar in
@@ -299,15 +307,20 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
                 }
                 // A section that fails for good costs that section, not the scan (N-039).
                 if failures.absorb(error, section: section.title) {
-                    gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type)
+                    gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type,
+                                        source: .mediaBrowser(sectionType: section.type))
                     continue
                 }
                 throw error
             }
+            // Every item says which library it came from, so a read that loses this library keeps exactly its items (I-162).
+            items.stampLibrary(section.key)
             allItems.append(contentsOf: items)
-            // A list that ended before the server's total: some of this library did not come, so it is a gap (I-162).
-            if !Task.isCancelled, shortReads.count > shortBeforeSection {
-                gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type)
+            // A list that ended before the server's total: some of this library did not come, so it is a gap (I-162), with
+            // how many came and the total, so the same short list next time is taken as whole (`ScanGapLedger`).
+            if !Task.isCancelled, let short = shortReads.since(shortBeforeSection) {
+                gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type,
+                                    source: .mediaBrowser(sectionType: section.type), loaded: items.count, short: short)
             }
             // Kept only when the section was read to the end: a cancel makes the fetch hand
             // back the pages it had, which is not the section.
@@ -335,13 +348,28 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
 
     /// Pages through `/Items` for a parent until `TotalRecordCount` is reached.
     /// `onPage` gets (items read so far, the server's total) after every page.
+    /// A list that ended short is recorded (`incompleteReads`, `shortReads`): the library it was for came back short.
     private func fetchAllItems(
         parentId: String,
         includeItemTypes: String,
-        shortIsFailure: Bool = false,
         onPage: (@Sendable (_ loadedSoFar: Int, _ total: Int) -> Void)? = nil
     ) async throws -> [JellyfinItem] {
+        let read = try await fetchAllItemsCounted(parentId: parentId, includeItemTypes: includeItemTypes, onPage: onPage)
+        if let short = read.short {
+            incompleteReads.add()
+            shortReads.add(count: short.count, total: short.total)
+        }
+        return read.items
+    }
+
+    /// The pages, and the count and total when the list ended before the server's total (nil when it did not).
+    private func fetchAllItemsCounted(
+        parentId: String,
+        includeItemTypes: String,
+        onPage: (@Sendable (_ loadedSoFar: Int, _ total: Int) -> Void)? = nil
+    ) async throws -> (items: [JellyfinItem], short: ShortRead?) {
         var collected: [JellyfinItem] = []
+        var short: ShortRead?
         var start = 0
         while true {
             let queryItems = MediaBrowserPaging.scanQuery(
@@ -364,7 +392,11 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
                 throw error
             }
             let page = try Self.decode(ItemsResponse.self, data: data, response: response)
-            let items = page.Items ?? []
+            // A success with no list in it is a failed read, never an empty list.
+            guard let items = page.Items else {
+                print("[Jellyfin] LIST: a success with no list in it, read as a failure")
+                throw PlexAPIService.APIError.invalidResponse
+            }
             collected.append(contentsOf: items)
             let total = page.TotalRecordCount ?? collected.count
             start += items.count
@@ -377,17 +409,12 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             if Task.isCancelled { break }
             if items.isEmpty {
                 // The server said there were more and sent none: a short list.
-                if collected.count < total {
-                    // A show's episodes that stop short are read again like a failed show (I-162).
-                    if shortIsFailure { throw ScanShortList() }
-                    incompleteReads.add()
-                    shortReads.add()
-                }
+                if collected.count < total { short = ShortRead(count: collected.count, total: total) }
                 break
             }
             if collected.count >= total { break }
         }
-        return collected
+        return (collected, short)
     }
 
     /// Mirrors the Plex TV path: list series, then fetch each series' episodes in
@@ -396,9 +423,10 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
     private func fetchShowsSection(_ section: PlexSection, onBatch: PlexAPIService.ShowProgress? = nil) async throws -> [PlexMediaItem] {
         let series = try await fetchAllItems(parentId: section.key, includeItemTypes: "Series")
             .filter { JellyfinAPIService.isAskedType($0.itemType, asked: "Series") }
-        // A show whose episodes fail is not a show with no episodes (I-162): it is asked once more after the others, one at a
-        // time (`ShowSecondPass`), and goes back in its place; one that fails again is a gap.
-        var byShow = [[PlexMediaItem]?](repeating: nil, count: series.count)
+        // A show whose episodes fail, or end before the server's total, is not a show with no episodes (I-162): it is
+        // asked once more after the others, one at a time (`ShowSecondPass`). The better answer goes in its place (a list
+        // that ended short keeps what came), and one that is still not whole is a gap.
+        var byShow = [ShowRead](repeating: .failure, count: series.count)
         var episodesSoFar = 0
         let batchSize = 10
         for batchStart in stride(from: 0, to: series.count, by: batchSize) {
@@ -407,51 +435,59 @@ struct JellyfinAPIService: MediaBackend, WatchActivityReporting {
             // the order their requests finish: the schedule reads the library in order,
             // so arrival order made every rescan build a different guide. Measured in
             // EpisodeBatchOrderHarnessTests.
-            let batchResults = try await withThrowingTaskGroup(of: (Int, [PlexMediaItem]?).self) { group in
+            let batchResults = try await withThrowingTaskGroup(of: (Int, ShowRead).self) { group in
                 for index in batchStart ..< batchEnd {
                     let show = series[index]
                     group.addTask { (index, await self.fetchEpisodes(for: show)) }
                 }
-                var found: [(Int, [PlexMediaItem]?)] = []
+                var found: [(Int, ShowRead)] = []
                 for try await result in group { found.append(result) }
                 return found
             }
-            for (index, eps) in batchResults {
-                byShow[index] = eps
-                episodesSoFar += eps?.count ?? 0
+            for (index, read) in batchResults {
+                byShow[index] = read
+                episodesSoFar += read.episodes.count
             }
             onBatch?(batchEnd, series.count, episodesSoFar)
         }
-        let failed = byShow.indices.filter { byShow[$0] == nil }
-        if !failed.isEmpty, !Task.isCancelled {
-            let second = await ShowSecondPass.run(failed, width: 1) { index in await self.fetchEpisodes(for: series[index]) }
-            for (index, eps) in second.found { byShow[index] = eps }
+        let notWhole = byShow.indices.filter { !byShow[$0].isWhole }
+        if !notWhole.isEmpty, !Task.isCancelled {
+            let second = await ShowSecondPass.run(notWhole, width: 1) { index in await self.fetchEpisodes(for: series[index]) }
+            for (index, read) in second.found { byShow[index] = byShow[index].better(read) }
         }
-        for index in failed where byShow[index] == nil && !Task.isCancelled {
+        for index in notWhole where !byShow[index].isWhole && !Task.isCancelled {
             incompleteReads.add()   // the section is no longer whole
-            gapRecorder.show(serverID: serverID, showKey: series[index].Id, title: series[index].Name ?? "")
+            let read = byShow[index]
+            gapRecorder.show(serverID: serverID, showKey: series[index].Id, title: series[index].Name ?? "",
+                             loaded: read.episodes.count, short: read.short)
         }
-        return byShow.flatMap { $0 ?? [] }
+        scanSkips.add(byShow.reduce(0) { $0 + $1.skipped })
+        return byShow.flatMap(\.episodes)
     }
 
-    /// One show's episodes, or nil when they failed or stopped short (the caller asks again, then records a gap).
-    private func fetchEpisodes(for show: JellyfinItem) async -> [PlexMediaItem]? {
+    /// One show's episodes: whole, ended short (the episodes that came are kept) or failed. The caller asks again, then
+    /// records a gap. Episodes with no runtime are counted by the caller, for the read it keeps (`ShowRead.skipped`).
+    private func fetchEpisodes(for show: JellyfinItem) async -> ShowRead {
         do {
-            let episodes = try await fetchAllItems(parentId: show.Id, includeItemTypes: "Episode", shortIsFailure: true)
-                .filter { JellyfinAPIService.isAskedType($0.itemType, asked: "Episode") }
-            return episodes.compactMap { parseEpisodeItem($0, show: show) }
+            let read = try await fetchAllItemsCounted(parentId: show.Id, includeItemTypes: "Episode")
+            let raw = read.items.filter { JellyfinAPIService.isAskedType($0.itemType, asked: "Episode") }
+            let episodes = raw.compactMap { parseEpisodeItem($0, show: show, countsSkip: false) }
+            if let short = read.short {
+                print("[Jellyfin] SHOW: '\(show.Name ?? show.Id)' episodes ended short (\(short.count) of \(short.total))")
+            }
+            return ShowRead(episodes: episodes, short: read.short, failed: false, skipped: raw.count - episodes.count)
         } catch {
             print("[Jellyfin] SHOW: '\(show.Name ?? show.Id)' episodes failed (\(error))")
-            return nil
+            return .failure
         }
     }
 
     /// One episode as the schedule reads it. The runtime is kept in seconds as well as floored minutes: the schedule
     /// gives the episode its real length as its slot (#315). Nil, and counted as skipped, when the server gave no runtime.
-    func parseEpisodeItem(_ ep: JellyfinItem, show: JellyfinItem) -> PlexMediaItem? {
+    func parseEpisodeItem(_ ep: JellyfinItem, show: JellyfinItem, countsSkip: Bool = true) -> PlexMediaItem? {
         let showGenres = show.Genres ?? []
         let durationMin = Self.minutes(fromTicks: ep.RunTimeTicks)
-        guard durationMin > 0 else { scanSkips.add(); return nil }
+        guard durationMin > 0 else { if countsSkip { scanSkips.add() }; return nil }
         let s = ep.ParentIndexNumber.map { "S\(String(format: "%02d", $0))" } ?? ""
         let e = ep.IndexNumber.map { "E\(String(format: "%02d", $0))" } ?? ""
         let source = JellyfinItem.bestMediaSource(ep.MediaSources)
