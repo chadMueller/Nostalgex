@@ -956,21 +956,15 @@ extension AppState {
         authError = nil
     }
 
-    /// Force a fresh library scan: clears the on-disk snapshot and pulls everything from Plex again.
-    /// Use when the user wants to pick up library changes without signing out.
+    /// Force a fresh library scan: pulls everything from the server again. Use when the user wants to pick up library
+    /// changes without signing out. The saved guide stays on disk until the read replaces it (I-162): a RESCAN that
+    /// fails, is cancelled, or dies with the app keeps it, and RESCAN can be asked for again.
     func rescanLibrary() async {
         guard hasCredentials else { return }
         Analytics.track(.settingChanged(key: "rescan", value: "tapped"))
-        LibrarySnapshotStore.clear()
         DailyManifestStore.clearAll(credentialFingerprint: scheduleCredentialFingerprint)
         beginLoadInPlace(.loading)
-        let session = librarySessionGeneration
         await loadLibrary()
-        // The read failed (the guide stays on screen): put the guide back on disk too, or a relaunch before the next good
-        // read would find no saved guide, since it was cleared above (I-162: a failed read always keeps the saved guide).
-        if librarySessionGeneration == session, hasCredentials, errorMessage != nil, !allItems.isEmpty {
-            saveLibrarySnapshotIfNeeded()
-        }
     }
 
     func disconnect() {

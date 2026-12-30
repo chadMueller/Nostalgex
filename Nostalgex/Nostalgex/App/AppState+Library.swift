@@ -490,8 +490,11 @@ extension AppState {
             if !scanWasAbandoned {
                 let counted = scanGapLedger.counting(gaps, now: Int(libraryClock().timeIntervalSince1970))
                 nextLedger = counted.ledger
+                // The libraries turned off now: their saved items never stay, even for a server that failed.
+                let turnedOff = deselectedLibrarySectionKeys
+                    .union(availableLibrarySections.filter(isLibrarySectionDeselected).map(\.id))
                 let kept = ScanCarry.merge(saved: carries ? allItems : [], read: merged, gaps: counted.carried,
-                                           byKind: !viewerChanged)
+                                           byKind: !viewerChanged, turnedOff: turnedOff)
                 merged = kept.items
                 var stillMissing = kept.missing
                 stillMissing.add(counted.capped)

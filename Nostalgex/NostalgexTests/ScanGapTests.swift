@@ -502,20 +502,23 @@ final class ScanGapTests: XCTestCase {
         private var extra: [String: Int] = [:]
         private var sections: LoopbackReply?
         private var reads: [String: Int] = [:]
+        private var zero: Set<String> = []
         let sizes: [String: Int] = ["2": 150, "3": 40, "4": 20]
 
+        /// `zero`: libraries that say they hold their titles and send none of them.
         func set(failing: Set<String> = [], removed: [String: Set<Int>] = [:], extra: [String: Int] = [:],
-                 sections: LoopbackReply? = nil) {
+                 sections: LoopbackReply? = nil, zero: Set<String> = []) {
             lock.lock()
-            self.failing = failing; self.removed = removed; self.extra = extra; self.sections = sections
+            self.failing = failing; self.removed = removed; self.extra = extra; self.sections = sections; self.zero = zero
             lock.unlock()
         }
+        static let directory: [String: Any] = ["MediaContainer": ["size": 3, "Directory": [
+            ["key": "2", "title": "Movies", "type": "movie"], ["key": "3", "title": "More Movies", "type": "movie"],
+            ["key": "4", "title": "Music Videos", "type": "movie"]]]]
         func reply(path: String, start: Int) -> LoopbackReply? {
             lock.lock(); defer { lock.unlock() }
             if path == "/library/sections" {
-                return sections ?? LoopbackReply(delayMs: 0, body: ["MediaContainer": ["size": 3, "Directory": [
-                    ["key": "2", "title": "Movies", "type": "movie"], ["key": "3", "title": "More Movies", "type": "movie"],
-                    ["key": "4", "title": "Music Videos", "type": "movie"]]]])
+                return sections ?? LoopbackReply(delayMs: 0, body: Self.directory)
             }
             guard path.hasPrefix("/library/sections/"), path.hasSuffix("/all") else { return nil }
             let key = String(path.dropFirst("/library/sections/".count).dropLast("/all".count))
@@ -523,6 +526,9 @@ final class ScanGapTests: XCTestCase {
             if failing.contains(key) { return nil }
             let rows = (0 ..< (sizes[key] ?? 0)).filter { !(removed[key] ?? []).contains($0) }
                 .map { StopWaitingHarnessTests.movie(key, $0) }
+            if zero.contains(key) {
+                return LoopbackReply(delayMs: 0, body: ["MediaContainer": ["totalSize": rows.count, "size": 0, "Metadata": [Any]()]])
+            }
             let page = start == 0 ? rows : []
             return LoopbackReply(delayMs: 0, body: ["MediaContainer": [
                 "totalSize": rows.count + (extra[key] ?? 0), "size": page.count, "Metadata": page]])
@@ -757,8 +763,7 @@ final class ScanGapTests: XCTestCase {
         XCTAssertNil(state.errorMessage)
     }
 
-    /// RESCAN LIBRARY whose read fails (a JSON 500 on the library list) keeps the guide, on screen and on disk, though
-    /// the rescan cleared the snapshot before it read.
+    /// RESCAN LIBRARY whose read fails (a JSON 500 on the library list) keeps the guide, on screen and on disk.
     func testARescanThatFailsKeepsTheSavedGuide() async throws {
         let libs = Libs()
         let s = try libsServer(libs)
@@ -827,5 +832,131 @@ final class ScanGapTests: XCTestCase {
                 s.stop()
             }
         }
+    }
+
+    /// A library that says it has its titles and sends none, the same 0 of N twice: never taken as whole. Its titles are
+    /// kept for the 3 reads and the day, then it is "1 LIBRARY MISSING".
+    func testZeroOfNIsNeverWholeAndEndsAsMissing() async throws {
+        let libs = Libs()
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let state = signedInState(on: s, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        let moreMovies = ids(state, library: "3")
+        let t0 = clock.now
+        libs.set(zero: ["3"])
+        for hours in [7.0, 8.01, 9.1] {
+            clock.now = t0.addingTimeInterval(hours * 3600)
+            await state.refreshLibraryIfChanged()
+            XCTAssertEqual(ids(state, library: "3"), moreMovies, "\(hours) h: 0 of 40 again is not whole, the titles stay")
+            XCTAssertTrue(state.isLibraryStale, "\(hours) h")
+        }
+        clock.now = t0.addingTimeInterval(31.5 * 3600)
+        await state.refreshLibraryIfChanged()
+        XCTAssertTrue(ids(state, library: "3").isEmpty)
+        XCTAssertEqual(state.guideReadyMissing, ScanMissing(libraries: 1))
+        XCTAssertEqual(state.headerLoadNotice?.text.hasSuffix(", 1 LIBRARY MISSING"), true)
+    }
+
+    /// The same for a show: 0 of 4 episodes twice is kept, not whole, and after the cap it is a missing show.
+    func testAShowWithZeroOfNIsNeverWhole() {
+        let show = ScanGaps.Show(serverID: Self.serverID, showKey: "s", title: "S", loaded: 0, short: ShortRead(count: 0, total: 4))
+        let gaps = ScanGaps(shows: [show])
+        let t0 = 1_800_000_000
+        var ledger = ScanGapLedger()
+        for k in 0 ..< 3 {
+            let c = ledger.counting(gaps, now: t0 + k * 3600)
+            XCTAssertEqual(c.carried.shows, [show], "read \(k + 1): kept")
+            XCTAssertTrue(c.settled.isEmpty, "read \(k + 1): never whole")
+            ledger = c.ledger
+        }
+        let capped = ledger.counting(gaps, now: t0 + 86_400)
+        XCTAssertEqual(capped.capped.shows, [show])
+        XCTAssertEqual(capped.capped.missing, ScanMissing(shows: 1), "it sent nothing: missing")
+        // Two of four, the same twice, is whole: something came.
+        let some = ScanGaps(shows: [.init(serverID: Self.serverID, showKey: "s", title: "S", loaded: 2, short: ShortRead(count: 2, total: 4))])
+        XCTAssertEqual(ScanGapLedger().counting(some, now: t0).ledger.counting(some, now: t0 + 60).settled.shows.count, 1)
+    }
+
+    /// The app dies in the middle of RESCAN LIBRARY: the next launch shows the old guide, and RESCAN can be asked for
+    /// again and reads the library.
+    func testAKilledRescanLeavesTheSavedGuideAndCanBeAskedAgain() async throws {
+        let libs = Libs()
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let first = signedInState(on: s, clock: clock)
+        await first.loadLibrary()
+        let guide = first.allItems.map(\.id)
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+
+        libs.set(sections: LoopbackReply(delayMs: 4000, body: Libs.directory))
+        let rescan = Task { await first.rescanLibrary() }
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(first.guideLoadInPlace, .loading, "the rescan is out")
+        // The relaunch, while that read is still out (the old process is gone).
+        let second = signedInState(on: s, clock: clock)
+        defer { second.disconnect() }
+        let restored = await second.restoreLibraryFromSnapshotIfNeeded()
+        XCTAssertTrue(restored, "the saved guide is still there")
+        XCTAssertEqual(second.allItems.map(\.id), guide)
+        rescan.cancel()
+        await rescan.value
+
+        libs.set()
+        let before = libs.readCount("2")
+        await second.rescanLibrary()
+        XCTAssertEqual(libs.readCount("2"), before + 1, "RESCAN reads the library again")
+        XCTAssertEqual(second.allItems.count, guide.count)
+        XCTAssertNil(second.errorMessage)
+    }
+
+    /// RESCAN LIBRARY cancelled while its read is out: the guide stays on screen and on disk.
+    func testACancelledRescanKeepsTheSavedGuide() async throws {
+        let libs = Libs()
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let state = signedInState(on: s, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        let guide = state.allItems.map(\.id)
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+
+        libs.set(sections: LoopbackReply(delayMs: 4000, body: Libs.directory))
+        let rescan = Task { await state.rescanLibrary() }
+        try await Task.sleep(nanoseconds: 400_000_000)
+        rescan.cancel()
+        await rescan.value
+        XCTAssertEqual(state.allItems.map(\.id), guide, "on screen")
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+        let check = signedInState(on: s, clock: clock)
+        let restored = await check.restoreLibraryFromSnapshotIfNeeded()
+        XCTAssertTrue(restored)
+        XCTAssertEqual(check.allItems.map(\.id), guide, "and on disk")
+    }
+
+    /// A library the viewer turned off is not kept for a server that could not be read; the server's other libraries are.
+    func testATurnedOffLibraryIsNotKeptForAFailedServer() {
+        func film(_ id: String, library: String) -> PlexMediaItem {
+            var item = PlexMediaItem(
+                id: "x:\(id)", title: id, artist: nil, episodeTitle: nil, seTag: nil, summary: "", year: 1990,
+                originallyAvailableAt: nil, contentRating: nil, duration: 90, ratingKey: id, partKey: nil,
+                container: "mp4", videoCodec: nil, audioCodec: nil, videoProfile: nil, bitrate: nil, genres: [],
+                rating: 0, userRating: 0, type: .movie, thumb: nil, art: nil, viewCount: 0, addedAt: 0, studio: nil,
+                tmdbID: nil, imdbID: nil, librarySource: .movie, serverID: "x")
+            item.libraryKey = library
+            return item
+        }
+        let saved = [film("a1", library: "A"), film("b1", library: "B"), film("a2", library: "A")]
+        let merged = ScanCarry.merge(saved: saved, read: [], gaps: ScanGaps(servers: ["x"]), byKind: false,
+                                     turnedOff: [LibrarySectionRef.storageKey(serverID: "x", sectionKey: "A")])
+        XCTAssertEqual(merged.items.map(\.ratingKey), ["b1"])
+        XCTAssertTrue(merged.missing.isEmpty, "the server's saved part was kept")
     }
 }

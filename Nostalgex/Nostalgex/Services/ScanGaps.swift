@@ -235,7 +235,8 @@ enum ShowSecondPass {
 /// - a server that could not be read: everything the guide had from it.
 ///
 /// A show that is gone from the server's list is not a gap (it was not asked for), so its episodes go, as before; so do
-/// the items of a library that was turned off. Kept items go back where they were: after the saved item before them that
+/// the items of a library that was turned off (`turnedOff`), even when its server could not be read. A saved item with
+/// no library key cannot be told apart there and stays with its server until a whole read. Kept items go back where they were: after the saved item before them that
 /// is in the read, so the order the schedule reads does not move. The same as Android's `ScanCarry`.
 enum ScanCarry {
     struct Merged {
@@ -244,7 +245,10 @@ enum ScanCarry {
         var missing: ScanGaps
     }
 
-    static func merge(saved: [PlexMediaItem], read: [PlexMediaItem], gaps: ScanGaps, byKind: Bool = true) -> Merged {
+    /// `turnedOff`: the libraries the viewer has turned off, as `LibrarySectionRef.storageKey` (server id and library
+    /// key). Their saved items are never kept, not even for a server that could not be read.
+    static func merge(saved: [PlexMediaItem], read: [PlexMediaItem], gaps: ScanGaps, byKind: Bool = true,
+                      turnedOff: Set<String> = []) -> Merged {
         guard !gaps.isEmpty, !saved.isEmpty else { return Merged(items: read, missing: gaps) }
         func server(_ item: PlexMediaItem) -> String { item.serverID ?? "" }
         struct ShowKey: Hashable { let server: String; let show: String }
@@ -269,6 +273,8 @@ enum ScanCarry {
         for s in saved {
             if readIDs.contains(s.id) { anchor = s.id; continue }
             let sid = server(s)
+            if !turnedOff.isEmpty, let lk = s.libraryKey,
+               turnedOff.contains(LibrarySectionRef.storageKey(serverID: sid, sectionKey: lk)) { continue }
             let show = s.type == .episode ? s.showKey.map { ShowKey(server: sid, show: $0) } : nil
             let library = s.libraryKey.map { LibraryKey(server: sid, key: $0) }
             let byItsKind = library == nil && !failedKinds.isEmpty
@@ -313,7 +319,8 @@ enum ScanCarry {
 ///
 /// A list that ended short is a gap only when its count and total differ from the last short read of the same show or
 /// library (`shortReads`). The same pair again is a server whose total is always higher than what it sends: that read is
-/// taken as whole, so it never causes hourly reads or a missing library for good.
+/// taken as whole, so it never causes hourly reads or a missing library for good. Never when the list sent nothing: 0 of
+/// N is always a gap.
 ///
 /// A read with gaps is read again at most once in `rereadSeconds`, so a show that always fails cannot cause constant full
 /// reads. Kept in the app's defaults as a hash per entry (never a title or an address), a count and when it was first seen.
@@ -381,14 +388,16 @@ struct ScanGapLedger: Codable, Equatable {
             next.entries[key] = entry
             return entry.count >= Self.carryReads && now - entry.firstSeen >= Self.carrySeconds
         }
-        /// True when this short list is the same as the last one: taken as whole. A failed request keeps the last pair.
+        /// True when this short list is the same as the last one and sent something: taken as whole. A list that sent
+        /// none of what it says it has never settles: it is a gap like a failed request, kept for the 3 reads and the
+        /// day, then counted as missing. A failed request keeps the last pair.
         func settles(_ key: String, _ short: ShortRead?) -> Bool {
             guard let short else {
                 if let last = shortReads[key] { next.shortReads[key] = last }
                 return false
             }
             next.shortReads[key] = short
-            return shortReads[key] == short
+            return short.count > 0 && shortReads[key] == short
         }
         for s in gaps.shows {
             let key = Self.key(s)
