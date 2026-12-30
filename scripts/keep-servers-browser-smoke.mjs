@@ -339,7 +339,26 @@ plexTv = "ok";
   await ctx.close();
 }
 
-// 7. A server plex.tv does not list any more is counted as a failed one (the usual 3 reads and 24 hours), and the guide does not shrink at once.
+// 6b. Sign-out in one tab removes the login and the choice, and another open tab does not write them back.
+{
+  const ctx = await newContext();
+  const tab1 = await twoServerVisit(ctx, "sign-out in one tab");
+  const tab2 = await openTab(ctx);
+  check("sign-out in one tab: the other tab has both servers", (await view(tab2)).servers.length === 2);
+  await tab1.evaluate(() => signOut());
+  await tab2.waitForTimeout(600);
+  const gone = await tab2.evaluate(() => ({ choice: localStorage.getItem("nostalgex_servers_on"), login: localStorage.getItem("plex90_saved_auth") }));
+  check("sign-out in one tab: the login and the choice are gone", gone.choice === null && gone.login === null, JSON.stringify(gone));
+  await tab2.evaluate(() => toggleServerInSettings("SRV-B", "beta").catch(() => {}));   // the other tab changes its servers after that
+  await tab2.waitForTimeout(1500);
+  const after = await tab2.evaluate(() => ({ choice: localStorage.getItem("nostalgex_servers_on"), login: localStorage.getItem("plex90_saved_auth") }));
+  check("sign-out in one tab: the other tab does not write the choice or the login back", after.choice === null && after.login === null, JSON.stringify(after));
+  await ctx.close();
+}
+
+// 7. A server plex.tv does not list any more is counted as a failed one (the usual 3 reads and 24 hours) and the guide does not shrink at once;
+// when it is given up on, it also leaves the saved choice, so "1 SERVER MISSING" does not stay for ever. Nothing is removed when plex.tv did
+// not answer, and never the last server.
 {
   const ctx = await newContext();
   const first = await twoServerVisit(ctx, "gone server");
@@ -353,7 +372,49 @@ plexTv = "ok";
   const v = await view(tab);
   check("gone server: it is remembered as missing, not dropped", v.missing.length === 1 && v.missing[0].startsWith("SRV-B:gone"), JSON.stringify(v.missing));
   check("gone server: the first read that loses it does not replace the saved guide", v.saved.alpha === 3 && v.saved.beta === 3, JSON.stringify(v.saved));
+  check("gone server: and the choice still names it (3 reads and 24 hours are not up)", v.choice.includes("SRV-B"), JSON.stringify(v.choice));
   plexTv = "ok";
+  await ctx.close();
+}
+const GAPS = (at) => JSON.stringify({ "srv|SRV-B": { n: 3, first: at - 10 * HOUR, last: at } });   // 3 failed reads, the first long over 24 hours ago
+for (const mode of ["noB", "down"]) {
+  const gone = mode === "noB";
+  const label = gone ? "gone server given up" : "plex.tv down, server given up";
+  const ctx = await newContext();
+  const first = await twoServerVisit(ctx, label);
+  await first.evaluate((g) => localStorage.setItem("nostalgex_scan_gaps", g), GAPS(T0));
+  const readsA = reads.A;
+  await first.close();
+  await ctx.clock.setFixedTime(T0 + 25 * HOUR);
+  plexTv = mode;
+  const tab = await openTab(ctx);
+  if (gone) { await readsReach("A", readsA + 1); await saves(tab, false); } else { await tab.waitForTimeout(3000); await tab.evaluate(() => rescanLibrary({ cause: "rescan" }).catch(() => {})); await readsReach("A", readsA + 1); await tab.waitForTimeout(3500); }
+  let v = await view(tab);
+  const line = await tab.evaluate(() => (document.getElementById("cfg-load-status-title") || {}).textContent || "");
+  check(`${label}: the read that gives it up is saved without it`, v.saved.alpha === 3 && v.saved.beta === 0, JSON.stringify(v.saved));
+  check(`${label}: and says 1 SERVER MISSING once`, /1 SERVER MISSING/.test(line), line);
+  if (gone) {
+    check(`${label}: the server leaves the saved choice`, same(v.choice, ["SRV-A"]) && v.missing.length === 0, JSON.stringify({ c: v.choice, m: v.missing }));
+    // The next read says nothing is missing.
+    await ctx.clock.setFixedTime(T0 + 52 * HOUR);
+    const tab2 = await openTab(ctx, { wait: false });
+    await readsReach("A", reads.A + 1).catch(() => {});
+    await tab2.waitForTimeout(5000);
+    const line2 = await tab2.evaluate(() => (document.getElementById("cfg-load-status-title") || {}).textContent || "");
+    check(`${label}: the next read does not say a server is missing`, !/MISSING/.test(line2) && same((await view(tab2)).choice, ["SRV-A"]), `${line2} ${JSON.stringify((await view(tab2)).choice)}`);
+  } else {
+    check(`${label}: but plex.tv did not answer, so nothing is removed from the choice`, v.choice.includes("SRV-B") && v.choice.includes("SRV-A"), JSON.stringify(v.choice));
+    check(`${label}: and the server is still counted as one that could not be found`, v.missing.length === 1 && v.missing[0].startsWith("SRV-B:unknown"), JSON.stringify(v.missing));
+  }
+  plexTv = "ok";
+  await ctx.close();
+}
+{
+  // Never the last server.
+  const ctx = await newContext();
+  const tab = await twoServerVisit(ctx, "last server");
+  const kept = await tab.evaluate(() => { selectedServers = []; serversMissing = [{ id: "SRV-B", name: "beta", why: "gone" }]; dropGoneServers(["SRV-B"]); return serversMissing.length; });
+  check("last server: a given-up server that is the only one left is not removed", kept === 1, String(kept));
   await ctx.close();
 }
 

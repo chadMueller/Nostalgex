@@ -7699,6 +7699,7 @@
     ssSet('plex90_selected_servers', JSON.stringify(selectedServers));
     ssSet('plex90_discovered_servers', JSON.stringify(discoveredServers));
     serversMissing = [];
+    serversOnLocked = false;   // a sign-in here starts the choice again
     saveServersOn();
     // The landing page saves the login of a one-server account; this picker is where an account with several signs in, and it saved nothing,
     // so a new tab or a restarted browser asked to sign in again (and an older single login was all a returning visit had). Same record.
@@ -7796,13 +7797,28 @@
   function sameServers(choice, list) { return choice.length === list.length && choice.every(e => list.some(s => entryMatches(e, s))); }
   /** Saves which servers are on (ids and names). Called wherever the session's list is written. */
   function saveServersOn() {
+    if (serversOnLocked) return;   // another tab signed out: this tab's list is not the account's any more and is not written back
     const list = wantedServers();
     if (list.length) { try { lsSet(SERVERS_ON_KEY, JSON.stringify({ servers: list })); } catch (e) {} }
   }
+  let serversOnLocked = false;
   function forgetServersOn() {
     try { localStorage.removeItem(SERVERS_ON_KEY); } catch (e) {}
     serversMissing = [];
     serversCheckedAt = 0;
+  }
+  /**
+   * A server plex.tv answered about and does not list ('gone') that a read has given up on (3 reads and 24 hours, scripts/nostalgex-scan-gaps.js) is
+   * taken out of the saved choice, so "1 SERVER MISSING" does not stay for ever. Nothing is removed when plex.tv did not answer (why 'unknown'),
+   * and never the last server.
+   */
+  function dropGoneServers(keys) {
+    if (!keys || !keys.length) return;
+    const drop = serversMissing.filter(m => m.why === 'gone' && keys.includes(m.id || m.name || 'plex'));
+    if (!drop.length || wantedServers().length - drop.length < 1) return;
+    serversMissing = serversMissing.filter(m => !drop.includes(m));
+    saveServersOn();
+    console.log(`[Nostalgex] ${drop.length} server(s) the account no longer has were given up on and taken out of the choice`);
   }
   /** True while plex.tv could not say where a chosen server is: the full list of servers is not known. */
   function serverListUnknown() { return serversMissing.some(m => m.why === 'unknown'); }
@@ -7908,7 +7924,11 @@
     const choice = readServerChoice();
     return !!choice && !sameServers(choice, wanted);
   }
-  window.addEventListener('storage', (e) => { if (e.key === SERVERS_ON_KEY && e.newValue) syncServerChoice().then(() => { if (typeof updateConfigPlexStatus === 'function') updateConfigPlexStatus(); }); });
+  window.addEventListener('storage', (e) => {
+    // The choice or the login removed in another tab (sign-out, a refused login): it is not written back from here.
+    if ((e.key === SERVERS_ON_KEY || e.key === 'plex90_saved_auth') && e.newValue === null && e.oldValue !== null) { serversOnLocked = true; return; }
+    if (e.key === SERVERS_ON_KEY && e.newValue) syncServerChoice().then(() => { if (typeof updateConfigPlexStatus === 'function') updateConfigPlexStatus(); });
+  });
 
   async function checkStoredAuth() {
     // If sessionStorage is empty (direct bookmark to plex-tuner.html), restore from localStorage.
@@ -10230,6 +10250,7 @@
     const serversLost = abandoned ? serverList.length : serverList.filter((v) => !expired.has(SG.showId('srv', v.key))).length;
     const libsPending = libsLost + serversLost;   // still being tried, libraries and servers: the read is not saved, nor shown behind a guide on screen
     options.libsPending = libsPending;
+    options.givenUpServers = abandoned ? [] : serverList.filter((v) => expired.has(SG.showId('srv', v.key))).map((v) => v.key);   // counted 3 reads and 24 hours: this read saves without them
     // A read for a library choice that has not been saved yet (the mark was set when it began) saves what it got even with a library or server
     // still being tried, marked incomplete: a guide short of the failing library but matching the choice beats a whole one that still holds what
     // the viewer switched off. The failing library is counted to the cap and read again once the saved guide is an hour old, and its titles come
@@ -10369,6 +10390,7 @@
     });
 
     if (options.isCurrent && !options.isCurrent()) throw supersededLoad();
+    if (options.givenUpServers && options.givenUpServers.length && !options.keepsGuide) dropGoneServers(options.givenUpServers);   // saved without them: they leave the choice too
 
     console.log('[Nostalgex] Channel population results:');
     CHANNELS.forEach(ch => {
