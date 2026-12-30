@@ -3,6 +3,19 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (Apple TV: CH 07 on the info card, room under the last guide row, Plex identity check)
+
+**Shipped.** Nowhere yet. Branch `appletv/1.0.37-next`, on top of `appletv/scan-failures`, not on origin.
+
+**Changed.**
+- The info card over the picture said "CH 7" where the guide and TUNING IN say "CH 07". It shows two digits now (`PlayerView`).
+- Tuning straight to the last channel left its row against the bottom edge, its stripe name cut. The guide has a row's height of empty room under the last row, so it sits a row clear of the edge. Not focusable: the wrap below the last channel works as before (`ChannelGuideView`).
+- Plex sign-in asks `/identity` without the token, and sends the token to `/library/sections` only when the address answers with the machine id plex.tv listed for the server, or with no readable id. An address that answers as another server is passed over. Same order, timeouts and candidates as before (`PlexAPIService.testReachable`).
+
+**Not changed.** The Settings connection test (`testConnection`). The check at launch of a saved address.
+
+**State.** Code only, not built or tested yet.
+
 ## 2026-12-30 (all platforms: film channels rotate their films, and a film stays off a second channel the same day, I-158)
 
 **Shipped.** Live on the hosted web tuner with this change. In the Apple TV, Roku and Android code, not in a released app yet. All four read one set of shared goldens.

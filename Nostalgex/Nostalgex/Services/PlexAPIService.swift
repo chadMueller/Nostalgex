@@ -1587,9 +1587,14 @@ struct PlexAPIService: MediaBackend {
     /// relay). Concurrent so one unreachable/slow connection can't stall the whole login —
     /// total time is bounded by the slowest single probe, not the sum of all of them.
     private static func bestReachableURI(for server: PlexResource, token: String) async -> String? {
-        await bestReachableURI(
+        let machineID = server.clientIdentifier
+        return await bestReachableURI(
             connections: server.connections.map { ConnectionCandidate(uri: $0.uri, local: $0.local, relay: $0.relay) },
-            reach: { candidate, patient in await testReachable(uri: candidate.uri, token: token, patient: patient) }
+            reach: { candidate, patient in
+                await testReachable(
+                    uri: candidate.uri, token: token, patient: patient, expectedMachineID: machineID
+                )
+            }
         )
     }
 
@@ -1785,6 +1790,12 @@ struct PlexAPIService: MediaBackend {
     /// Tests a Plex connection URI by hitting `/identity` AND an authenticated endpoint
     /// (`/library/sections`) with a short timeout each.
     ///
+    /// `/identity` goes out without the token. Its machine id is compared with
+    /// `expectedMachineID`, the id plex.tv listed for the server, and an address that answers
+    /// as a different server is refused with no second call, so the token never goes to it.
+    /// An answer with no readable id is let through, as the web tuner and Roku do: sign-in
+    /// must not fail on a server that words its identity differently. nil checks nothing.
+    ///
     /// `/identity` alone is insufficient: it's unauthenticated, so it returns 200 even if the
     /// token will later be rejected by the real server. Validating the token here prevents
     /// "discovery succeeded but loadLibrary 401s" — the exact pattern that surfaces as a
@@ -1795,22 +1806,54 @@ struct PlexAPIService: MediaBackend {
     /// often the ONLY path for a user who only has access to a shared remote library. Local
     /// connections stay snappy: on a LAN they answer fast, and waiting on a dead LAN IP only
     /// slows login.
-    static func testReachable(uri: String, token: String, patient: Bool) async -> Bool {
+    static func testReachable(uri: String, token: String, patient: Bool, expectedMachineID: String? = nil) async -> Bool {
         let timeout: TimeInterval = patient ? 25 : 12
         let attempts = patient ? 2 : 1
         for attempt in 0..<attempts {
             // A cancelled probe (bestReachableURI already has its answer from a
             // higher-priority candidate) fails fast rather than retrying once more.
             if Task.isCancelled { return false }
-            // Step 1: identity probe — server is reachable at all
-            guard await probe(uri: "\(uri)/identity", token: token, requireAuth: false, timeout: timeout) else {
+            // Step 1: identity probe, with no token: the server is reachable at all, and is the one plex.tv listed
+            guard case .answered(let machineID) = await identityProbe(uri: "\(uri)/identity", timeout: timeout) else {
                 if attempt < attempts - 1 { continue }
+                return false
+            }
+            if !identityMatches(answered: machineID, expected: expectedMachineID) {
+                print("[Plex90] DISCOVERY: \(uri) answers as another server, not sending the token")
                 return false
             }
             // Step 2: authenticated probe — the token actually works on this connection
             return await probe(uri: "\(uri)/library/sections", token: token, requireAuth: true, timeout: timeout)
         }
         return false
+    }
+
+    /// What `/identity` said: nothing usable, or a 200 with the machine id it carried (nil when unreadable).
+    enum IdentityAnswer: Equatable {
+        case failed
+        case answered(machineID: String?)
+    }
+
+    /// GET `/identity` with no token. A 200 is an answer; its machine id is read when the body has one.
+    private static func identityProbe(uri: String, timeout: TimeInterval) async -> IdentityAnswer {
+        guard let url = URL(string: uri) else { return .failed }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await Self.session.data(for: req)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return .failed }
+            let id = (try? JSONDecoder().decode(IdentityResponse.self, from: data))?.MediaContainer.machineIdentifier
+            return .answered(machineID: id)
+        } catch {
+            return .failed
+        }
+    }
+
+    /// False only when both ids are known and differ. An unreadable or empty id, or no expected id, passes.
+    static func identityMatches(answered: String?, expected: String?) -> Bool {
+        guard let answered, !answered.isEmpty, let expected, !expected.isEmpty else { return true }
+        return answered.caseInsensitiveCompare(expected) == .orderedSame
     }
 
     /// One HTTP GET with timeout. `requireAuth=true` requires a 2xx response and rejects 401/403.
@@ -1975,7 +2018,10 @@ private struct PlexConnection: Decodable {
 
 private struct IdentityResponse: Decodable {
     let MediaContainer: Container
-    struct Container: Decodable { let friendlyName: String? }
+    struct Container: Decodable {
+        let friendlyName: String?
+        let machineIdentifier: String?
+    }
 }
 
 private struct SectionsResponse: Decodable {

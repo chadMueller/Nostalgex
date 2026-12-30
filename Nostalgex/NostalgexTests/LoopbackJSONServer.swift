@@ -12,13 +12,14 @@ struct LoopbackReply {
 /// A minimal HTTP/1.1 server on 127.0.0.1 for tests that load a library through a backend's
 /// REAL network code: one request per connection, then close. `route` gets the path and the
 /// query and returns the reply, or nil for a 404. Every request's path and query is kept in
-/// `requests`, in arrival order.
+/// `requests`, in arrival order, and its headers (names lowercased) in `requestHeaders`.
 final class LoopbackJSONServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "loopback-json-server", attributes: .concurrent)
     private let route: @Sendable (String, [String: String]) -> LoopbackReply?
     private let lock = NSLock()
     private var log: [(path: String, query: [String: String])] = []
+    private var headerLog: [(path: String, headers: [String: String])] = []
     private(set) var port: UInt16 = 0
 
     init(route: @escaping @Sendable (String, [String: String]) -> LoopbackReply?) throws {
@@ -36,6 +37,13 @@ final class LoopbackJSONServer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return log
+    }
+
+    /// Each request's path and headers, in arrival order. Header names are lowercased.
+    var requestHeaders: [(path: String, headers: [String: String])] {
+        lock.lock()
+        defer { lock.unlock() }
+        return headerLog
     }
 
     func start() async throws {
@@ -83,8 +91,15 @@ final class LoopbackJSONServer: @unchecked Sendable {
         var query: [String: String] = [:]
         for q in comps?.queryItems ?? [] { query[q.name] = q.value ?? "" }
         let path = comps?.path ?? target
+        var headers: [String: String] = [:]
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
         lock.lock()
         log.append((path, query))
+        headerLog.append((path, headers))
         lock.unlock()
         let reply = route(path, query)
         let body = (try? JSONSerialization.data(withJSONObject: reply?.body ?? [:])) ?? Data()

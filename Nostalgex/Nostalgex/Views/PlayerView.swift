@@ -453,7 +453,8 @@ private struct ChannelOSD: View {
                             .fill(channel.color)
                             .frame(width: 48, height: 4)
 
-                        Text("CH \(channel.number)")
+                        // Two digits, as the guide and TUNING IN show it.
+                        Text("CH \(String(format: "%02d", channel.number))")
                             .font(.custom("DMMono-Medium", size: 20))
                             .foregroundStyle(channel.color)
 
