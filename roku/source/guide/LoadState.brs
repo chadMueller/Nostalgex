@@ -85,6 +85,16 @@ function NxMissingWhat(missing as Object) as String
     return parts.Join(", ") + " AND " + last + " MISSING"
 end function
 
+' The header's note on two lines when it is longer than the one line between the logo and SETTINGS (44 characters at this size):
+' broken after the comma, "GUIDE READY: 21,093 TITLES," then "1,200 SHOWS AND 12 LIBRARIES MISSING". The words are the same on
+' every platform; only where the line breaks is Roku's.
+function NxHeaderNoteBroken(text as String) as String
+    if Len(text) <= 44 then return text
+    at = Instr(1, text, ", ")
+    if at = 0 then return text
+    return Left(text, at) + Chr(10) + Mid(text, at + 2)
+end function
+
 function NxPluralWord(n as Integer, one as String, many as String) as String
     if n = 1 then return one
     return many

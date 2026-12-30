@@ -41,6 +41,10 @@ sub NxGapLineCases(r as Object)
     NxCheck(r, "line: shown 4 seconds when whole", NxReadyShowSecFor(NxMissingNone()).ToStr(), "4")
     NxCheck(r, "line: shown 10 seconds when something is missing", NxReadyShowSecFor({ shows: 1, libraries: 0, servers: 0 }).ToStr(), "10")
     NxCheck(r, "line: the header shows it", NxHeaderNote("", false, 5, 36, 36, 100&, 50&, { shows: 2, libraries: 0, servers: 0 }), "GUIDE READY: 36 TITLES, 2 SHOWS MISSING")
+    NxCheck(r, "line: a short line stays on one line", NxHeaderNoteBroken("GUIDE READY: 36 TITLES, 2 SHOWS MISSING"), "GUIDE READY: 36 TITLES, 2 SHOWS MISSING")
+    NxCheck(r, "line: a long one breaks after the comma", NxHeaderNoteBroken("GUIDE READY: 3,015 TITLES, 3 SHOWS AND 1 LIBRARY MISSING"), "GUIDE READY: 3,015 TITLES," + Chr(10) + "3 SHOWS AND 1 LIBRARY MISSING")
+    NxCheck(r, "line: the longest one breaks too", NxHeaderNoteBroken("GUIDE READY: 21,093 TITLES, 1,200 SHOWS, 12 LIBRARIES AND 2 SERVERS MISSING"), "GUIDE READY: 21,093 TITLES," + Chr(10) + "1,200 SHOWS, 12 LIBRARIES AND 2 SERVERS MISSING")
+    NxCheck(r, "line: the updating line is not broken", NxHeaderNoteBroken("UPDATING LIBRARY: 21,093 TITLES READ"), "UPDATING LIBRARY: 21,093 TITLES READ")
     NxCheck(r, "line: and plain without it", NxHeaderNote("", false, 5, 36, 36, 100&, 50&), "GUIDE READY: 36 TITLES")
 end sub
 

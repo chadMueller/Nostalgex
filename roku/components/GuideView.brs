@@ -3071,7 +3071,7 @@ sub renderLoad()
     end if
     note = m.top.FindNode("headerNote")
     text = NxHeaderNote(kind, busy, rows, m.loadTitles, m.readyTitles, m.readyUntil, nowSec(), m.readyMissing)
-    note.text = text
+    note.text = NxHeaderNoteBroken(text)
     note.visible = text <> ""
     ' GUIDE READY in yellow; UPDATING LIBRARY in text2.
     if Left(text, 5) = "GUIDE" then
