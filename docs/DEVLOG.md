@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (web tuner: follow-up, a lost library keeps its saved titles, not built)
+
+**Why.** A library that never answers is counted and, after 3 reads and 24 hours, saved without it (`1 LIBRARY MISSING`). The Apple TV and Roku do better: they keep that library's saved titles in the guide. The web cannot yet, because a web item does not say which library it came from.
+
+**The version to build later.** (1) Every item gets a library id when it is read (Plex section key with the server, Jellyfin or Emby view id), stored in the saved guide and the item shape the engine shares. (2) The saved guide is versioned so an older one without ids is read as it is today. (3) When a library is lost, its saved titles are carried into the new guide until the same give-up rule (3 reads and 24 hours), then dropped and counted. (4) The Roku port and the Android side get the same field so the three agree. A healthy library's new titles then no longer wait while another library fails.
+
+**Not changed.** Nothing is built. The current rule stands for this release.
+
 ## 2026-12-30 (web tuner: the 6 hour library check runs when a page is opened, I-169)
 
 **Why.** The check that finds new films and episodes (every 15 minutes, due at 6 hours, Plex asks one fingerprint request first) only ran in a tab left open for hours. A page opened for a few minutes a day never ran it, and the saved guide was saved again with the day's date by every restore, so it never looked 6 hours old either. The Apple TV keeps its guide's read date and checks within 15 minutes of launch.
