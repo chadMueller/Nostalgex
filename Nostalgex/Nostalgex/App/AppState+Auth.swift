@@ -492,7 +492,8 @@ extension AppState {
     func markLibraryChoiceChanged() {
         libraryChoiceMark = LibraryChoiceMark(markedAt: Int(libraryClock().timeIntervalSince1970), triedAt: nil)
         guideHoldsOldLibraryChoice = !allItems.isEmpty
-        if guideHoldsOldLibraryChoice { saveLibrarySnapshotIfNeeded() } else { LibrarySnapshotStore.clear() }
+        // What a half-finished earlier scan kept is for the old choice: the read for the new one starts clean, as clear() did.
+        if guideHoldsOldLibraryChoice { saveLibrarySnapshotIfNeeded(); LibraryScanProgressStore.clearAll() } else { LibrarySnapshotStore.clear() }
     }
 
     /// Display name for a channel id, whether or not it has enough content to air.
