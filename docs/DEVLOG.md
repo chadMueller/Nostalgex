@@ -222,6 +222,8 @@ Commits carry the detail of *what*; this carries the *why*.
 - `NxHex8` uses integer division.
 - Header: the two-line label is 60 px high (it ended 2 px into `buildNotice` at y=128); shown together on the stick, the second line's glyphs end about y=116 and the notice's start about y=134.
 
+**Known, low (not fixed).** A RESCAN stopped part way (cancel, STOP WAITING, a stall) keeps the guide on screen because the load has a saved guide or saved pools to show (`shown`, `LibraryTask.brs`). If the system has emptied cachefs while a guide is on screen (power loss), `shown` is false, and a stopped rescan builds from the partial read instead. Fixing it means handing the on-screen guide to the task; left for later.
+
 **Tests.** `tests/ScanGapTests.brs` (`scan-gaps`): the header words, the merge, the ledger including both short rules, the ledger as a file, the carry's filters and memory rule, the hour, the empty-read rules, the saved copy through a read with gaps, the Jellyfin and Emby scan (an error body and a body with no list for the library list), and the Plex scan with its fake net.
 
 ## 2026-12-29 (web tuner: Settings fills the whole window)
