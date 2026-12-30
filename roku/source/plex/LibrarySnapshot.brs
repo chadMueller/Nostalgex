@@ -239,12 +239,21 @@ sub NxSnapshotMarkRead(dir as String, meta as Object, key as String, signature a
     NxSnapshotWriteMeta(dir, meta)
 end sub
 
+' A server whose saved copy stays (see below) must not have its read saved with a valid signature if the library is ever written
+' back from memory (after the system empties cachefs): that copy lacks the failing show and would be trusted all day. Its real
+' signature goes to `readSignature`, for the note that it was read (NxSnapshotMarkRead); the record's own is cleared.
+sub NxMarkKeepCopy(s as Object)
+    s.readSignature = s.signature
+    s.signature = invalid
+end sub
+
 ' Saves the servers a load read. A server in `keepCopy` (its carry was skipped for memory, so the read lacks what its saved copy has)
 ' keeps its saved copy: the copy is noted as read now instead (NxSnapshotMarkRead), so the server is still read again after the hour.
 sub NxSnapshotSaveScanned(dir as String, meta as Object, scanned as Object, items as Object, nowSec as LongInteger, keepCopy as Object)
     for each s in scanned
         if keepCopy[s.key] = true then
             sig = s.signature
+            if s.DoesExist("readSignature") then sig = s.readSignature
             if sig = invalid and type(meta.servers[s.key]) = "roAssociativeArray" then sig = meta.servers[s.key].signature
             NxSnapshotMarkRead(dir, meta, s.key, sig, nowSec)
             print "library: server "; s.index; "'s saved copy is kept, the read had no room to carry what it lacks"

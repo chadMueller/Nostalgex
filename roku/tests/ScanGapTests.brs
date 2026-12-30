@@ -758,6 +758,22 @@ sub NxGapSnapshotCases(r as Object)
     NxCheck(r, "keep: the saved copy still has all its titles", NxToStr(NxSnapshotLoadServer(dir, kept, "srv", 0).items.Count()) + " " + NxToStr(kept.servers["srv"].count), "7 7")
     NxCheck(r, "keep: it is read again after the hour, not before", NxSnapshotFresh(kept.servers["srv"], "sig", t0 + 600&).ToStr() + NxSnapshotFresh(kept.servers["srv"], "sig", t0 + 100& + 3600&).ToStr(), "truefalse")
     NxCheck(r, "keep: two hours on it is not fresh either", NxSnapshotFresh(kept.servers["srv"], "sig", t0 + 100& + 7200&).ToStr(), "false")
+    ' If the library is written back from memory later (cachefs emptied), a kept-copy server's record has no signature, so the
+    ' copy without the failing show is not trusted: it is read again at the next launch. The real one only goes to the read note.
+    rec2 = { index: 0, key: "srv", signature: "sig", collections: [], skipped: 0, cutRead: 0, cutOf: 0, extra: invalid }
+    NxMarkKeepCopy(rec2)
+    NxCheck(r, "keep: the record's own signature is cleared, the real one kept for the read note", (rec2.signature = invalid).ToStr() + " " + rec2.readSignature, "true sig")
+    NxSnapshotClear(dir)
+    meta = NxSnapshotReadMeta(dir)
+    NxSnapshotSaveServer(dir, meta, rec2.key, lesser, 0, rec2.collections, rec2.signature, t0 + 100&)
+    again = NxSnapshotReadMeta(dir).servers["srv"]
+    NxCheck(r, "keep: a library written back from memory is not trusted for the day", NxSnapshotFresh(again, "sig", t0 + 200&).ToStr(), "false")
+    NxSnapshotClear(dir)
+    meta = NxSnapshotReadMeta(dir)
+    NxSnapshotSaveServer(dir, meta, "srv", saved, 0, [], "sig", t0)
+    meta = NxSnapshotReadMeta(dir)
+    NxSnapshotSaveScanned(dir, meta, [rec2], lesser, t0 + 100&, { srv: true })
+    NxCheck(r, "keep: the read note still carries the real signature", NxToStr(NxSnapshotReadMeta(dir).servers["srv"].gapSignature) + " " + NxSnapshotFresh(NxSnapshotReadMeta(dir).servers["srv"], "sig", t0 + 600&).ToStr(), "sig true")
     meta = NxSnapshotReadMeta(dir)
     NxSnapshotSaveScanned(dir, meta, scan, lesser, t0 + 100&, {})
     NxCheck(r, "keep: without it the lesser read is saved over the copy", NxToStr(NxSnapshotReadMeta(dir).servers["srv"].count), "1")

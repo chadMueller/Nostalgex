@@ -646,7 +646,9 @@ sub loadLibrary()
         ' A server read with gaps is saved as it is: no change signature (so the next launch reads it again, after the hour),
         ' and what it is still missing beside it.
         for each s in saves
-            if gapMissing[s.key] <> invalid then
+            if keepCopy[s.key] = true then
+                NxMarkKeepCopy(s)
+            else if gapMissing[s.key] <> invalid then
                 s.extra = { gapAt: nowSec&, gapSignature: s.signature, missing: gapMissing[s.key] }
                 s.signature = invalid
             end if
