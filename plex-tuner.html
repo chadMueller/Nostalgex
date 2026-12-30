@@ -7024,6 +7024,8 @@
     const LR = NostalgexLibraryRefresh;
     const loader = document.getElementById('loading-library');
     if (!plexConnected || rescanRunning || libraryRefreshRunning || (loader && loader.style.display === 'flex')) return;
+    await syncServerChoice();   // the shared choice, and another look for a server plex.tv could not place
+    if (serverListUnknown()) return;   // the full list of servers is not known: no check, no read (nothing may replace the guide with a smaller set)
     const nowSec = Date.now() / 1000;
     const choiceOwed = libraryChoiceOwed();   // the guide does not match the library choice yet: the check reads now, without the 6 hours or the fingerprint
     if (!choiceOwed && !LR.isDue(nowSec, lastLibraryLoadAt / 1000, lastLibraryCheckAt / 1000)) return;
@@ -7312,6 +7314,10 @@
   let serverAddressesShown = false; // touch picker: addresses are collapsed until asked for
   let selectedServerIndices = new Set(); // indices into discoveredServers (multi-select)
   let selectedServers = []; // [{name, url, token, connections}] — all connected servers
+  // The servers the viewer has switched on that this tab has no address for yet ([{id, name, why}]). `why` is 'unknown' when plex.tv did not answer
+  // (the list of servers is not known), 'gone' when it answered and the server is not on the account any more. See "THE SERVERS SWITCHED ON" below.
+  let serversMissing = [];
+  let serversCheckedAt = 0;
 
   // crypto.randomUUID only exists on secure pages (https, localhost). A self-hosted
   // tuner on plain http gets the same v4 shape from getRandomValues, which works anywhere.
@@ -7514,19 +7520,7 @@
       });
       const resources = await res.json();
 
-      discoveredServers = resources
-        .filter(r => r.provides && r.provides.includes('server'))
-        .map(r => ({
-          name: r.name,
-          connections: r.connections || [],
-          accessToken: r.accessToken,
-          owned: r.owned,
-          // plex.tv already knows whether it can see the server. Carrying the
-          // flag through is what lets the picker say so before the user picks
-          // a server that is never going to answer.
-          presence: r.presence,
-          machineIdentifier: r.clientIdentifier || '',
-        }));
+      discoveredServers = serversFromResources(resources);
 
       if (discoveredServers.length === 0) {
         document.getElementById('plex-waiting').classList.remove('active');
@@ -7704,6 +7698,11 @@
     ssSet('plex90_server_name', plexServerName);
     ssSet('plex90_selected_servers', JSON.stringify(selectedServers));
     ssSet('plex90_discovered_servers', JSON.stringify(discoveredServers));
+    serversMissing = [];
+    saveServersOn();
+    // The landing page saves the login of a one-server account; this picker is where an account with several signs in, and it saved nothing,
+    // so a new tab or a restarted browser asked to sign in again (and an older single login was all a returning visit had). Same record.
+    try { lsSet('plex90_saved_auth', JSON.stringify({ backend: 'plex', token: plexToken, userToken: sessionStorage.getItem('plex90_user_token') || plexToken, serverUrl: plexServerUrl, serverName: plexServerName })); } catch (e) {}
 
     plexConnected = true;
     updateConfigPlexStatus();
@@ -7737,12 +7736,179 @@
     for (const k of ['plex90_token', 'plex90_server_url', 'plex90_server_name', 'plex90_user_token',
       'plex90_selected_servers', 'plex90_backend', 'plex90_jellyfin_user_id']) sessionStorage.removeItem(k);
     try { localStorage.removeItem('plex90_saved_auth'); } catch (e) {}
+    forgetServersOn();   // the servers that were on belong to the login that was refused
     setLibraryPickOwed(false);
     // The cached library belongs to credentials that no longer work, and the
     // cache is consulted before the connect screen, so leaving it would build
     // channels around dead tokens instead of asking the user to sign in.
     clearLibraryCache();
   }
+
+  // ══════════════════════════════════════
+  // THE SERVERS SWITCHED ON (kept across sessions, shared by every tab)
+  // ══════════════════════════════════════
+  // Which servers are on used to live in sessionStorage only (plex90_selected_servers), and plex90_saved_auth holds one server. A bookmark, a
+  // new tab or a restarted TV browser therefore came back with the signed-in server alone: the next read dropped every other server's titles
+  // from the saved guide, and a server that had been switched off came back. The choice is now saved in localStorage as ids and names only
+  // (nostalgex_servers_on: [{id: machine id, name}]), written wherever the session list is written and removed with the sign-in. Addresses and
+  // tokens are never saved with it: a new session asks plex.tv for them again with the saved account token.
+  //  - Every tab uses the shared choice before it reads or saves (syncServerChoice, and a read that finds the choice changed under it stops
+  //    without saving), so a server switched off in one tab is not brought back by another.
+  //  - While plex.tv cannot say where a chosen server is (`serversMissing`, why 'unknown'), the full list is not known: no automatic read
+  //    (startup refresh, 24 hour read, daily check) runs, so the smaller set never replaces the saved guide. A viewer's own RESCAN counts the
+  //    missing server as a failed one under the usual rules (3 reads and 24 hours, scripts/nostalgex-scan-gaps.js).
+  //  - A visit that signed in before this had no saved choice: it is taken from the saved guide when that names the servers (their ids ride on
+  //    every title), otherwise it is the signed-in server, as before. Nobody's guide shrinks.
+  const SERVERS_ON_KEY = 'nostalgex_servers_on';
+  const SERVER_LOOKUP_RETRY_MS = 5 * 60 * 1000;
+
+  function serversFromResources(resources) {
+    return resources
+      .filter(r => r.provides && r.provides.includes('server'))
+      .map(r => ({
+        name: r.name,
+        connections: r.connections || [],
+        accessToken: r.accessToken,
+        owned: r.owned,
+        // plex.tv already knows whether it can see the server. Carrying the
+        // flag through is what lets the picker say so before the user picks
+        // a server that is never going to answer.
+        presence: r.presence,
+        machineIdentifier: r.clientIdentifier || '',
+      }));
+  }
+  function serverEntry(s) { return { id: s.machineIdentifier || s.id || '', name: s.name || '' }; }
+  /** e: a choice entry {id, name, url?}; s: a server or another entry. The id when both have one, else the address (an entry read from the guide), else the name. */
+  function entryMatches(e, s) {
+    const sid = s.machineIdentifier || s.id || '';
+    if (e.url && s.url) return e.url === s.url;
+    if (e.id && sid) return e.id === sid;
+    return (e.name || '') === (s.name || '');   // a login saved without a server name still finds itself
+  }
+  function readServerChoice() {
+    try {
+      const v = JSON.parse(localStorage.getItem(SERVERS_ON_KEY) || 'null');
+      const list = v && Array.isArray(v.servers) ? v.servers.filter(x => x && typeof x === 'object').map(x => ({ id: String(x.id || ''), name: String(x.name || '') })) : [];
+      return list.length ? list : null;
+    } catch (e) { return null; }
+  }
+  function wantedServers() { return selectedServers.map(serverEntry).concat(serversMissing.map(m => ({ id: m.id, name: m.name }))); }
+  function sameServers(choice, list) { return choice.length === list.length && choice.every(e => list.some(s => entryMatches(e, s))); }
+  /** Saves which servers are on (ids and names). Called wherever the session's list is written. */
+  function saveServersOn() {
+    const list = wantedServers();
+    if (list.length) { try { lsSet(SERVERS_ON_KEY, JSON.stringify({ servers: list })); } catch (e) {} }
+  }
+  function forgetServersOn() {
+    try { localStorage.removeItem(SERVERS_ON_KEY); } catch (e) {}
+    serversMissing = [];
+    serversCheckedAt = 0;
+  }
+  /** True while plex.tv could not say where a chosen server is: the full list of servers is not known. */
+  function serverListUnknown() { return serversMissing.some(m => m.why === 'unknown'); }
+
+  /** The account's servers from plex.tv, found again with the saved account token. null when plex.tv did not answer. */
+  async function fetchPlexServerList() {
+    const token = sessionStorage.getItem('plex90_user_token') || sessionStorage.getItem('plex90_token') || plexToken;
+    if (!token) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1', {
+        headers: { ...PLEX_HEADERS, 'X-Plex-Client-Identifier': getClientId(), 'X-Plex-Token': token },
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const list = await res.json();
+      return Array.isArray(list) ? list : null;
+    } catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+
+  /**
+   * Makes the choice the tab's own: the servers it already has an address for are kept, the others are looked up on plex.tv and tried.
+   * A server plex.tv lists but that answers on no address stays in the list (the read counts it as failed, as any server that is off); one
+   * plex.tv does not list is `gone`, and one plex.tv could not be asked about is `unknown`.
+   */
+  async function applyServerChoice(choice) {
+    const main = { name: plexServerName || '', url: plexServerUrl, token: plexToken, connections: [{ uri: plexServerUrl }], machineIdentifier: '' };
+    const known = selectedServers.concat(main);
+    const out = choice.map((e) => { const k = known.find(s => entryMatches(e, s)); return k ? { ...k, machineIdentifier: e.id || k.machineIdentifier || '', name: k.name || e.name } : null; });
+    const need = out.map((s, i) => (s ? -1 : i)).filter(i => i >= 0);
+    const missing = [];
+    if (need.length) {
+      const resources = await fetchPlexServerList();
+      if (!resources) {
+        for (const i of need) missing.push({ id: choice[i].id, name: choice[i].name, why: 'unknown' });
+      } else {
+        const listed = serversFromResources(resources);
+        discoveredServers = listed;
+        ssSet('plex90_discovered_servers', JSON.stringify(listed));
+        const userToken = sessionStorage.getItem('plex90_user_token') || sessionStorage.getItem('plex90_token') || plexToken;
+        await Promise.all(need.map(async (i) => {
+          const e = choice[i];
+          const r = listed.find(s => entryMatches({ id: e.id, name: e.name }, s));
+          if (!r) { missing.push({ id: e.id, name: e.name, why: 'gone' }); return; }
+          const token = r.accessToken || userToken;
+          const conn = await findWorkingConnection(r, token);
+          out[i] = { name: r.name, url: conn ? conn.uri : ((r.connections[0] && r.connections[0].uri) || ''), token, connections: r.connections, machineIdentifier: r.machineIdentifier };
+        }));
+      }
+    }
+    const servers = out.filter(Boolean);
+    selectedServers = servers.length || missing.length ? servers : [main];
+    serversMissing = missing;
+    serversCheckedAt = Date.now();
+    if (selectedServers.length) ssSet('plex90_selected_servers', JSON.stringify(selectedServers));
+    saveServersOn();
+    if (missing.length) console.warn(`[Nostalgex] ${missing.length} chosen server(s) not found yet (${missing.map(m => m.why).join(', ')}); the saved guide is kept until they are`);
+  }
+
+  /** The servers named by the saved guide (their ids ride on every title), or null. The signed-in server is the one with the saved address. */
+  async function serverChoiceFromGuide() {
+    try {
+      const saved = await NostalgexStorage.libraryCache.load();
+      if (!saved || saved.v !== LIBRARY_CACHE_VERSION || saved.url !== plexServerUrl || !Array.isArray(saved.items)) return null;
+      const seen = new Map();
+      for (const it of saved.items) {
+        const id = it && it.serverID;
+        if (id && !seen.has(id)) seen.set(id, it.serverUrl || '');
+      }
+      return seen.size ? [...seen].map(([id, url]) => ({ id, name: '', url })) : null;
+    } catch (e) { return null; }
+  }
+
+  /** A new session (or a visit that signed in before the choice was kept): the saved choice, else the session's, else the saved guide's, else the signed-in server. */
+  async function restoreServerChoice() {
+    if (isMediaBrowserBackend(mediaBackend)) return;   // one server, no choice
+    let choice = readServerChoice();
+    if (!choice) {
+      const fromSession = selectedServers.length > 1 || (selectedServers.length === 1 && selectedServers[0].machineIdentifier) ? selectedServers.map(serverEntry) : null;
+      choice = fromSession || await serverChoiceFromGuide() || selectedServers.map(serverEntry);
+    }
+    await applyServerChoice(choice);
+  }
+
+  /** Before a read, a save or a switch: this tab takes the choice another tab saved, and looks again for a server it could not find. */
+  let serverSyncRunning = null;
+  function syncServerChoice() {
+    if (!plexConnected || isMediaBrowserBackend(mediaBackend)) return Promise.resolve();
+    if (serverSyncRunning) return serverSyncRunning;
+    serverSyncRunning = (async () => {
+      const choice = readServerChoice();
+      if (!choice) return;
+      const same = sameServers(choice, wantedServers());
+      if (same && !serversMissing.length) return;
+      if (same && Date.now() - serversCheckedAt < SERVER_LOOKUP_RETRY_MS) return;
+      await applyServerChoice(choice);
+    })().catch((e) => console.warn('[Nostalgex] Could not update the servers:', e)).finally(() => { serverSyncRunning = null; });
+    return serverSyncRunning;
+  }
+  /** True when another tab saved a different choice than the one a read began with. */
+  function serverChoiceChangedSince(wanted) {
+    const choice = readServerChoice();
+    return !!choice && !sameServers(choice, wanted);
+  }
+  window.addEventListener('storage', (e) => { if (e.key === SERVERS_ON_KEY && e.newValue) syncServerChoice().then(() => { if (typeof updateConfigPlexStatus === 'function') updateConfigPlexStatus(); }); });
 
   async function checkStoredAuth() {
     // If sessionStorage is empty (direct bookmark to plex-tuner.html), restore from localStorage.
@@ -7771,6 +7937,7 @@
       // The start screen sets this flag when it signs the viewer in (and not when a saved login comes back).
       if (sessionStorage.getItem('plex90_fresh_signin') === '1') {
         sessionStorage.removeItem('plex90_fresh_signin');
+        forgetServersOn();   // a sign-in is a new account's: the servers the last one had on are not its choice
         beginSignInChoices();
       }
     }
@@ -7888,6 +8055,7 @@
         }
 
         plexConnected = true;
+        await restoreServerChoice();
         updateConfigPlexStatus();
         await fetchPlexLibrary();
       } else if (tokenRevoked) {
@@ -7999,6 +8167,7 @@
     try { localStorage.removeItem('nostalgex_library_signature'); } catch (e) {}   // the refresh fingerprint goes with the library it describes
     try { localStorage.removeItem('nostalgex_scan_gaps'); localStorage.removeItem('nostalgex_library_read_tried'); localStorage.removeItem('nostalgex_library_choice_pending'); } catch (e) {}   // and so does what the reads remember of the shows that failed
     try { localStorage.removeItem('plex90_saved_auth'); } catch (e) {}
+    forgetServersOn();   // and the servers that were switched on
     setLibraryPickOwed(false);   // nothing is signed in to choose for
     // The channel last watched is this account's too (the Apple TV clears it on disconnect). The OPEN ON LAST
     // CHANNEL switch is a preference and stays.
@@ -8115,6 +8284,7 @@
   }
 
   async function toggleServerInSettings(machineIdentifier, serverName) {
+    await syncServerChoice();   // another tab may have changed the choice since this one last looked
     const server = discoveredServers.find(s =>
       machineIdentifier ? s.machineIdentifier === machineIdentifier : s.name === serverName
     );
@@ -8146,6 +8316,7 @@
     }
 
     ssSet('plex90_selected_servers', JSON.stringify(selectedServers));
+    saveServersOn();   // shared by every tab and kept for the next session
     noteLibraryChoiceChanged();
     updateConfigPlexStatus();
     supersedeLibraryLoads();   // a read of the old server set must not save or build
@@ -10115,6 +10286,14 @@
     const LL = options.isCurrent ? loadUIFor(options) : globalThis.NostalgexLibraryLoad;   // an overtaken read writes nowhere the new read's block can show
     const background = options.background === true;
     scanSkippedNoRuntime = 0;
+    // The choice of servers is the shared one before anything is read (a switch made in another tab, a server plex.tv could not place earlier).
+    await syncServerChoice();
+    // The full list of servers is not known (plex.tv could not say where a chosen server is): a read by the smaller set must not replace the
+    // saved guide, so nothing automatic reads (startup refresh, 24 hour read, daily check). A viewer's own read (it has a cause) goes ahead and
+    // counts the missing server as failed below.
+    if (serverListUnknown() && background && !options.cause) throw new Error('The full list of servers is not known; keeping the guide it had');
+    if (!selectedServers.length && serversMissing.length) throw new Error('None of the chosen servers could be found; keeping the guide it had');
+    const wantedAtStart = wantedServers();
     const buildAll = options.buildAllChannels ?? (background ? false : LL.isFirstLibraryLoad());
 
     if (!background) LL.show();
@@ -10135,7 +10314,9 @@
     const lostSections = [];   // sections the server did not answer for: named below, and the library is not cached
     const gaps = newScanGaps(options);   // shows that failed twice: the guide says so and keeps what it had of them
     let abandonedErr = null;   // set when a server's scan was stopped (STOP WAITING or a stall)
-    const lostServers = [];   // servers that did not answer at all (the library list failed): counted below like a lost library
+    // Servers that did not answer at all (the library list failed): counted below like a lost library. A chosen server this tab has no address
+    // for is one of them, as the Apple TV counts a server it cannot find: 3 reads and 24 hours, then given up on.
+    const lostServers = serversMissing.map(m => ({ key: m.id || m.name || 'plex', name: m.name || 'a server' }));
 
     for (const server of servers) {
       await LL.pulsePhase('scanningLibrary', multiServer ? `Connecting to ${server.name}` : 'Connecting to Plex');
@@ -10173,6 +10354,9 @@
     librarySkippedNoRuntime = scanSkippedNoRuntime;
     if (lostSections.abandoned && (!options.isCurrent || options.isCurrent())) LL.session.cutShort = true;   // GUIDE READY is for a read that ended, not one given up on
     merged = await settleScanGaps(merged, gaps, lostSections, options, { abandoned: lostSections.abandoned === true, lostServers });
+    // Another tab changed which servers are on while this one read: what was read is for the old choice and is not saved or shown. The next
+    // check (the other tab marked the choice) reads again with the shared one.
+    if (serverChoiceChangedSince(wantedAtStart)) { supersedeLibraryLoads(); throw supersededLoad(); }
     let allItems = await finalizeLibraryWithMusicBrainz(merged, {
       isCurrent: options.isCurrent,
       buildAllChannels: buildAll,

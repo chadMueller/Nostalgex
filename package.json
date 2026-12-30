@@ -122,6 +122,7 @@
     "test:scan-failures": "node scripts/nostalgex-scan-failures-smoke.mjs",
     "test:scan-gaps": "node scripts/nostalgex-scan-gaps-smoke.mjs",
     "test:show-failures": "node scripts/show-failures-browser-smoke.mjs",
+    "test:keep-servers": "node scripts/keep-servers-browser-smoke.mjs",
     "test:library-selection": "node scripts/nostalgex-library-selection-smoke.mjs",
     "test:library-picker": "node scripts/nostalgex-library-picker-smoke.mjs",
     "test:library-picker:browser": "node scripts/library-picker-browser-smoke.mjs",
