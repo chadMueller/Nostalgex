@@ -17,7 +17,7 @@ struct SettingsLoadStatus: Equatable {
     /// - inPlaceLoad: a switch or RESCAN reading the library in front of a guide that stays up.
     /// - backgroundRefresh: the library read again behind the guide (the header's UPDATING LIBRARY).
     static func current(inPlaceLoad: Bool, backgroundRefresh: Bool, phase: LibraryLoadPhase, titlesRead: Int,
-                        scanDetail: String, readyTitles: Int?) -> SettingsLoadStatus? {
+                        scanDetail: String, readyTitles: Int?, readyMissing: ScanMissing = .none) -> SettingsLoadStatus? {
         if inPlaceLoad {
             let scheduling = phase == .finishing
             let read = titlesRead > 0 || phase > .scanningLibrary ? LoadNotice.readLine(read: titlesRead) : nil
@@ -29,7 +29,8 @@ struct SettingsLoadStatus: Equatable {
             return SettingsLoadStatus(title: LoadNotice.updatingLine(read: titlesRead), isReady: false, readLine: nil, detailLine: nil)
         }
         if let n = readyTitles {
-            return SettingsLoadStatus(title: LoadNotice.readyLine(n), isReady: true, readLine: nil, detailLine: nil)
+            return SettingsLoadStatus(title: LoadNotice.incompleteLine(n, missing: readyMissing), isReady: true, readLine: nil,
+                                      detailLine: nil)
         }
         return nil
     }
