@@ -42,6 +42,9 @@ class Lineup(
         val frozenFranchises: Set<String> = emptySet(),
     )
 
+    /** Sign-out or a switch: the cached film slices go with the lineup instead of waiting for the garbage collector. */
+    fun release() = engine.clearSlices()
+
     @Volatile var franchiseChoices = FranchiseChoices()
 
     /**
@@ -95,9 +98,13 @@ class Lineup(
     var channels: List<GuideChannel> = emptyList()
         private set
 
-    /** How long the last build spent on per-item facts, before any channel was filtered. */
-    var prepareMs = 0L
-        private set
+    /** How long the last build spent working out per-item facts (all its filter passes). */
+    val prepareMs: Long get() = prepareNanos.get() / 1_000_000
+    private val prepareNanos = java.util.concurrent.atomic.AtomicLong()
+
+    /** How many channels the filter passes since the last build worked through, the classics' pass included (the startup log line). */
+    val channelsFiltered: Int get() = filteredCount.get()
+    private val filteredCount = AtomicInteger()
 
     /** Each channel's guide at the last rebuild, after one title on two channels was resolved. */
     var schedules: Map<Int, Schedule> = emptyMap()
@@ -120,9 +127,9 @@ class Lineup(
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Set<String> {
         this.collections = collections
-        val t0 = System.nanoTime()
-        val opts = ChannelFilter.Options(memberships, config.exclusiveRules, backend).also { it.prepare(items) }
-        prepareMs = (System.nanoTime() - t0) / 1_000_000
+        val opts = ChannelFilter.Options(memberships, config.exclusiveRules, backend)
+        prepareNanos.set(0)
+        filteredCount.set(0)
         this.items = items
         this.opts = opts
         pools.clear()
@@ -184,7 +191,7 @@ class Lineup(
         val result = FranchiseLineup.build(
             franchiseDefinitions, FRANCHISES_BUNDLE in bundles, c.enabledFranchises, c.disabledFranchises,
             eligible, stock, classicIds, memberships, config.exclusiveRules,
-            FranchiseLineup.CollectionInput(collections, Collections.indexLibrary(eligible) { it.serverUrl ?: "" }, staticChannels, c.enabledCollections),
+            FranchiseLineup.CollectionInput(collections, Collections.indexLibrary(eligible) { it.serverKey }, staticChannels, c.enabledCollections),
             numberMap = numberMap, keepAll = keepAll, frozenIDs = c.frozenFranchises,
         )
         franchises = result
@@ -295,6 +302,14 @@ class Lineup(
             FRANCHISES_BUNDLE, FRANCHISE_COLLECTIONS_BUNDLE,
         )
 
+    /**
+     * Every def's pool over [items], filtered a slice at a time: a slice's item facts are worked out, every def runs
+     * over the slice, and the facts are let go before the next slice (I-153: facts for a whole big library were
+     * about 1.5 KB an item and held for the session, an OutOfMemoryError on a TV with a 50,000-item library). The facts
+     * are an array this call owns, so nothing shared is written and filter passes on other threads (a package
+     * switch and the coverage line can overlap) never see each other's. A pool is per item, so the slices joined in
+     * order are the pool the whole library gives. [prepareMs] adds up the facts time.
+     */
     private fun filter(
         items: List<MediaItem>,
         defs: List<ChannelConfig.StockChannel>,
@@ -302,11 +317,26 @@ class Lineup(
         into: MutableMap<Int, List<MediaItem>>,
         onProgress: (Int, Int) -> Unit,
     ) {
+        if (defs.isEmpty()) return
         val done = AtomicInteger()
-        defs.parallelStream().forEach { def ->
-            into[def.id] = ChannelFilter.filterPool(items, ChannelFilter.Channel(def.id, def.rules, def.category), opts)
-            onProgress(done.incrementAndGet(), defs.size)
-        }
+        val slices = maxOf(1, (items.size + FILTER_SLICE - 1) / FILTER_SLICE)
+        val acc = defs.associate { it.id to ArrayList<MediaItem>() }
+        val channels = defs.associate { it.id to ChannelFilter.Channel(it.id, it.rules, it.category) }
+        var from = 0
+        do {
+            val slice = items.subList(from, minOf(items.size, from + FILTER_SLICE))
+            val t0 = System.nanoTime()
+            val facts = opts.factsOf(slice)
+            prepareNanos.addAndGet(System.nanoTime() - t0)
+            defs.parallelStream().forEach { def ->
+                val taken = ChannelFilter.filterPool(slice, channels.getValue(def.id), opts, facts)
+                acc.getValue(def.id).addAll(taken) // one list per def, and a def runs on one thread at a time
+                onProgress(done.incrementAndGet(), defs.size * slices)
+            }
+            from += FILTER_SLICE
+        } while (from < items.size)
+        for (def in defs) into[def.id] = acc.getValue(def.id)
+        filteredCount.addAndGet(defs.size)
     }
 
     private fun bundleChannelIds(bundles: Set<String>) = config.bundles.filter { it.id in bundles }.flatMap { it.channelIDs }.toSet()
@@ -415,7 +445,7 @@ class Lineup(
         var total = 0L
         for ((ch, schedule) in schedules) for (e in schedule.entries) {
             total += e.endSec - e.startSec
-            byKey.getOrPut(e.item.ratingKey) { ArrayList() }.add(Span(ch, e.startSec, e.endSec))
+            byKey.getOrPut(e.item.id) { ArrayList() }.add(Span(ch, e.startSec, e.endSec))
         }
         var doubled = 0L
         for (spans in byKey.values) for (i in spans.indices) for (j in 0 until i) {
@@ -437,11 +467,14 @@ class Lineup(
     fun next(ch: GuideChannel, ended: MediaItem?, fromNaturalEnd: Boolean, now: ZonedDateTime = ZonedDateTime.now()): Pick? {
         askedAt = now
         val pool = poolNow(ch, now)
-        return engine.advancePick(ch.ref, pool, ended?.ratingKey, now.sec(), lineupNow(now), serverKey, fromNaturalEnd)
+        return engine.advancePick(ch.ref, pool, ended?.id, now.sec(), lineupNow(now), serverKey, fromNaturalEnd)
             ?: pool.randomOrNull()?.let { Pick(it, 0) }
     }
 
     companion object {
+        /** Items filtered at a time, so only one slice's facts are held (I-153). */
+        private const val FILTER_SLICE = 4096
+
         /** The stock FRANCHISES package (ids 100-106, CH 300-306); found franchises ride on its switch. */
         const val FRANCHISES_BUNDLE = "franchises"
         /** The sidebar's entry for the other collections (CollectionCategory.custom's bundle). */

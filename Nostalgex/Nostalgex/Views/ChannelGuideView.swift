@@ -188,6 +188,14 @@ struct ChannelGuideView: View {
                                     }
                                 }
                                 wrapSentinel(Self.wrapBottomSentinelID)
+                                if !appState.channels.isEmpty {
+                                    // Room under the last row, so tuning straight to it leaves it a row clear of the
+                                    // bottom edge, with its stripe name whole, like the rows above. Not focusable: the
+                                    // wrap sentinel stays the only thing below the last channel.
+                                    Color.clear
+                                        .frame(height: rowHeight + 1)
+                                        .accessibilityHidden(true)
+                                }
                             }
                         }
                         .overlay(alignment: .topLeading) {

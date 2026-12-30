@@ -101,6 +101,9 @@ abstract class ScheduleGoldenBase(private val goldenPath: String) {
         val m = DailyManifest(zone, InMemoryManifestStore())
         // EPISODE ORDER (I-103): a fixture without one is CLASSIC RERUNS.
         m.episodeOrder = EpisodeOrder.fromWire((fx["episodeOrder"] as? JsonPrimitive)?.content)
+        // FILM ROTATION and the SAME-DAY RULE (I-158): both on unless the fixture turns one off.
+        m.filmRotation = (fx["filmRotation"] as? JsonPrimitive)?.boolean != false
+        m.sameDayRule = (fx["sameDayRule"] as? JsonPrimitive)?.boolean != false
         val sk = fx["fingerprint"]!!.jsonPrimitive.content
 
         val byKey = HashMap<String, MediaItem>()
@@ -229,6 +232,25 @@ class ScheduleParityGoldenTest : ScheduleGoldenBase("scripts/schedule-parity-gol
             }
         }
         assertTrue("a 23-hour and a 25-hour day: $dayLengths", 23L in dayLengths && 25L in dayLengths)
+    }
+
+    /**
+     * FILM ROTATION and the SAME-DAY RULE (I-158): the file holds the three film-rotation cases (both switches on, rotation only,
+     * both off), and the switches really are in the answer: the "on" case with both switched off airs another day, and the "off"
+     * case switched on does too.
+     */
+    @Test
+    fun theFilmRotationCasesAreInTheFileAndTheSwitchesAreInTheirAnswers() {
+        val byName = cases.associateBy { it["name"]!!.jsonPrimitive.content }
+        for (n in listOf("plex-new-york-film-rotation", "plex-new-york-film-rotation-only", "plex-new-york-film-rotation-off")) assertTrue(n, n in byName)
+        val on = byName.getValue("plex-new-york-film-rotation")
+        val bothOff = JsonObject(on["fixture"]!!.jsonObject + mapOf("filmRotation" to JsonPrimitive(false), "sameDayRule" to JsonPrimitive(false)))
+        assertTrue("both switches off airs another day", firstDifference(dump(bothOff), on["expect"]!!) != null)
+        val rotationOnly = JsonObject(on["fixture"]!!.jsonObject + mapOf("sameDayRule" to JsonPrimitive(false)))
+        assertTrue("the same-day rule off airs another day", firstDifference(dump(rotationOnly), on["expect"]!!) != null)
+        val off = byName.getValue("plex-new-york-film-rotation-off")
+        val offOn = JsonObject(off["fixture"]!!.jsonObject - "filmRotation" - "sameDayRule")
+        assertTrue("the off case with both switched on airs another day", firstDifference(dump(offOn), off["expect"]!!) != null)
     }
 
     /** Negative control: the comparison catches a pool in the wrong order. */

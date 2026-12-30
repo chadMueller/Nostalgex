@@ -220,6 +220,7 @@ sub NxResetLibraryChoices(reg as Dynamic, switchReg as Dynamic)
         reg.Delete("deselectedSections")
         reg.Delete("includedHiddenSections")
         reg.Delete("librarySections")
+        reg.Delete("libraryChoiceOwed")
         reg.Flush()
     end if
     if switchReg <> invalid then
@@ -288,6 +289,55 @@ end sub
 sub NxLibraryPickSettled(reg as Dynamic)
     if reg = invalid then return
     reg.Delete("needsLibraryPick")
+    reg.Flush()
+end sub
+
+' ── A library switch the guide has not caught up with (I-162, the web tuner's nostalgex_library_choice_pending) ──
+' Switching a library off saves the choice and asks for a read. If that read is cut (a server that does not answer, a stop, no
+' memory) the saved guide, pools and library still hold what was switched off, and a launch would show them again. So the
+' switch leaves a mark in the plex registry section, "libraryChoiceOwed": { at, tried }, seconds. `tried` is 0 until a read
+' went after it. The read is owed while it was never tried, and again once the last try is an hour old (the other retries'
+' limit), so a server that is down is not asked at every launch. Only a read that finished and saved its own guide clears it,
+' and only if the mark is still the one it began with.
+
+' The mark as { at, tried }, or invalid when there is none.
+function NxLibraryChoiceMark(reg as Dynamic) as Dynamic
+    if reg = invalid then return invalid
+    raw = reg.Read("libraryChoiceOwed")
+    if raw = "" then return invalid
+    saved = ParseJson(raw)
+    if type(saved) <> "roAssociativeArray" then return invalid
+    if not NxIsNumber(saved.at) then return invalid
+    return { at: saved.at, tried: NxNumberOr0(saved.tried) }
+end function
+
+sub NxNoteLibraryChoiceChanged(reg as Dynamic, nowSec as LongInteger)
+    if reg = invalid then return
+    reg.Write("libraryChoiceOwed", FormatJson({ at: nowSec, tried: 0 }))
+    reg.Flush()
+end sub
+
+' A read is going after the mark now: the hour starts again.
+sub NxNoteLibraryChoiceTried(reg as Dynamic, nowSec as LongInteger)
+    mark = NxLibraryChoiceMark(reg)
+    if mark = invalid then return
+    reg.Write("libraryChoiceOwed", FormatJson({ at: mark.at, tried: nowSec }))
+    reg.Flush()
+end sub
+
+' Whether a read is owed now: never tried, or the last try is `limitSec` old.
+function NxLibraryChoiceOwed(mark as Dynamic, nowSec as LongInteger, limitSec as Integer) as Boolean
+    if type(mark) <> "roAssociativeArray" then return false
+    if mark.tried <= 0 then return true
+    return nowSec - mark.tried >= limitSec
+end function
+
+' Clears the mark, unless a newer switch replaced the one the read began with.
+sub NxClearLibraryChoiceIf(reg as Dynamic, at as Dynamic)
+    mark = NxLibraryChoiceMark(reg)
+    if mark = invalid then return
+    if mark.at <> at then return
+    reg.Delete("libraryChoiceOwed")
     reg.Flush()
 end sub
 

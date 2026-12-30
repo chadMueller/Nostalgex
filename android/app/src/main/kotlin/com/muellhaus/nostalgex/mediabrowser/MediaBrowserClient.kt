@@ -252,17 +252,19 @@ class MediaBrowserClient(val deviceId: String, private val versionName: String) 
         onSkippedNoRuntime: () -> Unit = {},
         /** Sections kept from a scan that didn't finish (#288); they hold no address or token. */
         keep: com.muellhaus.nostalgex.engine.SectionKeep = com.muellhaus.nostalgex.engine.SectionKeep.NONE,
+        /** What did not come back, named by this server's key (its id, its address when it gave none; I-159, as Plex's). */
+        gaps: com.muellhaus.nostalgex.engine.ScanGaps = com.muellhaus.nostalgex.engine.ScanGaps(),
     ): List<MediaItem> = withContext(Dispatchers.IO) {
-        fun stamp(items: List<MediaItem>) = items.map { it.copy(serverUrl = server.url, serverToken = server.token) }
-        library(server, cancelled).scan(progress, excluded, { onSection(stamp(it)) }, includeHidden, hiddenRead, onSkippedNoRuntime, keep).let(::stamp)
+        fun stamp(items: List<MediaItem>) = items.map { it.copy(serverUrl = server.url, serverToken = server.token, serverID = com.muellhaus.nostalgex.engine.ServerIds.idOf(server.serverId)) }
+        library(server, cancelled).scan(progress, excluded, { onSection(stamp(it)) }, includeHidden, hiddenRead, onSkippedNoRuntime, keep, gaps, com.muellhaus.nostalgex.engine.ServerIds.key(com.muellhaus.nostalgex.engine.ServerIds.idOf(server.serverId), server.url)).let(::stamp)
     }
 
     /**
      * The server's BoxSets with their members' keys (nostalgex-collections.js
-     * fetchBoxSetCollections). Keyed by the server's address, as the library's items are.
+     * fetchBoxSetCollections). Keyed by the server's id (its address when it gave none), as the library's items are ([MediaItem.serverKey]).
      */
     suspend fun collections(server: MediaBrowserServer): List<com.muellhaus.nostalgex.engine.ServerCollection> = withContext(Dispatchers.IO) {
-        com.muellhaus.nostalgex.engine.Collections.fetchBoxSetCollections(server.url, server.userId, { path -> kotlinx.coroutines.runBlocking { getJson(server.url + path, server.token) } })
+        com.muellhaus.nostalgex.engine.Collections.fetchBoxSetCollections(com.muellhaus.nostalgex.engine.ServerIds.key(com.muellhaus.nostalgex.engine.ServerIds.idOf(server.serverId), server.url), server.userId, { path -> kotlinx.coroutines.runBlocking { getJson(server.url + path, server.token) } })
     }
 
     /** Every library the user can see, for the library-selection screen and Settings. */

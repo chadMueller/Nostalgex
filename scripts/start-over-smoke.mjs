@@ -59,6 +59,7 @@ function startOver(src, { signOutThrows = false } = {}) {
     updateConfigPlexStatus() {}, hideGuide() {},
     clearLibraryCache() { calls.push("clearLibraryCache"); local.removeItem("plex90_library_cache"); },
     setLibraryPickOwed(on) { calls.push(`setLibraryPickOwed ${on}`); },   // signOut clears the library choice a sign-in owes
+    forgetServersOn() { calls.push("forgetServersOn"); },   // signOut forgets which servers were on: they belong to the login that is leaving
     COLLECTION_SCAN_KEY: "plex90_collections", CHANNELS: [{ itemPool: [1], schedule: [1] }],
     libraryExtrasGeneration: 0,
   };
@@ -80,6 +81,7 @@ check("plex-tuner.html has startOverFromLoading and signOut", r !== null);
 if (r) {
   check("the saved login is gone", !r.local.includes("plex90_saved_auth"), r.local.join(","));
   check("the library cache is gone", r.calls.includes("clearLibraryCache") && !r.local.includes("plex90_library_cache"));
+  check("the servers that were switched on are forgotten", r.calls.includes("forgetServersOn"), r.calls.join(" > "));
   check("the library choice a sign-in owes is cleared", r.calls.includes("setLibraryPickOwed false"), r.calls.join(" > "));
   check("unrelated storage stays", r.local.includes("other"));
   check("the session's login is gone", r.session.length === 0, r.session.join(","));

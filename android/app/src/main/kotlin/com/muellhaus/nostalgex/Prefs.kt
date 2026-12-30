@@ -20,12 +20,17 @@ import com.muellhaus.nostalgex.engine.OpenOnWeather
 import com.muellhaus.nostalgex.engine.PlaybackDiagnostics
 import com.muellhaus.nostalgex.engine.PlexLocal
 import com.muellhaus.nostalgex.plex.PlexServer
+import com.muellhaus.nostalgex.plex.SavedServers
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
 /** The sign-in, the servers and the packages, kept across launches. */
 class Prefs(private val prefs: SharedPreferences) {
+    private companion object {
+        const val GAP_STREAK_KEY = "nostalgex_gap_streak"
+    }
+
     constructor(context: Context) : this(context.getSharedPreferences("nostalgex", Context.MODE_PRIVATE))
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -52,12 +57,14 @@ class Prefs(private val prefs: SharedPreferences) {
 
     /** A plex.tv sign-in: the account token with the servers chosen. */
     fun saveAccountSignIn(token: String, chosen: List<PlexServer>) {
-        prefs.edit().putString("plexToken", token).putBoolean("plexNoPlexTv", false).putString("servers", json.encodeToString(chosen)).apply()
+        live = chosen.filter { it.plain }.associateBy { it.machineIdentifier }
+        prefs.edit().remove(GAP_STREAK_KEY).putString("plexToken", token).putBoolean("plexNoPlexTv", false).putString("servers", json.encodeToString(SavedServers.storable(chosen, emptyList()))).apply()
     }
 
     /** LOCAL SERVER (NO PLEX.TV): one server, an empty token, the flag. */
     fun saveLocalPlexSignIn(server: PlexServer) {
-        prefs.edit().putString("plexToken", "").putBoolean("plexNoPlexTv", true).putString("servers", json.encodeToString(listOf(server))).apply()
+        live = emptyMap()
+        prefs.edit().remove(GAP_STREAK_KEY).putString("plexToken", "").putBoolean("plexNoPlexTv", true).putString("servers", json.encodeToString(listOf(server))).apply()
     }
 
     /**
@@ -69,10 +76,36 @@ class Prefs(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("libraryPickOwed", false)
         set(value) = prefs.edit().putBoolean("libraryPickOwed", value).apply()
 
-    /** Each server on, with the address that answered at sign-in. */
+    /**
+     * The servers that are on their plain home address right now, by machine id (#399). Held here and nowhere else, never written: a restart
+     * starts with none, and [dropPlainAddresses] empties it when the network changes.
+     */
+    private var live: Map<String, PlexServer> = emptyMap()
+
+    private fun savedServers(): List<PlexServer> =
+        prefs.getString("servers", null)?.let { runCatching { json.decodeFromString<List<PlexServer>>(it) }.getOrNull() } ?: emptyList()
+
+    /**
+     * Each server on, with the address that answered at sign-in. A server on its plain home address is read at that address while it is
+     * in use and is saved at the address it had before ([SavedServers.storable]).
+     */
     var servers: List<PlexServer>
-        get() = prefs.getString("servers", null)?.let { runCatching { json.decodeFromString<List<PlexServer>>(it) }.getOrNull() } ?: emptyList()
-        set(value) = prefs.edit().putString("servers", json.encodeToString(value)).apply()
+        get() = savedServers().map { live[it.machineIdentifier] ?: it }
+        set(value) {
+            val before = savedServers()
+            live = value.filter { it.plain }.associateBy { it.machineIdentifier }
+            prefs.edit().putString("servers", json.encodeToString(SavedServers.storable(value, before))).apply()
+        }
+
+    /**
+     * Whether [url] is at an address a saved or in-use server has: a plain home address that was dropped is not, so nothing is sent to it
+     * any more, while a local server the viewer typed in as http://192.168... is a saved address and stays one.
+     */
+    fun isServerAddress(url: String): Boolean =
+        (live.values + savedServers()).any { it.url.isNotBlank() && url.startsWith(it.url) }
+
+    /** Forgets every plain home address in use: the servers read as they are saved. True when there was one. */
+    fun dropPlainAddresses(): Boolean = live.isNotEmpty().also { live = emptyMap() }
 
     /** The Jellyfin or Emby server signed in to; null on Plex. One backend at a time, as the Apple TV. */
     var mediaBrowser: MediaBrowserServer?
@@ -280,6 +313,11 @@ class Prefs(private val prefs: SharedPreferences) {
         get() = prefs.getLong("nostalgex_last_library_check_at", 0L)
         set(value) = prefs.edit().putLong("nostalgex_last_library_check_at", value).apply()
 
+    /** What each failed library or server has failed on, and since when, as GapStreak encodes it (#393). Null: the last read lost nothing. Cleared on sign-out and when the servers change. */
+    var gapStreak: String?
+        get() = prefs.getString(GAP_STREAK_KEY, null)
+        set(value) = prefs.edit().apply { if (value == null) remove(GAP_STREAK_KEY) else putString(GAP_STREAK_KEY, value) }.apply()
+
     var librarySignature: String?
         get() = prefs.getString("nostalgex_library_signature", null)
         set(value) = prefs.edit().putString("nostalgex_library_signature", value).apply()
@@ -316,7 +354,7 @@ class Prefs(private val prefs: SharedPreferences) {
 
     // The saved channel belongs to the lineup just left; the switch stays (the Apple TV's disconnect).
     fun signOut() = prefs.edit().remove("plexToken").remove("plexNoPlexTv").remove("libraryPickOwed").remove("servers").remove("mediaBrowser").remove(LaunchChannelMemory.SAVED_KEY)
-        .remove("nostalgex_last_load_at").remove("nostalgex_last_library_check_at").remove("nostalgex_library_signature").apply()
+        .remove("nostalgex_last_load_at").remove("nostalgex_last_library_check_at").remove("nostalgex_library_signature").remove(GAP_STREAK_KEY).apply()
 }
 
 /**

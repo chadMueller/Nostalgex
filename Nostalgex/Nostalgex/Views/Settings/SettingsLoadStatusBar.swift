@@ -12,7 +12,8 @@ struct SettingsLoadStatusBar: View {
             phase: appState.libraryLoadPhase,
             titlesRead: appState.scanItemsFound,
             scanDetail: appState.guideLoadDetail,
-            readyTitles: appState.guideReadyTitles)
+            readyTitles: appState.guideReadyTitles,
+            readyMissing: appState.guideReadyMissing)
         Group {
             if let status {
                 HStack(spacing: 28) {

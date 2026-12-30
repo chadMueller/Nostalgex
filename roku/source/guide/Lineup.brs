@@ -229,6 +229,10 @@ sub NxClearManifests()
     g = GetGlobalAA()
     g.nxManifests = {}
     g.nxLineup = invalid
+    ' What the film rotation kept for the run (FilmRotation.brs): the sequel marks of titles and the hash fold of keys. A
+    ' library load starts them over, so a rescan or a sign-out does not leave the old library's behind.
+    g.nxMarkMemo = invalid
+    g.nxKeyFolds = invalid
 end sub
 
 ' What depends only on a pool: its playable items, their lookup and its

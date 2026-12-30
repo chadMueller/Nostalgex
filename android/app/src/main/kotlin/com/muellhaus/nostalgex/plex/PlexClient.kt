@@ -11,14 +11,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.os.SystemClock
 import android.util.Log
+import com.muellhaus.nostalgex.engine.PlainAddress
 import com.muellhaus.nostalgex.engine.ServerResolve
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -35,7 +38,23 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 @Serializable
-data class PlexServer(val name: String, val machineIdentifier: String, val url: String, val token: String, val owned: Boolean = true)
+data class PlexServer(
+    val name: String,
+    val machineIdentifier: String,
+    val url: String,
+    val token: String,
+    val owned: Boolean = true,
+    /** The saved address is plex.tv's relay (the last resort), found when no direct address answered: a launch asks again for a direct one (#399). */
+    val relay: Boolean = false,
+    /**
+     * The address in use is the plain home address (http, a private IPv4), the last try before the relay (#399). Never written to disk
+     * ([Transient]): a server that is on its plain address is saved at another one ([SavedServers.storable]) and the plain address is found
+     * again, with every rule, at each launch and after each change of network.
+     */
+    @Transient val plain: Boolean = false,
+    /** Where a server that is on its plain address is saved when it has no earlier saved address: a secure or relay address plex.tv lists for it. Never written to disk. */
+    @Transient val fallbackUrl: String? = null,
+)
 
 /** A plex.tv/link code; `expiresIn` is how long plex.tv keeps it, in seconds, when it says (#284). */
 data class PlexPin(val id: Long, val code: String, val expiresIn: Long? = null)
@@ -58,7 +77,14 @@ class PlexClient(private val clientId: String, versionName: String) {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .addNetworkInterceptor(PlainRedirectGuard)
         .build()
+
+    /**
+     * The TV's own IPv4 addresses on the network it is using now, for the plain home address (it is tried only on a network the TV is on).
+     * Empty until the app says (and in the tests that do not care): no plain address is tried then.
+     */
+    var networkLinks: () -> List<PlainAddress.Link> = { emptyList() }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -80,6 +106,13 @@ class PlexClient(private val clientId: String, versionName: String) {
 
     /** The request a call would make, for the tests: its headers show what leaves the TV. */
     internal fun requestFor(url: String, token: String? = null): Request = request(url, token).build()
+
+    /**
+     * The "is this address alive, and whose is it" probe: GET /identity with the client's headers and NO token. /identity answers
+     * without one, and an address from plex.tv's list may be a different server's by now (or a stranger's on a shared network), which
+     * must not be handed the account's token just for being asked who it is.
+     */
+    internal fun identityRequest(baseUrl: String): Request = request("$baseUrl/identity").build()
 
     /**
      * A Plex answer as JSON. Its bytes are read and repaired first (PlexUtf8Repair, #196): Plex
@@ -133,19 +166,60 @@ class PlexClient(private val clientId: String, versionName: String) {
         (if (includeShared) resources else owned.ifEmpty { resources }).map { r ->
             async {
                 val token = (r["accessToken"] as? JsonPrimitive)?.content ?: accountToken
-                val url = findWorkingConnection(r, token) ?: return@async null
+                val conn = findWorkingConnection(r) ?: return@async null
                 PlexServer(
                     name = r["name"]?.jsonPrimitive?.content ?: "Plex",
                     machineIdentifier = (r["clientIdentifier"] as? JsonPrimitive)?.content ?: "",
-                    url = url,
+                    url = conn.uri,
                     token = token,
                     owned = (r["owned"] as? JsonPrimitive)?.booleanOrNull == true,
+                    relay = conn.relay,
+                    plain = PlainAddress.isPlainUrl(conn.uri),
+                    fallbackUrl = savedFallback(r),
                 )
             }
         }.awaitAll().filterNotNull()
     }
 
+    /**
+     * The address a server that is on its plain address is saved at when nothing earlier is saved for it: the first secure (https, not relay)
+     * address plex.tv lists for it, else the relay. Listed, not proved: it is only where the next launch starts looking.
+     */
+    internal fun savedFallback(resource: JsonObject): String? {
+        val listed = resource["connections"]?.let { it as? JsonArray }?.map { it.jsonObject } ?: return null
+        fun uri(c: JsonObject) = (c["uri"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        fun relay(c: JsonObject) = (c["relay"] as? JsonPrimitive)?.booleanOrNull == true
+        return listed.firstOrNull { !relay(it) && uri(it) != null }?.let(::uri) ?: listed.firstOrNull { relay(it) && uri(it) != null }?.let(::uri)
+    }
+
     private val probe = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+
+    /** The probe of a plain home address: a redirect is a failure, not something to follow, and a server that will not take http fails fast. */
+    internal val plainProbe = probe.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(3, TimeUnit.SECONDS).build()
+
+    /**
+     * Whether the server answers at the address it is saved with: its own /identity, 5 s at most, with no token. Throws what the
+     * connection threw, or a [PlexHttpException] for an answer that is not a success. An answer that is not this server's is
+     * [AnotherServerException], and that includes a 200 that is no Plex answer at all (a router's page, a captive portal, a body that
+     * cannot be read): only a readable machine id that is the saved one counts. (The sign-in probe accepts an unreadable answer; this one
+     * is the check that decides an address is dead, and a page that is not Plex is not a server that answers.)
+     */
+    suspend fun identity(server: PlexServer) {
+        // A server saved with no address (its only address was the plain one, never saved) has nothing to ask: it is looked up at plex.tv.
+        if (server.url.isBlank()) throw java.io.IOException("no saved address")
+        withContext(Dispatchers.IO) {
+            (if (server.plain) plainProbe else probe).newCall(identityRequest(server.url)).execute().use { res ->
+                if (!res.isSuccessful) throw PlexHttpException(res.code, "${server.url}/identity")
+                val body = runCatching { res.body.string() }.getOrNull()
+                if (!ServerResolve.identityIsThisServer(plexMachineId(body), server.machineIdentifier)) throw AnotherServerException(server.url)
+            }
+        }
+    }
+
+    /** The machineIdentifier of a Plex /identity answer, or null when the body is not one. */
+    internal fun plexMachineId(body: String?): String? = runCatching {
+        ((json.parseToJsonElement(body ?: return null).jsonObject["MediaContainer"] as? JsonObject)?.get("machineIdentifier") as? JsonPrimitive)?.content
+    }.getOrNull()
 
     /**
      * The address to use for one server: every address asked at once, and no more waiting once the
@@ -156,16 +230,39 @@ class PlexClient(private val clientId: String, versionName: String) {
      * cancelled when it settles. A probe is /identity with a 5 s timeout, as the web's, and an
      * address that answers as a different Plex server is turned down.
      */
-    private suspend fun findWorkingConnection(resource: JsonObject, token: String): String? {
-        val machineId = (resource["clientIdentifier"] as? JsonPrimitive)?.content
-        val conns = resource["connections"]?.jsonArray?.map { it.jsonObject }?.map { c ->
+    private suspend fun findWorkingConnection(resource: JsonObject): ServerResolve.Conn? {
+        val listed = resource["connections"]?.jsonArray?.map { it.jsonObject } ?: return null
+        val conns = listed.map { c ->
             ServerResolve.Conn(
                 (c["uri"] as? JsonPrimitive)?.content ?: "",
                 (c["local"] as? JsonPrimitive)?.booleanOrNull == true,
                 (c["relay"] as? JsonPrimitive)?.booleanOrNull == true,
             )
-        } ?: return null
-        val resolver = ServerResolve.Resolver(conns)
+        }
+        // The plain home address (PlainAddress): http, a private address on the TV's own network, only where the server takes plain
+        // connections. To the resolver it is a "remote plain" address, which sorts after every secure kind and before the relay.
+        val plain = PlainAddress.candidates(
+            listed.map { c ->
+                PlainAddress.Listed(
+                    (c["address"] as? JsonPrimitive)?.contentOrNull,
+                    (c["port"] as? JsonPrimitive)?.intOrNull,
+                    (c["local"] as? JsonPrimitive)?.booleanOrNull == true,
+                    (c["relay"] as? JsonPrimitive)?.booleanOrNull == true,
+                )
+            },
+            httpsRequired = (resource["httpsRequired"] as? JsonPrimitive)?.booleanOrNull == true,
+            links = networkLinks(),
+        ).filter { p -> conns.none { it.uri.equals(p, ignoreCase = true) } }
+        return resolveAddress(resource, conns, plain)
+    }
+
+    /**
+     * The resolution itself, with the plain home addresses already chosen ([PlainAddress.candidates]): the tests give it one on a local
+     * port, where the real rules would never find a private address.
+     */
+    internal suspend fun resolveAddress(resource: JsonObject, conns: List<ServerResolve.Conn>, plain: List<String>): ServerResolve.Conn? {
+        val machineId = (resource["clientIdentifier"] as? JsonPrimitive)?.content
+        val resolver = ServerResolve.Resolver(conns + plain.map { ServerResolve.Conn(it, local = false, relay = false) })
         resolver.result?.let { return null }
         val started = SystemClock.elapsedRealtime()
         fun elapsed() = SystemClock.elapsedRealtime() - started
@@ -179,7 +276,9 @@ class PlexClient(private val clientId: String, versionName: String) {
             val graceJob = launch { delay(resolver.graceMs); events.send { resolver.graceFired(elapsed()) } }
             val deadlineJob = launch { delay(resolver.deadlineMs); events.send { resolver.expired(elapsed()) } }
             for (c in resolver.candidates) {
-                val call = probe.newCall(request("${c.conn.uri}/identity", token).build())
+                // A plain address is the strict kind of probe: no redirect, and an answer that names this server (a machine id is read, and equal).
+                val isPlain = c.conn.uri in plain
+                val call = (if (isPlain) plainProbe else probe).newCall(identityRequest(c.conn.uri))
                 calls += call
                 call.enqueue(object : okhttp3.Callback {
                     override fun onFailure(call: okhttp3.Call, e: IOException) {
@@ -190,8 +289,10 @@ class PlexClient(private val clientId: String, versionName: String) {
                         val ok = response.use { res ->
                             res.isSuccessful && runCatching {
                                 val mc = json.parseToJsonElement(res.body.string()).jsonObject["MediaContainer"] as? JsonObject
-                                ServerResolve.identityMatches((mc?.get("machineIdentifier") as? JsonPrimitive)?.content, machineId)
-                            }.getOrDefault(true).also { if (!it) why[c.kind] = (why[c.kind]?.let { w -> "$w, " } ?: "") + "another server" }
+                                val answered = (mc?.get("machineIdentifier") as? JsonPrimitive)?.content
+                                if (isPlain) ServerResolve.identityIsThisServer(answered, machineId) && !machineId.isNullOrEmpty()
+                                else ServerResolve.identityMatches(answered, machineId)
+                            }.getOrDefault(!isPlain).also { if (!it) why[c.kind] = (why[c.kind]?.let { w -> "$w, " } ?: "") + "another server" }
                         }
                         if (!response.isSuccessful) why[c.kind] = (why[c.kind]?.let { "$it, " } ?: "") + "HTTP ${response.code}"
                         events.trySend { resolver.report(c, ok, elapsed()) }
@@ -203,9 +304,9 @@ class PlexClient(private val clientId: String, versionName: String) {
             graceJob.cancel()
             deadlineJob.cancel()
             calls.forEach { it.cancel() }
-            Log.i(TAG, "SERVER ADDRESS \"$name\": ${out.conn?.let { "${out.kind} ${it.uri.substringBefore("://")}" } ?: "none answered"} in ${elapsed()} ms of ${resolver.candidates.size} tried" +
+            Log.i(TAG, "SERVER ADDRESS \"$name\": ${out.conn?.let { if (it.uri in plain) "home network plain http" else "${out.kind} ${it.uri.substringBefore("://")}" } ?: "none answered"} in ${elapsed()} ms of ${resolver.candidates.size} tried" +
                 (if (why.isEmpty()) "" else "; failed: " + why.entries.joinToString("; ") { "${it.key} ${it.value}" }))
-            out.conn?.uri
+            out.conn
         }
     }
 
@@ -214,6 +315,9 @@ class PlexClient(private val clientId: String, versionName: String) {
 
     /** The server wants a sign-in from this device: Plex's "allowed without auth" list does not take this network. */
     class PlexUnauthorizedException(val code: Int) : IOException("HTTP $code: this Plex server wants a sign-in")
+
+    /** The saved address now answers as another Plex server (the address changed hands): for this server it is a dead address. */
+    class AnotherServerException(url: String) : IOException("$url answers as another Plex server")
 
     /** What answered at the address is not a Plex server. */
     class NotPlexException : IOException("That address answered, but not as a Plex server")
@@ -252,7 +356,7 @@ class PlexClient(private val clientId: String, versionName: String) {
      * the library's items carry it (`serverUrl`), so members resolve against this server only.
      */
     suspend fun collections(server: PlexServer, isSectionOn: ((String) -> Boolean)? = null): List<com.muellhaus.nostalgex.engine.ServerCollection> = withContext(Dispatchers.IO) {
-        com.muellhaus.nostalgex.engine.Collections.fetchPlexCollections(server.url, { path -> kotlinx.coroutines.runBlocking { get(server, path) } }, isSectionOn = isSectionOn)
+        com.muellhaus.nostalgex.engine.Collections.fetchPlexCollections(com.muellhaus.nostalgex.engine.ServerIds.key(com.muellhaus.nostalgex.engine.ServerIds.idOf(server.machineIdentifier), server.url), { path -> kotlinx.coroutines.runBlocking { get(server, path) } }, isSectionOn = isSectionOn)
     }
 
     /**

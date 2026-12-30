@@ -848,9 +848,11 @@ extension AppState {
         let fallbackSession = UUID().uuidString
         let fallbackStartsAtOffset = itemAPI is PlexAPIService && seekOffset > 0
         // Emby needs the session id on the URL or every segment is refused; see
-        // EmbyAPIService.buildTranscodeURL(for:sessionID:).
+        // EmbyAPIService.buildTranscodeURL(for:sessionID:). Jellyfin carries it too (servers
+        // copying its API refuse the master without one, GitHub #396).
         let transcodeURL: URL? = (itemAPI as? PlexAPIService)?.transcodeURL(for: item, sessionID: fallbackSession, offsetSeconds: seekOffset)
             ?? (itemAPI as? EmbyAPIService)?.buildTranscodeURL(for: item, sessionID: fallbackSession)
+            ?? (itemAPI as? JellyfinAPIService)?.buildTranscodeURL(for: item, sessionID: fallbackSession)
             ?? itemAPI?.buildTranscodeURL(for: item)
 
         if !isDemoMode && directURL == nil && transcodeURL == nil {

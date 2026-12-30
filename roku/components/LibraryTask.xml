@@ -21,6 +21,8 @@
          titles the finished guide holds. -->
     <field id="loadInfo" type="assocarray" alwaysNotify="true" />
     <field id="titleCount" type="integer" value="0" />
+    <!-- What the last read left out, { shows, libraries, servers }: the header says it after GUIDE READY (I-162). -->
+    <field id="missing" type="assocarray" />
     <!-- True when the load was cut short (STOP WAITING, a stall, a full memory)
          or could not read a server: it says nothing at its end (no GUIDE READY). -->
     <field id="incomplete" type="boolean" value="false" />
@@ -96,6 +98,8 @@
   <script type="text/brightscript" uri="pkg:/source/filter/ChannelFilter.brs" />
   <script type="text/brightscript" uri="pkg:/source/util/Countries.brs" />
   <script type="text/brightscript" uri="pkg:/source/schedule/DailyManifest.brs" />
+  <script type="text/brightscript" uri="pkg:/source/schedule/FilmRotation.brs" />
+  <script type="text/brightscript" uri="pkg:/source/schedule/ScanGaps.brs" />
   <script type="text/brightscript" uri="pkg:/source/guide/EpisodeOrder.brs" />
   <script type="text/brightscript" uri="pkg:/source/schedule/LocalTime.brs" />
   <script type="text/brightscript" uri="pkg:/source/guide/Lineup.brs" />

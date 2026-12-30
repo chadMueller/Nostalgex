@@ -3,9 +3,11 @@ package com.muellhaus.nostalgex.plex
 import com.muellhaus.nostalgex.engine.DailyManifest
 import com.muellhaus.nostalgex.engine.DailyRefresh
 import com.muellhaus.nostalgex.engine.LibraryPicker
+import com.muellhaus.nostalgex.engine.ServerIds
 import com.muellhaus.nostalgex.engine.SectionTally
 import com.muellhaus.nostalgex.engine.LibrarySection
 import com.muellhaus.nostalgex.engine.MediaItem
+import com.muellhaus.nostalgex.engine.ScanGaps
 import com.muellhaus.nostalgex.engine.ScanProgress
 import com.muellhaus.nostalgex.engine.MusicTitle
 import com.muellhaus.nostalgex.plex.PlexClient.Companion.long
@@ -13,6 +15,7 @@ import com.muellhaus.nostalgex.plex.PlexClient.Companion.str
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,7 +32,7 @@ import android.util.Log
  * Every answer comes through PlexClient.getJson, which repairs bytes that aren't UTF-8
  * (PlexUtf8Repair, #196). Music videos are split into artist and title by MusicTitle.
  */
-class PlexLibrary(private val client: PlexClient) {
+class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long = RETRY_PAUSE_MS) {
     /** Movies and episodes dropped for having no runtime, across this instance's scans (skippedNoRuntimeCount). */
     val skippedNoRuntime = java.util.concurrent.atomic.AtomicInteger()
 
@@ -38,8 +41,11 @@ class PlexLibrary(private val client: PlexClient) {
     }
 
     /** Every library the server lists, whatever its type. */
-    private suspend fun allDirectories(server: PlexServer) =
-        client.get(server, "/library/sections")["MediaContainer"]?.jsonObject?.array("Directory") ?: emptyList()
+    private suspend fun allDirectories(server: PlexServer): List<JsonObject> {
+        // An answer with no MediaContainer is a failed read, not a server with no libraries (which has a container and no Directory).
+        val container = client.get(server, "/library/sections")["MediaContainer"]?.jsonObject ?: throw IllegalStateException("no MediaContainer in the library list")
+        return container.array("Directory")
+    }
 
     /**
      * The libraries Nostalgex lists and reads: movie and show only (N-016 rule 1). A Music or Photo library is never listed and never asked for
@@ -68,10 +74,13 @@ class PlexLibrary(private val client: PlexClient) {
         onSection: (List<MediaItem>) -> Unit = {},
         /** Sections kept from a scan that didn't finish, and each one read in full (#288). */
         keep: com.muellhaus.nostalgex.engine.SectionKeep = com.muellhaus.nostalgex.engine.SectionKeep.NONE,
+        /** What could not be read: a show whose episodes failed twice, a library that failed or came back short (I-151). Named by the server's key. */
+        gaps: ScanGaps = ScanGaps(),
     ): List<MediaItem> {
         val sections = directories(server).filter { (it.str("key") ?: "") !in excluded }
         val out = ArrayList<MediaItem>()
         val tally = SectionTally()
+        val serverKey = ServerIds.key(ServerIds.idOf(server.machineIdentifier), server.url)
         for ((index, section) in sections.withIndex()) {
             val sectionStart = out.size
             val title = section.str("title") ?: ""
@@ -87,30 +96,68 @@ class PlexLibrary(private val client: PlexClient) {
                 continue
             }
             try {
-                val items = fetchSectionPaged(server, section.str("key")!!) { loaded, total ->
+                val onPage = { loaded: Int, total: Int? ->
                     progress.update(ScanProgress(index, sections.size, title, type, baseCount + out.size + if (type == "show") 0 else loaded,
                         sectionTotal = total.takeIf { type != "show" }, sectionDone = loaded.takeIf { type != "show" }))
                 }
                 val isMusicVideoSection = MUSIC_VIDEO_SECTION.containsMatchIn(title.trim())
+                // This library's own gaps: when it has any it is not "read in full", so it is not kept for a resumed scan (Apple TV's incompleteReads).
+                var whole = true
+                // The server said there were more and sent none (a short library): the part that came is read. With items it is a gap
+                // only if it differs from the last short read of the library (a server that always counts higher than it returns is the
+                // same short every time, and that is the whole library), and never a missing one; with none it is a failed library.
+                val source = if (isMusicVideoSection) "musicVideo" else if (type == "show") "tv" else if (type == "movie") "movie" else type
+                var shortLoaded = -1
+                var shortTotal = 0
+                val onShort = { loaded: Int, total: Int -> shortLoaded = loaded; shortTotal = total }
                 if (type == "show") {
+                    // The shows keep only what their episodes take from them (slimShow): a section of them is held whole while their episodes are read.
+                    val items = fetchSectionPaged(server, section.str("key")!!, onPage, onShort) { slimShow(it) }
                     var shows = 0
+                    // A show whose episodes failed, and where in `out` they go: the library's order is kept when they come on the second try.
+                    val failed = ArrayList<FailedShow>()
                     for (batch in items.chunked(5)) {
                         val results = coroutineScope { batch.map { show -> async { showEpisodes(server, show, isMusicVideoSection) } }.awaitAll() }
-                        results.forEach { out.addAll(it) }
+                        for ((i, episodes) in results.withIndex()) {
+                            if (episodes == null) failed += FailedShow(batch[i], out.size) else out.addAll(episodes)
+                        }
                         shows += batch.size
                         progress.update(ScanProgress(index, sections.size, title, type, baseCount + out.size, shows, items.size))
                     }
+                    if (failed.isNotEmpty()) {
+                        val still = retryFailedShows(server, failed, isMusicVideoSection, out) {
+                            progress.update(ScanProgress(index, sections.size, title, type, baseCount + out.size, shows, items.size))
+                        }
+                        Log.w(TAG, "SHOWS ${failed.size} of ${items.size} in $title failed the first time; ${failed.size - still.size} read on the second, ${still.size} missing")
+                        still.forEach { gaps.show(serverKey, it.show.str("ratingKey") ?: "", it.show.str("title") ?: "") }
+                        if (still.isNotEmpty()) whole = false
+                    }
                 } else {
-                    items.mapNotNullTo(out) { movieItem(server, it, type, isMusicVideoSection) }
+                    // Each page becomes programmes as it arrives: the section's raw answers are never all held at once (the vitals OutOfMemoryErrors of release 18).
+                    out.addAll(fetchSectionPaged(server, section.str("key")!!, onPage, onShort) { movieItem(server, it, type, isMusicVideoSection) })
+                }
+                if (shortLoaded >= 0) {
+                    if (shortLoaded == 0) {
+                        whole = false
+                        gaps.section(serverKey, key, title, source)
+                        Log.w(TAG, "SECTION $title came back with none of the $shortTotal the server gave")
+                    } else if (gaps.isNewShort('L', serverKey, key, shortLoaded, shortTotal)) {
+                        whole = false
+                        gaps.section(serverKey, key, title, source, partial = true)
+                        Log.w(TAG, "SECTION $title came back short: $shortLoaded of the $shortTotal the server gave")
+                    } else {
+                        Log.i(TAG, "SECTION $title came back short as it did the last time ($shortLoaded of $shortTotal): read as whole")
+                    }
                 }
                 onSection(out.subList(sectionStart, out.size).toList())
                 tally.read()
-                keep.done(key, stamp, out.subList(sectionStart, out.size).toList())
+                if (whole) keep.done(key, stamp, out.subList(sectionStart, out.size).toList())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to fetch section $title", e)
                 tally.failed(e)
+                gaps.section(serverKey, key, title, if (MUSIC_VIDEO_SECTION.containsMatchIn(title.trim())) "musicVideo" else if (type == "show") "tv" else if (type == "movie") "movie" else type)
             }
         }
         // Every section failing is a failed scan, not an empty library (#198).
@@ -118,32 +165,86 @@ class PlexLibrary(private val client: PlexClient) {
         return out
     }
 
-    private suspend fun fetchSectionPaged(server: PlexServer, key: String, onPage: (Int, Int?) -> Unit): List<JsonObject> {
-        val all = ArrayList<JsonObject>()
+    /**
+     * A section read page by page; `keep` turns each raw item into what the scan holds of it, or drops it (null). The raw items of a page
+     * are garbage once it is converted: the whole section's answers (a movie's tree is about 12 KB, against about 3 KB of programme) were
+     * held together before, and a library of tens of thousands ran a TV out of heap (release 18's OutOfMemoryErrors in getJson, seTag).
+     */
+    private suspend fun <T : Any> fetchSectionPaged(server: PlexServer, key: String, onPage: (Int, Int?) -> Unit, onShort: (loaded: Int, total: Int) -> Unit, keep: (JsonObject) -> T?): List<T> {
+        val all = ArrayList<T>()
+        var loaded = 0
         var start = 0
         while (true) {
             // includeGuids=1 puts tmdb:// ids on each item, for the membership manifest.
+            // No MediaContainer is a failed read, not an empty library (which has a container with no Metadata).
             val container = client.get(server, "/library/sections/$key/all?includeGuids=1&X-Plex-Container-Start=$start&X-Plex-Container-Size=$PAGE_SIZE")["MediaContainer"]?.jsonObject
-                ?: JsonObject(emptyMap())
+                ?: throw IllegalStateException("no MediaContainer in the answer for section $key")
+            // Empty only when the server says so: a size of 0, or a total (the Apple TV's rule). An answer with no Metadata and neither is not a
+            // library with nothing in it, it is an answer that is not one (a proxy's page, a half answer): a failed read, which keeps the saved guide.
+            if (container["Metadata"] == null && container.long("size") == null && container.long("totalSize") == null)
+                throw IllegalStateException("the answer for section $key has no Metadata and neither size nor totalSize")
             val page = container.array("Metadata")
-            all.addAll(page)
+            page.mapNotNullTo(all, keep)
+            loaded += page.size
             val total = container.long("totalSize")?.toInt()
-            onPage(all.size, total)
-            if (page.isEmpty()) break
-            if (total != null && all.size >= total) break
+            onPage(loaded, total)
+            if (page.isEmpty()) {
+                // The server gave a total and sent none before it: a short section (the Apple TV's incompleteReads).
+                if (total != null && loaded < total) onShort(loaded, total)
+                break
+            }
+            if (total != null && loaded >= total) break
             if (total == null && page.size < PAGE_SIZE) break
             start += PAGE_SIZE
         }
         return all
     }
 
-    private suspend fun showEpisodes(server: PlexServer, show: JsonObject, isMusicVideoSection: Boolean): List<MediaItem> {
+    /** A show's own answer less what showEpisodes never reads (cast, crew, media): the same keys it reads, the same values. */
+    internal fun slimShow(show: JsonObject): JsonObject = JsonObject(show.filterKeys { it in SHOW_KEYS })
+
+    /** A show whose episodes could not be read, and where in the scan's list they belong. */
+    private class FailedShow(val show: JsonObject, val at: Int)
+
+    /**
+     * The shows that failed the first time, asked for once more at the end of their library (#393), two at a time: a thin connection that
+     * timed out a fan-out of five often answers a pair. A pause first, and the pass stops after [RETRY_GIVE_UP] failures in a row (the
+     * server is still not answering, and each one costs a timeout). Each show's episodes go back where its place in the library was,
+     * since the schedule's running order is the library's. Returns the shows still missing.
+     */
+    private suspend fun retryFailedShows(server: PlexServer, failed: List<FailedShow>, isMusicVideoSection: Boolean, out: ArrayList<MediaItem>, tried: () -> Unit): List<FailedShow> {
+        if (retryPauseMs > 0) delay(retryPauseMs)
+        val found = arrayOfNulls<List<MediaItem>>(failed.size)
+        var inARow = 0
+        var next = 0
+        while (next < failed.size && inARow < RETRY_GIVE_UP) {
+            val upTo = minOf(next + RETRY_BATCH, failed.size)
+            val results = coroutineScope { (next until upTo).map { i -> async { showEpisodes(server, failed[i].show, isMusicVideoSection) } }.awaitAll() }
+            for ((offset, episodes) in results.withIndex()) {
+                if (episodes == null) inARow++ else { found[next + offset] = episodes; inARow = 0 }
+            }
+            next = upTo
+            tried()
+        }
+        // From the last place back, so the places before it have not moved.
+        for (i in failed.indices.reversed()) found[i]?.let { out.addAll(failed[i].at, it) }
+        return failed.filterIndexed { i, _ -> found[i] == null }
+    }
+
+    /** A show's episodes, or null when they could not be read (a failed show is not an empty one). */
+    private suspend fun showEpisodes(server: PlexServer, show: JsonObject, isMusicVideoSection: Boolean): List<MediaItem>? {
         val showGenres = show.array("Genre").mapNotNull { it.str("tag") }
         val showCountries = show.array("Country").mapNotNull { it.str("tag") }
         // Episodes take the show's TMDB id, as PlexMediaItem does on tvOS.
         val showTmdb = tmdbId(show, false)
         return try {
-            val episodes = client.get(server, "/library/metadata/${show.str("ratingKey")}/allLeaves")["MediaContainer"]?.jsonObject?.array("Metadata") ?: emptyList()
+            // No MediaContainer is a failed show, not one with no episodes.
+            val container = client.get(server, "/library/metadata/${show.str("ratingKey")}/allLeaves")["MediaContainer"]?.jsonObject
+                ?: throw IllegalStateException("no MediaContainer in the answer for the episodes of ${show.str("ratingKey")}")
+            // Empty only when the server says so (a size of 0, or a total): a container with neither is not an answer, so a failed read.
+            if (container["Metadata"] == null && container.long("size") == null && container.long("totalSize") == null)
+                throw IllegalStateException("the answer for the episodes of ${show.str("ratingKey")} has no Metadata and neither size nor totalSize")
+            val episodes = container.array("Metadata")
             episodes.mapNotNull { ep ->
                 val minutes = DailyManifest.minutesFromPlexMs(ep.long("duration"))
                 if (minutes <= 0) { skippedNoRuntime.incrementAndGet(); return@mapNotNull null }
@@ -181,6 +282,7 @@ class PlexLibrary(private val client: PlexClient) {
                     videoHeight = media?.long("height")?.toInt()?.takeIf { it > 0 },
                     serverUrl = server.url,
                     serverToken = server.token,
+                    serverID = ServerIds.idOf(server.machineIdentifier),
                     thumb = ep.str("thumb") ?: show.str("thumb"),
                     // The season's poster, then the series', then the episode's own frame (#312).
                     posterThumbs = listOfNotNull(ep.str("parentThumb"), ep.str("grandparentThumb") ?: show.str("thumb"), ep.str("thumb"))
@@ -192,7 +294,7 @@ class PlexLibrary(private val client: PlexClient) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch episodes for ${show.str("title")}", e)
-            emptyList()
+            null
         }
     }
 
@@ -238,6 +340,7 @@ class PlexLibrary(private val client: PlexClient) {
             bitrate = media?.long("bitrate")?.toInt()?.takeIf { it > 0 },
             serverUrl = server.url,
             serverToken = server.token,
+            serverID = ServerIds.idOf(server.machineIdentifier),
             thumb = item.str("thumb"),
             posterThumbs = listOfNotNull(item.str("thumb")).filter { it.isNotEmpty() },
         )
@@ -246,6 +349,13 @@ class PlexLibrary(private val client: PlexClient) {
     companion object {
         private const val TAG = "Nostalgex"
         private const val PAGE_SIZE = 300
+        /** The pause before the failed shows are asked for again, the retry's batch, and how many failures in a row end it. */
+        internal const val RETRY_PAUSE_MS = 2_000L
+        private const val RETRY_BATCH = 2
+        private const val RETRY_GIVE_UP = 4
+        /** Every key showEpisodes reads of a show (and tmdbId: guid and the Guid array). */
+        internal val SHOW_KEYS = setOf("ratingKey", "title", "summary", "year", "originallyAvailableAt", "contentRating", "rating", "userRating", "studio", "thumb",
+            "Genre", "Country", "Guid", "guid")
         private val MUSIC_VIDEO_SECTION = Regex("music.?video|^music$|^mvs?$", RegexOption.IGNORE_CASE)
         private val MUSIC = Regex("music", RegexOption.IGNORE_CASE)
         private val TMDB = Regex("tmdb://(\\d+)")

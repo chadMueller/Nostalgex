@@ -169,11 +169,14 @@ final class LibrarySelectionTests: XCTestCase {
         XCTAssertFalse(backend.fetchedSectionKeys.contains("2"))
     }
 
-    // MARK: - Settings toggle: clears the snapshot immediately, reloads without the section
+    // MARK: - Settings toggle: saves the guide without the section at once, reloads without it
 
-    func testSettingsToggleClearsSnapshotAndReloadsWithoutTheSection() async {
-        let keepItem = movie(ratingKey: "m1", title: "Kept Movie", serverID: server.machineIdentifier)
-        let droppedItem = movie(ratingKey: "m2", title: "Dropped Show", serverID: server.machineIdentifier)
+    func testSettingsToggleSavesTheGuideWithoutTheSectionAndReloadsWithoutIt() async {
+        // Every real scan stamps the library an item came from (`stampLibrary`); the saved guide is filtered by it.
+        var keepItem = movie(ratingKey: "m1", title: "Kept Movie", serverID: server.machineIdentifier)
+        keepItem.libraryKey = "1"
+        var droppedItem = movie(ratingKey: "m2", title: "Dropped Show", serverID: server.machineIdentifier)
+        droppedItem.libraryKey = "2"
         let backend = SectionAwareBackend(
             serverID: server.machineIdentifier,
             sections: [
@@ -197,10 +200,12 @@ final class LibrarySelectionTests: XCTestCase {
 
         state.toggleLibrarySection(sectionB)
 
-        // Synchronous: the snapshot clear runs before the reload Task is even spawned,
-        // so this must already be gone the instant the call returns, not eventually,
-        // once some background reload gets around to it.
-        XCTAssertNil(try? LibrarySnapshotStore.loadIfValid(identity: state.snapshotIdentitySeed), "toggling a section must clear the snapshot immediately")
+        // The switch saves the guide without the section before the reload Task is even spawned (#406), so a relaunch
+        // while the read is out opens on a guide, and never on the section that was switched off.
+        LibrarySnapshotStore.waitForPendingSaves()
+        let saved = try? LibrarySnapshotStore.loadIfValid(identity: state.snapshotIdentitySeed)
+        print("[Test] saved after the switch: \(saved?.allItems.map { "\($0.ratingKey)@\($0.libraryKey ?? "nil")" } ?? [])")
+        XCTAssertEqual(saved?.allItems.map(\.ratingKey), ["m1"], "the saved guide holds the kept section only")
         XCTAssertTrue(state.isLibrarySectionDeselected(sectionB))
 
         await waitUntil { !state.allItems.contains(where: { $0.ratingKey == "m2" }) }

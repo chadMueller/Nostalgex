@@ -1637,6 +1637,9 @@ sub saveLibraryChoices()
     if FormatJson(m.libOff) + FormatJson(m.libIncl) = m.libOffAtOpen then return
     NxSaveDeselectedSections(NxPlexRegistry(), m.libOff)
     NxSaveIncludedHiddenSections(NxPlexRegistry(), m.libIncl)
+    ' The guide does not match this choice until a read has finished with it (NxNoteLibraryChoiceChanged).
+    switchedAt& = CreateObject("roDateTime").AsSeconds()
+    NxNoteLibraryChoiceChanged(NxPlexRegistry(), switchedAt&)
     m.libOffAtOpen = FormatJson(m.libOff) + FormatJson(m.libIncl)
     m.libsChanged = false
     print "settings: libraries changed, "; NxSectionsOnCount(m.libs, m.libOff, m.libIncl); " of "; m.libs.Count(); " on, saved before the rescan"
@@ -1660,6 +1663,8 @@ sub leave()
     if m.libsChanged then
         NxSaveDeselectedSections(NxPlexRegistry(), m.libOff)
         NxSaveIncludedHiddenSections(NxPlexRegistry(), m.libIncl)
+        switchedAt& = CreateObject("roDateTime").AsSeconds()
+        NxNoteLibraryChoiceChanged(NxPlexRegistry(), switchedAt&)
         print "settings: libraries changed, "; NxSectionsOnCount(m.libs, m.libOff, m.libIncl); " of "; m.libs.Count(); " on, reading the library again"
         if not m.top.rescanning then m.top.rescan = true
     end if

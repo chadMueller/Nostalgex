@@ -46,6 +46,11 @@ sub Main(args = invalid as Dynamic)
         print "  schedule parity took "; timer.TotalMilliseconds(); " ms"
     end if
     timer.Mark()
+    if NxTestWants("film-rotation") then
+        failures = failures + NxRunFilmRotationTests("pkg:/tests/vectors/film-rotation-golden.json")
+        print "  film rotation took "; timer.TotalMilliseconds(); " ms"
+    end if
+    timer.Mark()
     if NxTestWants("episode-order") then
         failures = failures + NxRunEpisodeOrderTests("pkg:/tests/vectors/schedule.json")
         print "  episode order took "; timer.TotalMilliseconds(); " ms"
@@ -119,6 +124,7 @@ sub Main(args = invalid as Dynamic)
     if NxTestWants("hidden-libraries") then failures = failures + NxRunHiddenLibrariesTests("pkg:/tests/fixtures/mediabrowser-server.json")
     if NxTestWants("memory-budget") then failures = failures + NxRunMemoryBudgetTests()
     if NxTestWants("weather") then failures = failures + NxRunWeatherTests("pkg:/tests/vectors/weather-golden.json")
+    if NxTestWants("scan-gaps") then failures = failures + NxRunScanGapTests()
     if NxTestWants("library-picker") then failures = failures + NxRunLibraryPickerGoldenTests("pkg:/tests/vectors/library-picker-golden.json")
     if NxTestWants("report") then failures = failures + NxRunReportTests("pkg:/tests/vectors/watch.json", "pkg:/tests/vectors/watch-cleanup-golden.json")
     if NxTestWants("playback-info") then failures = failures + NxRunPlaybackInfoTests("pkg:/tests/vectors/playback-info.json")
