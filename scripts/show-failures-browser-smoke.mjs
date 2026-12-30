@@ -942,6 +942,17 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
       if (marked) {
         check(`${name}: daily check with the choice mark: the guide on screen and the saved guide are the new read, short of the failing library`, h.screen.all === whole - 5 && h.saved.all === whole - 5 && h.saved.incomplete === true && h.saved.film === 0, JSON.stringify(h));
         check(`${name}: daily check with the choice mark: and the mark is cleared`, (await mark()) === null, String(await mark()));
+        // The saved guide is incomplete now: the open tab's check tries the failing library again an hour on, not 6 hours on.
+        moviesDown = false; listings = 0;
+        await ctx.clock.setFixedTime(T0 + 7 * H + 30 * 60000);
+        await page.evaluate(() => refreshLibraryIfChanged());
+        await page.waitForTimeout(1500);
+        check(`${name}: daily check, saved guide incomplete: 30 minutes on, the open tab's check makes no read`, listings === 0, String(listings));
+        await ctx.clock.setFixedTime(T0 + 7 * H + 70 * 60000);
+        await page.evaluate(() => refreshLibraryIfChanged());
+        await page.waitForTimeout(3000);
+        const back = await held(page);
+        check(`${name}: daily check, saved guide incomplete: an hour on, the open tab's check reads again and the failing library is back, whole`, listings >= 1 && back.saved.film === 5 && back.saved.incomplete === false, `${listings}, ${JSON.stringify(back)}`);
       } else {
         check(`${name}: daily check without a mark: a library that fails keeps the whole guide, on screen and saved`, h.screen.all === whole && h.saved.all === whole && h.saved.incomplete === false, JSON.stringify(h));
       }

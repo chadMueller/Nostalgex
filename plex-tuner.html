@@ -7004,6 +7004,7 @@
   // with the guide staying up. On Plex it first asks each server for a fingerprint of its sections and skips the read while nothing
   // changed, up to a 24 hour cap. A tab or TV browser coming back to the foreground runs the same check. (scripts/nostalgex-library-refresh.js)
   let lastLibraryLoadAt = Date.now();
+  let savedGuideIncomplete = false;   // the saved guide left a show, library or server out (restored, or saved by a read): the check tries again an hour on, not 6 hours
   let libraryRefreshRunning = false;
   const LIBRARY_SIGNATURE_KEY = 'nostalgex_library_signature';
   async function plexLibrarySignature() {
@@ -7029,7 +7030,10 @@
     if (serverListUnknown()) return;   // the full list of servers is not known: no check, no read (nothing may replace the guide with a smaller set)
     const nowSec = Date.now() / 1000;
     const choiceOwed = libraryChoiceOwed();   // the guide does not match the library choice yet: the check reads now, without the 6 hours, the fingerprint or the hourly limit
-    if (!choiceOwed && !LR.isDue(nowSec, lastLibraryLoadAt / 1000, libraryCheckedAt(plexServerUrl) / 1000)) return;
+    // A saved guide that left something out is read again an hour after it was saved, as a page load does (loadLibraryCache), not 6 hours on:
+    // the hourly rule below still holds the check back while a read was tried in the last hour.
+    const retryIncomplete = savedGuideIncomplete && Date.now() - lastLibraryLoadAt >= globalThis.NostalgexScanGaps.GAP_RETRY_MS;
+    if (!choiceOwed && !retryIncomplete && !LR.isDue(nowSec, lastLibraryLoadAt / 1000, libraryCheckedAt(plexServerUrl) / 1000)) return;
     if (!choiceOwed && Date.now() - libraryReadTriedAt(plexServerUrl) < globalThis.NostalgexScanGaps.GAP_RETRY_MS) return;
     noteLibraryChecked();
     libraryRefreshRunning = true;
@@ -7038,7 +7042,7 @@
       if (!isMediaBrowserBackend(mediaBackend)) {
         current = await plexLibrarySignature();
         const stored = localStorage.getItem(LIBRARY_SIGNATURE_KEY);
-        if (!choiceOwed && LR.shouldSkipRefresh(nowSec - lastLibraryLoadAt / 1000, stored, current, LR.HARD_CAP_SECONDS)) return;
+        if (!choiceOwed && !retryIncomplete && LR.shouldSkipRefresh(nowSec - lastLibraryLoadAt / 1000, stored, current, LR.HARD_CAP_SECONDS)) return;
       }
       await fetchLibraryFromServer({ background: true, buildAllChannels: true, signature: current });
       renderActiveGuide();
@@ -8401,6 +8405,7 @@
   // a library of any size is cached whole, summaries included. Anything that ends a session
   // has to clear this: see signOut().
   function saveLibraryCache(items, { incomplete = false } = {}) {
+    savedGuideIncomplete = incomplete === true;
     // Enrichment has its own cache (IndexedDB, see nostalgex-enrichment.js); keep it
     // out of this one so it is not stored twice.
     items = items.map(it => (it && it.enrichment ? { ...it, enrichment: undefined } : it));
@@ -10500,6 +10505,7 @@
       if (cached && cached.items && cached.items.length > 0) {
         errorSource = 'cache-restore';
         lastLibraryLoadAt = cached.ts || Date.now();
+        savedGuideIncomplete = cached.incomplete === true;
         librarySkippedNoRuntime = cached.skippedNoRuntime || 0;
         LL.show();
         LL.refreshStepRail(false);
