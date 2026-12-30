@@ -108,7 +108,9 @@ function NxRunFilmRotationTests(goldenPath as String) as Integer
     NxCheck(r, "lower case O and U with horn", NxLowerCodePoint(416).ToStr() + " " + NxLowerCodePoint(431).ToStr(), "417 432")
     NxCheck(r, "lower case Cyrillic supplement", NxLowerCodePoint(1280).ToStr() + " " + NxLowerCodePoint(1326).ToStr(), "1281 1327")
     ' The two forms of a story key never meet: an all-ASCII story and the same digits as text.
-    NxCheck(r, "an ASCII story key and a non-ASCII one differ", (NxUnitsKey([117, 58, 49, 44]) <> NxUnitsKey([233])).ToStr(), "true")
+    ' A story whose text is literally "u:233," made the old form's key for the one letter U+00E9 ("u:233,"); the two stay apart.
+    NxCheck(r, "an ASCII story key and a non-ASCII one differ", (NxUnitsKey(NxTextUnits("u:233,")) <> NxUnitsKey([233])).ToStr(), "true")
+    NxCheck(r, "an ASCII story's key is its text", NxUnitsKey(NxTextUnits("u:233,")), "u:233,")
 
     ' The calendar date, whatever the zone: 1970-01-01 is 0, 2026-12-29 is 20816, a leap day counts.
     NxCheck(r, "day number 1970-01-01", NxDaysFromCivil(1970, 1, 1).ToStr(), "0")
