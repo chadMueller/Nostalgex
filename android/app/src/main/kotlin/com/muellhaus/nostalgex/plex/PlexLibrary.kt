@@ -239,8 +239,12 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
         val showTmdb = tmdbId(show, false)
         return try {
             // No MediaContainer is a failed show, not one with no episodes.
-            val episodes = (client.get(server, "/library/metadata/${show.str("ratingKey")}/allLeaves")["MediaContainer"]?.jsonObject
-                ?: throw IllegalStateException("no MediaContainer in the answer for the episodes of ${show.str("ratingKey")}")).array("Metadata")
+            val container = client.get(server, "/library/metadata/${show.str("ratingKey")}/allLeaves")["MediaContainer"]?.jsonObject
+                ?: throw IllegalStateException("no MediaContainer in the answer for the episodes of ${show.str("ratingKey")}")
+            // Empty only when the server says so (a size of 0, or a total): a container with neither is not an answer, so a failed read.
+            if (container["Metadata"] == null && container.long("size") == null && container.long("totalSize") == null)
+                throw IllegalStateException("the answer for the episodes of ${show.str("ratingKey")} has no Metadata and neither size nor totalSize")
+            val episodes = container.array("Metadata")
             episodes.mapNotNull { ep ->
                 val minutes = DailyManifest.minutesFromPlexMs(ep.long("duration"))
                 if (minutes <= 0) { skippedNoRuntime.incrementAndGet(); return@mapNotNull null }

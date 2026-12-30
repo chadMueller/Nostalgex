@@ -44,6 +44,8 @@ class PlexLibraryFailuresTest {
     @Volatile private var moviesSent = -1
     /** The film library's whole answer, when it is a container of some other shape (empty, size 0, a total of 0). */
     @Volatile private var moviesAnswer: String? = null
+    /** What show s1's episode list answers with, when it is a container of some other shape. */
+    @Volatile private var episodesAnswer: String? = null
 
     private fun show(i: Int) = """{"ratingKey":"s$i","type":"show","title":"Show $i","guid":"plex://show/$i","Guid":[{"id":"tmdb://${1000 + i}"}]}"""
     private fun episode(show: Int, n: Int) = """{"ratingKey":"s${show}e$n","type":"episode","title":"Episode $n","index":$n,"parentIndex":1,"duration":1500000,"addedAt":1700000000}"""
@@ -78,6 +80,7 @@ class PlexLibraryFailuresTest {
                     val hit = leafHits.merge(key, 1, Int::plus)!!
                     if (hit <= (failFirst[key] ?: 0)) { fail(); return@createContext }
                     val n = key.removePrefix("s").toInt()
+                    if (key == "s1" && episodesAnswer != null) episodesAnswer!! else
                     """{"MediaContainer":{"Metadata":[${episode(n, 1)},${episode(n, 2)}]}}"""
                 }
                 else -> """{"MediaContainer":{}}"""
@@ -282,6 +285,27 @@ class PlexLibraryFailuresTest {
         moviesAnswer = """{"MediaContainer":{"Metadata":[]}}"""
         val r = scan()
         assertTrue(r.gaps.sections().isEmpty())
+    }
+
+    @Test fun aShowsEpisodeAnswerWithNoMetadataAndNeitherSizeNorTotalIsAFailedShowNotOneWithNoEpisodes() {
+        episodesAnswer = """{"MediaContainer":{}}"""
+        val r = scan()
+        assertEquals(listOf("s1"), r.gaps.missedShows().map { it.showKey })
+        assertEquals("asked twice, as any failed show", 2, leafHits["s1"])
+        assertEquals(1, r.gaps.missingShows)
+        assertTrue(episodeKeys(r).none { it.startsWith("s1e") })
+        assertEquals("the TV library is not kept as read in full", listOf("1"), r.kept.done)
+    }
+
+    @Test fun aShowsEpisodeAnswerWithSizeZeroOrATotalOfZeroOrAnEmptyListIsAShowWithNoEpisodesAndNoGap() {
+        for (answer in listOf("""{"MediaContainer":{"size":0}}""", """{"MediaContainer":{"totalSize":0}}""", """{"MediaContainer":{"Metadata":[]}}""")) {
+            leafHits.clear()
+            episodesAnswer = answer
+            val r = scan()
+            assertTrue("$answer: no gap", r.gaps.missedShows().isEmpty())
+            assertEquals("$answer: asked once", 1, leafHits["s1"])
+            assertTrue(episodeKeys(r).none { it.startsWith("s1e") })
+        }
     }
 
     @Test fun everyLibraryFailingIsStillAFailedScanAndNamesBothGaps() {
