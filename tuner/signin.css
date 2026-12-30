@@ -13,22 +13,22 @@
    ========================================================================== */
 
 .signin {
-  --sg-cyan: #00d4ff;
-  --sg-on-cyan: #000f17;
-  --sg-error: #ff2244;
-  --sg-warn: #ffb020;
-  --sg-wait: #00c4ff;
+  --sg-cyan: var(--nx-signin-sg-cyan);
+  --sg-on-cyan: var(--nx-signin-sg-on-cyan);
+  --sg-error: var(--nx-signin-sg-error);
+  --sg-warn: var(--nx-signin-sg-warn);
+  --sg-wait: var(--nx-signin-sg-wait);
   --sg-ease: 0.14s ease-out;
   --sg-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   width: 100%;
   padding: 36px 32px;
   border-radius: 14px;
-  background: #000;
-  color: #fff;
+  background: var(--nx-screen-background);
+  color: var(--nx-qr-light);
   font-family: var(--sg-mono);
   text-align: center;
-  box-shadow: 0 0 0 1px rgba(0, 212, 255, 0.28), 0 24px 60px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px var(--nx-signin-00d4ff-28), 0 24px 60px var(--nx-signin-000000-35);
 }
 
 .signin [hidden] { display: none !important; }
@@ -59,13 +59,13 @@
   letter-spacing: 0.06em;
   color: var(--sg-cyan);
 }
-.signin-text { font-size: max(15px, var(--nx-fs)); line-height: 1.55; color: rgba(255, 255, 255, 0.7); }
-.signin-small { font-size: max(14px, var(--nx-fs)); letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.85); }
+.signin-text { font-size: max(15px, var(--nx-fs)); line-height: 1.55; color: var(--nx-text-70); }
+.signin-small { font-size: max(14px, var(--nx-fs)); letter-spacing: 0.1em; color: var(--nx-text-85); }
 .signin-small a { color: var(--sg-cyan); text-underline-offset: 4px; }
 .signin-dim, .signin-or {
   font-size: max(13px, var(--nx-fs));
   letter-spacing: 0.12em;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--nx-text-55);
 }
 .signin-or { margin-top: 6px; }
 .signin-meta { letter-spacing: 0.04em; overflow-wrap: anywhere; }
@@ -79,7 +79,7 @@
 .signin-code {
   font: 500 clamp(46px, 9vw, 68px)/1.1 var(--sg-mono);
   letter-spacing: 0.18em;
-  color: #fff;
+  color: var(--nx-qr-light);
   padding-left: 0.18em; /* balance the trailing letter-spacing */
 }
 .signin-code--digits { letter-spacing: 0.24em; padding-left: 0.24em; }
@@ -93,7 +93,7 @@
   color: var(--sg-error);
 }
 .signin-warn { font-size: max(14px, var(--nx-fs)); line-height: 1.5; color: var(--sg-warn); }
-.signin-hint { margin: -6px 0 0 4px; font-size: max(13px, var(--nx-fs)); text-align: left; color: rgba(255, 255, 255, 0.55); }
+.signin-hint { margin: -6px 0 0 4px; font-size: max(13px, var(--nx-fs)); text-align: left; color: var(--nx-text-55); }
 
 /* ---- Can't reach your server: numbered steps, as on the Apple TV ---- */
 .signin-steps {
@@ -112,7 +112,7 @@
   gap: 14px;
   font-size: max(15px, var(--nx-fs));
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--nx-signin-ffffff-80);
 }
 .signin-steps li::before {
   content: counter(step);
@@ -121,7 +121,7 @@
   font-weight: 500;
   color: var(--sg-cyan);
 }
-.signin-footer { font-size: max(14px, var(--nx-fs)); line-height: 1.5; color: rgba(255, 255, 255, 0.55); }
+.signin-footer { font-size: max(14px, var(--nx-fs)); line-height: 1.5; color: var(--nx-text-55); }
 
 /* Waiting lines: ".", "..", "..." every half second. */
 .signin-dots::after {
@@ -160,14 +160,14 @@
 .signin-btn--primary {
   min-height: 64px;
   font-size: 20px;
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: inset 0 0 0 2.5px rgba(0, 212, 255, 0.75);
+  background: var(--nx-wash-03);
+  box-shadow: inset 0 0 0 2.5px var(--nx-signin-00d4ff-75);
   color: var(--sg-cyan);
 }
 .signin-btn--secondary {
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.28);
-  color: rgba(255, 255, 255, 0.7);
+  background: var(--nx-wash-03);
+  box-shadow: inset 0 0 0 1.5px var(--nx-line-28);
+  color: var(--nx-text-70);
 }
 .signin-btn--quiet {
   width: auto;
@@ -177,36 +177,36 @@
   border-radius: 999px;
   background: none;
   font-size: max(15px, var(--nx-fs));
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--nx-text-55);
 }
 
 /* Focused: the solid cyan slab. */
 .signin-btn:not(:disabled):focus-visible {
   background: var(--sg-cyan);
   color: var(--sg-on-cyan);
-  box-shadow: 0 0 28px rgba(0, 212, 255, 0.6);
+  box-shadow: 0 0 28px var(--nx-signin-00d4ff-60);
   transform: scale(1.04);
 }
 .signin-btn--quiet:not(:disabled):focus-visible { transform: scale(1.07); }
 /* On the two code screens the code stays the brightest thing: an outline glow instead. */
 .signin-btn--code:not(:disabled):focus-visible {
-  background: rgba(255, 255, 255, 0.07);
-  color: #fff;
-  box-shadow: inset 0 0 0 3px var(--sg-cyan), 0 0 18px rgba(0, 212, 255, 0.45);
+  background: var(--nx-line-07);
+  color: var(--nx-qr-light);
+  box-shadow: inset 0 0 0 3px var(--sg-cyan), 0 0 18px var(--nx-signin-00d4ff-45);
   transform: scale(1.03);
 }
 @media (hover: hover) {
   .signin-btn:not(:disabled):hover {
     background: var(--sg-cyan);
     color: var(--sg-on-cyan);
-    box-shadow: 0 0 28px rgba(0, 212, 255, 0.6);
+    box-shadow: 0 0 28px var(--nx-signin-00d4ff-60);
     transform: scale(1.04);
   }
   .signin-btn--quiet:not(:disabled):hover { transform: scale(1.07); }
   .signin-btn--code:not(:disabled):hover {
-    background: rgba(255, 255, 255, 0.07);
-    color: #fff;
-    box-shadow: inset 0 0 0 3px var(--sg-cyan), 0 0 18px rgba(0, 212, 255, 0.45);
+    background: var(--nx-line-07);
+    color: var(--nx-qr-light);
+    box-shadow: inset 0 0 0 3px var(--sg-cyan), 0 0 18px var(--nx-signin-00d4ff-45);
     transform: scale(1.03);
   }
 }
@@ -223,9 +223,9 @@
   appearance: none;
   border: 0;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18);
-  color: #fff;
+  background: var(--nx-wash-03);
+  box-shadow: inset 0 0 0 1.5px var(--nx-line-18);
+  color: var(--nx-qr-light);
   font: 500 max(16px, var(--nx-fs))/1.25 var(--sg-mono);
   cursor: pointer;
   outline: none;
@@ -240,14 +240,14 @@
   padding: 14px 18px;
   text-align: left;
 }
-.signin-row-address { font-size: max(13px, var(--nx-fs)); font-weight: 400; color: rgba(255, 255, 255, 0.55); overflow-wrap: anywhere; }
+.signin-row-address { font-size: max(13px, var(--nx-fs)); font-weight: 400; color: var(--nx-text-55); overflow-wrap: anywhere; }
 .signin-tile { min-height: 72px; padding: 12px 8px; overflow-wrap: anywhere; }
-.signin-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px rgba(0, 212, 255, 0.75); color: var(--sg-cyan); }
+.signin-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--nx-signin-00d4ff-75); color: var(--sg-cyan); }
 .signin-row:focus-visible,
 .signin-tile:focus-visible {
   background: var(--sg-cyan);
   color: var(--sg-on-cyan);
-  box-shadow: 0 0 24px rgba(0, 212, 255, 0.55);
+  box-shadow: 0 0 24px var(--nx-signin-00d4ff-55);
   transform: scale(1.04);
 }
 .signin-row:focus-visible .signin-row-address { color: var(--sg-on-cyan); }
@@ -256,7 +256,7 @@
   .signin-tile:hover {
     background: var(--sg-cyan);
     color: var(--sg-on-cyan);
-    box-shadow: 0 0 24px rgba(0, 212, 255, 0.55);
+    box-shadow: 0 0 24px var(--nx-signin-00d4ff-55);
     transform: scale(1.04);
   }
   .signin-row:hover .signin-row-address { color: var(--sg-on-cyan); }
@@ -273,7 +273,7 @@
   font-size: max(13px, var(--nx-fs));
   font-weight: 500;
   letter-spacing: 0.12em;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--nx-text-55);
   transition: color var(--sg-ease);
 }
 .signin-field:focus-within .signin-caption { color: var(--sg-cyan); }
@@ -284,30 +284,30 @@
   padding: 0 18px;
   border: 0;
   border-radius: 14px;
-  background: #0f0f0f;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.85);
-  caret-color: rgba(255, 255, 255, 0.9);
+  background: var(--nx-signin-0f0f0f);
+  box-shadow: inset 0 0 0 1.5px var(--nx-line-18);
+  color: var(--nx-text-85);
+  caret-color: var(--nx-signin-ffffff-90);
   font: 400 20px var(--sg-mono);
   outline: none;
   transition: transform var(--sg-ease), background-color var(--sg-ease), box-shadow var(--sg-ease), color var(--sg-ease);
 }
-.signin-input::placeholder { color: rgba(255, 255, 255, 0.55); opacity: 1; }
+.signin-input::placeholder { color: var(--nx-text-55); opacity: 1; }
 .signin-input:focus {
-  background: #081a21;
-  box-shadow: 0 0 0 4px var(--sg-cyan), 0 0 26px rgba(0, 212, 255, 0.55);
-  color: #fff;
+  background: var(--nx-signin-081a21);
+  box-shadow: 0 0 0 4px var(--sg-cyan), 0 0 26px var(--nx-signin-00d4ff-55);
+  color: var(--nx-qr-light);
   transform: scale(1.02);
 }
-.signin-input:focus::placeholder { color: rgba(255, 255, 255, 0.55); }
+.signin-input:focus::placeholder { color: var(--nx-text-55); }
 .signin-input[type="password"]:not(:placeholder-shown) { letter-spacing: 0.25em; }
 @media (hover: hover) {
-  .signin-input:not(:focus):hover { box-shadow: inset 0 0 0 1.5px rgba(0, 212, 255, 0.6); }
+  .signin-input:not(:focus):hover { box-shadow: inset 0 0 0 1.5px var(--nx-signin-00d4ff-60); }
 }
 
 /* ---- Plex QR ---- */
 .signin-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.signin-qr-code { padding: 10px; border-radius: 10px; background: #fff; line-height: 0; }
+.signin-qr-code { padding: 10px; border-radius: 10px; background: var(--nx-qr-light); line-height: 0; }
 .signin-qr-code img,
 .signin-qr-code canvas { display: block; }
 
