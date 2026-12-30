@@ -90,9 +90,13 @@ extension AppState {
     #endif
 
     /// The header's line between the wordmark and SETTINGS, if any.
-    var headerLoadNotice: (text: String, isReady: Bool)? {
-        if isBackgroundRefreshing { return (LoadNotice.updatingLine(read: scanItemsFound), false) }
-        if let n = guideReadyTitles { return (LoadNotice.incompleteLine(n, missing: guideReadyMissing), true) }
+    /// `short`: the same line without the title count, shown where `text` does not fit (nil when it has none).
+    var headerLoadNotice: (text: String, isReady: Bool, short: String?)? {
+        if isBackgroundRefreshing { return (LoadNotice.updatingLine(read: scanItemsFound), false, nil) }
+        if let n = guideReadyTitles {
+            return (LoadNotice.incompleteLine(n, missing: guideReadyMissing), true,
+                    LoadNotice.incompleteLineWithoutTitles(missing: guideReadyMissing))
+        }
         return nil
     }
 

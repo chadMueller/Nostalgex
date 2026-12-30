@@ -1,8 +1,9 @@
 import XCTest
 
 /// The longest GUIDE READY line (I-162) in the guide's header, on the simulator: "GUIDE READY: 12,345 TITLES, 12 SHOWS,
-/// 2 LIBRARIES AND 1 SERVER MISSING" (`-uiTestGuideLoadFixture missing`). The line must end with MISSING on screen; the
-/// screenshot is kept as an attachment for the eye check.
+/// 2 LIBRARIES AND 1 SERVER MISSING" (`-uiTestGuideLoadFixture missing`) does not fit beside SETTINGS, so the header shows
+/// it without the title count and MISSING is on screen. The label is the full string even when cut, so the screenshot is
+/// kept as an attachment for the eye check.
 final class GuideMissingLineWalkTests: XCTestCase {
     private func press(_ b: XCUIRemote.Button, _ settle: TimeInterval = 0.8) {
         XCUIRemote.shared.press(b)
@@ -20,7 +21,8 @@ final class GuideMissingLineWalkTests: XCTestCase {
         press(.select, 4)
         let notice = app.staticTexts["guideHeaderNotice"]
         XCTAssertTrue(notice.waitForExistence(timeout: 30), "the header line never appeared")
-        XCTAssertEqual(notice.label, "GUIDE READY: 12,345 TITLES, 12 SHOWS, 2 LIBRARIES AND 1 SERVER MISSING")
+        // Too long for the room beside SETTINGS (2026-12-29 screenshot: cut at "AND 1..."), so the title count goes.
+        XCTAssertEqual(notice.label, "GUIDE READY: 12 SHOWS, 2 LIBRARIES AND 1 SERVER MISSING")
         let settings = app.buttons["tunerSettingsButton"]
         if settings.exists {
             XCTAssertLessThan(notice.frame.maxX, settings.frame.minX, "the line runs into SETTINGS")

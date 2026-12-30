@@ -332,6 +332,10 @@ final class ScanGapTests: XCTestCase {
         XCTAssertEqual(LoadNotice.incompleteLine(4210, missing: ScanMissing(shows: 12, libraries: 1)),
                        "GUIDE READY: 4,210 TITLES, 12 SHOWS AND 1 LIBRARY MISSING")
         XCTAssertEqual(LoadNotice.incompleteLine(36, missing: ScanMissing(servers: 1)), "GUIDE READY: 36 TITLES, 1 SERVER MISSING")
+        XCTAssertEqual(LoadNotice.incompleteLineWithoutTitles(missing: ScanMissing(shows: 12, libraries: 2, servers: 1)),
+                       "GUIDE READY: 12 SHOWS, 2 LIBRARIES AND 1 SERVER MISSING")
+        XCTAssertEqual(LoadNotice.incompleteLineWithoutTitles(missing: ScanMissing(servers: 1)), "GUIDE READY: 1 SERVER MISSING")
+        XCTAssertNil(LoadNotice.incompleteLineWithoutTitles(missing: .none))
         XCTAssertEqual(LoadNotice.incompleteLine(36, missing: ScanMissing(shows: 2, libraries: 1, servers: 1)),
                        "GUIDE READY: 36 TITLES, 2 SHOWS, 1 LIBRARY AND 1 SERVER MISSING")
         XCTAssertEqual(LoadNotice.incompleteLine(36, missing: .none), LoadNotice.readyLine(36))
