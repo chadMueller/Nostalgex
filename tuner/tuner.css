@@ -937,7 +937,7 @@
      ran into QUALITY. A row has the whole rail to itself, so the pairs are just rows now. The
      rail is --nx-rail wide, which grows with the text floor. */
   .v-btn-pair { display: contents; }
-  .track-row[hidden], #tb-tracks[hidden], .v-btn--appletv[hidden] { display: none !important; }
+  .track-row[hidden], #tb-tracks[hidden] { display: none !important; }
 
   /* ══════════════════════════════════════
      TOUCH TOP BAR (phones and tablets)
@@ -1170,36 +1170,6 @@
     line-height: 1.5;
     font-weight: 500;
   }
-
-  /* Instagram sits under the coffee box, in the toolbar's own shape and colour
-     so the yellow one stays the only button that asks for something. */
-  .v-social {
-    margin-top: 8px;
-    background: var(--nx-scrim-80);
-    border: 2px solid var(--nx-accent);
-    border-radius: 0;
-    padding: 10px 8px;
-    cursor: pointer;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    width: 100%;
-    text-decoration: none;
-    transition: background 0.2s, transform 0.15s ease;
-  }
-  .v-social:hover { background: rgba(var(--nx-accent-rgb), 0.14); transform: translateY(-2px); }
-  .v-social svg { display: block; flex-shrink: 0; }
-  .v-social-label {
-    font-family: 'DM Mono', monospace;
-    font-size: var(--nx-fs);
-    color: rgba(var(--nx-accent-rgb), 0.8);
-    letter-spacing: 0.06em;
-    line-height: 1;
-    font-weight: 500;
-  }
-
 
   /* Clock display */
   .clock-display {
@@ -2739,8 +2709,8 @@
 
   /* Short desktop windows: the rail is centred, so once its content is taller
      than the video row it spills past both ends and clips SOUND at the top and
-     the Instagram link at the bottom. Measured at 1280x800 and 1440x760 after
-     Instagram joined the rail: 20px and 30px over. Tighten the padding and the
+     the last link at the bottom. Measured at 1280x800 and 1440x760: 20px and
+     30px over. Tighten the padding and the
      gaps rather than drop a control. Touch pointers are excluded because there
      the rail is the bottom bar, which has its own sizing. */
   /* SLEEP made it eight controls; at 1440x900 that ran 7px over until the gaps came
@@ -2753,14 +2723,12 @@
     .v-toolbar { padding: 10px 10px; gap: 5px; }
     .v-btn { padding: 8px; gap: 4px; }
     .v-coffee { margin-top: 4px; padding: 9px 8px; gap: 5px; }
-    .v-social { margin-top: 4px; padding: 8px; }
   }
   @media (pointer: fine) and (min-width: 1025px) and (max-height: 892px) {
     .v-toolbar { padding: 6px 10px; gap: 4px; }
     .v-btn { padding: 6px 8px; }
     .v-coffee { margin-top: 4px; padding: 7px 8px; gap: 4px; }
     .v-coffee svg { width: 26px; height: 26px; }
-    .v-social { margin-top: 4px; padding: 6px; }
   }
   @media (pointer: fine) and (min-width: 1025px) and (max-height: 779px) {
     :root { --is: 0.72; }
@@ -2768,7 +2736,6 @@
     .v-btn { padding: 4px 8px; gap: 3px; }
     .v-coffee { margin-top: 3px; padding: 6px 8px; gap: 3px; }
     .v-coffee svg { width: 22px; height: 22px; }
-    .v-social { margin-top: 3px; padding: 5px; }
   }
 
   /* PAGE SIZE (#255): a PC on a TV at 1920x1080 draws the page 1:1, so every floor is 12 real pixels from the couch. LARGE lays the page out
@@ -2819,16 +2786,13 @@
       padding: 4px 6px;
     }
     .v-toolbar .v-btn-label,
-    .v-toolbar .v-key,
-    .v-btn--appletv { display: none; }
+    .v-toolbar .v-key { display: none; }
     .v-toolbar .v-btn-short { display: block; }
-    /* Seven cells make an odd count, so SETTINGS takes the whole last row, and the coffee box and
-       Instagram each take a row of their own. */
+    /* Seven cells make an odd count, so SETTINGS takes the whole last row, and the coffee box takes a row of its own. */
     .v-btn-pair:last-of-type .v-btn:last-child { grid-column: 1 / -1; }
     /* With the AUDIO & SUBS button there are eight cells, an even count: SETTINGS and it share the last row. */
     .v-toolbar.has-tracks .v-btn-pair:last-of-type .v-btn:last-child { grid-column: auto; }
     .v-toolbar .v-coffee { grid-column: 1 / -1; margin-top: 0; min-height: 48px; padding: 6px 8px; gap: 10px; }
-    .v-toolbar .v-social { grid-column: 1 / -1; margin-top: 0; min-height: 48px; }
     /* Everything else a cursor has to hit: 48 authored is 32 screen px. */
     .grid-page, .fs-ctl, .config-close, .loading-library-start-over, .loading-library-stop-waiting,
     .grid-seasonal-pill, .grid-seasonal-quiet, .server-picker-connect, .nx-btn, .sleep-chip,
@@ -2839,7 +2803,6 @@
     .v-btn { padding: 6px 8px; }
     .v-coffee { margin-top: 4px; padding: 7px 8px; gap: 4px; }
     .v-coffee svg { width: 26px; height: 26px; }
-    .v-social { margin-top: 4px; padding: 6px; }
   }
   @media (pointer: fine) and (orientation: landscape) and (max-width: 1280px) and (max-height: 720px) {
     .grid-page-btns { display: flex; }
@@ -3052,15 +3015,13 @@
        compacted it fits with room over. */
     .v-toolbar { padding: 8px; gap: 6px; }
     .v-toolbar .v-btn,
-    .v-toolbar .v-coffee,
-    .v-toolbar .v-social {
+    .v-toolbar .v-coffee {
       min-height: 44px;
       justify-content: center;
     }
     .v-toolbar .v-btn { padding: 6px 10px; justify-content: space-between; }
     .v-toolbar .v-coffee { margin-top: 6px; padding: 8px; gap: 5px; }
     .v-toolbar .v-coffee svg { width: 26px; height: 26px; }
-    .v-toolbar .v-social { margin-top: 6px; padding: 8px; }
     /* [M] and [F] mean nothing without a keyboard, and most tablets have
        none, so the rail uses the same short labels the drawer did. */
     .v-toolbar .v-btn-label,
@@ -3075,9 +3036,7 @@
       .v-toolbar .v-btn:hover .v-btn-value { color: var(--nx-accent); }
       .v-toolbar .v-btn:hover .v-btn-value.off { color: var(--nx-orange); }
       .v-toolbar .v-coffee:hover { background: var(--nx-yellow); border-color: var(--nx-yellow); transform: none; }
-      .v-toolbar .v-social:hover { background: var(--nx-scrim-80); transform: none; }
       .v-toolbar .v-btn:active { background: rgba(var(--nx-select-rgb), 0.25); }
-      .v-toolbar .v-social:active { background: rgba(var(--nx-accent-rgb), 0.14); }
     }
   }
 
@@ -3143,8 +3102,7 @@
     }
     .player-screen.layout-side .video-area { flex: 0 0 62%; }
     .v-toolbar .v-btn,
-    .v-toolbar .v-coffee,
-    .v-toolbar .v-social {
+    .v-toolbar .v-coffee {
       flex: 1 1 0;
       min-height: 0;
       padding: 4px 3px;
@@ -3167,13 +3125,10 @@
       font-weight: 500;
     }
     .v-btn-value { font-size: var(--nx-fs); letter-spacing: 0.04em; font-weight: 500; }
-    .v-btn--appletv { display: none; }
+    #tb-download { display: none; }
     .v-toolbar .v-coffee { animation: none; }
     .v-coffee svg { width: 16px; height: 16px; }
     .v-coffee-label { font-size: var(--nx-fs); letter-spacing: 0.04em; line-height: 1.4; font-weight: 500; }
-    .v-social { flex-direction: column; }
-    .v-social svg { width: 13px; height: 13px; }
-    .v-social-label { font-size: var(--nx-fs); letter-spacing: 0.04em; font-weight: 500; }
     @media (hover: none) {
       .v-toolbar .v-btn:hover { background: var(--nx-scrim-80); }
       .v-toolbar .v-btn:hover .v-btn-short { color: rgba(var(--nx-accent-rgb), 0.75); }
@@ -3568,6 +3523,8 @@
     letter-spacing: 0.06em;
     color: var(--nx-text);
     text-align: left;
+    text-decoration: none;   /* the GET NOSTALGEX rows are links */
+    box-sizing: border-box;
   }
   .sleep-row-value { color: var(--nx-text-70); }
   .sleep-row.active { border-color: var(--nx-accent); }

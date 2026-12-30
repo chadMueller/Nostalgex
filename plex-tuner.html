@@ -134,14 +134,12 @@
     <button class="m-drawer-item" type="button" onclick="closeDrawer(); showConfig();">
       <span class="m-drawer-label">SETTINGS</span>
     </button>
-    <a class="m-drawer-item" href="https://www.instagram.com/nostalgex_" target="_blank" rel="noopener noreferrer" onclick="closeDrawer()">
+    <button class="m-drawer-item" type="button" onclick="closeDrawer(); openDownloadDialog();" aria-haspopup="dialog">
       <svg class="ico-accent" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="2.75" y="2.75" width="18.5" height="18.5" rx="5.25" stroke="currentColor" stroke-width="1.8"/>
-        <circle cx="12" cy="12" r="4.25" stroke="currentColor" stroke-width="1.8"/>
-        <circle cx="17.4" cy="6.6" r="1.25" fill="currentColor"/>
+        <path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <span class="m-drawer-label">INSTAGRAM</span>
-    </a>
+      <span class="m-drawer-label">DOWNLOAD</span>
+    </button>
     <a class="m-drawer-item m-drawer-item--coffee" href="https://buymeacoffee.com/chadmueller" target="_blank" rel="noopener noreferrer" onclick="closeDrawer()">
       <svg class="ico-on-bright" width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path class="steam" d="M9 2.5c-.6.8-.6 1.5 0 2.3M12 2c-.6.9-.6 1.7 0 2.6M15 2.5c-.6.8-.6 1.5 0 2.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -201,8 +199,7 @@
         <span class="v-btn-value" id="tb-retro-val">ON</span>
       </button>
       <!-- Sleep timer and playback information share a row: the rail was already full,
-           and a ninth full-width button pushed Instagram out of sight at most desktop
-           and TV sizes. Sleep opens the same small picker as the drawer row; it has no
+           and a ninth full-width button did not fit at most desktop and TV sizes. Sleep opens the same small picker as the drawer row; it has no
            key, since it is set once a night. INFO opens the panel from Settings >
            PLAYBACK > VIEW. -->
       <div class="v-btn-pair">
@@ -219,7 +216,7 @@
       </div>
       <!-- STREAM QUALITY lives in the Apple TV's full-screen panel, so it is on the rail. It
            shares a row with SETTINGS for the reason SLEEP and INFO share one: the rail is
-           full, and one more full-width button pushes Instagram out of sight. -->
+           full, and one more full-width button does not fit. -->
       <div class="v-btn-pair">
         <button class="v-btn" type="button" id="tb-quality" onclick="openQualityDialog()" aria-haspopup="dialog">
           <span class="v-btn-label">QUALITY</span>
@@ -240,11 +237,12 @@
         <span class="v-btn-short">AUDIO &amp; SUBS</span>
         <span class="v-btn-value" id="tb-tracks-val"></span>
       </button>
-      <a class="v-btn v-btn--appletv" href="https://apps.apple.com/app/nostalgex/id6762563534" target="_blank" rel="noopener noreferrer" aria-label="Download Nostalgex on Apple TV">
-        <span class="v-btn-label">APPLE TV</span>
-        <span class="v-btn-short">APPLE TV</span>
+      <!-- Every store listing in one place: opens the GET NOSTALGEX picker (rows from NX_LINKS). -->
+      <button class="v-btn" type="button" id="tb-download" onclick="openDownloadDialog()" aria-haspopup="dialog" aria-label="Download Nostalgex for Apple TV, Roku and Android TV">
+        <span class="v-btn-label">DOWNLOAD</span>
+        <span class="v-btn-short">DOWNLOAD</span>
         <span class="v-btn-value">[↓]</span>
-      </a>
+      </button>
       <a class="v-coffee" href="https://buymeacoffee.com/chadmueller" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee to support Nostalgex">
         <svg class="ico-on-bright" width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <path class="steam" d="M9 2.5c-.6.8-.6 1.5 0 2.3M12 2c-.6.9-.6 1.7 0 2.6M15 2.5c-.6.8-.6 1.5 0 2.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -253,14 +251,6 @@
           <path d="M3 20.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
         </svg>
         <span class="v-coffee-label">BUY ME<br>A COFFEE</span>
-      </a>
-      <a class="v-social" href="https://www.instagram.com/nostalgex_" target="_blank" rel="noopener noreferrer" aria-label="Nostalgex on Instagram">
-        <svg class="ico-accent" width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect x="2.75" y="2.75" width="18.5" height="18.5" rx="5.25" stroke="currentColor" stroke-width="1.8"/>
-          <circle cx="12" cy="12" r="4.25" stroke="currentColor" stroke-width="1.8"/>
-          <circle cx="17.4" cy="6.6" r="1.25" fill="currentColor"/>
-        </svg>
-        <span class="v-social-label">INSTAGRAM</span>
       </a>
     </div>
 
@@ -903,6 +893,16 @@
   </div>
   <div class="sleep-rows" id="quality-rows"></div>
   <p class="pi-note">TAKES EFFECT ON THE NEXT PROGRAM, ON EVERY CHANNEL.</p>
+</div>
+
+<!-- GET NOSTALGEX picker. Opened from the rail and the drawer; Settings > SUPPORT has the same listings. Rows come from NX_LINKS. -->
+<div class="nx-scrim" id="download-scrim" hidden></div>
+<div class="nx-dialog" id="download-dialog" role="dialog" aria-modal="true" aria-labelledby="download-dialog-title" hidden>
+  <div class="nx-dialog-head">
+    <span class="nx-dialog-title" id="download-dialog-title">GET NOSTALGEX</span>
+    <button class="nx-close" type="button" onclick="closeDownloadDialog()" aria-label="Close get Nostalgex">X</button>
+  </div>
+  <div class="sleep-rows" id="download-rows"></div>
 </div>
 
 <!-- AUDIO, AUDIO LANGUAGE and SUBTITLE LANGUAGE: one list, opened from the rail or the drawer. -->
@@ -5276,6 +5276,46 @@
     renderQualityControls();
   })();
 
+  /* GET NOSTALGEX: the store listings from NX_LINKS (group 'get'), each opening in a new tab. */
+  let downloadDialogReturnFocus = null;
+  function downloadDialogFocusables() {
+    const dialog = document.getElementById('download-dialog');
+    return dialog ? [...dialog.querySelectorAll('button, a[href]')] : [];
+  }
+  function isDownloadDialogOpen() {
+    const dialog = document.getElementById('download-dialog');
+    return !!dialog && !dialog.hidden;
+  }
+  function openDownloadDialog() {
+    downloadDialogReturnFocus = document.activeElement;
+    const rows = document.getElementById('download-rows');
+    rows.innerHTML = '';
+    for (const l of NX_LINKS) {
+      if (l.group !== 'get' || !l.show || !l.url) continue;
+      const a = document.createElement('a');
+      a.className = 'sleep-row';
+      a.href = l.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const label = document.createElement('span'); label.className = 'sleep-row-label'; label.textContent = l.title;
+      const value = document.createElement('span'); value.className = 'sleep-row-value'; value.textContent = l.store || '';
+      a.append(label, value);
+      a.addEventListener('click', () => closeDownloadDialog());
+      rows.appendChild(a);
+    }
+    document.getElementById('download-scrim').hidden = false;
+    document.getElementById('download-dialog').hidden = false;
+    const first = downloadDialogFocusables().find(el => el.matches('a'));
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closeDownloadDialog() {
+    if (!isDownloadDialogOpen()) return;
+    document.getElementById('download-scrim').hidden = true;
+    document.getElementById('download-dialog').hidden = true;
+    const back = downloadDialogReturnFocus && document.contains(downloadDialogReturnFocus) ? downloadDialogReturnFocus : null;
+    downloadDialogReturnFocus = null;
+    if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
+  }
+  document.getElementById('download-scrim').addEventListener('click', closeDownloadDialog);
+
   /* ══════════════════════════════════════
      PROGRAM ROWS: CAPTIONS, SUBTITLE LANGUAGE, AUTO SUBTITLES, AUDIO, AUDIO LANGUAGE
      The Apple TV's Now Playing panel rows (NowPlayingPanelLayout.programRows), on the rail and in the drawer. A row shows
@@ -5301,15 +5341,8 @@
     for (const el of document.querySelectorAll('.track-row')) el.hidden = !show[el.dataset.track];
     const tracksBtn = document.getElementById('tb-tracks');
     if (tracksBtn) tracksBtn.hidden = !Object.values(show).some(Boolean);
-    // The rail is exactly full on a 900 high window: when this one button would push the links off the bottom, the APPLE TV
-    // promo gives its row up until a file without tracks plays.
-    const appleBtn = document.querySelector('#v-toolbar .v-btn--appletv');
     const rail = document.getElementById('v-toolbar');
     if (rail && tracksBtn) rail.classList.toggle('has-tracks', !tracksBtn.hidden);
-    if (appleBtn && rail) {
-      appleBtn.hidden = false;
-      if (tracksBtn && !tracksBtn.hidden && rail.scrollHeight > rail.clientHeight + 1) appleBtn.hidden = true;
-    }
     const cur = currentAudioStream();
     const values = {
       cc: subtitlesEnabled ? 'ON' : 'OFF',
@@ -7121,15 +7154,16 @@
   // SUPPORT NOSTALGEX: every link, one row each
   // ══════════════════════════════════════
   // The Apple TV's ABOUT > LINKS (AboutLinks.swift) plus the tip jar, one list. A platform joins the
-  // same way: add an entry here with show: true when its listing is live. Android is not shown yet.
+  // same way: add an entry here with show: true when its listing is live. The three with group: 'get' are the store listings: Settings shows
+  // them under GET NOSTALGEX and the DOWNLOAD picker (openDownloadDialog) lists the same entries, so the addresses live here only.
   const NX_LINKS = [
     { id: 'coffee',    section: 'TIP JAR', title: 'BUY ME A COFFEE', sub: 'Built by one person. A tip helps.', url: 'https://buymeacoffee.com/chadmueller', show: true },
     { id: 'discord',   section: 'COMMUNITY', title: 'DISCORD', sub: 'Chat with other viewers and get help.', url: 'https://discord.gg/FgnZcr5bDT', show: true },
     { id: 'instagram', title: 'INSTAGRAM', sub: 'News and screenshots.', url: 'https://www.instagram.com/nostalgex_', show: true },
     { id: 'github',    title: 'GITHUB', sub: 'Source code and issues.', url: 'https://github.com/chadMueller/Nostalgex', show: true },
-    { id: 'appletv',   section: 'GET NOSTALGEX', title: 'APPLE TV', sub: 'Nostalgex for Apple TV, from the App Store.', url: 'https://apps.apple.com/app/nostalgex/id6762563534', show: true },
-    { id: 'roku',      title: 'ROKU', sub: 'Add it from the Roku Channel Store. Channel code: NOSTALGEX.', url: 'https://my.roku.com/account/add/NOSTALGEX', show: true },
-    { id: 'android',   title: 'ANDROID TV', sub: '', url: '', show: false },
+    { id: 'appletv',   section: 'GET NOSTALGEX', group: 'get', title: 'APPLE TV', store: 'APP STORE', sub: 'Nostalgex for Apple TV, from the App Store.', url: 'https://apps.apple.com/app/nostalgex/id6762563534', show: true },
+    { id: 'roku',      group: 'get', title: 'ROKU', store: 'ROKU CHANNEL STORE', sub: 'Add it from the Roku Channel Store. Channel code: NOSTALGEX.', url: 'https://my.roku.com/account/add/NOSTALGEX', show: true },
+    { id: 'android',   group: 'get', title: 'ANDROID TV', store: 'GOOGLE PLAY', sub: 'Nostalgex for Android TV, from Google Play.', url: 'https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex', show: true },
   ];
   function renderSupportLinks() {
     const host = document.getElementById('cfg-links');
@@ -10704,6 +10738,18 @@
       if (key === 'Escape' || key === 'Backspace') { closeTrackDialog(); e.preventDefault(); return; }
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Tab') {
         const items = trackDialogFocusables();
+        const back = key === 'ArrowUp' || (key === 'Tab' && e.shiftKey);
+        const at = items.indexOf(document.activeElement);
+        const next = at === -1 ? 0 : (at + (back ? -1 : 1) + items.length) % items.length;
+        if (items[next]) items[next].focus({ preventScroll: true });
+        e.preventDefault();
+      }
+      return;
+    }
+    if (isDownloadDialogOpen()) {
+      if (key === 'Escape' || key === 'Backspace') { closeDownloadDialog(); e.preventDefault(); return; }
+      if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Tab') {
+        const items = downloadDialogFocusables();
         const back = key === 'ArrowUp' || (key === 'Tab' && e.shiftKey);
         const at = items.indexOf(document.activeElement);
         const next = at === -1 ? 0 : (at + (back ? -1 : 1) + items.length) % items.length;

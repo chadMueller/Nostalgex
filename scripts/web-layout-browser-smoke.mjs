@@ -251,8 +251,8 @@ for (const [w, h] of SIZES) {
   check(`${key}: guide: Press Start 2P for the CHANNEL heading; VT323 for programme titles and times`, has(F.head, "Press Start 2P") && has(F.program, "VT323") && has(F.slot, "VT323"), JSON.stringify(F));
   check(`${key}: and its title, progress and UP NEXT`, !!m.title && !!m.time && !!m.upnext);
   const labels = m.side.map((b) => b.label.replace(/\s*\[.*?\]/g, "").trim().toUpperCase());
-  // Before 1.0.17 the sidebar held: sound, full screen, retro, sleep, info, quality, settings and the links.
-  const OLD = ["SOUND", "FULLSCREEN", "FULL SCREEN", "RETRO", "SLEEP", "INFO", "QUALITY", "SETTINGS", "APPLE TV", "BUY ME A COFFEE", "INSTAGRAM"];
+  // Before 1.0.17 the sidebar held: sound, full screen, retro, sleep, info, quality, settings and the links (DOWNLOAD is the one link button since).
+  const OLD = ["SOUND", "FULLSCREEN", "FULL SCREEN", "RETRO", "SLEEP", "INFO", "QUALITY", "SETTINGS", "DOWNLOAD", "BUY ME A COFFEE"];
   const extra = labels.filter((l) => !OLD.some((o) => l === o || l.startsWith(o)));
   check(`${key}: the sidebar holds only the controls it held before 1.0.17 (the AUDIO & SUBS button is checked with tracks, below)`, extra.length === 0 && m.side.length <= 12, JSON.stringify({ extra, n: m.side.length }));
   check(`${key}: no sidebar label spills out of its button`, m.side.every((b) => !b.spill), m.side.filter((b) => b.spill).map((b) => b.label).join(", "));

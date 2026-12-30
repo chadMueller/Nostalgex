@@ -3,6 +3,21 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (web tuner: the action bar has a DOWNLOAD button with every store listing)
+
+**What changed.** The Instagram button leaves the bar (it stays in Settings > SUPPORT). The APPLE TV button on the desktop rail becomes DOWNLOAD, the same size and style as the other rail rows, and the INSTAGRAM row in the phone's drawer becomes a DOWNLOAD row. DOWNLOAD opens a small dialog, GET NOSTALGEX, with three rows: APPLE TV (App Store), ROKU (Roku Channel Store) and ANDROID TV (Google Play), each opening its listing in a new tab. The dialog works like the sleep and quality pickers: Escape and Backspace close it, the arrow keys and Tab move between the rows, focus goes back to the button. The listings are the `group: 'get'` entries of `NX_LINKS`, the one list Settings > SUPPORT also reads, so the addresses are in one place. Android TV is on there now (the Google Play listing is public).
+
+**Cleaned up.** `.v-social`, `.v-btn--appletv` and the rail's "hide the APPLE TV row when AUDIO & SUBS pushes it out" code are gone, with the comments that named Instagram as the thing pushed out of sight. The rail is the same height as before with Instagram gone: at 1440x900 with and without AUDIO & SUBS it fits, at 1280x720 it fits without it and runs 12 px over with it (it ran 6 px over without it before).
+
+**Same page, both builds.** The hosted tuner and the Docker image get it from the same page.
+
+**Seen headless** (1440x900, 1280x720, 390x844, fixture library): the bar, the open dialog, the phone's drawer row, Escape, the arrow keys and the three links.
+
+**Three test mistakes found in the release check (show-failures-browser-smoke.mjs), no change for viewers.**
+- A "daily check: what is playing, and where in it, are the same" check asked the guide's on-air title to stay the same when the check found a new show. A read that finds new titles has always repacked today's schedule (the same on the code before the daily check), so the title may change. The check now asks the thing that matters while someone watches: the page does not stop, reload or give the video another source during the check. Not changed, on the list: after such a check, when the programme on screen ends or the viewer tunes away and back, they land on what the repacked day has on at that moment.
+- "A library failing (answers again)": the new hourly check made a read at 5 h 10 min, so the next retry was due at 6 h 10 min and the test's visit at 6 h was too early. The visit is at 7 h.
+- "Settings open during a read": looked at the old channel list that Settings no longer shows, so it saw 0 rows before and after. Removed, with its "closed after a read" twin.
+
 ## 2026-12-30 (all platforms: film channels rotate their films, and a film stays off a second channel the same day, I-158)
 
 **Shipped.** Live on the hosted web tuner with this change. In the Apple TV, Roku and Android code, not in a released app yet. All four read one set of shared goldens.
