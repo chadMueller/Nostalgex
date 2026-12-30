@@ -908,8 +908,14 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
       h = await held(page);
       check(`${name}: switch with a library failing (${tag}): and a reload after that`, h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
       if (recover) {
+        // A whole library that failed is retried hourly, not held for the 24 hour point: an open tab's check an hour after the third failed read reads.
+        const l5 = listings;
+        await ctx.clock.setFixedTime(T0 + 5 * H + 10 * 60000);
+        await page.evaluate(() => refreshLibraryIfChanged());
+        await page.waitForTimeout(2500);
+        check(`${name}: switch with a library failing (${tag}): after its third failed read the open tab's check an hour on still reads (a library is not held for 24 hours)`, listings > l5, `${l5} -> ${listings}`);
         moviesDown = false;
-        await visitAt(ctx, page, T0 + 25 * H, { reads: false });   // the third failed read was at 4 hours: the next one is the 24 hour point
+        await visitAt(ctx, page, T0 + 6 * H, { reads: false });
         await waitFor(page, /^Film/);
         await page.waitForTimeout(1500);
         h = await held(page);

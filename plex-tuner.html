@@ -8549,12 +8549,18 @@
    * day. The counts are the ones the reads keep (nostalgex_scan_gaps, scripts/nostalgex-scan-gaps.js); with none kept it is the hour.
    */
   function incompleteRetryDueAt(savedAt) { return Math.max(savedAt + globalThis.NostalgexScanGaps.GAP_RETRY_MS, incompleteHeldUntil()); }
-  /** The 24 hour point while every failed show, library or server has had its 3 failed reads (no read before it, the 6 hour check included); 0 when one has had fewer. */
+  /**
+   * The 24 hour point while only single shows are failing and every one has had its 3 failed reads (no read before it, the 6 hour check included);
+   * 0 otherwise. A whole library or server that failed is not held: it keeps the hourly retry until it is given up on, because the viewer is
+   * missing everything in it (the saved guide has no titles of it to stand in after a first sign-in) and a short outage must not cost most of a day.
+   */
   function incompleteHeldUntil() {
     const SG = globalThis.NostalgexScanGaps;
-    const entries = Object.values(readScanGapState()).filter(e => e && Number.isFinite(e.first) && Number.isFinite(e.n));
-    if (!entries.length || entries.some(e => e.n < SG.GAP_GIVE_UP_READS)) return 0;
-    return Math.min(...entries.map(e => e.first + SG.GAP_GIVE_UP_MS));
+    const gaps = readScanGapState();
+    const ids = Object.keys(gaps).filter(id => gaps[id] && Number.isFinite(gaps[id].first) && Number.isFinite(gaps[id].n));
+    if (!ids.length || ids.some(id => id.startsWith('lib|') || id.startsWith('srv|'))) return 0;   // a library or server is failing: hourly
+    if (ids.some(id => gaps[id].n < SG.GAP_GIVE_UP_READS)) return 0;
+    return Math.min(...ids.map(id => gaps[id].first + SG.GAP_GIVE_UP_MS));
   }
   // When the library was last checked for changes (the 6 hour check below), kept across page loads for the server it was made against, so a
   // page opened ten times in an hour makes one check (one request to a Plex server, one whole read on Jellyfin or Emby), not ten.
