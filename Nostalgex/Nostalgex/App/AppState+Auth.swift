@@ -963,6 +963,9 @@ extension AppState {
         guard hasCredentials else { return }
         Analytics.track(.settingChanged(key: "rescan", value: "tapped"))
         DailyManifestStore.clearAll(credentialFingerprint: scheduleCredentialFingerprint)
+        // A fresh read of every library: sections an unfinished load kept are not reused (on Jellyfin and Emby a title
+        // added since would stay missing for up to an hour). The saved guide is kept until the read replaces it.
+        LibraryScanProgressStore.clearAll()
         beginLoadInPlace(.loading)
         await loadLibrary()
     }

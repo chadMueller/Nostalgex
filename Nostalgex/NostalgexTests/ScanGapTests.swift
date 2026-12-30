@@ -503,13 +503,15 @@ final class ScanGapTests: XCTestCase {
         private var sections: LoopbackReply?
         private var reads: [String: Int] = [:]
         private var zero: Set<String> = []
+        private var slow: [String: Int] = [:]
         let sizes: [String: Int] = ["2": 150, "3": 40, "4": 20]
 
         /// `zero`: libraries that say they hold their titles and send none of them.
         func set(failing: Set<String> = [], removed: [String: Set<Int>] = [:], extra: [String: Int] = [:],
-                 sections: LoopbackReply? = nil, zero: Set<String> = []) {
+                 sections: LoopbackReply? = nil, zero: Set<String> = [], slow: [String: Int] = [:]) {
             lock.lock()
             self.failing = failing; self.removed = removed; self.extra = extra; self.sections = sections; self.zero = zero
+            self.slow = slow
             lock.unlock()
         }
         static let directory: [String: Any] = ["MediaContainer": ["size": 3, "Directory": [
@@ -530,7 +532,7 @@ final class ScanGapTests: XCTestCase {
                 return LoopbackReply(delayMs: 0, body: ["MediaContainer": ["totalSize": rows.count, "size": 0, "Metadata": [Any]()]])
             }
             let page = start == 0 ? rows : []
-            return LoopbackReply(delayMs: 0, body: ["MediaContainer": [
+            return LoopbackReply(delayMs: slow[key] ?? 0, body: ["MediaContainer": [
                 "totalSize": rows.count + (extra[key] ?? 0), "size": page.count, "Metadata": page]])
         }
         func readCount(_ key: String) -> Int { lock.lock(); defer { lock.unlock() }; return reads[key] ?? 0 }
@@ -913,6 +915,49 @@ final class ScanGapTests: XCTestCase {
         XCTAssertEqual(libs.readCount("2"), before + 1, "RESCAN reads the library again")
         XCTAssertEqual(second.allItems.count, guide.count)
         XCTAssertNil(second.errorMessage)
+    }
+
+    /// A RESCAN cut short after one library finished keeps that library's items in the scan progress store. The next
+    /// RESCAN reads every library again rather than taking those (a title added in between shows up), and the saved
+    /// guide is kept until it has.
+    func testARescanReadsAgainWhatACutShortLoadKept() async throws {
+        let libs = Libs()
+        libs.set(removed: ["2": [149]])
+        let s = try libsServer(libs)
+        try await s.start()
+        defer { s.stop() }
+        let clock = Clock()
+        let state = signedInState(on: s, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        XCTAssertEqual(ids(state, library: "2").count, 149)
+        let guide = state.allItems.map(\.id)
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+
+        // A RESCAN cut short: Movies finishes and is kept, More Movies is still out.
+        libs.set(removed: ["2": [149]], slow: ["3": 5000])
+        let cut = Task { await state.rescanLibrary() }
+        let deadline = Date().addingTimeInterval(4)
+        while libs.readCount("2") < 2, Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        cut.cancel()
+        await cut.value
+        await Task.detached { LibraryScanProgressStore.waitForPendingWrites() }.value
+        func keptSections() -> Int {
+            guard let dir = LibraryScanProgressStore.directoryURL,
+                  let all = FileManager.default.enumerator(atPath: dir.path) else { return 0 }
+            return all.compactMap { $0 as? String }.filter { $0.hasSuffix("done.json") }.count
+        }
+        XCTAssertGreaterThan(keptSections(), 0, "the cut-short read kept Movies")
+        XCTAssertEqual(state.allItems.map(\.id), guide, "the guide stays")
+
+        // A film is added to Movies; RESCAN reads Movies again and shows it.
+        libs.set()
+        let before = libs.readCount("2")
+        await state.rescanLibrary()
+        XCTAssertEqual(libs.readCount("2"), before + 1, "Movies read again, not taken from what the cut-short read kept")
+        XCTAssertTrue(state.allItems.contains { $0.ratingKey == "m2-149" }, "the added film shows up")
+        XCTAssertEqual(ids(state, library: "2").count, 150)
     }
 
     /// RESCAN LIBRARY cancelled while its read is out: the guide stays on screen and on disk.
