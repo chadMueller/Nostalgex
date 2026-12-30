@@ -76,7 +76,7 @@ At home, the Roku app reaches a Jellyfin server on plain http when the address i
 
 ## How do I get a Jellyfin TV guide on Android TV or Google TV?
 
-Get Nostalgex on Google Play (release 18), choose Jellyfin, and let it find your server. It runs on Android 9 and up, in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand.
+Get Nostalgex on Google Play, choose Jellyfin, and let it find your server. It runs on Android 9 and up, in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand.
 
 1. **Install Nostalgex** from [Google Play](/android?utm_source=blog&utm_medium=internal&utm_campaign=jellyfin_tv_guide_refresh) on your Android TV or Google TV.
 2. **Choose Jellyfin** when it asks which server you use.
@@ -106,7 +106,7 @@ If you're curious what this looks like on Plex, I wrote [a longer walkthrough he
 
 ### How do I get a TV guide for my Jellyfin library?
 
-Use an app that builds the guide itself, like Nostalgex: install it on Apple TV, Roku or Android TV (live on Google Play, release 18), or open the web tuner, sign in to Jellyfin, and it builds 130+ channels from your library. A plugin or a channel server like Tunarr can also feed Jellyfin's own Live TV.
+Use an app that builds the guide itself, like Nostalgex: install it on Apple TV, Roku or Android TV (live on Google Play), or open the web tuner, sign in to Jellyfin, and it builds 130+ channels from your library. A plugin or a channel server like Tunarr can also feed Jellyfin's own Live TV.
 
 ### Does Jellyfin have pseudo TV built in?
 

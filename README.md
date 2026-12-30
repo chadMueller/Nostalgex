@@ -41,7 +41,7 @@ An app for Roku TVs and players. Connect one or more servers, then flip channels
 **Quick start:** add [Nostalgex from the Roku Channel Store](https://channelstore.roku.com/details/78a8bf8bdef46a9723940dcc2c2b7b28:8f1b9fc7f18549fa95ef9198511d2e13/nostalgex), or from your Roku account at [my.roku.com/account/add/NOSTALGEX](https://my.roku.com/account/add/NOSTALGEX) with the access code `NOSTALGEX`, then connect your server and pick a channel. The source is in [`roku/`](roku/).
 
 <a id="android-app"></a>
-## <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play" height="28" align="center"></a> Android TV app `release 18`
+## <a href="https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex"><img src="https://cdn.simpleicons.org/googleplay/34A853" alt="Google Play" height="28" align="center"></a> Android TV app `release 19`
 
 An app for Android TV and Google TV. Connect one or more servers, then flip channels with the remote. Works with Plex, Jellyfin and Emby. It is on Google Play in the United States, Canada, the United Kingdom, Ireland, Australia and New Zealand. Needs Android 9 or newer.
 

@@ -3,6 +3,20 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (site: Android release 19)
+
+**Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
+
+**Changed.**
+- `content/changelog.json`: a new top entry, Android "release 19" (a smaller app; Up works in the Now Playing panel's lists; no subtitle burn-in on Plex; no double THE in the seasonal invite). It has no NEW CHANNELS section, because there are none. `index.html`'s changelog region is re-rendered from it.
+- `README.md`: the Android heading says `release 19`.
+- Two blog posts no longer say "(release 18)" next to Google Play, so they don't go stale at the next release.
+- `scripts/render-changelog.mjs`: a comment only.
+
+**Not changed.** `/android` has nothing in it that release 19 made untrue: it makes no claim about subtitles, Up or the app's size. #382 is also a Roku issue and stays open; #391 (Android, Up) is closed.
+
+**State.** Live when this merges.
+
 ## 2026-12-29 (Android release 19 is live on Google Play)
 
 **Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. It was built from the five commits this change brings to main: Up works inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, R8 on for the release build, and versionCode 19.
@@ -11,7 +25,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Not changed.** #382 is also about Roku, which does not have the fix in a store yet, so it stays open. The site and the README follow in a separate change.
 
-**State.** Live since 2026-12-29. Tag `android-v1.0.0-19`, on the commit that put the release on main.
+**State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (the collections changes), so main is ahead of the store build.
 
 ## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
 

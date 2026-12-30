@@ -56,7 +56,7 @@ That's where Nostalgex fits, and it's why I built it. It's free on the [App Stor
 
 You connect your Plex, Jellyfin or Emby server ([how it works on Plex](/plex?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh), [on Jellyfin](/jellyfin?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh), [on Emby](/emby?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh)) and it builds 130+ channels in 14 bundles from your library automatically. You don't pick what goes where. You open the guide and something is already on, halfway through, like cable used to be. There are seasonal bundles too, like SCREAM for horror and TIS THE SEASON for the holidays, and you switch them on in settings. Here's [what a night on the horror channels looks like](/blog/90s-slasher-movies-halloween-marathon?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh).
 
-It needs tvOS 18 or later. Not on Apple TV? Nostalgex is also on [Roku](/roku?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) (add it with code NOSTALGEX) and live on Google Play for [Android TV and Google TV](/android?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) (release 18), plus a free [web tuner](/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) that runs the same idea in a browser, as long as your server is reachable over https.
+It needs tvOS 18 or later. Not on Apple TV? Nostalgex is also on [Roku](/roku?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) (add it with code NOSTALGEX) and live on Google Play for [Android TV and Google TV](/android?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh), plus a free [web tuner](/web-tuner?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh) that runs the same idea in a browser, as long as your server is reachable over https.
 
 If you're wondering why Plex Live TV won't play your own movies, I explained it in [this post about Plex virtual channels](/blog/plex-virtual-channels-own-movies?utm_source=blog&utm_medium=internal&utm_campaign=channel_surfing_refresh).
 
@@ -123,7 +123,7 @@ Nostalgex needs nothing paid at all, so no Plex Pass. Check each other app's own
 
 ### Can I channel surf my library without an Apple TV?
 
-With Nostalgex, yes. It's on the Roku Channel Store (add it with code NOSTALGEX), live on Google Play for Android TV and Google TV (release 18), and in the free web tuner in a browser. The hosted web tuner needs your server reachable over https.
+With Nostalgex, yes. It's on the Roku Channel Store (add it with code NOSTALGEX), live on Google Play for Android TV and Google TV, and in the free web tuner in a browser. The hosted web tuner needs your server reachable over https.
 
 ### Is NostalgiaTV on Apple TV or iPhone?
 

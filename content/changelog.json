@@ -1,6 +1,21 @@
 {
   "entries": [
     {
+      "platform": "android",
+      "version": "release 19",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "Up works in the Now Playing panel's lists, no subtitle burn-in on Plex, and a smaller app",
+      "bullets": [
+        "The app is smaller to download and install."
+      ],
+      "fixes": [
+        "Up works inside the Now Playing panel's lists. Open STREAM QUALITY, SUBTITLE LANGUAGE or SLEEP TIMER and Up moves through the rows, so you can get back from LOW to AUTO.",
+        "On Plex, a subtitle track no longer makes your server re-encode the picture. Subtitles Plex used to burn in, like forced tracks, no longer show.",
+        "The seasonal bundle invite no longer says THE twice."
+      ]
+    },
+    {
       "platform": "appletv",
       "version": "1.0.36",
       "date": "DEC 2026",
