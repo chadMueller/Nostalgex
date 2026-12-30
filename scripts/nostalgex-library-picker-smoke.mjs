@@ -22,6 +22,7 @@ import { join } from "node:path";
 import "./nostalgex-jellyfin-urls.js";
 import "./nostalgex-daily-manifest.js";
 import "./nostalgex-music-brainz.js";
+import "./nostalgex-scan-gaps.js";
 import "./nostalgex-library-picker.js";
 import "./nostalgex-library-selection.js";
 
@@ -223,7 +224,7 @@ async function pageScanJellyfin(libraries, { backend = "jellyfin", hiddenAnswerF
     finalizeLibraryWithMusicBrainz: async (list) => list, CHANNELS: [], LL, channelFilter: () => ({ onChannels: (list) => list }),
     scanSignal: () => undefined, scanIsAbandoned: () => false, noteScanAnswer: () => {}, startScanWatch: () => {}, endScanWatch: () => {}, abandonedScanError: () => new Error("abandoned"),
   };
-  await runLifted([PLEX_FN("function pickBestVersion("), PLEX_FN("function formatDuration("), PLEX_FN("async function fetchJellyfinLibraryFromServer("), PLEX_FN("async function fetchJellyfinLibraryScan(")], "return fetchJellyfinLibraryFromServer({ background: true });", known);
+  await runLifted([PLEX_FN("function pickBestVersion("), PLEX_FN("function formatDuration("), PLEX_FN("function newScanGaps("), PLEX_FN("function readScanGapState("), PLEX_FN("function writeScanGapState("), PLEX_FN("function scanStopped("), PLEX_FN("async function settleScanGaps("), PLEX_FN("async function fetchJellyfinLibraryFromServer("), PLEX_FN("async function fetchJellyfinLibraryScan(")], "return fetchJellyfinLibraryFromServer({ background: true });", known);
   return { read: parents, asks };
 }
 for (const c of golden.reads.filter((x) => x.libraries.every((l) => l.id.startsWith("jelly::")))) {

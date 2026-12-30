@@ -25,6 +25,7 @@ import "./nostalgex-library-picker.js";
 import "./nostalgex-library-selection.js";
 import "./nostalgex-daily-manifest.js";
 import "./nostalgex-music-brainz.js";
+import "./nostalgex-scan-gaps.js";
 
 const require = createRequire(import.meta.url);
 const CF = require("./nostalgex-channel-filter.cjs");
@@ -73,6 +74,11 @@ async function scan(serve) {
   const body = [
     lift(html, "function pickBestVersion("),
     lift(html, "function formatDuration("),
+    lift(html, "function newScanGaps("),
+    lift(html, "function readScanGapState("),
+    lift(html, "function writeScanGapState("),
+    lift(html, "function scanStopped("),
+    lift(html, "async function settleScanGaps("),
     lift(html, "async function fetchJellyfinLibraryFromServer("),
     lift(html, "async function fetchJellyfinLibraryScan("),
     "return fetchJellyfinLibraryFromServer({ background: true });",
@@ -84,6 +90,8 @@ async function scan(serve) {
     "NostalgexDailyManifest", "channelFilter",
     // STOP WAITING: a background scan has no watch.
     "scanSignal", "scanIsAbandoned", "noteScanAnswer", "startScanWatch", "endScanWatch", "abandonedScanError",
+    // The saved guide a read that lost shows keeps (scripts/nostalgex-scan-gaps-smoke.mjs): none here.
+    "allItemsCache", "loadLibraryCache",
     body,
   );
   const quiet = { log() {}, warn() {} };
@@ -92,6 +100,7 @@ async function scan(serve) {
     {}, () => "", () => "Emby", () => {}, env.finalizeLibraryWithMusicBrainz, globalThis.NostalgexJellyfinUrls, [], () => {}, quiet,
     globalThis.NostalgexDailyManifest, () => CF,
     () => undefined, () => false, () => {}, () => {}, () => {}, () => new Error("abandoned"),
+    [], async () => null,
   );
   return { items: result || [], requests };
 }

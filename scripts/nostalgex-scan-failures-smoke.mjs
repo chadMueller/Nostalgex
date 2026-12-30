@@ -26,6 +26,7 @@ import "./nostalgex-jellyfin-urls.js";
 import "./nostalgex-library-picker.js";
 import "./nostalgex-library-selection.js";
 import "./nostalgex-daily-manifest.js";
+import "./nostalgex-scan-gaps.js";
 import "./nostalgex-music-brainz.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -57,6 +58,8 @@ async function scan(serve) {
   let items = null;
   let options = null;
   const warnings = [];
+  const kv = new Map();
+  const store = { getItem: (k) => (kv.has(k) ? kv.get(k) : null), setItem: (k, v) => { kv.set(k, String(v)); }, removeItem: (k) => { kv.delete(k); } };
   const env = {
     fetch: async (url) => {
       const r = serve(url);
@@ -72,6 +75,11 @@ async function scan(serve) {
   const body = [
     lift(html, "function pickBestVersion("),
     lift(html, "function formatDuration("),
+    lift(html, "function newScanGaps("),
+    lift(html, "function readScanGapState("),
+    lift(html, "function writeScanGapState("),
+    lift(html, "function scanStopped("),
+    lift(html, "async function settleScanGaps("),
     lift(html, "async function fetchJellyfinLibraryFromServer("),
     lift(html, "async function fetchJellyfinLibraryScan("),
     "return fetchJellyfinLibraryFromServer({ background: true });",
@@ -83,6 +91,10 @@ async function scan(serve) {
     "NostalgexDailyManifest",
     // STOP WAITING (scripts/stop-waiting-browser-smoke.mjs): a background scan has no watch.
     "scanSignal", "scanIsAbandoned", "noteScanAnswer", "startScanWatch", "endScanWatch", "abandonedScanError",
+    // The saved guide a read that lost shows keeps (scripts/nostalgex-scan-gaps-smoke.mjs): none here.
+    "allItemsCache", "loadLibraryCache",
+    // What the reads remember of what failed (a library is counted like a show): a store that keeps it.
+    "localStorage", "lsSet", "SCAN_GAPS_KEY",
     body,
   );
   const log = { log() {}, warn: (...a) => warnings.push(a.map(String).join(" ")) };
@@ -92,6 +104,8 @@ async function scan(serve) {
       {}, () => "", () => "Jellyfin", () => {}, env.finalizeLibraryWithMusicBrainz, globalThis.NostalgexJellyfinUrls, [], () => {}, log,
       globalThis.NostalgexDailyManifest,
       () => undefined, () => false, () => {}, () => {}, () => {}, () => new Error("abandoned"),
+      [], async () => null,
+      store, (k, v) => { store.setItem(k, v); return true; }, "nostalgex_scan_gaps",
     );
   } catch (error) {
     return { error, items, options, warnings };

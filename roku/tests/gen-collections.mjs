@@ -294,16 +294,17 @@ export async function collectionsVectors(upstream) {
     "/library/collections/10/children": { MediaContainer: { Metadata: [{ ratingKey: "1" }, { ratingKey: "2" }] } },
   });
   await plex("no section list throws", {});
+  // An empty Plex list says `size: 0`. One with neither a list nor a size is a failed read on the web (#393).
   await plex("music and photo sections are skipped; odd rows and titles", {
     "/library/sections": { MediaContainer: { Directory: [{ key: "4", type: "artist" }, { key: "5", type: "photo" }, { key: "6", type: "show" }] } },
     "/library/sections/6/collections": { MediaContainer: { Metadata: [
       { ratingKey: 20, title: "" }, { title: "no key" }, { ratingKey: "21" }, { ratingKey: "22", title: "Empty" },
     ] } },
     "/library/collections/20/children": { MediaContainer: { Metadata: [{ ratingKey: 7 }, { ratingKey: "8" }] } },
-    "/library/collections/21/children": { MediaContainer: {} },
+    "/library/collections/21/children": { MediaContainer: { size: 0 } },
     "/library/collections/22/children": { MediaContainer: { size: 0 } },
   });
-  await plex("no sections", { "/library/sections": { MediaContainer: {} } });
+  await plex("no sections", { "/library/sections": { MediaContainer: { size: 0 } } });
 
   // ── Jellyfin and Emby calls ──
   // Upstream reads four BoxSets at once, so its call order isn't the port's;

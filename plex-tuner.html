@@ -49,6 +49,7 @@
 <script src="scripts/nostalgex-channel-requirements.js"></script>
 <script src="scripts/nostalgex-guide-timeout.js"></script>
 <script src="scripts/nostalgex-library-refresh.js"></script>
+<script src="scripts/nostalgex-scan-gaps.js"></script>
 <script src="scripts/nostalgex-playback-recovery.js"></script>
 <script src="scripts/nostalgex-library-picker.js"></script>
 <script src="scripts/nostalgex-library-selection.js"></script>
@@ -6811,8 +6812,9 @@
       const res = await fetch(plexServerUrl + NostalgexJellyfinUrls.userViewsPath(mediaBackend, jellyfinUserId, false), { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status} from the library list`);
       const data = await res.json();
+      if (!data || !Array.isArray(data.Items)) throw new Error('The library list had no list of libraries in it');   // not "no libraries"
       const all = mediaBackend === 'jellyfin' ? await NostalgexLibraryPicker.fetchHiddenViews(fetch, plexServerUrl + NostalgexJellyfinUrls.userViewsPath('jellyfin', jellyfinUserId, true), { headers }) : null;
-      out.push(...LSEL.mediaBrowserViews(mediaBackend, plexServerUrl, plexServerName || backendDisplayName(), data.Items || [], all).rows);
+      out.push(...LSEL.mediaBrowserViews(mediaBackend, plexServerUrl, plexServerName || backendDisplayName(), data.Items, all).rows);
     } else {
       const servers = selectedServers.length > 0
         ? selectedServers
@@ -6982,8 +6984,11 @@
     const wasOn = librarySectionOn(sec);
     if (wasOn && knownLibrarySections.filter(librarySectionOn).length <= 1) return;
     if (!LSEL.setSectionOn(sec, !wasOn)) return;
+    noteLibraryChoiceChanged();   // the guide, on screen and saved, does not match the choice until a read finishes with it
     setLibraryPickOwed(false);   // a choice made in Settings is the choice: nothing is owed at the next launch
-    clearLibraryCache();
+    // The saved guide stays (as RESCAN keeps it) until the read saves its own: clearing it first left nothing to open the page on when that read
+    // failed or the tab was closed, and the next load with the server off was an error screen. The mark above is what makes a page load read at once
+    // and the open tab's next check read, so what was switched off does not linger.
     renderLibraryRows(LSEL.sectionId(sec.serverId, sec.key));
     rescanLibrary({ cause: 'switch' });
   }
@@ -7020,7 +7025,8 @@
     const loader = document.getElementById('loading-library');
     if (!plexConnected || rescanRunning || libraryRefreshRunning || (loader && loader.style.display === 'flex')) return;
     const nowSec = Date.now() / 1000;
-    if (!LR.isDue(nowSec, lastLibraryLoadAt / 1000, lastLibraryCheckAt / 1000)) return;
+    const choiceOwed = libraryChoiceOwed();   // the guide does not match the library choice yet: the check reads now, without the 6 hours or the fingerprint
+    if (!choiceOwed && !LR.isDue(nowSec, lastLibraryLoadAt / 1000, lastLibraryCheckAt / 1000)) return;
     lastLibraryCheckAt = Date.now();
     libraryRefreshRunning = true;
     try {
@@ -7028,10 +7034,14 @@
       if (!isMediaBrowserBackend(mediaBackend)) {
         current = await plexLibrarySignature();
         const stored = localStorage.getItem(LIBRARY_SIGNATURE_KEY);
-        if (LR.shouldSkipRefresh(nowSec - lastLibraryLoadAt / 1000, stored, current, LR.HARD_CAP_SECONDS)) return;
+        if (!choiceOwed && LR.shouldSkipRefresh(nowSec - lastLibraryLoadAt / 1000, stored, current, LR.HARD_CAP_SECONDS)) return;
       }
       await fetchLibraryFromServer({ background: true, buildAllChannels: true });
-      if (current) lsSet(LIBRARY_SIGNATURE_KEY, current);
+      // A read that left something out keeps no fingerprint, even when the fingerprint could not be taken (a server that is down answers
+      // nothing, so `current` is null): the one stored from before the outage would match again when the server is back, the check would
+      // find the library unchanged, and the server would stay out of the guide until the 24 hour cap.
+      if (current && lastReadWhole) lsSet(LIBRARY_SIGNATURE_KEY, current);
+      else if (!lastReadWhole) localStorage.removeItem(LIBRARY_SIGNATURE_KEY);
       renderActiveGuide();
       if (typeof refreshLibraryRows === 'function') refreshLibraryRows();
     } catch (err) {
@@ -7054,7 +7064,7 @@
     if (btn) { btn.disabled = true; btn.textContent = 'SCANNING...'; }
     if (desc) desc.textContent = 'Reading your library. The guide updates when it is done.';
     try {
-      clearLibraryCache();
+      // The saved guide stays until the new read has saved its own: a tab closed or a scan cut short in the middle must leave it for the next load.
       await fetchLibraryFromServer({ background: true, buildAllChannels: true, cause });
       if (desc) desc.textContent = 'Done. ' + was;
     } catch (err) {
@@ -7987,6 +7997,7 @@
     sessionStorage.removeItem('plex90_backend');
     sessionStorage.removeItem('plex90_jellyfin_user_id');
     try { localStorage.removeItem('nostalgex_library_signature'); } catch (e) {}   // the refresh fingerprint goes with the library it describes
+    try { localStorage.removeItem('nostalgex_scan_gaps'); localStorage.removeItem('nostalgex_library_read_tried'); localStorage.removeItem('nostalgex_library_choice_pending'); } catch (e) {}   // and so does what the reads remember of the shows that failed
     try { localStorage.removeItem('plex90_saved_auth'); } catch (e) {}
     setLibraryPickOwed(false);   // nothing is signed in to choose for
     // The channel last watched is this account's too (the Apple TV clears it on disconnect). The OPEN ON LAST
@@ -8135,6 +8146,7 @@
     }
 
     ssSet('plex90_selected_servers', JSON.stringify(selectedServers));
+    noteLibraryChoiceChanged();
     updateConfigPlexStatus();
     supersedeLibraryLoads();   // a read of the old server set must not save or build
 
@@ -8177,7 +8189,7 @@
   // config) threw, and the page blamed the server (#152). IndexedDB has no such ceiling, so
   // a library of any size is cached whole, summaries included. Anything that ends a session
   // has to clear this: see signOut().
-  function saveLibraryCache(items) {
+  function saveLibraryCache(items, { incomplete = false } = {}) {
     // Enrichment has its own cache (IndexedDB, see nostalgex-enrichment.js); keep it
     // out of this one so it is not stored twice.
     items = items.map(it => (it && it.enrichment ? { ...it, enrichment: undefined } : it));
@@ -8185,6 +8197,8 @@
     // older cache without it reads as 0, no version bump needed).
     lastLibraryLoadAt = Date.now();
     const payload = { v: LIBRARY_CACHE_VERSION, ts: Date.now(), url: plexServerUrl, items, skippedNoRuntime: librarySkippedNoRuntime, scanRevision: LIBRARY_SCAN_REVISION };
+    // A guide that lost shows is kept (with what the saved one had of them) but is restored as an old one: read again behind it, not in 24 hours.
+    if (incomplete) payload.incomplete = true;
     // Not awaited: the guide builds while this writes. It never throws; when it cannot cache,
     // the next visit reads the library from the server, which is what happened before the
     // cache persisted at all.
@@ -8263,6 +8277,40 @@
     }
   }
 
+  // When a read was last tried, whatever came of it, and for which server. A saved guide is read again by a page load when it is past its
+  // 24 hours, or lost shows and is an hour old, and only if no read was tried in the last hour either: reads that fail or lose a library
+  // save nothing, so the guide's own age would never move and every page load would start another full read. The try counts for the server
+  // it was made against (a try on one server says nothing about another's guide). REFRESH, RESCAN LIBRARY, a server switch and a library
+  // change read at once regardless (they do not ask the saved guide whether to read), and a page with no saved guide always reads.
+  const LIBRARY_TRIED_KEY = 'nostalgex_library_read_tried';
+  function noteLibraryReadTried() { try { lsSet(LIBRARY_TRIED_KEY, `${Date.now()}|${plexServerUrl || ''}`); } catch (e) {} }
+  function libraryReadTriedAt(url) {
+    try {
+      const [at, ...rest] = String(localStorage.getItem(LIBRARY_TRIED_KEY) || '').split('|');
+      return rest.join('|') === (url || '') ? (Number(at) || 0) : 0;
+    } catch (e) { return 0; }
+  }
+  // The library choice changed (a library or a server switched on or off) and the guide does not match it yet: a read the viewer asked for
+  // was stopped or failed and the guide that was on screen was kept (a part must not replace the whole, so the guide still holds what was
+  // switched off). Web titles carry no library id, so they cannot be filtered by it; the guide is read again instead. Until a read finishes
+  // with the new choice the next page load, and the next check in an open tab, read straight away: not after the hour, not after the 6
+  // hours or 24. It survives a reload. `<ms>|0` is owed; the read that picks it up makes it `<ms>|1`, so a read that fails too falls back
+  // to the hourly limit (libraryChoiceOwed) and no page loops. A read that finishes (not stopped) with the choice as it was when it began saves its own guide and clears it:
+  // also when a library is still being tried, the guide is then short of that library (incomplete, read again) but never holds what was switched off.
+  const LIBRARY_CHOICE_KEY = 'nostalgex_library_choice_pending';
+  function libraryChoiceMark() { try { return String(localStorage.getItem(LIBRARY_CHOICE_KEY) || ''); } catch (e) { return ''; } }
+  function noteLibraryChoiceChanged() { try { lsSet(LIBRARY_CHOICE_KEY, `${Date.now()}|0`); } catch (e) {} }
+  // Owed: the choice changed and nothing has tried a read for it yet (`|0`), or a read for it was tried and failed (`|1`) and no read was tried in the
+  // last hour. A page load and an open tab share the hour (LIBRARY_TRIED_KEY is stored once for the browser), the saved guide shows first and
+  // the read runs behind it, and only a read that finishes and saves its own guide clears the mark. Such a read saves even with a library still
+  // being tried (as an incomplete guide, which the usual hourly rule reads again), so the mark stays only for a read that failed or was stopped.
+  function libraryChoiceOwed() {
+    const m = libraryChoiceMark();
+    return m.endsWith('|0') || (m !== '' && Date.now() - libraryReadTriedAt(plexServerUrl) >= globalThis.NostalgexScanGaps.GAP_RETRY_MS);
+  }
+  function noteLibraryChoiceRetried() { const m = libraryChoiceMark(); if (m.endsWith('|0')) { try { lsSet(LIBRARY_CHOICE_KEY, m.slice(0, -1) + '1'); } catch (e) {} } }
+  function clearLibraryChoiceIf(mark) { if (mark && libraryChoiceMark() === mark) { try { localStorage.removeItem(LIBRARY_CHOICE_KEY); } catch (e) {} } }
+
   async function loadLibraryCache(allowStale = false) {
     try {
       const parsed = await NostalgexStorage.libraryCache.load();
@@ -8270,10 +8318,17 @@
       const { ts, url, items } = parsed;
       if (parsed.v !== LIBRARY_CACHE_VERSION) return null;
       if (url !== plexServerUrl) return null;
-      const stale = Date.now() - ts > LIBRARY_CACHE_TTL || parsed.scanRevision !== LIBRARY_SCAN_REVISION;
+      const RETRY = globalThis.NostalgexScanGaps.GAP_RETRY_MS;
+      const triedLately = Date.now() - libraryReadTriedAt(url) < RETRY;
+      const stale = (Date.now() - ts > LIBRARY_CACHE_TTL && !triedLately)   // past its 24 hours: read again, unless a read was tried in the last hour (it failed, or it would have saved)
+        || (parsed.scanRevision !== LIBRARY_SCAN_REVISION && !triedLately)   // an older scan's guide is read again, and a try that failed is not repeated by every page load
+        || (parsed.incomplete === true && Date.now() - ts >= RETRY && !triedLately)   // a guide that lost shows is read again by a page load once it is an hour old, not on every load
+        || libraryChoiceOwed();   // the library choice changed and no read has finished with it: read now, whatever was tried an hour ago (once: the read marks it tried)
       if (stale && !allowStale) return null;
       restoreSeTags(items);
-      return { items, ts, stale, skippedNoRuntime: Number(parsed.skippedNoRuntime) || 0 };
+      // `aged`: old for the page, whether or not a read was just tried (a try holds `stale` off for an hour, not the age).
+      const aged = Date.now() - ts > LIBRARY_CACHE_TTL || parsed.scanRevision !== LIBRARY_SCAN_REVISION;
+      return { items, ts, stale, aged, incomplete: parsed.incomplete === true, skippedNoRuntime: Number(parsed.skippedNoRuntime) || 0 };
     } catch (e) {
       return null;
     }
@@ -8315,7 +8370,7 @@
     });
 
     allItemsCache = allItems;
-    if (!options.skipCacheSave) saveLibraryCache(allItems);
+    if (!options.skipCacheSave) saveLibraryCache(allItems, { incomplete: options.cacheIncomplete === true });
     // Yesterday's stored day stays: the programme running over midnight is on air from it, and a refresh just after midnight
     // must not blank it (#315). Today is packed again from the new pool, starting when that programme ends.
     if (!options.skipManifestClear) NostalgexDailyManifest.clearManifests(manifestServerKey(), { keepDayKey: NostalgexDailyManifest.previousLocalDayKey(Date.now()) });
@@ -8955,13 +9010,17 @@
     const LL = globalThis.NostalgexLibraryLoad;
     if (LL) { LL.hide(); LL.abort(); }
   }
+  let lastReadWhole = true;   // the last read ended with nothing missing (no show, library or server left out): only then is the library's fingerprint kept (#393)
   async function fetchLibraryFromServer(options = {}) {
     const LL = globalThis.NostalgexLibraryLoad;
+    noteLibraryReadTried();
+    if (!options.cause) noteLibraryChoiceRetried();   // a page load or a check picks up what the choice owes; a viewer's own read (a cause) does not use it up
+    const choiceAtStart = libraryChoiceMark();
     const gen = ++libraryLoadGen;
     const isCurrent = () => gen === libraryLoadGen;
     if (readAbort) readAbort.abort();   // the read this one replaces
     readAbort = new AbortController();
-    const opts = { ...options, isCurrent };
+    const opts = { ...options, isCurrent, readSignal: readAbort.signal, choiceMarked: choiceAtStart !== '' };   // readSignal: this read's own, aborted by a sign-out, a switch or a newer read; choiceMarked: the guide does not match the library choice yet
     LL.begin({ cause: options.cause, background: options.background === true });
     let done = false;
     try {
@@ -8972,7 +9031,18 @@
       if (!isCurrent()) return undefined;
       throw err;
     } finally {
-      if (isCurrent()) { if (done) LL.finish({ titles: allItemsCache.length }); else LL.abort(); }
+      if (isCurrent()) {
+        lastReadWhole = done && !opts.incomplete && !(opts.missing && (opts.missing.shows || opts.missing.libraries || opts.missing.servers));   // a read given up on at the cap left them out for good
+        // A read that kept the saved guide (opts.keepsGuide: a library or server still being tried, the read was stopped, nothing came) saved
+        // nothing, so the guide still holds the old choice and the mark stays. A read for a marked choice saves its own guide even with a library
+        // still being tried (marked incomplete, read again once it is an hour old), so it clears the mark.
+        if (done && !(LL.session && LL.session.cutShort) && !opts.keepsGuide) clearLibraryChoiceIf(choiceAtStart);   // finished and saved with the choice it began with: the guide matches it
+        // A saved guide that left a show, library or server out keeps no fingerprint, whichever read saved it (a page load, RESCAN or the check),
+        // so the check that finds the server back reads instead of finding the library list unchanged.
+        if (done && !lastReadWhole) { try { localStorage.removeItem(LIBRARY_SIGNATURE_KEY); } catch (e) {} }
+        if (done) LL.finish({ titles: allItemsCache.length, shows: opts.missing ? opts.missing.shows : 0, libraries: opts.missing ? opts.missing.libraries : 0, servers: opts.missing ? opts.missing.servers || 0 : 0 });
+        else LL.abort();
+      }
     }
   }
 
@@ -9028,14 +9098,18 @@
       e.plexStatus = viewsRes.status;
       throw e;
     }
+    // Any other refusal or fault is a failed read, not an empty list of libraries: a server that answers 500 with a JSON body was
+    // read as "no libraries", and the guide and its saved copy were replaced by nothing. The same for a 200 with no list in it.
+    if (!viewsRes.ok) throw new Error(`HTTP ${viewsRes.status} from the library list`);
     const viewsData = await viewsRes.json();
+    if (!viewsData || !Array.isArray(viewsData.Items)) throw new Error('The library list had no list of libraries in it');
     // The libraries that hold videos, each marked hidden or not (scripts/nostalgex-library-picker.js). A library the
     // viewer switched off is never read, and a hidden one only once the viewer has switched it on. Nothing else is off.
     const hiddenList = mediaBackend === 'jellyfin' ? await globalThis.NostalgexLibraryPicker.fetchHiddenViews(fetch, plexServerUrl + NostalgexJellyfinUrls.userViewsPath('jellyfin', jellyfinUserId, true), { headers, signal: scanSignal() }) : null;
     if (hiddenList === null && mediaBackend === 'jellyfin' && scanIsAbandoned()) throw abandonedScanError();
     if (hiddenList) noteScanAnswer();
     const LSEL = globalThis.NostalgexLibrarySelection;
-    const picked = LSEL.mediaBrowserViews(mediaBackend, plexServerUrl, backendDisplayName(), viewsData.Items || [], hiddenList);
+    const picked = LSEL.mediaBrowserViews(mediaBackend, plexServerUrl, backendDisplayName(), viewsData.Items, hiddenList);
     const chosen = LSEL.state();
     const views = picked.views.filter((v, i) => globalThis.NostalgexLibraryPicker.isOn(picked.rows[i], chosen));
     LL.state.scanTotalSections = views.length;
@@ -9045,6 +9119,8 @@
     // Libraries the server did not answer for, by name. A scan that lost some keeps the rest
     // and is not cached; one that lost everything is a failure, not an empty library.
     const lostViews = [];
+    lostViews.partial = new Set();   // the lost libraries that sent some pages before they failed: those pages are in the guide, so the library is not "missing" at the cap
+    const gaps = newScanGaps(options);   // shows that failed twice: the guide says so and keeps what it had of them
     let scanningViewName = 'Library';
     let lastViewError = null;
 
@@ -9088,7 +9164,10 @@
           if (r.ok) d = await r.json();
         } catch (err) { return { thrown: err }; }
         if (!r.ok) return { status: r.status };
-        return { items: (d && d.Items) || [], total: d && d.TotalRecordCount };
+        // A 200 with no list in it is a page that did not come, not an empty library or a show with no episodes: a library is lost
+        // and a show goes to the missing-shows path, as for a 500.
+        if (!d || !Array.isArray(d.Items)) return { thrown: new Error(`The answer from ${scanningViewName} had no list of items in it`) };
+        return { items: d.Items, total: d.TotalRecordCount };
       };
       // Takes a page in. Returns true when the read is over (the last page, or a page that did not come).
       const take = (res) => {
@@ -9099,6 +9178,7 @@
           const e = abandonedScanError();
           if (read === 0) throw e;
           lostViews.push(scanningViewName);
+          lostViews.partial.add(scanningViewName);
           lastViewError = e;
           return true;
         }
@@ -9109,6 +9189,7 @@
           if (res.status === 401 || res.status === 403) { e.plexStatus = res.status; throw e; }
           if (read === 0) throw e;
           lostViews.push(scanningViewName);
+          lostViews.partial.add(scanningViewName);
           lastViewError = e;
           return true;
         }
@@ -9116,6 +9197,9 @@
         // always answers with playlists, whatever the request says), and a playlist or a song is
         // not a programme. Paging counts the rows the server sent, so the count comes from `items`.
         // How far through the library the server says it is: a read of titles (a read of shows has its own count).
+        // A read that says it holds N and sends none did not work: a show goes the failed-show way, a library is lost. Some of N is a short
+        // read, kept as it came.
+        if (res.items.length === 0 && read === 0 && res.total > 0) throw new Error(`${scanningViewName} reported ${res.total} items and sent none`);
         if (onPage && res.total > 0) { LL.state.scanLibraryDone = read + res.items.length; LL.state.scanLibraryTotal = res.total; }
         const asked = res.items.filter(it => NostalgexJellyfinUrls.hasAskedType(it, includeItemTypes));
         if (onPage) { if (asked.length) onPage(asked); } else kept.push(...asked);
@@ -9215,6 +9299,7 @@
       const type = NostalgexJellyfinUrls.sectionType(view.CollectionType);
       if (type === 'other') continue;
       scanningViewName = view.Name || 'Library';
+      const itemsBeforeView = allItems.length;
       const isMusicVideoSection = type === 'musicvideo';
       LL.state.scanSectionIndex = vi;
       LL.state.scanLibrary = view.Name || 'Library';
@@ -9227,11 +9312,10 @@
           const series = await fetchItems(view.Id, NostalgexJellyfinUrls.itemTypes(type));
           const BATCH_SIZE = 5;
           let episodeCount = 0;
-          for (let b = 0; b < series.length; b += BATCH_SIZE) {
-            const batch = series.slice(b, b + BATCH_SIZE);
-            const batchResults = await Promise.all(batch.map(async (show) => {
+          // One show's episodes, or null when they could not be read (a show with none is an empty list, not a failure): the second
+          // pass over the failed ones asks again with this (scripts/nostalgex-scan-gaps.js).
+          const readShow = async (show) => {
               const showGenres = show.Genres || [];
-              showGenres.forEach(g => { discoveredGenres[g] = (discoveredGenres[g] || 0) + 1; });
               const showTmdb = tmdbFromProviderIds(show.ProviderIds);
               try {
                 const episodes = await fetchItems(show.Id, 'Episode');
@@ -9290,12 +9374,40 @@
                     doviProfile: mi.doviProfile,
                   };
                 }).filter(Boolean);
-              } catch (e) { return []; }
+              } catch (e) { console.warn(`Failed to fetch episodes for ${show.Name}:`, e); return null; }
+          };
+          const failedShows = [];   // [{ show, at }]: the shows that failed, and where their episodes go
+          for (let b = 0; b < series.length; b += BATCH_SIZE) {
+            const batch = series.slice(b, b + BATCH_SIZE);
+            const batchResults = await Promise.all(batch.map((show) => {
+              (show.Genres || []).forEach(g => { discoveredGenres[g] = (discoveredGenres[g] || 0) + 1; });
+              return readShow(show);
             }));
-            batchResults.forEach(eps => { allItems.push(...eps); episodeCount += eps.length; });
+            batchResults.forEach((eps, i) => {
+              if (eps == null) { failedShows.push({ show: batch[i], at: allItems.length }); return; }
+              globalThis.NostalgexScanGaps.markLoaded(gaps, '', batch[i].Id);
+              allItems.push(...eps);
+              episodeCount += eps.length;
+            });
             LL.state.scanItemsFound = allItems.length;
             if (scanIsAbandoned()) throw abandonedScanError();   // this library is lost; the shows read so far stay
             LL.setPhase('scanningLibrary', `${view.Name} · ${episodeCount} eps`);
+          }
+          // A show that failed is asked once more now the rest of the library is read, one at a time after a pause, and its
+          // episodes go back where the show was. The pass stops after 4 failures in a row. A show that fails again is a gap (#393).
+          if (failedShows.length) {
+            const SG = globalThis.NostalgexScanGaps;
+            const again = await SG.retryFailedShows(failedShows, readShow, {
+              batch: SG.MEDIABROWSER_RETRY_BATCH, isAbandoned: () => scanStopped(gaps),
+              onTried: () => LL.setPhase('scanningLibrary', `${view.Name} · ${episodeCount} eps`),
+            });
+            SG.placeRetried(allItems, failedShows, again.found);
+            again.found.forEach((eps, i) => { if (eps) { episodeCount += eps.length; SG.markLoaded(gaps, '', failedShows[i].show.Id); } });
+            LL.state.scanItemsFound = allItems.length;
+            again.still.forEach((f) => SG.addShow(gaps, '', f.show.Id, f.show.Name));
+            console.warn(`[${backendDisplayName()}] ${view.Name}: ${failedShows.length} of ${series.length} shows failed the first time; ${failedShows.length - again.still.length} read on the second, ${again.still.length} missing`);
+            if (scanIsAbandoned()) throw abandonedScanError();
+            if (scanStopped(gaps)) throw supersededLoad();   // overtaken in the middle of the second pass: nothing it found is kept
           }
         } else {
           // Jellyfin (and Emby) file a music video library's items as MusicVideo, so asking it
@@ -9368,6 +9480,7 @@
         console.warn(`Failed to fetch Jellyfin view ${view.Name}:`, err);
         if (err && err.plexStatus) throw err;
         lostViews.push(view.Name || 'Library');
+        if (allItems.length > itemsBeforeView) lostViews.partial.add(view.Name || 'Library');   // some of its pages came before it failed
         lastViewError = err;
         if (scanIsAbandoned()) break;   // the libraries after this one are not read
       }
@@ -9381,6 +9494,13 @@
       if (allItems.length === 0) throw lastViewError || new Error('Every library failed to load');
     }
 
+    // A background read that finds no titles at all while the guide on screen has some is a server that has lost its answers, not
+    // a library that was emptied: the guide and its saved copy stay, and the next read (a page load, the 6 hour check, REFRESH) tries
+    // again. A first read, and a REFRESH or RESCAN the viewer asked for (those carry a cause), still take an empty answer as it is.
+    if (allItems.length === 0 && background && !options.cause && allItemsCache.length > 0) {
+      throw new Error('The server listed no titles; keeping the guide it had');
+    }
+
     const withTmdb = allItems.filter(i => i.tmdbID).length;
     console.log(`[${backendDisplayName()}] LIBRARY: ${allItems.length} items, ${withTmdb} with tmdbID`);
     if (mediaBackend === 'emby') {
@@ -9390,14 +9510,17 @@
     }
 
     librarySkippedNoRuntime = scanSkippedNoRuntime;
-    if ((scanWasAbandoned || lostViews.length) && (!options.isCurrent || options.isCurrent())) LL.session.cutShort = true;   // GUIDE READY is for a read that ended whole
+    if (scanWasAbandoned && (!options.isCurrent || options.isCurrent())) LL.session.cutShort = true;   // GUIDE READY is for a read that ended, not one given up on
+    allItems = await settleScanGaps(allItems, gaps, lostViews, options, { abandoned: scanWasAbandoned });
     allItems = await finalizeLibraryWithMusicBrainz(allItems, {
       isCurrent: options.isCurrent,
       buildAllChannels: buildAll,
       // A scan given up on is not the first load either (Apple TV): the next visit does it again.
       skipMarkComplete: background || scanWasAbandoned,
-      // A library that lost a view is not saved as the whole library: the next visit reads it again.
-      skipCacheSave: lostViews.length > 0,
+      // A library that lost a view it is still trying for is not saved as the whole library: the next visit reads it again (3 reads and 24 hours).
+      skipCacheSave: options.keepsGuide === true,
+      // A library that lost shows is saved (what it had of them is kept) but not as whole: the next visit reads it again behind it.
+      cacheIncomplete: options.incomplete === true,
     });
     if (options.isCurrent && !options.isCurrent()) throw supersededLoad();
 
@@ -9512,6 +9635,7 @@
   const PLEX_PAGE_SIZE = 300;
   async function fetchPlexSectionPaged(server, section, onPage) {
     const all = [];
+    let reported = 0;   // the most the server said the section holds
     let start = 0;
     while (true) {
       // includeGuids=1 is what puts `Guid: [{id: 'tmdb://603'}, ...]` on each item, the
@@ -9544,8 +9668,10 @@
         throw err;
       }
       const container = (data && data.MediaContainer) || {};
-      const page = container.Metadata || [];
+      // A success with no list of titles in it did not work (the library is lost), unless the page says it is empty (size 0).
+      const page = globalThis.NostalgexCollections.plexPageList(data, 'Metadata', `section ${section.title} page ${start}`);
       all.push(...page);
+      if (typeof container.totalSize === 'number') reported = Math.max(reported, container.totalSize);
       if (onPage) onPage(all.length, container.totalSize);
 
       if (page.length === 0) break;
@@ -9554,6 +9680,9 @@
       if (typeof container.totalSize !== 'number' && page.length < PLEX_PAGE_SIZE) break;
       start += PLEX_PAGE_SIZE;
     }
+    // A section that says it holds N titles and sends none is a read that did not work, not an empty library (the library is lost and counted
+    // missing). Some titles of N is a short read the section keeps as it came.
+    if (all.length === 0 && reported > 0) throw new Error(`Section ${section.title} reported ${reported} titles and sent none`);
     return all;
   }
 
@@ -9561,10 +9690,10 @@
   // One watch per server's scan (Apple TV #146): a STOP WAITING press, or a stall, ends this
   // server's scan and nothing else. `abandoned` is set on the array for the caller: true when the
   // scan was given up on, so the library is built from what was read and is not saved as whole.
-  async function scanOnePlexServer(server, LL, baseItemCount, multiServer, lostSections = [], background = false) {
+  async function scanOnePlexServer(server, LL, baseItemCount, multiServer, lostSections = [], background = false, gaps = null) {
     if (!background) startScanWatch(LL);
     try {
-      const items = await scanOnePlexServerSections(server, LL, baseItemCount, multiServer, lostSections);
+      const items = await scanOnePlexServerSections(server, LL, baseItemCount, multiServer, lostSections, gaps || newScanGaps());
       if (scanIsAbandoned()) lostSections.abandoned = true;
       return items;
     } catch (err) {
@@ -9574,7 +9703,7 @@
       endScanWatch();
     }
   }
-  async function scanOnePlexServerSections(server, LL, baseItemCount, multiServer, lostSections = []) {
+  async function scanOnePlexServerSections(server, LL, baseItemCount, multiServer, lostSections = [], gaps = newScanGaps()) {
     let lastSectionError = null;
     // Sends X-Plex-Container-Size like the section pages below (Trello N-038); the helper pages.
     const NC = globalThis.NostalgexCollections;
@@ -9622,18 +9751,17 @@
         if (section.type === 'show') {
           const BATCH_SIZE = 5;
           let episodeCount = 0;
-          for (let b = 0; b < items.length; b += BATCH_SIZE) {
-            const batch = items.slice(b, b + BATCH_SIZE);
-            const batchResults = await Promise.all(
-              batch.map(async (show) => {
+          // One show's episodes, or null when they could not be read (a show with none is an empty list, not a failure): the second
+          // pass over the failed ones asks again with this (scripts/nostalgex-scan-gaps.js).
+          const readShow = async (show) => {
                 const showGenres = (show.Genre || []).map(g => g.tag);
-                showGenres.forEach(g => { discoveredGenres[g] = (discoveredGenres[g] || 0) + 1; });
                 // Episodes take the show's TMDB id, as PlexMediaItem does on tvOS
                 // (`tmdbID: show.tmdbID`). allLeaves carries no show Guid array.
                 const showTmdb = channelFilter() ? channelFilter().parseTmdbIdFromPlex(show, false) : null;
 
                 try {
                   // Paged, so a long show is read whole and Plex gets the size header (N-038).
+                  let reportedEpisodes = 0;   // the most the server said the show holds
                   const episodes = await NC.fetchPlexPaged(async (path, win) => {
                     const epRes = await fetch(`${server.url}${NC.plexWindowPath(path, win)}`, {
                       headers: { 'Accept': 'application/json', 'X-Plex-Token': server.token },
@@ -9641,8 +9769,14 @@
                     });
                     noteScanAnswer();
                     if (!epRes.ok) throw new Error(`allLeaves ${show.ratingKey} returned HTTP ${epRes.status}`);
-                    return NostalgexUTF8Repair.json(epRes, `allLeaves ${show.ratingKey}`);
+                    const answer = await NostalgexUTF8Repair.json(epRes, `allLeaves ${show.ratingKey}`);
+                    const said = answer && answer.MediaContainer && answer.MediaContainer.totalSize;
+                    if (typeof said === 'number') reportedEpisodes = Math.max(reportedEpisodes, said);
+                    return answer;
                   }, `/library/metadata/${show.ratingKey}/allLeaves`, 'Metadata');
+                  // A show that says it has N episodes and sends none did not load: it goes the failed-show way (asked again, then missing,
+                  // its saved episodes kept for 3 reads and 24 hours). Some of N is a short read, kept as it came.
+                  if (episodes.length === 0 && reportedEpisodes > 0) throw new Error(`${show.title || show.ratingKey} reported ${reportedEpisodes} episodes and sent none`);
 
                   return episodes.map(ep => {
                     const durationMin = NostalgexDailyManifest.minutesFromPlexMs(ep.duration);
@@ -9713,12 +9847,22 @@
                   }).filter(Boolean);
                 } catch (err) {
                   console.warn(`Failed to fetch episodes for ${show.title}:`, err);
-                  return [];
+                  return null;
                 }
+          };
+          const failedShows = [];                    // [{ show, at }]: the shows that failed, and where their episodes go
+          for (let b = 0; b < items.length; b += BATCH_SIZE) {
+            const batch = items.slice(b, b + BATCH_SIZE);
+            const batchResults = await Promise.all(
+              batch.map((show) => {
+                (show.Genre || []).forEach(g => { discoveredGenres[g.tag] = (discoveredGenres[g.tag] || 0) + 1; });
+                return readShow(show);
               })
             );
 
-            batchResults.forEach(eps => {
+            batchResults.forEach((eps, i) => {
+              if (eps == null) { failedShows.push({ show: batch[i], at: serverItems.length }); return; }
+              globalThis.NostalgexScanGaps.markLoaded(gaps, server.machineIdentifier || server.url, batch[i].ratingKey);
               serverItems.push(...eps);
               episodeCount += eps.length;
             });
@@ -9726,6 +9870,23 @@
             LL.state.scanItemsFound = baseItemCount + serverItems.length;
             if (scanIsAbandoned()) throw abandonedScanError();   // this section is lost; the shows read so far stay
             LL.setPhase('scanningLibrary', `${serverPrefix}${section.title} · ${episodeCount} eps`);
+          }
+          // A show that failed is asked once more now the rest of the library is read, two at a time after a pause, and its
+          // episodes go back where the show was. The pass stops after 4 failures in a row. A show that fails again is a gap:
+          // the guide says so and the library is not saved as whole (#393).
+          if (failedShows.length) {
+            const SG = globalThis.NostalgexScanGaps;
+            const again = await SG.retryFailedShows(failedShows, readShow, {
+              batch: SG.PLEX_RETRY_BATCH, isAbandoned: () => scanStopped(gaps),
+              onTried: () => LL.setPhase('scanningLibrary', `${serverPrefix}${section.title} · ${episodeCount} eps`),
+            });
+            SG.placeRetried(serverItems, failedShows, again.found);
+            again.found.forEach((eps, i) => { if (eps) { episodeCount += eps.length; SG.markLoaded(gaps, server.machineIdentifier || server.url, failedShows[i].show.ratingKey); } });
+            LL.state.scanItemsFound = baseItemCount + serverItems.length;
+            again.still.forEach((f) => SG.addShow(gaps, server.machineIdentifier || server.url, f.show.ratingKey, f.show.title));
+            console.warn(`[Nostalgex] ${section.title}: ${failedShows.length} of ${items.length} shows failed the first time; ${failedShows.length - again.still.length} read on the second, ${again.still.length} missing`);
+            if (scanIsAbandoned()) throw abandonedScanError();
+            if (scanStopped(gaps)) throw supersededLoad();   // overtaken in the middle of the second pass: nothing it found is kept
           }
           continue;
         }
@@ -9851,6 +10012,105 @@
     document.getElementById('plex-empty').style.display = 'none';
   }
 
+  // A read ends with what it could not get (scripts/nostalgex-scan-gaps.js, #393). The shows that failed twice keep the episodes the
+  // saved guide had of them, so a refresh never swaps a good guide for a smaller one; what is still missing is counted for the
+  // GUIDE READY line (`options.missing`), and `options.incomplete` says the read was not whole (no refresh fingerprint is kept for it).
+  // Returns the items the guide is built from.
+  async function settleScanGaps(items, gaps, lostNames, options, { abandoned = false, lostServers = [] } = {}) {
+    const SG = globalThis.NostalgexScanGaps;
+    let missing = gaps;
+    let expired = new Set();
+    // A library that did not answer is counted like a show: per server and library, 3 reads (an hour apart at least) and 24 hours, and then it
+    // is given up on: the read is saved without it and the header says "1 LIBRARY MISSING". Until then the read is not saved and, behind a
+    // guide that is on screen, not shown either (below). A library that answers again is forgotten. A read that was stopped counts nothing.
+    const lostList = [...new Set(lostNames)];
+    const libServer = `lib|${plexServerUrl || ''}`;
+    const lostIds = new Set(lostList.map((name) => SG.showId(libServer, name)));
+    // A server that did not answer at all (Plex with several servers) is counted the same way, keyed 'srv' and the server's id; its libraries
+    // are not counted as well, they were never asked for. Counted once per read, given up on after 3 reads and 24 hours: the read is then
+    // saved without it and the header says "1 SERVER MISSING".
+    const serverList = lostServers.filter((v, i, all) => all.findIndex((w) => w.key === v.key) === i);
+    const serverIds = new Set(serverList.map((v) => SG.showId('srv', v.key)));
+    // What earlier reads remember of the shows that failed them (scripts/nostalgex-scan-gaps.js, noteGaps): a show that has failed 3 reads
+    // and 24 hours is given up on, so a show that always fails does not keep the guide incomplete, or read again on every page load, for ever.
+    // A read that was overtaken (a sign-out, a switch, a newer read) remembers nothing.
+    if (!options.isCurrent || options.isCurrent()) {
+      // A read that stopped did not ask about every library: one it never reached is not "not lost", and keeps its count.
+      if (!abandoned) for (const id of gaps.tracked) if (id.startsWith(`${libServer}|`) && !lostIds.has(id)) gaps.loaded.add(id);   // asked about (or switched off) and not lost now
+      const asShows = abandoned ? [] : lostList.map((name) => ({ serverUrl: libServer, showKey: name, title: name }))
+        .concat(serverList.map((v) => ({ serverUrl: 'srv', showKey: v.key, title: v.name })));
+      const noted = SG.noteGaps(readScanGapState(), { ...gaps, shows: gaps.shows.concat(asShows) }, Date.now());
+      expired = noted.expired;
+      // Where the count cannot be saved (storage full or blocked) every read would see a first failure and the cap would never apply: a
+      // show that failed is then given up on at once, which ends the re-reading, rather than kept for ever.
+      if (!writeScanGapState(noted.state)) expired = new Set([...gaps.shows.map((s) => SG.showId(s.serverUrl, s.showKey)), ...lostIds, ...serverIds]);
+    }
+    if (gaps.shows.length) {
+      let saved = allItemsCache && allItemsCache.length ? allItemsCache : null;
+      if (!saved) { const cached = await loadLibraryCache(true); saved = cached && cached.items; }
+      const carried = SG.carryShows(saved || [], items, gaps, expired);
+      missing = carried.missing;
+      if (carried.items !== items) console.log(`[Nostalgex] kept what the saved guide had of ${gaps.shows.length - missing.shows.length} show(s) that failed`);
+      if (expired.size) console.warn(`[Nostalgex] gave up on ${expired.size} show(s) that failed 3 reads over 24 hours`);
+      items = carried.items;
+    }
+    // The libraries still being tried (not given up on). A read that stopped keeps its lost libraries pending and saves nothing.
+    const libsLost = abandoned ? lostList.length : lostList.filter((name) => !expired.has(SG.showId(libServer, name))).length;
+    const serversLost = abandoned ? serverList.length : serverList.filter((v) => !expired.has(SG.showId('srv', v.key))).length;
+    const libsPending = libsLost + serversLost;   // still being tried, libraries and servers: the read is not saved, nor shown behind a guide on screen
+    options.libsPending = libsPending;
+    // A read for a library choice that has not been saved yet (the mark was set when it began) saves what it got even with a library or server
+    // still being tried, marked incomplete: a guide short of the failing library but matching the choice beats a whole one that still holds what
+    // the viewer switched off. The failing library is counted to the cap and read again once the saved guide is an hour old, and its titles come
+    // back when it answers. A read that was stopped, or that got nothing, keeps the guide and the mark, and is tried again.
+    const savesOwn = libsPending > 0 && options.choiceMarked === true && !abandoned && items.length > 0;
+    options.keepsGuide = libsPending > 0 && !savesOwn;
+    // A library that sent some pages before it failed has those titles in the guide: it is read again until the cap like any lost library, but at
+    // the cap it is not called missing (the Apple TV and Roku count a library missing only when none of it came).
+    const partialLibs = lostNames && lostNames.partial ? lostNames.partial : new Set();
+    options.missing = { shows: missing.shows.length, libraries: lostList.filter((name) => !partialLibs.has(name)).length, servers: serverList.length };
+    // Not whole while a show that failed is still being kept or tried (a show given up on is counted missing and the read is whole).
+    options.incomplete = gaps.shows.some((s) => !expired.has(SG.showId(s.serverUrl, s.showKey))) || libsPending > 0;
+    // Behind a guide that is on screen, a read that lost a library it is still trying is not shown: the guide as it was has the library's
+    // titles, and the saved copy was not changed either. The 6 hour check, a page load and the daily read all come here; a REFRESH or RESCAN
+    // the viewer asked for (those carry a cause) takes what the read got. Not when the library choice changed and no read has saved with it yet
+    // (savesOwn above): the guide as it was holds what the viewer switched off, so what the read got replaces it.
+    // A read that was stopped (STOP WAITING, a stall) over a guide that is on screen keeps that guide, on screen and saved: what it read of the
+    // library is a part, and a part must not replace the whole. A first read has no guide to keep and shows what it got.
+    if (abandoned && options.cause && allItemsCache.length > 0) {
+      throw new Error('The read was stopped; keeping the guide it had');
+    }
+    // A read that got nothing while a library or server is still being tried is a failed read, not an empty library (a server that answered with
+    // no titles, because its libraries are switched off, does not make the others' failure a success): the guide as it was stays.
+    if (libsPending > 0 && !abandoned && items.length === 0 && allItemsCache.length > 0) {
+      throw new Error('Nothing answered; keeping the guide it had');
+    }
+    if (libsPending > 0 && !abandoned && options.background && !options.cause && allItemsCache.length > 0 && !savesOwn) {
+      const what = serversLost ? `${serversLost} ${serversLost === 1 ? 'server' : 'servers'}${libsLost ? ` and ${libsLost} ${libsLost === 1 ? 'library' : 'libraries'}` : ''}`
+        : `${libsLost} ${libsLost === 1 ? 'library' : 'libraries'}`;
+      throw new Error(`${what} did not answer; keeping the guide it had`);
+    }
+    return items;
+  }
+  // What earlier reads remember of the shows that failed (per server and show; a sign-out forgets it with the library).
+  const SCAN_GAPS_KEY = 'nostalgex_scan_gaps';
+  function readScanGapState() {
+    try { const v = JSON.parse(localStorage.getItem(SCAN_GAPS_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+  }
+  /** True when it is saved (or there is nothing to save). */
+  function writeScanGapState(state) {
+    try {
+      if (state && Object.keys(state).length) return lsSet(SCAN_GAPS_KEY, JSON.stringify(state)) === true;
+      localStorage.removeItem(SCAN_GAPS_KEY);
+      return true;
+    } catch (e) { return false; }
+  }
+  /** The read's gap list. It carries the read's own abort signal (options.readSignal, made in fetchLibraryFromServer): not scanSignal(), which on a
+   *  foreground read is the scan watch's, that a newer read does not abort. */
+  function newScanGaps(options) { const g = globalThis.NostalgexScanGaps.createGaps(readScanGapState()); g.readSignal = options && options.readSignal; return g; }
+  /** The read has stopped: STOP WAITING, or overtaken by a sign-out, a server or library change, or a newer read (its own signal aborted). */
+  function scanStopped(gaps) { return scanIsAbandoned() || !!(gaps && gaps.readSignal && gaps.readSignal.aborted); }
+
   async function fetchPlexLibraryFromServer(options = {}) {
     const LL = options.isCurrent ? loadUIFor(options) : globalThis.NostalgexLibraryLoad;   // an overtaken read writes nowhere the new read's block can show
     const background = options.background === true;
@@ -9873,19 +10133,28 @@
     let merged = [];
     let successCount = 0;
     const lostSections = [];   // sections the server did not answer for: named below, and the library is not cached
+    const gaps = newScanGaps(options);   // shows that failed twice: the guide says so and keeps what it had of them
     let abandonedErr = null;   // set when a server's scan was stopped (STOP WAITING or a stall)
+    const lostServers = [];   // servers that did not answer at all (the library list failed): counted below like a lost library
 
     for (const server of servers) {
       await LL.pulsePhase('scanningLibrary', multiServer ? `Connecting to ${server.name}` : 'Connecting to Plex');
+      const lostBefore = lostSections.length;   // this server's lost libraries are listed after these
       try {
-        const items = await scanOnePlexServer(server, LL, merged.length, multiServer, lostSections, background);
+        const items = await scanOnePlexServer(server, LL, merged.length, multiServer, lostSections, background, gaps);
         merged = merged.concat(items);
         successCount++;
+        gaps.loaded.add(globalThis.NostalgexScanGaps.showId('srv', globalThis.NostalgexLibrarySelection.plexServerId(server)));   // answered: its count starts again
         console.log(`[Nostalgex] ${server.name}: ${items.length} items`);
       } catch (err) {
         console.warn(`[Nostalgex] Scan failed for ${server.name}:`, err);
         if (err.plexStatus) throw err;
         if (err.nxAbandoned) abandonedErr = err;
+        else if (!lostSections.abandoned) {
+          // A server whose every library failed is counted as the server, not as each of its libraries as well: one or the other.
+          lostSections.splice(lostBefore);
+          lostServers.push({ key: globalThis.NostalgexLibrarySelection.plexServerId(server), name: server.name });
+        }
       }
     }
 
@@ -9894,15 +10163,25 @@
       console.warn(`[Nostalgex] lost ${lostSections.length} section(s), ${lostSections.join(', ')}; kept ${merged.length} items from the others`);
     }
 
+    // A background read that finds no titles at all while the guide on screen has some is a server that has lost its answers, not a library
+    // that was emptied (as for Jellyfin and Emby): the guide and its saved copy stay. A first read, and a REFRESH or RESCAN the viewer asked
+    // for (those carry a cause), still take an empty answer as it is.
+    if (merged.length === 0 && background && !options.cause && allItemsCache.length > 0) {
+      throw new Error('The server listed no titles; keeping the guide it had');
+    }
+
     librarySkippedNoRuntime = scanSkippedNoRuntime;
-    if ((lostSections.length || lostSections.abandoned) && (!options.isCurrent || options.isCurrent())) LL.session.cutShort = true;   // GUIDE READY is for a read that ended whole
+    if (lostSections.abandoned && (!options.isCurrent || options.isCurrent())) LL.session.cutShort = true;   // GUIDE READY is for a read that ended, not one given up on
+    merged = await settleScanGaps(merged, gaps, lostSections, options, { abandoned: lostSections.abandoned === true, lostServers });
     let allItems = await finalizeLibraryWithMusicBrainz(merged, {
       isCurrent: options.isCurrent,
       buildAllChannels: buildAll,
       // A scan given up on is not the first load either (Apple TV): the next visit does it again.
       skipMarkComplete: background || lostSections.abandoned === true,
-      // A library that lost a section is not saved as the whole library: the next visit reads it again.
-      skipCacheSave: lostSections.length > 0,
+      // A library that lost a section it is still trying for is not saved as the whole library: the next visit reads it again (3 reads and 24 hours).
+      skipCacheSave: options.keepsGuide === true,
+      // A library that lost shows is saved (what it had of them is kept) but not as whole: the next visit reads it again behind it.
+      cacheIncomplete: options.incomplete === true,
     });
 
     if (options.isCurrent && !options.isCurrent()) throw supersededLoad();
@@ -9980,7 +10259,10 @@
         LL.show();
         LL.refreshStepRail(false);
         LL.setPhase('preparing', cached.stale ? 'Cached library' : 'Loading cache');
-        await finalizeLibraryWithMusicBrainz(cached.items, { buildAllChannels: LL.isFirstLibraryLoad() });
+        // A guide that lost shows, or that is past its 24 hours (or from an older scan: `aged`, which a try in the last hour does not undo), is shown as it was saved and not saved again: its mark and its
+        // age are what tell the next page load when to read. Saving it here dated it today, so a read that failed left a 25-hour-old guide looking
+        // new for another 24 hours. A guide that is not old is saved as before.
+        await finalizeLibraryWithMusicBrainz(cached.items, { buildAllChannels: LL.isFirstLibraryLoad(), skipCacheSave: cached.incomplete === true || cached.aged === true });
         LL.hide();
         tuneFirstOrShowEmpty();
         if (cached.stale) fetchPlexLibraryFresh();

@@ -63,6 +63,14 @@ export async function mediaBrowserVectors(upstream) {
   // read no storage here: nothing is switched off, and a library hidden on Jellyfin is not read until it is switched on.
   new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-library-picker.js"), "utf8"))(globalThis, globalThis);
   new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-library-selection.js"), "utf8"))(globalThis, globalThis);
+  // The scan's rules for a show that failed (#393). The web asks it once more at the end of its library. The ports are held
+  // to the exact request list, and that second pass is not in the Roku scan, so it is left out here: these are the requests
+  // and items of the first pass. A port that adds the second pass tests it on its own.
+  new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-scan-gaps.js"), "utf8"))(globalThis, globalThis);
+  const firstPassOnly = {
+    ...globalThis.NostalgexScanGaps,
+    retryFailedShows: async (failed) => ({ found: failed.map(() => null), still: failed }),
+  };
 
   const requests = [];
   let result = null;
@@ -77,6 +85,7 @@ export async function mediaBrowserVectors(upstream) {
       isFirstLibraryLoad: () => false, state: {},
     },
     NostalgexMusicBrainz: globalThis.NostalgexMusicBrainz,
+    NostalgexScanGaps: firstPassOnly,
     // The web tuner's later steps (MusicBrainz lookups, channel building)
     // aren't the scan: keep what the scan made.
     finalizeLibraryWithMusicBrainz: async (items) => { result = items; return items; },
@@ -87,6 +96,12 @@ export async function mediaBrowserVectors(upstream) {
     lift(html, "async function fetchJellyfinLibraryFromServer("),
     // The scan itself, which the function above wraps (STOP WAITING, web tuner 1.0.17).
     lift(html, "async function fetchJellyfinLibraryScan("),
+    // Its gap list and the two checks its second pass makes. No earlier read is remembered here.
+    lift(html, "function newScanGaps("),
+    lift(html, "function scanStopped("),
+    "function readScanGapState() { return {}; }",
+    // What the page does with the gaps after the scan (the saved guide, the 24 hour count) isn't the scan.
+    "async function settleScanGaps(items) { return items; }",
     "return fetchJellyfinLibraryFromServer({ background: true });",
   ].join("\n");
   const run = new Function(
