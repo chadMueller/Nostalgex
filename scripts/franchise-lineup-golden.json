@@ -8536,6 +8536,14 @@
     "switchedOffStock": [],
     "rows": [
      {
+      "channelNumber": 109,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:FAST & FURIOUS",
+      "name": "FAST & FURIOUS",
+      "stockChannelID": 109
+     },
+     {
       "channelNumber": 102,
       "countLabel": "None in your library yet",
       "enabled": true,
@@ -8544,12 +8552,12 @@
       "stockChannelID": 102
      },
      {
-      "channelNumber": 106,
+      "channelNumber": 108,
       "countLabel": "None in your library yet",
       "enabled": true,
-      "id": "dict:JASON BOURNE",
-      "name": "JASON BOURNE",
-      "stockChannelID": 106
+      "id": "dict:JAMES BOND",
+      "name": "JAMES BOND",
+      "stockChannelID": 108
      },
      {
       "channelNumber": 103,
@@ -8592,12 +8600,36 @@
       "channelNumber": null
      },
      {
+      "channelNumber": 111,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:ROCKY",
+      "name": "ROCKY",
+      "stockChannelID": 111
+     },
+     {
+      "channelNumber": 107,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:STAR TREK",
+      "name": "STAR TREK",
+      "stockChannelID": 107
+     },
+     {
       "channelNumber": 300,
       "countLabel": "3 movies",
       "enabled": true,
       "id": "dict:STAR WARS",
       "name": "STAR WARS",
       "stockChannelID": 100
+     },
+     {
+      "channelNumber": 110,
+      "countLabel": "None in your library yet",
+      "enabled": true,
+      "id": "dict:TRANSFORMERS",
+      "name": "TRANSFORMERS",
+      "stockChannelID": 110
      }
     ],
     "collections": [
