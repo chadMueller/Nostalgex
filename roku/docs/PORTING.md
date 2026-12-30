@@ -1074,7 +1074,7 @@ at `6f05937` with 5,363 items on one server:
 
 ## A read that lost shows (I-162, #393)
 
-Ported from the Apple TV's `ScanGaps.swift` and Android's `ScanGaps.kt`, in `source/schedule/ScanGaps.brs`. The scan records what it could not read (a show, a library, a server, a list that ended short of the server's total, with how many did come); a gap that is held is filled from the saved library; the header says what the guide has nothing of. Same words on every platform: `GUIDE READY: 36 TITLES, 2 SHOWS MISSING`. A success with no list in it is a failed read (Plex's empty section, show or server says `size` 0). Not done: a failed library is matched to its saved items by the source they carry, not by library key.
+Ported from the Apple TV's `ScanGaps.swift` and Android's `ScanGaps.kt`, in `source/schedule/ScanGaps.brs`. The scan records what it could not read (a show, a library, a server, a list that ended short of the server's total, with how many did come); a gap that is held is filled from the saved library; the header says what the guide has nothing of. Same words on every platform: `GUIDE READY: 36 TITLES, 2 SHOWS MISSING`. A success with no list in it is a failed read (Plex's empty section, show or server says `size` 0). Each title carries the library it came from (`libraryKey`, stamped after the scan so the goldens' items are unchanged); a saved copy from before has none and falls back to the source.
 
 ## BrightScript notes
 

@@ -50,12 +50,14 @@ end function
 ' A show whose episodes could not all be read. `loaded` is how many episodes did come (a list that ended short, or lost a
 ' later page, keeps them); `short` is the list's count and the server's total when it ended short, invalid otherwise.
 sub NxScanGapShow(serverKey as String, showKey as String, title as String, loaded as Integer, short as Dynamic)
-    NxScanGapsNow().shows.Push({ serverKey: serverKey, showKey: showKey, title: title, loaded: loaded, short: short })
+    gaps = NxScanGapsNow()
+    gaps.shows.Push({ serverKey: serverKey, showKey: showKey, title: title, loaded: loaded, short: short })
 end sub
 
 ' A library that failed, or came back short. `source` is what its items carry as librarySource.
 sub NxScanGapLibrary(serverKey as String, key as String, title as String, source as String, loaded as Integer, short as Dynamic)
-    NxScanGapsNow().libraries.Push({ serverKey: serverKey, key: key, title: title, source: source, loaded: loaded, short: short })
+    gaps = NxScanGapsNow()
+    gaps.libraries.Push({ serverKey: serverKey, key: key, title: title, source: source, loaded: loaded, short: short })
 end sub
 
 ' A server that could not be read at all while another was.
@@ -457,15 +459,16 @@ end function
 
 ' Where each library's items are in the scan's own list (it starts empty for every server): the scans note it, and
 ' NxStampLibraries marks the items afterwards, so the scan's own items stay as the shared goldens have them.
-sub NxScanLibraryRange(key as String, start as Integer, stop as Integer)
-    NxScanGapsNow().ranges.Push({ key: key, start: start, stop: stop })
+sub NxScanLibraryRange(key as String, start as Integer, finish as Integer)
+    gaps = NxScanGapsNow()
+    gaps.ranges.Push({ key: key, start: start, finish: finish })
 end sub
 
 ' Marks each library's items with the library they came from (the Plex section key, the Jellyfin or Emby library id), so a
 ' read that loses a library keeps exactly its items. One string shared by every item of the library.
 sub NxStampLibraries(items as Object, ranges as Object)
     for each rg in ranges
-        for i = rg.start to rg.stop - 1
+        for i = rg.start to rg.finish - 1
             items[i].libraryKey = rg.key
         end for
     end for

@@ -383,7 +383,7 @@ sub NxGapMbScanCases(r as Object)
     ' A whole read has no gaps.
     s = NxGapScanMb(NxGapAnswers())
     NxCheck(r, "mb: a whole read has all its titles and no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
-    NxCheck(r, "mb: the scan notes where each library's titles are, and leaves the titles as they are", NxToStr(s.gaps.ranges.Count()) + " " + s.gaps.ranges[0].key + NxToStr(s.gaps.ranges[0].start) + NxToStr(s.gaps.ranges[0].stop) + " " + s.gaps.ranges[1].key + NxToStr(s.gaps.ranges[1].start) + NxToStr(s.gaps.ranges[1].stop) + " " + NxToStr(s.items[0].libraryKey = invalid), "2 L102 L225 true")
+    NxCheck(r, "mb: the scan notes where each library's titles are, and leaves the titles as they are", NxToStr(s.gaps.ranges.Count()) + " " + s.gaps.ranges[0].key + NxToStr(s.gaps.ranges[0].start) + NxToStr(s.gaps.ranges[0].finish) + " " + s.gaps.ranges[1].key + NxToStr(s.gaps.ranges[1].start) + NxToStr(s.gaps.ranges[1].finish) + " " + NxToStr(s.items[0].libraryKey = invalid), "2 L102 L225 true")
     NxStampLibraries(s.items, s.gaps.ranges)
     NxCheck(r, "mb: every title then says which library it came from", s.items[0].libraryKey + " " + s.items[4].libraryKey, "L1 L2")
 
@@ -402,6 +402,7 @@ sub NxGapMbScanCases(r as Object)
     NxCheck(r, "mb show: a show with no episodes is no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "4 true")
     ' A show whose list ends short of its total: a gap with what came.
     ans["s2:0"] = NxGapPage([NxGapEpisode("b1")], 3)
+    ans["s2:1"] = NxGapPage([], 3)
     s = NxGapScanMb(ans)
     NxCheck(r, "mb show: a short list keeps what came and says how short", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].loaded) + " " + NxToStr(s.gaps.shows[0].short.count) + "/" + NxToStr(s.gaps.shows[0].short.total), "5 1 1 1/3")
     NxCheck(r, "mb show: it is not missing, something came", NxToStr(NxGapsMissing(s.gaps).shows), "0")
@@ -417,7 +418,7 @@ sub NxGapMbScanCases(r as Object)
     end for
     ans["s2:0"] = NxGapPage(big, 250)
     s = NxGapScanMb(ans)
-    NxCheck(r, "mb show: a later page that failed keeps the first", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].loaded), "206 1 200")
+    NxCheck(r, "mb show: a later page that failed keeps the first", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].loaded), "204 1 200")
 
     ' The film library: a first page that failed, one with no list, an empty library, a short list, a later page that failed.
     ans = NxGapAnswers()
@@ -431,6 +432,7 @@ sub NxGapMbScanCases(r as Object)
     s = NxGapScanMb(ans)
     NxCheck(r, "mb films: a library with no films is no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "3 true")
     ans["L1:0"] = NxGapPage([NxGapFilm("f1"), NxGapFilm("f2")], 5)
+    ans["L1:2"] = NxGapPage([], 5)
     s = NxGapScanMb(ans)
     NxCheck(r, "mb films: a list that ends short is a library gap with the count", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + NxToStr(s.gaps.libraries[0].short.count) + "/" + NxToStr(s.gaps.libraries[0].short.total), "5 1 2 2/5")
     many = []
@@ -520,7 +522,7 @@ sub NxGapPlexScanCases(r as Object)
     NxCheck(r, "plex films: a whole section has no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
     NxStampLibraries(s.items, s.gaps.ranges)
     NxCheck(r, "plex films: every title says which section it came from", s.items[0].libraryKey + " " + s.items[4].libraryKey, "1 1")
-    s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 9, Metadata: films }) }, listed])
+    s = NxGapScanPlex([{ has: "Container-Start=300", answer: NxGapPlexOk({ size: 0, totalSize: 9 }) }, { has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 9, Metadata: films }) }, listed])
     NxCheck(r, "plex films: a list that ends short is kept and is a gap with the count", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + NxToStr(s.gaps.libraries[0].short.count) + "/" + NxToStr(s.gaps.libraries[0].short.total), "5 1 5 5/9")
 
     ' A show section: a failed show (after its own tries), a show with no list in its answer, a show with size 0, the list failing.
