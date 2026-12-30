@@ -25,9 +25,13 @@ struct EmbyAPIService: MediaBackend, WatchActivityReporting {
 
     private var deviceID: String { PlexAPIService.clientID }
 
+    /// How long one request waits for an answer. Tried once, so a server that never answers fails well before the
+    /// library load's stall watch gives up, and is "1 SERVER MISSING" (checked by ScanGapTests).
+    static let requestTimeout: TimeInterval = 60
+
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForRequest = EmbyAPIService.requestTimeout
         config.timeoutIntervalForResource = 600
         return URLSession(configuration: config)
     }()

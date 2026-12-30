@@ -959,4 +959,124 @@ final class ScanGapTests: XCTestCase {
         XCTAssertEqual(merged.items.map(\.ratingKey), ["b1"])
         XCTAssertTrue(merged.missing.isEmpty, "the server's saved part was kept")
     }
+
+    // MARK: One of two servers failing (the Roku review's case)
+
+    private func twoServerState(up: LoopbackJSONServer, downURL: String, clock: Clock) -> AppState {
+        let state = AppState(credentialStore: Memory())
+        state.libraryClock = { clock.now }
+        state.completePlexSignIn(token: "acct", servers: [
+            AppState.ServerRef(machineIdentifier: "srv-up", name: "Up", baseURL: up.url, owned: true, token: "t"),
+            AppState.ServerRef(machineIdentifier: "srv-down", name: "Down", baseURL: downURL, owned: true, token: "t"),
+        ])
+        return state
+    }
+
+    private func titles(_ state: AppState, server: String) -> Int { state.allItems.filter { $0.serverID == server }.count }
+
+    /// A first load with the second server answering 500 on its library list: the guide is built from the first, and the
+    /// header says "1 SERVER MISSING". A whole-server failure is a gap, not a cut-short read, so the line is not hidden.
+    func testOneOfTwoServersFailingOnAFirstLoadSaysServerMissing() async throws {
+        let up = Libs(), down = Libs()
+        down.set(sections: LoopbackReply(delayMs: 0, body: ["error": "Internal Server Error"], status: 500))
+        let s1 = try libsServer(up), s2 = try libsServer(down)
+        try await s1.start(); try await s2.start()
+        defer { s1.stop(); s2.stop() }
+        let state = twoServerState(up: s1, downURL: s2.url, clock: Clock())
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        XCTAssertFalse(state.channels.isEmpty, "the guide is built from the server that answered")
+        XCTAssertEqual(titles(state, server: "srv-up"), 210)
+        XCTAssertEqual(titles(state, server: "srv-down"), 0)
+        XCTAssertEqual(state.guideReadyMissing, ScanMissing(servers: 1))
+        XCTAssertEqual(state.headerLoadNotice?.text, "GUIDE READY: 210 TITLES, 1 SERVER MISSING")
+    }
+
+    /// The same on a background refresh: the failed server's saved titles are kept (not missing) for three reads and a
+    /// day, then they go and the header says "1 SERVER MISSING".
+    func testOneOfTwoServersFailingOnARefreshIsKeptThenSaysServerMissing() async throws {
+        let up = Libs(), down = Libs()
+        let s1 = try libsServer(up), s2 = try libsServer(down)
+        try await s1.start(); try await s2.start()
+        defer { s1.stop(); s2.stop() }
+        let clock = Clock()
+        let state = twoServerState(up: s1, downURL: s2.url, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        XCTAssertEqual(titles(state, server: "srv-down"), 210)
+        XCTAssertEqual(state.guideReadyMissing, .none)
+        let t0 = clock.now
+
+        down.set(sections: LoopbackReply(delayMs: 0, body: ["error": "Internal Server Error"], status: 500))
+        for hours in [7.0, 8.01, 9.1] {
+            clock.now = t0.addingTimeInterval(hours * 3600)
+            await state.refreshLibraryIfChanged()
+            XCTAssertEqual(titles(state, server: "srv-down"), 210, "\(hours) h: its saved titles are kept")
+            XCTAssertEqual(titles(state, server: "srv-up"), 210)
+            XCTAssertEqual(state.guideReadyMissing, .none, "\(hours) h: kept, so not missing")
+        }
+        clock.now = t0.addingTimeInterval(31.5 * 3600)
+        await state.refreshLibraryIfChanged()
+        XCTAssertEqual(titles(state, server: "srv-down"), 0, "no longer kept")
+        XCTAssertEqual(state.guideReadyMissing, ScanMissing(servers: 1))
+        XCTAssertEqual(state.headerLoadNotice?.text, "GUIDE READY: 210 TITLES, 1 SERVER MISSING")
+    }
+
+    /// A server that is switched off: nothing listens on its port, so the connection is refused. That is a failed
+    /// server (a gap, "1 SERVER MISSING"), not the stall that hides the line.
+    func testASwitchedOffServerThatRefusesIsAFailedServer() async throws {
+        let up = Libs()
+        let s1 = try libsServer(up)
+        try await s1.start()
+        defer { s1.stop() }
+        let off = try libsServer(Libs())
+        try await off.start()
+        let offURL = off.url
+        off.stop()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let state = twoServerState(up: s1, downURL: offURL, clock: Clock())
+        defer { state.disconnect() }
+        let started = Date()
+        await state.loadLibrary()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 30, "refused at once, three tries")
+        XCTAssertEqual(titles(state, server: "srv-up"), 210)
+        XCTAssertEqual(state.guideReadyMissing, ScanMissing(servers: 1))
+        XCTAssertEqual(state.headerLoadNotice?.text, "GUIDE READY: 210 TITLES, 1 SERVER MISSING")
+    }
+
+    /// The cheap guard for the case below: a request that never gets an answer fails for good (every try, and the waits
+    /// between them) before the stall watch gives up, on every backend. Plex is about 183 seconds against 210; a longer
+    /// timeout, another try or a shorter stall watch that closes the gap fails here.
+    func testARequestThatNeverAnswersFailsBeforeTheStallWatch() {
+        let stall = LibraryLoadStallDetector.defaultStallAfter
+        XCTAssertEqual(PlexAPIService.longestRequestSeconds, 183, "3 tries of 60 s, waits of 1 s and 2 s")
+        XCTAssertLessThan(PlexAPIService.longestRequestSeconds, stall)
+        XCTAssertLessThan(JellyfinAPIService.requestTimeout, stall)
+        XCTAssertLessThan(EmbyAPIService.requestTimeout, stall)
+    }
+
+    /// A server that takes the connection and never answers (a hung box, a sleeping NAS). Each request times out at 60
+    /// seconds and is tried three times, about 181 seconds, before the stall watch's 210: a failed server, not a stall.
+    /// Real time, about three minutes, so it is skipped unless asked for (the timeouts sit in a shared URLSession and
+    /// cannot be shortened for one test); the test above guards the order on every run. Passed on 2026-12-29 in 183 s.
+    /// To run it: `TEST_RUNNER_NOSTALGEX_SLOW_TESTS=1 xcodebuild test ... -only-testing:NostalgexTests/ScanGapTests/testAServerThatTimesOutIsAFailedServerNotAStall`
+    func testAServerThatTimesOutIsAFailedServerNotAStall() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["NOSTALGEX_SLOW_TESTS"] == "1",
+                          "about three minutes of real time; set NOSTALGEX_SLOW_TESTS=1 to run it")
+        let up = Libs(), hung = Libs()
+        hung.set(sections: LoopbackReply(delayMs: 400_000, body: Libs.directory))
+        let s1 = try libsServer(up), s2 = try libsServer(hung)
+        try await s1.start(); try await s2.start()
+        defer { s1.stop(); s2.stop() }
+        let state = twoServerState(up: s1, downURL: s2.url, clock: Clock())
+        defer { state.disconnect() }
+        let started = Date()
+        await state.loadLibrary()
+        let took = Date().timeIntervalSince(started)
+        print("[ScanGapTests] timed-out server: load took \(Int(took))s")
+        XCTAssertLessThan(took, LibraryLoadStallDetector.defaultStallAfter + 30)
+        XCTAssertEqual(titles(state, server: "srv-up"), 210)
+        XCTAssertEqual(state.guideReadyMissing, ScanMissing(servers: 1), "a failed server, not a stall")
+        XCTAssertEqual(state.headerLoadNotice?.text, "GUIDE READY: 210 TITLES, 1 SERVER MISSING")
+    }
 }

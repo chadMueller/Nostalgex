@@ -25,10 +25,27 @@ struct PlexAPIService: MediaBackend {
     /// back short.
     let shortReads = ShortReadLog()
 
+    /// How long one request waits for an answer, and how many times a failed request is tried. A server that is switched
+    /// off, or takes the connection and never answers, has to fail (all tries, with the waits between them) before the
+    /// library load's stall watch gives up (`LibraryLoadStallDetector.defaultStallAfter`): then it is a failed server, and
+    /// the guide says "1 SERVER MISSING", not a cut-short read that says nothing. `longestRequestSeconds` is checked
+    /// against it by ScanGapTests.
+    static let requestTimeout: TimeInterval = 60
+    static let requestAttempts = 3
+    /// The wait before the next try: after a dropped connection, and after a gateway status (which backs off harder).
+    static func transportBackoff(afterAttempt attempt: Int) -> TimeInterval { 0.5 * Double(1 << attempt) }
+    static func gatewayBackoff(afterAttempt attempt: Int) -> TimeInterval { Double(1 << attempt) }
+    /// The longest one request can take before it fails for good.
+    static var longestRequestSeconds: TimeInterval {
+        Double(requestAttempts) * requestTimeout + (0 ..< requestAttempts - 1).reduce(0) {
+            $0 + max(transportBackoff(afterAttempt: $1), gatewayBackoff(afterAttempt: $1))
+        }
+    }
+
     /// URLSession with timeout configured for Plex API calls
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForRequest = PlexAPIService.requestTimeout
         // Large TV libraries hammer many endpoints; tight totals surface as flaky "connection failed"
         config.timeoutIntervalForResource = 600
         return URLSession(configuration: config)
@@ -106,7 +123,7 @@ struct PlexAPIService: MediaBackend {
     /// Performs a request, retrying transient transport failures with exponential backoff.
     /// Cancellation and non-transport errors (auth, bad status, malformed payload) propagate
     /// immediately — only connection blips are worth waiting on.
-    private func dataWithRetry(_ req: URLRequest, attempts: Int = 3) async throws -> (Data, URLResponse) {
+    private func dataWithRetry(_ req: URLRequest, attempts: Int = PlexAPIService.requestAttempts) async throws -> (Data, URLResponse) {
         var lastError: Error = APIError.invalidResponse
         for attempt in 0 ..< attempts {
             do {
@@ -121,7 +138,7 @@ struct PlexAPIService: MediaBackend {
                     print("[Plex90] RETRY \(attempt + 1)/\(attempts - 1) (HTTP \(http.statusCode)) \(req.url?.path ?? "?")")
                     // Gateway errors usually mean the upstream is still working, so back
                     // off harder than for a dropped connection.
-                    try await Task.sleep(nanoseconds: 1_000_000_000 << UInt64(attempt))
+                    try await Task.sleep(nanoseconds: UInt64(Self.gatewayBackoff(afterAttempt: attempt) * 1_000_000_000))
                     continue
                 }
 
@@ -133,7 +150,7 @@ struct PlexAPIService: MediaBackend {
                 print("[Plex90] RETRY \(attempt + 1)/\(attempts - 1) (\((error as NSError).code)) \(req.url?.path ?? "?")")
                 // 0.5s, then 1s. Long enough to ride out a brief dropout, short enough
                 // that a healthy link never notices.
-                try await Task.sleep(nanoseconds: 500_000_000 << UInt64(attempt))
+                try await Task.sleep(nanoseconds: UInt64(Self.transportBackoff(afterAttempt: attempt) * 1_000_000_000))
             }
         }
         throw lastError
