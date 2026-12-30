@@ -389,6 +389,8 @@ sub loadLibrary()
     ' Every server on, as NxSnapshotSaveServer takes it, so a save the OS
     ' has cleared from cachefs: can be written again from memory.
     saves = []
+    ' Servers whose saved copy stays as it is this time (the carry had no room): their read is not saved over it.
+    keepCopy = {}
     serversOn = NxServersOn(servers, NxSavedServerChoices())
     ' A background refresh (the launch's, under the saved guide): the only load whose empty result is not taken as it is.
     background = m.top.useCache and not m.top.rebuild and not m.top.rescan
@@ -581,6 +583,9 @@ sub loadLibrary()
     ' Saved now, before the carry loads the saved titles beside the read: a load that ends there (the app past its memory) must
     ' still have counted this read, or the count would never grow. A cancelled load leaves the ledger as it was.
     if loadStale() then return
+    ' Entries of servers the account no longer has are the oldest, and would crowd the new ones out of the cap. A server only
+    ' switched off now is still in the list, and keeps its entries.
+    NxLedgerForgetServers(newLedger, keys)
     NxLedgerSave(NxLedgerPath(), newLedger)
     carryOff = NxScanOffSet(NxPlexRegistry())
     missingTotal = NxMissingSum(savedMissing, NxGapsMissing(counted.capped))
@@ -615,6 +620,8 @@ sub loadLibrary()
                         return
                     end if
                     left = NxGapsMissing(mine)
+                    ' The guide builds from the read, but this server's saved copy keeps what the read lacks (NxSnapshotSaveScanned).
+                    keepCopy[keys[i]] = true
                 else
                     savedAll = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
                     savedItems = []
@@ -628,7 +635,7 @@ sub loadLibrary()
                 end if
                 if block.Count() > NxNumberOr0(GetGlobalAA().nxScanBiggest) then GetGlobalAA().nxScanBiggest = block.Count()
                 missingTotal = NxMissingSum(missingTotal, left)
-                gapMissing[keys[i]] = left
+                if keepCopy[keys[i]] <> true then gapMissing[keys[i]] = left
             end if
             merged.Append(block)
             block = invalid
@@ -802,12 +809,9 @@ sub loadLibrary()
     ' Ended while it read or built (sign-out, a switch): nothing it holds is saved.
     if loadStale() then return
     timer.Mark()
-    for each s in scanned
-        ' A rebuild cut for a full memory never replaces a whole saved copy that
-        ' holds more (NxSnapshotSaveScan): the guide shows what fit, the file keeps
-        ' the library.
-        if NxSnapshotSaveScan(snapDir, snap, s, items, nowSec&) = "kept" then print "library: server "; s.index; "'s rebuild was cut, the saved copy is kept"
-    end for
+    ' A rebuild cut for a full memory never replaces a whole saved copy that holds more (NxSnapshotSaveScan): the guide shows
+    ' what fit, the file keeps the library. Nor does a read whose carry had no room.
+    NxSnapshotSaveScanned(snapDir, snap, scanned, items, nowSec&, keepCopy)
     NxSnapshotForgetServers(snapDir, snap, keys)
     ' What Settings' RESCAN LIBRARY row says the app holds, and since when.
     ' With the movies and episodes each server's last scan dropped for having

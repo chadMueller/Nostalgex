@@ -320,6 +320,36 @@ sub NxGapLedgerFileCases(r as Object)
     NxCheck(r, "file: with the file gone every failing show is carried again, none dropped", NxToStr(c.carried.shows.Count()) + " " + NxToStr(c.capped.shows.Count()), "1000 0")
     ' A file that cannot be written: said, not thrown, and the load goes on with the count starting again.
     NxCheck(r, "file: a write that fails is reported", NxLedgerSave("tmp:/nx-no-such-dir/ledger.json", c.ledger).ToStr(), "false")
+    ' Entries of servers the account no longer has go (they are the oldest and would crowd the cap); a server that is only switched
+    ' off now is still in the account's list and keeps them.
+    mixed = NxLedgerNew()
+    for n = 1 to NxLedgerMaxEntries()
+        mixed.entries["gone" + n.ToStr()] = { count: 1, firstSeen: 1000 + n, s: NxLedgerServerTag("oldserver") }
+    end for
+    mixed.shorts["goneshort"] = { count: 1, total: 2, s: NxLedgerServerTag("oldserver") }
+    c = NxLedgerCount(mixed, gaps, ["s1"], t0 + 4 * hour)
+    NxLedgerForgetServers(c.ledger, ["s1", "s2off"])
+    NxCheck(r, "forget: a removed server's entries and short pairs go, the failing shows stay", NxToStr(c.ledger.entries.Count()) + " " + NxToStr(c.ledger.shorts.Count()), "1000 0")
+    keepOff = NxLedgerNew()
+    keepOff.entries["off1"] = { count: 2, firstSeen: t0, s: NxLedgerServerTag("s2off") }
+    keepOff.shorts["off2"] = { count: 1, total: 4, s: NxLedgerServerTag("s2off") }
+    keepOff.entries["gone1"] = { count: 2, firstSeen: t0, s: NxLedgerServerTag("oldserver") }
+    NxLedgerForgetServers(keepOff, ["s1", "s2off"])
+    NxCheck(r, "forget: a server switched off now keeps its entries", NxToStr(keepOff.entries.Count()) + " " + (keepOff.entries["off1"] <> invalid).ToStr() + " " + NxToStr(keepOff.shorts.Count()), "1 true 1")
+    ' So new failing shows reach 3 reads and a day although 3,000 old entries were there.
+    reads = NxLedgerNew()
+    for n = 1 to NxLedgerMaxEntries()
+        reads.entries["gone" + n.ToStr()] = { count: 1, firstSeen: 1000 + n, s: NxLedgerServerTag("oldserver") }
+    end for
+    for each t in [t0, t0 + hour, t0 + 2 * hour]
+        c = NxLedgerCount(reads, gaps, ["s1"], t)
+        NxLedgerForgetServers(c.ledger, ["s1"])
+        NxLedgerSave(path, c.ledger)
+        reads = NxLedgerLoad(path)
+    end for
+    c = NxLedgerCount(reads, gaps, ["s1"], t0 + day + hour)
+    NxCheck(r, "forget: new failing shows reach their 3 reads past 3,000 old entries", NxToStr(c.capped.shows.Count()) + " " + NxToStr(c.carried.shows.Count()), "1000 0")
+    NxLedgerSave(path, NxLedgerNew())
     ' A ledger past its cap keeps the oldest sightings (nearest to being let go); the rest start again.
     big = NxLedgerNew()
     for n = 1 to NxLedgerMaxEntries() + 500
@@ -711,5 +741,25 @@ sub NxGapSnapshotCases(r as Object)
     NxCheck(r, "snapshot: and the titles are all still there", NxToStr(NxSnapshotLoadServer(dir, NxSnapshotReadMeta(dir), "srv", 0).items.Count()), "7")
     NxSnapshotMarkRead(dir, NxSnapshotReadMeta(dir), "nobody", "x", t0)
     NxCheck(r, "snapshot: a server that is not saved is left alone", (NxSnapshotReadMeta(dir).servers["nobody"] = invalid).ToStr(), "true")
+    ' The carry had no room (memory tight, no guide on screen): the guide builds from the read, but the saved copy is not written
+    ' over, and is still read again after the hour.
+    g = GetGlobalAA()
+    g.nxMemLimitTest = 501760
+    NxCheck(r, "keep: at 91% the carry of 7 saved titles has no room", NxCarryRoomFor(91, 20, 7, 7).ToStr(), "false")
+    g.nxMemLimitTest = invalid
+    NxSnapshotClear(dir)
+    meta = NxSnapshotReadMeta(dir)
+    NxSnapshotSaveServer(dir, meta, "srv", saved, 0, [], "sig", t0)
+    lesser = [{ title: "Film", ratingKey: "m1", type: "movie", librarySource: "movie", serverIndex: 0 }]
+    scan = [{ index: 0, key: "srv", signature: "sig", collections: [], skipped: 0, cutRead: 0, cutOf: 0, extra: invalid }]
+    meta = NxSnapshotReadMeta(dir)
+    NxSnapshotSaveScanned(dir, meta, scan, lesser, t0 + 100&, { srv: true })
+    kept = NxSnapshotReadMeta(dir)
+    NxCheck(r, "keep: the saved copy still has all its titles", NxToStr(NxSnapshotLoadServer(dir, kept, "srv", 0).items.Count()) + " " + NxToStr(kept.servers["srv"].count), "7 7")
+    NxCheck(r, "keep: it is read again after the hour, not before", NxSnapshotFresh(kept.servers["srv"], "sig", t0 + 600&).ToStr() + NxSnapshotFresh(kept.servers["srv"], "sig", t0 + 100& + 3600&).ToStr(), "truefalse")
+    NxCheck(r, "keep: two hours on it is not fresh either", NxSnapshotFresh(kept.servers["srv"], "sig", t0 + 100& + 7200&).ToStr(), "false")
+    meta = NxSnapshotReadMeta(dir)
+    NxSnapshotSaveScanned(dir, meta, scan, lesser, t0 + 100&, {})
+    NxCheck(r, "keep: without it the lesser read is saved over the copy", NxToStr(NxSnapshotReadMeta(dir).servers["srv"].count), "1")
     NxSnapshotClear(dir)
 end sub

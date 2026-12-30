@@ -466,6 +466,29 @@ function NxLedgerMaxEntries() as Integer
     return 3000
 end function
 
+' Drops the entries of servers that are not in the account's list (`serverKeys`, every server on or off, as
+' NxSnapshotForgetServers takes it). A server switched off for now is in the list and keeps its entries.
+sub NxLedgerForgetServers(ledger as Object, serverKeys as Object)
+    tags = {}
+    for each k in serverKeys
+        tags[NxLedgerServerTag(NxToStr(k))] = true
+    end for
+    gone = []
+    for each h in ledger.entries
+        if tags[NxToStr(ledger.entries[h].s)] <> true then gone.Push(h)
+    end for
+    for each h in gone
+        ledger.entries.Delete(h)
+    end for
+    gone = []
+    for each h in ledger.shorts
+        if tags[NxToStr(ledger.shorts[h].s)] <> true then gone.Push(h)
+    end for
+    for each h in gone
+        ledger.shorts.Delete(h)
+    end for
+end sub
+
 sub NxLedgerCap(ledger as Object)
     cap = NxLedgerMaxEntries()
     if ledger.entries.Count() > cap then

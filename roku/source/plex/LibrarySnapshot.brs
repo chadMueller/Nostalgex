@@ -239,6 +239,21 @@ sub NxSnapshotMarkRead(dir as String, meta as Object, key as String, signature a
     NxSnapshotWriteMeta(dir, meta)
 end sub
 
+' Saves the servers a load read. A server in `keepCopy` (its carry was skipped for memory, so the read lacks what its saved copy has)
+' keeps its saved copy: the copy is noted as read now instead (NxSnapshotMarkRead), so the server is still read again after the hour.
+sub NxSnapshotSaveScanned(dir as String, meta as Object, scanned as Object, items as Object, nowSec as LongInteger, keepCopy as Object)
+    for each s in scanned
+        if keepCopy[s.key] = true then
+            sig = s.signature
+            if sig = invalid and type(meta.servers[s.key]) = "roAssociativeArray" then sig = meta.servers[s.key].signature
+            NxSnapshotMarkRead(dir, meta, s.key, sig, nowSec)
+            print "library: server "; s.index; "'s saved copy is kept, the read had no room to carry what it lacks"
+        else if NxSnapshotSaveScan(dir, meta, s, items, nowSec) = "kept" then
+            print "library: server "; s.index; "'s rebuild was cut, the saved copy is kept"
+        end if
+    end for
+end sub
+
 ' Drops saved servers the account no longer has.
 sub NxSnapshotForgetServers(dir as String, meta as Object, keepKeys as Object)
     ' A key read back by `for each` may not keep its case on a TV, so the
