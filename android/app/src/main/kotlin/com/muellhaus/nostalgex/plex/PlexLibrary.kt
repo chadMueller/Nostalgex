@@ -179,6 +179,10 @@ class PlexLibrary(private val client: PlexClient, private val retryPauseMs: Long
             // No MediaContainer is a failed read, not an empty library (which has a container with no Metadata).
             val container = client.get(server, "/library/sections/$key/all?includeGuids=1&X-Plex-Container-Start=$start&X-Plex-Container-Size=$PAGE_SIZE")["MediaContainer"]?.jsonObject
                 ?: throw IllegalStateException("no MediaContainer in the answer for section $key")
+            // Empty only when the server says so: a size of 0, or a total (the Apple TV's rule). An answer with no Metadata and neither is not a
+            // library with nothing in it, it is an answer that is not one (a proxy's page, a half answer): a failed read, which keeps the saved guide.
+            if (container["Metadata"] == null && container.long("size") == null && container.long("totalSize") == null)
+                throw IllegalStateException("the answer for section $key has no Metadata and neither size nor totalSize")
             val page = container.array("Metadata")
             page.mapNotNullTo(all, keep)
             loaded += page.size

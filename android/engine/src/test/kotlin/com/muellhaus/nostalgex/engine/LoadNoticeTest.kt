@@ -17,6 +17,21 @@ class LoadNoticeTest {
         assertEquals("GUIDE READY: 40 TITLES, 3 SHOWS, 1 LIBRARY AND 1 SERVER MISSING", HeaderNotice.Incomplete(40, 3, 1, 1).line)
     }
 
+    @Test fun aServerThatDidNotComeBackIsTheOnlyThingMissingAndSaysSo() {
+        assertEquals("GUIDE READY: 40 TITLES, 1 SERVER MISSING", HeaderNotice.Incomplete(40, 0, 0, 1).line)
+        assertEquals("GUIDE READY: 40 TITLES, 2 SERVERS MISSING", HeaderNotice.Incomplete(40, 0, 0, 2).line)
+        // The first load and a background refresh both build the header from the read's gaps (readNotice).
+        val oneOfTwo = ScanGaps().apply { server("mach-b") }
+        assertEquals("GUIDE READY: 40 TITLES, 1 SERVER MISSING", readNotice(40, oneOfTwo).line)
+    }
+
+    @Test fun aReadWithNothingMissingOrOnlyListsThatCameBackShortWithItemsIsPlainlyReady() {
+        assertEquals(HeaderNotice.Ready(40), readNotice(40, null))
+        assertEquals(HeaderNotice.Ready(40), readNotice(40, ScanGaps()))
+        val short = ScanGaps().apply { section("mach-a", "1", "Films", "movie", partial = true); show("mach-a", "s1", "Show", partial = true) }
+        assertEquals("a list that came back short with items is in the guide: no MISSING line with nothing named", HeaderNotice.Ready(40), readNotice(40, short))
+    }
+
     @Test fun theSettingsPageShowsTheSameLine() {
         assertEquals("GUIDE READY: 40 TITLES, 3 SHOWS MISSING", SettingsLoadStatus.lines(null, HeaderNotice.Incomplete(40, 3, 0, 0))!!.title)
     }

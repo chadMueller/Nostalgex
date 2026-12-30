@@ -319,4 +319,43 @@ class LibraryRefreshTest {
         assertEquals(listOf("a", "kept"), fx.savedWith?.map { it.ratingKey } ?: listOf("a", "kept"))
         assertTrue("read again later", "markLoaded(true)" in fx.log)
     }
+
+    // One of two servers fails outright: the header says "1 SERVER MISSING" after a background refresh, the same as after a first load.
+
+    private fun twoServers(vararg saved: MediaItem) = listOf(*saved)
+    private fun itemOn(key: String, url: String) = MediaItem(key, title = key, serverUrl = url)
+
+    @Test fun oneServerOfTwoThatFailedWithNothingSavedForItIsMissingAfterARefresh() = runBlocking {
+        val failed = ScanGaps().apply { server("http://s2") }
+        val saved = listOf(itemOn("a", "http://s1"))
+        val fx = Fake(savedItems = saved, read = listOf(itemOn("a", "http://s1"), itemOn("b", "http://s1")), gaps = failed, count = { GapStreak.count(emptyMap(), it, 1_800_000_000_000L) })
+        val result = LibraryRefresh({ true }, fx).run()
+        assertTrue("the header is shown after it (readyAfter)", readyAfter(result))
+        val notice = readNotice(fx.read.size, fx.missing)
+        assertEquals("GUIDE READY: 2 TITLES, 1 SERVER MISSING", notice.line)
+        // The read is not taken as whole: it is read again at the next check.
+        assertTrue("markLoaded(true)" in fx.log)
+    }
+
+    @Test fun oneServerOfTwoThatFailedIsNotMissingWhileItsSavedTitlesAreCarried() = runBlocking {
+        val failed = ScanGaps().apply { server("http://s2") }
+        val saved = listOf(itemOn("a", "http://s1"), itemOn("b", "http://s2"))
+        val fx = Fake(savedItems = saved, read = listOf(itemOn("a", "http://s1")), gaps = failed, count = { GapStreak.count(emptyMap(), it, 1_800_000_000_000L) })
+        val result = LibraryRefresh({ true }, fx).run()
+        assertTrue(readyAfter(result))
+        // What the guide still holds of it is in the guide: GUIDE READY, nothing missing.
+        assertEquals(HeaderNotice.Ready(2), readNotice(2, fx.missing ?: ScanGaps()))
+    }
+
+    @Test fun aServerLeftToTheServerAtTheCapIsStillMissingInTheHeader() = runBlocking {
+        val failed = ScanGaps().apply { server("http://s2") }
+        val t0 = 1_800_000_000_000L
+        val previous = mapOf(GapStreak.serverKey("http://s2") to GapStreak.Entry(2, t0 - 25 * 3_600_000L))
+        val saved = listOf(itemOn("a", "http://s1"), itemOn("b", "http://s2"))
+        val fx = Fake(savedItems = saved, read = listOf(itemOn("a", "http://s1")), gaps = failed, count = { GapStreak.count(previous, it, t0) })
+        val result = LibraryRefresh({ true }, fx).run()
+        assertTrue(readyAfter(result))
+        assertEquals("GUIDE READY: 1 TITLE, 1 SERVER MISSING", readNotice(1, fx.missing).line)
+        assertTrue("left to the server: read as settled, not read again at once", "markLoadedLeftToServer" in fx.log)
+    }
 }

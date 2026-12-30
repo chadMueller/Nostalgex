@@ -10,16 +10,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * The two network calls behind music video genres (#319, the Apple TV's MusicBrainzService and DeezerService): musicbrainz.org
@@ -51,13 +57,30 @@ internal class MusicHttp(versionName: String) {
             if (wait > 0) delay(wait)
             p.lastAt = System.currentTimeMillis()
         }
-        return withContext(Dispatchers.IO) {
-            http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).header("Accept", "application/json").build()).execute().use { res ->
-                if (res.code != 200) throw IOException("HTTP ${res.code} from $host")
-                res.body.string()
-            }
-        }
+        val call = http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).header("Accept", "application/json").build())
+        return awaitBody(call, host)
     }
+}
+
+/**
+ * The call's body, as a call a cancel can end: a cancel of the lookup (a server or library switch) cancels the OkHttp call at once, which
+ * ends a request in flight instead of waiting out its timeout (`execute()` is blocking and a cancel does not interrupt it).
+ */
+internal suspend fun awaitBody(call: Call, host: String): String = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { call.cancel() }
+    call.enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) { if (cont.isActive) cont.resumeWithException(e) }
+        override fun onResponse(call: Call, response: Response) {
+            val outcome = runCatching {
+                response.use { res ->
+                    if (res.code != 200) throw IOException("HTTP ${res.code} from $host")
+                    res.body.string()
+                }
+            }
+            if (!cont.isActive) return
+            outcome.fold({ cont.resume(it) }, { cont.resumeWithException(it) })
+        }
+    })
 }
 
 /**

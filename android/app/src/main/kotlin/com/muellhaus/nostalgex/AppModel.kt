@@ -28,6 +28,7 @@ import com.muellhaus.nostalgex.engine.LoadMarkStore
 import com.muellhaus.nostalgex.engine.LoadResult
 import com.muellhaus.nostalgex.engine.LoadNotice
 import com.muellhaus.nostalgex.engine.RefreshResult
+import com.muellhaus.nostalgex.engine.readNotice
 import com.muellhaus.nostalgex.engine.readyAfter
 import com.muellhaus.nostalgex.engine.RefreshEffects
 import com.muellhaus.nostalgex.engine.RefreshRead
@@ -883,10 +884,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** The library is read and the guide is up: say so, with how many titles it holds, and what did not load when something didn't (I-151). */
     private fun guideReady(gaps: ScanGaps? = null) {
         if (demoMode) return
-        showHeader(
-            if (gaps == null || gaps.isEmpty) HeaderNotice.Ready(libraryItems.size)
-            else HeaderNotice.Incomplete(libraryItems.size, gaps.missingShows, gaps.missingSections, gaps.missingServers),
-        )
+        showHeader(readNotice(libraryItems.size, gaps))
     }
     private suspend fun musicApplied(items: List<MediaItem>): List<MediaItem> = withContext(Dispatchers.Default) { music.first.apply(items) }
     val enrichmentOn: Boolean get() = enrichment != null

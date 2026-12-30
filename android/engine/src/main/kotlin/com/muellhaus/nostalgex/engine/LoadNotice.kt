@@ -92,6 +92,18 @@ sealed interface HeaderNotice {
 }
 
 /**
+ * The header once a read is done: GUIDE READY with the titles, and what is missing from the guide when something is. What counts is what the
+ * guide lacks (shows, libraries and servers that did not come back and were not stood in for by the saved guide), not every gap: a list that
+ * came back short with items is in the guide and says nothing, so a read whose only gaps are those is GUIDE READY, never "MISSING" with nothing named.
+ */
+fun readNotice(titles: Int, gaps: ScanGaps?): HeaderNotice {
+    val shows = gaps?.missingShows ?: 0
+    val libraries = gaps?.missingSections ?: 0
+    val servers = gaps?.missingServers ?: 0
+    return if (shows + libraries + servers == 0) HeaderNotice.Ready(titles) else HeaderNotice.Incomplete(titles, shows, libraries, servers)
+}
+
+/**
  * What the SERVERS & ACCOUNTS page says while a server or library change is read and built, with Settings left open (Chad, 2026-11-16: "you
  * should see some sort of progress on the server saying building channels or building schedule"). The wording is the loading pattern's: the title,
  * READ n TITLES, the library or step under it, then GUIDE READY: n TITLES for [LoadNotice.READY_MS].

@@ -16,8 +16,12 @@ import kotlinx.coroutines.launch
 class BackgroundPass(private val scope: CoroutineScope) {
     private var job: Job? = null
 
-    /** The pass [invalidate] cancelled last: cancelling does not wait, so it may still be inside a blocking write. */
-    private var stopping: Job? = null
+    /**
+     * Every pass [invalidate] cancelled that has not ended yet: cancelling does not wait, so each may still be inside a blocking write.
+     * A pass leaves the set the moment it ends. Guarded by itself: [invalidate] runs on the main thread, [stopped] and the completion
+     * handlers do not.
+     */
+    private val stopping = HashSet<Job>()
 
     /** Counts the libraries seen: it moves on every [invalidate]. */
     @Volatile
@@ -31,28 +35,37 @@ class BackgroundPass(private val scope: CoroutineScope) {
     /** The library changed: cancel the pass and make its unfinished result stale. */
     fun invalidate() {
         generation++
-        job?.let { it.cancel(); stopping = it }
+        job?.let { ended ->
+            ended.cancel()
+            synchronized(stopping) { stopping += ended }
+            ended.invokeOnCompletion { synchronized(stopping) { stopping -= ended } }
+        }
         job = null
     }
 
     /**
-     * Returns once the pass [invalidate] cancelled has really ended. A cancelled pass stops at its next suspension point, not at
-     * once: one inside a blocking save keeps going until that returns. Whoever is about to touch what the pass was touching waits here.
+     * Returns once every pass [invalidate] cancelled has really ended. A cancelled pass stops at its next suspension point, not at
+     * once: one inside a blocking save keeps going until that returns. Whoever is about to touch what the passes were touching waits
+     * here. A cancel of the caller ends the wait at once.
      */
     suspend fun stopped() {
-        val ended = stopping ?: return
-        ended.join()
-        if (stopping === ended) stopping = null
+        val pending = synchronized(stopping) { stopping.toList() }
+        pending.forEach { it.join() }
     }
 
     /**
      * Starts [work] unless a pass is already running; false when it did not. `current()` is true only while this pass's
-     * library is still the one in use and the pass has not been cancelled.
+     * library is still the one in use and the pass has not been cancelled. The work begins only once every earlier pass that was
+     * cancelled has really ended, so two passes never write what they share (the music cache) at the same time.
      */
     fun start(work: suspend (current: () -> Boolean) -> Unit): Boolean {
         if (running) return false
         val mine = generation
-        job = scope.launch { work { generation == mine && isActive } }
+        val earlier = synchronized(stopping) { stopping.toList() }
+        job = scope.launch {
+            earlier.forEach { it.join() }
+            work { generation == mine && isActive }
+        }
         return true
     }
 }

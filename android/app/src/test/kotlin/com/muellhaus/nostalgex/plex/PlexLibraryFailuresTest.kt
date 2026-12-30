@@ -42,6 +42,8 @@ class PlexLibraryFailuresTest {
     /** What the film library says it holds, and sends (the server that always counts higher: `moviesSaid` 10, `moviesSent` 9). */
     @Volatile private var moviesSaid = 10
     @Volatile private var moviesSent = -1
+    /** The film library's whole answer, when it is a container of some other shape (empty, size 0, a total of 0). */
+    @Volatile private var moviesAnswer: String? = null
 
     private fun show(i: Int) = """{"ratingKey":"s$i","type":"show","title":"Show $i","guid":"plex://show/$i","Guid":[{"id":"tmdb://${1000 + i}"}]}"""
     private fun episode(show: Int, n: Int) = """{"ratingKey":"s${show}e$n","type":"episode","title":"Episode $n","index":$n,"parentIndex":1,"duration":1500000,"addedAt":1700000000}"""
@@ -60,7 +62,7 @@ class PlexLibraryFailuresTest {
                     """{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies","updatedAt":5},{"key":"2","type":"show","title":"TV","updatedAt":6}]}}"""
                 path == "/library/sections/1/all" -> {
                     if (failMovies) { fail(); return@createContext }
-                    if (moviesWithoutContainer) { """{"error":"not a library"}""" } else {
+                    if (moviesWithoutContainer) { """{"error":"not a library"}""" } else if (moviesAnswer != null) { moviesAnswer!! } else {
                     // 10 films said, 4 sent when short.
                     val total = moviesSaid
                     val sent = if (moviesNone) 0 else if (shortMovies) (if (start == 0) 4 else 0) else if (moviesSent >= 0) (if (start == 0) moviesSent else 0) else minOf(total - start, size)
@@ -248,6 +250,38 @@ class PlexLibraryFailuresTest {
         assertEquals(1, r.gaps.missingSections)
         assertEquals(0, r.items.count { it.type == "movie" })
         assertEquals(listOf("2"), r.kept.done)
+    }
+
+    // The Apple TV's rule: a section is empty only when the server says so (size 0, or a total); a container with neither is a failed read.
+
+    @Test fun aSectionAnswerWithNoMetadataAndNeitherSizeNorTotalIsAFailedLibraryNotAnEmptyOne() {
+        moviesAnswer = """{"MediaContainer":{}}"""
+        val r = scan()
+        assertEquals(listOf("Movies"), r.gaps.sections().map { it.title })
+        assertEquals("a missing library, so the saved guide's films are carried", 1, r.gaps.missingSections)
+        assertFalse(r.gaps.sections().single().partial)
+        assertEquals(listOf("2"), r.kept.done)
+    }
+
+    @Test fun aSectionAnswerWithSizeZeroIsAnEmptySectionAndNoGap() {
+        moviesAnswer = """{"MediaContainer":{"size":0}}"""
+        val r = scan()
+        assertTrue(r.gaps.sections().isEmpty())
+        assertEquals(0, r.items.count { it.type == "movie" })
+        assertEquals(listOf("1", "2"), r.kept.done.sorted())
+    }
+
+    @Test fun aSectionAnswerWithATotalOfZeroIsAnEmptySectionAndNoGap() {
+        moviesAnswer = """{"MediaContainer":{"totalSize":0}}"""
+        val r = scan()
+        assertTrue(r.gaps.sections().isEmpty())
+        assertEquals(0, r.items.count { it.type == "movie" })
+    }
+
+    @Test fun aSectionAnswerWithAnEmptyMetadataListIsStillAnEmptySection() {
+        moviesAnswer = """{"MediaContainer":{"Metadata":[]}}"""
+        val r = scan()
+        assertTrue(r.gaps.sections().isEmpty())
     }
 
     @Test fun everyLibraryFailingIsStillAFailedScanAndNamesBothGaps() {

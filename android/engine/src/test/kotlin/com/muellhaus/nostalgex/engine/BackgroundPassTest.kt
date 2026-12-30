@@ -129,4 +129,62 @@ class BackgroundPassTest {
         settle()
         pass.stopped()
     }
+
+    /** A pass that sits in a blocking write until its latch is released (cancel cannot interrupt it). */
+    private fun blockingPass(pass: BackgroundPass, entered: java.util.concurrent.CountDownLatch, release: java.util.concurrent.CountDownLatch, log: MutableList<String>, name: String) {
+        assertTrue(pass.start { _ -> log += "$name started"; entered.countDown(); release.await(); log += "$name ended" })
+        assertTrue(entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    @Test fun stoppedWaitsForEveryCancelledPassNotOnlyTheLastOne() = runBlocking {
+        val pass = BackgroundPass(scope)
+        val log = java.util.Collections.synchronizedList(ArrayList<String>())
+        val aIn = java.util.concurrent.CountDownLatch(1); val aOut = java.util.concurrent.CountDownLatch(1)
+        val bIn = java.util.concurrent.CountDownLatch(1); val bOut = java.util.concurrent.CountDownLatch(1)
+        blockingPass(pass, aIn, aOut, log, "A")
+        pass.invalidate()
+        // B starts after A was cancelled and is itself cancelled while A is still inside its write: B first waits for A, so release A for B to enter.
+        assertTrue(pass.start { _ -> log += "B started"; bIn.countDown(); bOut.await(); log += "B ended" })
+        aOut.countDown()
+        assertTrue(bIn.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        pass.invalidate()
+        val waiter = scope.launch { pass.stopped() }
+        settle()
+        assertTrue("B is still inside its write", waiter.isActive)
+        bOut.countDown()
+        waiter.join()
+        assertEquals(listOf("A started", "A ended", "B started", "B ended"), log.toList())
+    }
+
+    @Test fun aPassCancelledWhileItWaitsForAnEarlierOneNeverRunsAndStoppedStillWaitsForTheEarlierOne() = runBlocking {
+        // A cancelled and still in its write, a fresh start (which waits for A), a second cancel before A ended.
+        val pass = BackgroundPass(scope)
+        val log = java.util.Collections.synchronizedList(ArrayList<String>())
+        val aIn = java.util.concurrent.CountDownLatch(1); val aOut = java.util.concurrent.CountDownLatch(1)
+        blockingPass(pass, aIn, aOut, log, "A")
+        pass.invalidate()
+        assertTrue(pass.start { _ -> log += "B started" })      // waits for A
+        pass.invalidate()                                      // B cancelled before it began: it is still waiting on A
+        val waiter = scope.launch { pass.stopped() }
+        settle()
+        assertTrue("A is still inside its write", waiter.isActive)
+        assertEquals(listOf("A started"), log.toList())
+        aOut.countDown()
+        waiter.join()
+        assertTrue("B never ran: it was cancelled while it waited", "B started" !in log)
+    }
+
+    @Test fun aNewPassDoesNotBeginWhileTheCancelledOneIsStillInsideItsWrite() = runBlocking {
+        val pass = BackgroundPass(scope)
+        val log = java.util.Collections.synchronizedList(ArrayList<String>())
+        val aIn = java.util.concurrent.CountDownLatch(1); val aOut = java.util.concurrent.CountDownLatch(1)
+        blockingPass(pass, aIn, aOut, log, "A")
+        pass.invalidate()
+        assertTrue(pass.start { current -> log += "B started"; assertTrue(current()) })
+        settle()
+        assertEquals("B waits for A", listOf("A started"), log.toList())
+        aOut.countDown()
+        settle()
+        assertEquals(listOf("A started", "A ended", "B started"), log.toList())
+    }
 }
