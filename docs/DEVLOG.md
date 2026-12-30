@@ -3,36 +3,6 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
-## 2026-12-29 (Apple TV: Retro full screen keeps a 4:3 picture's shape)
-
-**Why.** Issue #375. In full screen with Retro on, a 4:3 show was stretched to fill the 16:9 screen by cropping, so it lost its top and bottom. Chad: "yes keep 4:3 in retro mode".
-
-**The rule.** In full screen with Retro on, a picture whose presentation width over height is more than 2% below the screen's (4:3, 1.37, 1.66) is as tall as the screen and centred, with black bars at the sides. 16:9 and wider fill the screen as before. Either way the 3% overscan (I-118) fills and clips inside that frame, and the scanlines, vignette and flicker sit in that frame only.
-
-**Changed.**
-- `RetroPicture.fullScreenBox` (`VideoAreaView.swift`) is the frame; `RetroFullScreenPicture` draws the picture and the CRT overlay in it, used by `PlayerView`.
-- `PlayerContainerView` is unchanged, so inside the frame it still fills, scales 3% and clips at its own bounds. Subtitles are laid out against the layer's bounds, now the picture's frame, so they stay on the picture.
-- The shape comes from the item's presentation size, so an anamorphic file is shaped as it is meant to be shown. `PicturePresentationSize` keeps the last size while a new item (one player per load) has none yet, so a 4:3 channel after a 4:3 channel never moves.
-- Not changed: the guide preview (already a 4:3 box), Retro off, and CH 299 LOCAL WEATHER, drawn over the whole screen.
-
-**Proof.** `RetroPictureTests` (the frame for 4:3, anamorphic DVDs, 16:9, scope, near-16:9 files, 1.66 and 1.37), `PicturePresentationSizeTests`, and `RetroFullScreenShotTests` (a test card in place of the video: bars pure black, the circle round, the overscan inside the frame). `RetroFirstFrameTimingTests` measures, with local files on the simulator, whether a 16:9 item's size arrives before its first frame is ready. The look on a real TV is still to be checked.
-
-**Next.** The web tuner, Roku and Android follow the same rule.
-
-## 2026-12-30 (Apple TV: CH 07 on the info card, room under the last guide row, Plex identity check)
-
-**Shipped.** Nowhere yet. Branch `appletv/1.0.37-next`, on top of `appletv/scan-failures`, not on origin.
-
-**Changed.**
-- The info card over the picture said "CH 7" where the guide and TUNING IN say "CH 07". It shows two digits now (`PlayerView`).
-- Tuning straight to the last channel left its row against the bottom edge, its stripe name cut. The guide has a row's height of empty room under the last row, so it sits a row clear of the edge. Not focusable: the wrap below the last channel works as before (`ChannelGuideView`).
-- A library or server switch whose read did not finish could come back. The switch clears the saved guide, but when the read after it failed, the guide from before the switch stayed in memory with its fresh date, and anything that saved the guide later (a package switched on, a channel rebuild, enrichment) wrote it back: a relaunch restored the library that was switched off as fresh, and with the server's signature unchanged nothing read it again for up to 24 hours. Nothing read it again in the same session either. The web tuner's rule now (`LibraryChoiceMark`, #406): the switch leaves a saved mark; a read that finishes, a library still failing or not, saves its own guide and clears it; a read that is stopped, fails or gets nothing leaves it, and it is read again an hour on, by the 15-minute tick or a launch, whatever the signature says. Until a read for the switch puts its own titles in, the guide in memory is saved without the servers and libraries that are off (at the switch itself, and by every later save), so a relaunch with the server still down opens on a guide that never holds them, and a read keeps from it only items that name their library. Until that read, the guide on screen still shows what was switched off, as before. The hour is counted from the read's start, also when the server could not be found at all.
-- Plex sign-in asks `/identity` without the token, and sends the token to `/library/sections` only when the address answers with the machine id plex.tv listed for the server, or with no readable id. An address that answers as another server is passed over. Same order, timeouts and candidates as before (`PlexAPIService.testReachable`).
-
-**Not changed.** The Settings connection test (`testConnection`). The check at launch of a saved address.
-
-**State.** CH 07, the last row, the identity check and the switch's mark passed on 6412e2d0 (UI walk with screenshots, identity, discovery, scan-gap and library selection suites). The switch's saved guide without what is off: code only, tests queued.
-
 ## 2026-12-30 (all platforms: film channels rotate their films, and a film stays off a second channel the same day, I-158)
 
 **Shipped.** Live on the hosted web tuner with this change. In the Apple TV, Roku and Android code, not in a released app yet. All four read one set of shared goldens.
@@ -176,6 +146,59 @@ The tests for these (`show-failures-browser-smoke.mjs`): 7a (Settings open on th
 **Known, low (not fixed).** A RESCAN stopped part way (cancel, STOP WAITING, a stall) keeps the guide on screen because the load has a saved guide or saved pools to show (`shown`, `LibraryTask.brs`). If the system has emptied cachefs while a guide is on screen (power loss), `shown` is false, and a stopped rescan builds from the partial read instead. Fixing it means handing the on-screen guide to the task; left for later.
 
 **Tests.** `tests/ScanGapTests.brs` (`scan-gaps`): the header words, the merge, the ledger including both short rules, the ledger as a file, the carry's filters and memory rule, the hour, the empty-read rules, the saved copy through a read with gaps, the Jellyfin and Emby scan (an error body and a body with no list for the library list), and the Plex scan with its fake net.
+
+## 2026-12-29 (Apple TV: Retro full screen keeps a 4:3 picture's shape)
+
+**Why.** Issue #375. In full screen with Retro on, a 4:3 show was stretched to fill the 16:9 screen by cropping, so it lost its top and bottom. Chad: "yes keep 4:3 in retro mode".
+
+**The rule.** In full screen with Retro on, a picture whose presentation width over height is more than 2% below the screen's (4:3, 1.37, 1.66) is as tall as the screen and centred, with black bars at the sides. 16:9 and wider fill the screen as before. Either way the 3% overscan (I-118) fills and clips inside that frame, and the scanlines, vignette and flicker sit in that frame only.
+
+**Changed.**
+- `RetroPicture.fullScreenBox` (`VideoAreaView.swift`) is the frame; `RetroFullScreenPicture` draws the picture and the CRT overlay in it, used by `PlayerView`.
+- `PlayerContainerView` is unchanged, so inside the frame it still fills, scales 3% and clips at its own bounds. Subtitles are laid out against the layer's bounds, now the picture's frame, so they stay on the picture.
+- The shape comes from the item's presentation size, so an anamorphic file is shaped as it is meant to be shown. `PicturePresentationSize` keeps the last size while a new item (one player per load) has none yet, so a 4:3 channel after a 4:3 channel never moves.
+- Not changed: the guide preview (already a 4:3 box), Retro off, and CH 299 LOCAL WEATHER, drawn over the whole screen.
+
+**Proof.** `RetroPictureTests` (the frame for 4:3, anamorphic DVDs, 16:9, scope, near-16:9 files, 1.66 and 1.37), `PicturePresentationSizeTests`, and `RetroFullScreenShotTests` (a test card in place of the video: bars pure black, the circle round, the overscan inside the frame). `RetroFirstFrameTimingTests` measures, with local files on the simulator, whether a 16:9 item's size arrives before its first frame is ready. The look on a real TV is still to be checked.
+
+**Next.** The web tuner, Roku and Android follow the same rule.
+
+## 2026-12-30 (Apple TV: CH 07 on the info card, room under the last guide row, Plex identity check)
+
+**Shipped.** Nowhere yet. Branch `appletv/1.0.37-next`, on top of `appletv/scan-failures`, not on origin.
+
+**Changed.**
+- The info card over the picture said "CH 7" where the guide and TUNING IN say "CH 07". It shows two digits now (`PlayerView`).
+- Tuning straight to the last channel left its row against the bottom edge, its stripe name cut. The guide has a row's height of empty room under the last row, so it sits a row clear of the edge. Not focusable: the wrap below the last channel works as before (`ChannelGuideView`).
+- A library or server switch whose read did not finish could come back. The switch clears the saved guide, but when the read after it failed, the guide from before the switch stayed in memory with its fresh date, and anything that saved the guide later (a package switched on, a channel rebuild, enrichment) wrote it back: a relaunch restored the library that was switched off as fresh, and with the server's signature unchanged nothing read it again for up to 24 hours. Nothing read it again in the same session either. The web tuner's rule now (`LibraryChoiceMark`, #406): the switch leaves a saved mark; a read that finishes, a library still failing or not, saves its own guide and clears it; a read that is stopped, fails or gets nothing leaves it, and it is read again an hour on, by the 15-minute tick or a launch, whatever the signature says. Until a read for the switch puts its own titles in, the guide in memory is saved without the servers and libraries that are off (at the switch itself, and by every later save), so a relaunch with the server still down opens on a guide that never holds them, and a read keeps from it only items that name their library. Until that read, the guide on screen still shows what was switched off, as before. The hour is counted from the read's start, also when the server could not be found at all.
+- Plex sign-in asks `/identity` without the token, and sends the token to `/library/sections` only when the address answers with the machine id plex.tv listed for the server, or with no readable id. An address that answers as another server is passed over. Same order, timeouts and candidates as before (`PlexAPIService.testReachable`).
+
+**Not changed.** The Settings connection test (`testConnection`). The check at launch of a saved address.
+
+**State.** CH 07, the last row, the identity check and the switch's mark passed on 6412e2d0 (UI walk with screenshots, identity, discovery, scan-gap and library selection suites). The switch's saved guide without what is off: code only, tests queued.
+
+## 2026-12-29 (Apple TV: a show that fails to load is not a show with no episodes, #393)
+
+**Shipped.** Nowhere yet. Branch `appletv/scan-failures`, not on origin.
+
+**Why.** I-162: a show whose episode request failed during a scan was read as a show with no episodes. The read was saved as whole, a background refresh dropped the show's saved episodes, and GUIDE READY said nothing. Found on Jellyfin, Emby and the Plex one-request-per-show path. The Plex bulk sweep fails the whole library instead, which the scan already flagged.
+
+**Changed.**
+- A failed show is asked once more at the end of its library, after a 2 s pause: Plex two at a time, Jellyfin and Emby one at a time. The second pass stops after 4 failures in a row, on a sign-out, a server switch or a library change (`ShowSecondPass`, `ScanSession`).
+- The scan returns what it could not read (`ScanGaps`): shows, libraries and servers, with how many items each sent and, for a list that ended before the server's total, the count and the total.
+- A Jellyfin or Emby show whose episode list ends short keeps the episodes that came (it used to lose them all).
+- A refresh keeps the saved part of what failed (`ScanCarry`): a show's saved episodes by server id and show key, a library's own saved items by the library key every item now carries (`PlexMediaItem.libraryKey`), a server's whole saved part. A show or title gone from the server goes as before, and so does a library the viewer turned off, even when its server could not be read. Limit: a saved item from a snapshot made before library keys carries none, so for a failed server it cannot be told from the server's other libraries and stays with the server until a whole read. Items from a snapshot made before library keys stand in by kind and source (a music video library never holds a deleted film), and not at all after a switch the viewer made.
+- After 3 failed reads and 24 h, a gap is no longer kept and the read counts as whole (`ScanGapLedger`). A read with gaps saves no change stamp and is read again, at most once an hour.
+- A short list that sent something, with the same count and total as that library's or show's last short read, is taken as whole (0 of N never is): a server whose total is always higher than what it sends gets one extra read, not hourly reads and a missing library for good. A short list with a different count every read is held only until the 3 reads and 24 h, like any gap; something that sent titles is never counted as missing.
+- GUIDE READY says what the guide has nothing of, for 10 s, in the header and in the Settings status bar: "GUIDE READY: 36 TITLES, 2 SHOWS MISSING", the same line as Android's. Where the whole line does not fit beside SETTINGS, the header drops the title count ("GUIDE READY: 12 SHOWS, 2 LIBRARIES AND 1 SERVER MISSING"), so MISSING always shows: the longest line was cut at "AND 1..." on the simulator. A show or library that sent anything, or whose saved part was kept, is not counted. A server that could not be read while another was is "1 SERVER MISSING". Chad approved every form on 2026-12-29, the three-kind one included: "2 SHOWS, 1 LIBRARY AND 1 SERVER MISSING".
+- A success with no list in it (Plex with no `Directory` or `Metadata` and no `size` 0, Jellyfin or Emby with no `Items`) is a failed read, never "no libraries". A background refresh with no titles at all never replaces a guide that has them: the guide and its snapshot stay and it is read again in an hour. A load the viewer asked for (RESCAN LIBRARY in Settings, SERVERS & ACCOUNTS, or a server or library switch) takes an empty library as it is. RESCAN no longer clears the saved guide before it reads: a RESCAN that fails, is cancelled or stopped (STOP WAITING, a stall) partway, or dies with the app, leaves it, and the next good read replaces it. A RESCAN stopped after some libraries were read used to show only those. It still drops the sections an unfinished load kept (`LibraryScanProgressStore.clearAll()`), so it reads every library and a title added since shows up. Any answer that is not a success was already a failed read on all three.
+- A server that is switched off is a failed server, not a stall: refused at once, or (taking the connection and never answering) failed after 3 tries of 60 s, about 183 s, before the stall watch's 210 s. So it is "1 SERVER MISSING", never the cut-short read that says nothing. The timeouts are named constants (`PlexAPIService.requestTimeout`, `requestAttempts`, `longestRequestSeconds`; Jellyfin and Emby `requestTimeout`) and a test fails if they ever reach the stall watch. STOP WAITING, pressed at the 60 s prompt, still ends the read with no line, as before.
+
+**Not changed.** The Plex bulk sweep. Address recovery. Android keeps libraries and servers only; the Apple TV also caps shows.
+
+**State.** Full NostalgexTests at c773df15 on 2026-12-29: 1701 tests, 1 failure, BundleBuildTests' main-actor timing check, which also fails on main (958b36e5: pass, fail at 1372 ms, pass), so it is not this branch. The four server tests were added after that and passed on the working tree before the timeout constants went in, the switched-off one in 183 s of real time; it is now skipped unless NOSTALGEX_SLOW_TESTS=1. At 5ea792d7: the UI walk passed, but its screenshot showed the longest line cut before MISSING (the check read the label, which is the whole string); ScanGapTests and the RESCAN suites passed except the new RESCAN test, which found that a RESCAN stopped partway replaced the guide with the libraries read so far. Both fixed after it. At 11bacacc, rebased on main 756f0a88, on 2026-12-30: the UI walk passed and its screenshot shows the whole short line, MISSING included; ScanGapTests and the scan and RESCAN suites, 111 tests, passed (the slow timeout test skipped). Not on origin.
+
+**Next.** Roku: check its per-show fetch for the same silent skip. Web tuner: its own fix, the empty library list included.
 
 ## 2026-12-30 (web tuner: three settled-without-saving bugs from the review of #406)
 
@@ -364,29 +387,6 @@ The tests for these (`show-failures-browser-smoke.mjs`): 7a (Settings open on th
 **Why.** Held sideways under 701px (667x375), Settings scrolled its rows under the fixed CLOSE button, so a tap meant for an ON button could close Settings, and the heading touched the top edge.
 
 **Changed.** `tuner/tuner.css`, one landscape rule. The tab strip is pinned to the top of the panel on an opaque ground with room kept on its right for CLOSE, CLOSE sits above it, and the heading has room above it. The rows scroll under the strip, not under CLOSE. The portrait phone and every wider window are unchanged. First try left the strip above CLOSE in the stacking order (the probe showed the strip answering a tap on CLOSE once scrolled), so CLOSE has its own z-index. `scripts/settings-close-landscape-browser-smoke.mjs` checks four landscape sizes: the point under CLOSE is CLOSE, no tab runs under it, the heading has room, the strip stays pinned.
-
-## 2026-12-29 (Apple TV: a show that fails to load is not a show with no episodes, #393)
-
-**Shipped.** Nowhere yet. Branch `appletv/scan-failures`, not on origin.
-
-**Why.** I-162: a show whose episode request failed during a scan was read as a show with no episodes. The read was saved as whole, a background refresh dropped the show's saved episodes, and GUIDE READY said nothing. Found on Jellyfin, Emby and the Plex one-request-per-show path. The Plex bulk sweep fails the whole library instead, which the scan already flagged.
-
-**Changed.**
-- A failed show is asked once more at the end of its library, after a 2 s pause: Plex two at a time, Jellyfin and Emby one at a time. The second pass stops after 4 failures in a row, on a sign-out, a server switch or a library change (`ShowSecondPass`, `ScanSession`).
-- The scan returns what it could not read (`ScanGaps`): shows, libraries and servers, with how many items each sent and, for a list that ended before the server's total, the count and the total.
-- A Jellyfin or Emby show whose episode list ends short keeps the episodes that came (it used to lose them all).
-- A refresh keeps the saved part of what failed (`ScanCarry`): a show's saved episodes by server id and show key, a library's own saved items by the library key every item now carries (`PlexMediaItem.libraryKey`), a server's whole saved part. A show or title gone from the server goes as before, and so does a library the viewer turned off, even when its server could not be read. Limit: a saved item from a snapshot made before library keys carries none, so for a failed server it cannot be told from the server's other libraries and stays with the server until a whole read. Items from a snapshot made before library keys stand in by kind and source (a music video library never holds a deleted film), and not at all after a switch the viewer made.
-- After 3 failed reads and 24 h, a gap is no longer kept and the read counts as whole (`ScanGapLedger`). A read with gaps saves no change stamp and is read again, at most once an hour.
-- A short list that sent something, with the same count and total as that library's or show's last short read, is taken as whole (0 of N never is): a server whose total is always higher than what it sends gets one extra read, not hourly reads and a missing library for good. A short list with a different count every read is held only until the 3 reads and 24 h, like any gap; something that sent titles is never counted as missing.
-- GUIDE READY says what the guide has nothing of, for 10 s, in the header and in the Settings status bar: "GUIDE READY: 36 TITLES, 2 SHOWS MISSING", the same line as Android's. Where the whole line does not fit beside SETTINGS, the header drops the title count ("GUIDE READY: 12 SHOWS, 2 LIBRARIES AND 1 SERVER MISSING"), so MISSING always shows: the longest line was cut at "AND 1..." on the simulator. A show or library that sent anything, or whose saved part was kept, is not counted. A server that could not be read while another was is "1 SERVER MISSING". Chad approved every form on 2026-12-29, the three-kind one included: "2 SHOWS, 1 LIBRARY AND 1 SERVER MISSING".
-- A success with no list in it (Plex with no `Directory` or `Metadata` and no `size` 0, Jellyfin or Emby with no `Items`) is a failed read, never "no libraries". A background refresh with no titles at all never replaces a guide that has them: the guide and its snapshot stay and it is read again in an hour. A load the viewer asked for (RESCAN LIBRARY in Settings, SERVERS & ACCOUNTS, or a server or library switch) takes an empty library as it is. RESCAN no longer clears the saved guide before it reads: a RESCAN that fails, is cancelled or stopped (STOP WAITING, a stall) partway, or dies with the app, leaves it, and the next good read replaces it. A RESCAN stopped after some libraries were read used to show only those. It still drops the sections an unfinished load kept (`LibraryScanProgressStore.clearAll()`), so it reads every library and a title added since shows up. Any answer that is not a success was already a failed read on all three.
-- A server that is switched off is a failed server, not a stall: refused at once, or (taking the connection and never answering) failed after 3 tries of 60 s, about 183 s, before the stall watch's 210 s. So it is "1 SERVER MISSING", never the cut-short read that says nothing. The timeouts are named constants (`PlexAPIService.requestTimeout`, `requestAttempts`, `longestRequestSeconds`; Jellyfin and Emby `requestTimeout`) and a test fails if they ever reach the stall watch. STOP WAITING, pressed at the 60 s prompt, still ends the read with no line, as before.
-
-**Not changed.** The Plex bulk sweep. Address recovery. Android keeps libraries and servers only; the Apple TV also caps shows.
-
-**State.** Full NostalgexTests at c773df15 on 2026-12-29: 1701 tests, 1 failure, BundleBuildTests' main-actor timing check, which also fails on main (958b36e5: pass, fail at 1372 ms, pass), so it is not this branch. The four server tests were added after that and passed on the working tree before the timeout constants went in, the switched-off one in 183 s of real time; it is now skipped unless NOSTALGEX_SLOW_TESTS=1. At 5ea792d7: the UI walk passed, but its screenshot showed the longest line cut before MISSING (the check read the label, which is the whole string); ScanGapTests and the RESCAN suites passed except the new RESCAN test, which found that a RESCAN stopped partway replaced the guide with the libraries read so far. Both fixed after it. At 11bacacc, rebased on main 756f0a88, on 2026-12-30: the UI walk passed and its screenshot shows the whole short line, MISSING included; ScanGapTests and the scan and RESCAN suites, 111 tests, passed (the slow timeout test skipped). Not on origin.
-
-**Next.** Roku: check its per-show fetch for the same silent skip. Web tuner: its own fix, the empty library list included.
 
 ## 2026-12-29 (web tuner: Settings fills the whole window)
 
