@@ -201,7 +201,7 @@ async function measure(width, height, ctxOpts = {}, tag = "", large = false) {
       if (label && value && value.t && label.r.right > value.r.left + 0.5 && Math.abs(label.r.top - value.r.top) < 4) out.push(`label and value overlap by ${(label.r.right - value.r.left).toFixed(1)} px`);
       return out;
     })();
-    return { spill, btn: visible(btn) ? btn.textContent.replace(/\s+/g, " ").trim() : null, railTrackRows: railRows, scroll: tb.scrollHeight, client: tb.clientHeight, clipped: tb.scrollHeight > tb.clientHeight + 1, lastBottom: last ? last.getBoundingClientRect().bottom : null, areaBottom: area.bottom, insta: visible(document.querySelector(".v-toolbar a[href*='instagram']")), instaBottom: (document.querySelector(".v-toolbar a[href*='instagram']") || { getBoundingClientRect: () => ({ bottom: 9999 }) }).getBoundingClientRect().bottom };
+    return { spill, btn: visible(btn) ? btn.textContent.replace(/\s+/g, " ").trim() : null, railTrackRows: railRows, scroll: tb.scrollHeight, client: tb.clientHeight, clipped: tb.scrollHeight > tb.clientHeight + 1, lastBottom: last ? last.getBoundingClientRect().bottom : null, areaBottom: area.bottom, insta: visible(document.querySelector(".v-toolbar a[href*='buymeacoffee']")), instaBottom: (document.querySelector(".v-toolbar a[href*='buymeacoffee']") || { getBoundingClientRect: () => ({ bottom: 9999 }) }).getBoundingClientRect().bottom };
   });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/guide-with-tracks-${width}x${height}${tag}.png` });
   const menu = await page.evaluate(() => { document.getElementById("tb-tracks").click(); const d = document.getElementById("track-dialog"); return { open: !d.hidden, title: document.getElementById("track-dialog-title").textContent, rows: [...document.querySelectorAll("#track-rows .sleep-row")].map((r) => r.querySelector(".sleep-row-label").textContent.trim()) }; });
@@ -231,7 +231,7 @@ for (const [w, h] of SIZES) {
 for (const [w, h] of SIZES) {
   const key = `${w}x${h}`, m = results[key];
   check(`${key}: with subtitle and audio tracks the rail gets one AUDIO & SUBS button and no track rows`, !!m.withTracks.btn && /AUDIO & SUBS/.test(m.withTracks.btn) && m.withTracks.railTrackRows === 0, JSON.stringify(m.withTracks));
-  check(`${key}: and still holds the links: Instagram is wholly on screen and the rail is not clipped`, m.withTracks.insta && !m.withTracks.clipped && m.withTracks.instaBottom <= m.withTracks.areaBottom + 1, JSON.stringify({ insta: m.withTracks.insta, clipped: m.withTracks.clipped, instaBottom: m.withTracks.instaBottom, area: m.withTracks.areaBottom }));
+  check(`${key}: and still holds the links: the last link (the coffee box) is wholly on screen and the rail is not clipped`, m.withTracks.insta && !m.withTracks.clipped && m.withTracks.instaBottom <= m.withTracks.areaBottom + 1, JSON.stringify({ insta: m.withTracks.insta, clipped: m.withTracks.clipped, instaBottom: m.withTracks.instaBottom, area: m.withTracks.areaBottom }));
   check(`${key}: the menu lists captions, subtitle language, auto subtitles, audio and audio language`, m.menu.open && m.menu.rows.length === 5 && /CAPTIONS/.test(m.menu.rows[0]) && /SUBTITLE LANGUAGE/.test(m.menu.rows[1]) && /AUTO SUBTITLES/.test(m.menu.rows[2]) && /^AUDIO\b/.test(m.menu.rows[3]) && /AUDIO LANGUAGE/.test(m.menu.rows[4]), JSON.stringify(m.menu));
   check(`${key}: the now-playing window shows the programme's description`, !!m.description && /synopsis/.test(m.description), JSON.stringify(m.description));
   const parts = m.metaParts;

@@ -897,12 +897,12 @@
 
 <!-- GET NOSTALGEX picker. Opened from the rail and the drawer; Settings > SUPPORT has the same listings. Rows come from NX_LINKS. -->
 <div class="nx-scrim" id="download-scrim" hidden></div>
-<div class="nx-dialog" id="download-dialog" role="dialog" aria-modal="true" aria-labelledby="download-dialog-title" hidden>
+<div class="nx-dialog nx-dialog--get" id="download-dialog" role="dialog" aria-modal="true" aria-labelledby="download-dialog-title" hidden>
   <div class="nx-dialog-head">
     <span class="nx-dialog-title" id="download-dialog-title">GET NOSTALGEX</span>
     <button class="nx-close" type="button" onclick="closeDownloadDialog()" aria-label="Close get Nostalgex">X</button>
   </div>
-  <div class="sleep-rows" id="download-rows"></div>
+  <div class="get-tiles" id="download-rows"></div>
 </div>
 
 <!-- AUDIO, AUDIO LANGUAGE and SUBTITLE LANGUAGE: one list, opened from the rail or the drawer. -->
@@ -5276,7 +5276,7 @@
     renderQualityControls();
   })();
 
-  /* GET NOSTALGEX: the store listings from NX_LINKS (group 'get'), each opening in a new tab. */
+  /* GET NOSTALGEX: the store listings from NX_LINKS (group 'get') as three tiles, each opening in a new tab. */
   let downloadDialogReturnFocus = null;
   function downloadDialogFocusables() {
     const dialog = document.getElementById('download-dialog');
@@ -5292,12 +5292,18 @@
     rows.innerHTML = '';
     for (const l of NX_LINKS) {
       if (l.group !== 'get' || !l.show || !l.url) continue;
+      const t = NX_TILES[l.id] || { tone: 'yellow' };
       const a = document.createElement('a');
-      a.className = 'sleep-row';
+      a.className = `get-tile get-tile--${t.tone}${t.word ? ' get-tile--word' : ''}`;
       a.href = l.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
-      const label = document.createElement('span'); label.className = 'sleep-row-label'; label.textContent = l.title;
-      const value = document.createElement('span'); value.className = 'sleep-row-value'; value.textContent = l.store || '';
-      a.append(label, value);
+      a.setAttribute('aria-label', `${l.title}, ${l.store || ''}`.replace(/, $/, ''));
+      const mark = document.createElement('span'); mark.className = 'get-tile-mark';
+      if (t.word) mark.textContent = t.word; else if (t.svg) mark.innerHTML = t.svg;
+      mark.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span'); name.className = 'get-tile-name'; name.textContent = l.title;
+      const line = document.createElement('span'); line.className = 'get-tile-line'; line.textContent = l.store || '';
+      const go = document.createElement('span'); go.className = 'get-tile-go'; go.setAttribute('aria-hidden', 'true'); go.textContent = '\u2192';
+      a.append(mark, name, line, go);
       a.addEventListener('click', () => closeDownloadDialog());
       rows.appendChild(a);
     }
@@ -7162,9 +7168,15 @@
     { id: 'instagram', title: 'INSTAGRAM', sub: 'News and screenshots.', url: 'https://www.instagram.com/nostalgex_', show: true },
     { id: 'github',    title: 'GITHUB', sub: 'Source code and issues.', url: 'https://github.com/chadMueller/Nostalgex', show: true },
     { id: 'appletv',   section: 'GET NOSTALGEX', group: 'get', title: 'APPLE TV', store: 'APP STORE', sub: 'Nostalgex for Apple TV, from the App Store.', url: 'https://apps.apple.com/app/nostalgex/id6762563534', show: true },
-    { id: 'roku',      group: 'get', title: 'ROKU', store: 'ROKU CHANNEL STORE', sub: 'Add it from the Roku Channel Store. Channel code: NOSTALGEX.', url: 'https://my.roku.com/account/add/NOSTALGEX', show: true },
+    { id: 'roku',      group: 'get', title: 'ROKU', store: 'CHANNEL STORE', sub: 'Add it from the Roku Channel Store. Channel code: NOSTALGEX.', url: 'https://my.roku.com/account/add/NOSTALGEX', show: true },
     { id: 'android',   group: 'get', title: 'ANDROID TV', store: 'GOOGLE PLAY', sub: 'Nostalgex for Android TV, from Google Play.', url: 'https://play.google.com/store/apps/details?id=com.muellhaus.nostalgex', show: true },
   ];
+  // The marks on the GET NOSTALGEX tiles (the marketing site's own two drawings, in its colours; Roku has no artwork, so its mark is the word).
+  const NX_TILES = {
+    appletv: { tone: 'yellow', svg: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7.5" width="19" height="13" rx="2.5"/><path d="M8 3.5l4 4 4-4"/></svg>' },
+    roku:    { tone: 'purple', word: 'ROKU' },
+    android: { tone: 'orange', svg: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="5"/><circle cx="12" cy="8.5" r="2"/><path d="M12 14.5h.01M12 18h.01"/></svg>' },
+  };
   function renderSupportLinks() {
     const host = document.getElementById('cfg-links');
     if (!host || host.dataset.done) return;
@@ -10748,9 +10760,9 @@
     }
     if (isDownloadDialogOpen()) {
       if (key === 'Escape' || key === 'Backspace') { closeDownloadDialog(); e.preventDefault(); return; }
-      if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Tab') {
+      if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'ArrowRight' || key === 'ArrowLeft' || key === 'Tab') {
         const items = downloadDialogFocusables();
-        const back = key === 'ArrowUp' || (key === 'Tab' && e.shiftKey);
+        const back = key === 'ArrowUp' || key === 'ArrowLeft' || (key === 'Tab' && e.shiftKey);
         const at = items.indexOf(document.activeElement);
         const next = at === -1 ? 0 : (at + (back ? -1 : 1) + items.length) % items.length;
         if (items[next]) items[next].focus({ preventScroll: true });

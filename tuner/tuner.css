@@ -2734,6 +2734,7 @@
     :root { --is: 0.72; }
     .v-toolbar { padding: 4px 10px; gap: 3px; }
     .v-btn { padding: 4px 8px; gap: 3px; }
+    .v-toolbar.has-tracks .v-btn { min-height: calc(60 * var(--pt)); }   /* AUDIO & SUBS is one more row: 12 px over at 1280x720 without this */
     .v-coffee { margin-top: 3px; padding: 6px 8px; gap: 3px; }
     .v-coffee svg { width: 22px; height: 22px; }
   }
@@ -2766,7 +2767,7 @@
        cursor needs 32 screen px to hit, which is 48 authored. So the rail is two columns of
        cells, 48 authored tall, with the value under the label. No key reaches the page on a
        TV browser, so the [M] [F] [B] hints go (the short touch labels take over), and so does
-       the APPLE TV download tile, which a TV browser cannot use. */
+       the DOWNLOAD button, which a TV browser cannot use. */
     .v-toolbar {
       width: calc(var(--nx-fs) * 15 + 38px);
     }
@@ -2786,7 +2787,8 @@
       padding: 4px 6px;
     }
     .v-toolbar .v-btn-label,
-    .v-toolbar .v-key { display: none; }
+    .v-toolbar .v-key,
+    #tb-download { display: none; }
     .v-toolbar .v-btn-short { display: block; }
     /* Seven cells make an odd count, so SETTINGS takes the whole last row, and the coffee box takes a row of its own. */
     .v-btn-pair:last-of-type .v-btn:last-child { grid-column: 1 / -1; }
@@ -3523,8 +3525,58 @@
     letter-spacing: 0.06em;
     color: var(--nx-text);
     text-align: left;
-    text-decoration: none;   /* the GET NOSTALGEX rows are links */
+  }
+
+  /* GET NOSTALGEX: three tiles in a row, after the marketing site's "Where to watch" tiles: a solid colour, a big dark mark, the name, the store, a round arrow
+     and a hard offset shadow that grows on hover and focus. */
+  .nx-dialog--get { width: min(680px, calc(100vw - 32px)); }
+  .get-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 4px 6px 8px 2px; }
+  .get-tile {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto auto auto;
+    align-content: space-between;
+    row-gap: 4px;
+    min-height: 168px;
+    min-width: 0;
+    padding: 14px 12px 12px;
     box-sizing: border-box;
+    background: var(--tile-bg, var(--nx-tile-yellow));
+    color: var(--nx-tile-ink);
+    border: 2px solid #000;
+    box-shadow: 4px 4px 0 rgba(var(--nx-accent-rgb), 0.55);
+    text-decoration: none;
+    font-family: 'DM Mono', monospace;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .get-tile--yellow { --tile-bg: var(--nx-tile-yellow); }
+  .get-tile--orange { --tile-bg: var(--nx-tile-orange); }
+  .get-tile--purple { --tile-bg: var(--nx-tile-purple); color: var(--nx-text); }
+  .get-tile:hover, .get-tile:focus-visible { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 rgba(var(--nx-accent-rgb), 0.55); }
+  .get-tile:focus-visible { outline: 3px solid var(--nx-text); outline-offset: 3px; }
+  .get-tile-mark { display: flex; align-items: flex-end; height: 48px; }
+  .get-tile-mark svg { width: 46px; height: 46px; }
+  .get-tile--word .get-tile-mark { grid-row: 1 / 3; align-self: end; height: auto; font-family: 'Press Start 2P', monospace; font-size: calc(var(--nx-fs) * 1.7); letter-spacing: 0.02em; line-height: 1; }
+  .get-tile--word .get-tile-name { color: transparent; }   /* the word is the mark and sits on this row; the name stays for a screen reader */
+  .get-tile-name { grid-row: 2; font-size: var(--fs-body); font-weight: 500; letter-spacing: 0.04em; line-height: 1.15; margin-top: 10px; }
+  .get-tile-line { grid-row: 3; font-size: var(--nx-fs); font-weight: 500; letter-spacing: 0.04em; line-height: 1.3; }
+  .get-tile-go {
+    position: absolute; top: 10px; right: 10px; width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid currentColor; border-radius: 999px; font-size: var(--nx-fs); font-weight: 700; line-height: 1;
+    transition: transform 0.15s ease;
+  }
+  .get-tile:hover .get-tile-go, .get-tile:focus-visible .get-tile-go { transform: translateX(2px); }
+  @media (max-width: 480px) {
+    .nx-dialog--get { padding: 12px; }
+    .get-tiles { gap: 8px; }
+    .get-tile { min-height: 132px; padding: 10px 8px 10px; }
+    .get-tile-mark { height: 38px; }
+    .get-tile-mark svg { width: 36px; height: 36px; }
+    .get-tile--word .get-tile-mark { font-size: calc(var(--nx-fs) * 1.2); }
+    .get-tile-name { font-size: calc(var(--nx-fs) * 1.15); letter-spacing: 0.02em; margin-top: 8px; }
+    .get-tile-line { letter-spacing: 0.02em; }
+    .get-tile-go { display: none; }
   }
   .sleep-row-value { color: var(--nx-text-70); }
   .sleep-row.active { border-color: var(--nx-accent); }
