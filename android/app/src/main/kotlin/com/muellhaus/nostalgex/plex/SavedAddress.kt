@@ -1,5 +1,6 @@
 package com.muellhaus.nostalgex.plex
 
+import com.muellhaus.nostalgex.engine.PlainAddress
 import com.muellhaus.nostalgex.engine.PlaybackFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -47,13 +48,24 @@ object SavedAddress {
      * address, not carried over: a server moved off the relay must not stay marked as one (plex.tv would be asked at every launch).
      */
     fun movedTo(server: PlexServer, url: String, token: String): PlexServer {
-        val there = server.copy(url = url, token = token, relay = false)
+        val there = server.copy(url = url, token = token, relay = false, plain = PlainAddress.isPlainUrl(url))
         return there.copy(relay = isRelay(there))
     }
 
     /**
+     * How far down the list an address is: 0 a secure address, 1 the plain home address, 2 the relay. A server saved anywhere but at 0 is
+     * not settled by answering: a better one is asked for at every launch and after a failed play, and the server moves back as soon as
+     * one is found (the plain address and the relay are fallbacks, never a place to stay).
+     */
+    fun rank(server: PlexServer): Int = when {
+        isRelay(server) -> 2
+        server.plain -> 1
+        else -> 0
+    }
+
+    /**
      * Whether `server` answers where it is saved ([probe] throws when it does not) and, when it does not, where else it is ([find] is
-     * the plex.tv lookup: null when the server has not moved or cannot be found). A saved relay is not settled by answering: it answers
+     * the plex.tv lookup: null when the server has not moved or cannot be found). A saved relay or plain home address is not settled by answering: a relay answers
      * because it always does, and a direct address that works now (the network was fixed, the router stopped blocking the name) is
      * better, so [find] is asked for one and the server moves when it has one that is not the relay. A cancelled check is cancelled,
      * not a verdict.
@@ -68,9 +80,9 @@ object SavedAddress {
             val moved = find(server) ?: return Outcome.Dead(e)
             return Outcome.Moved(moved)
         }
-        if (isRelay(server)) {
-            val direct = try { find(server) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            if (direct != null && !isRelay(direct)) return Outcome.Moved(direct)
+        if (rank(server) > 0) {
+            val better = try { find(server) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (better != null && rank(better) < rank(server)) return Outcome.Moved(better)
         }
         return Outcome.Alive
     }

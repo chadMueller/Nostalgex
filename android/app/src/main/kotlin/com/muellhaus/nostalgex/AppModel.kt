@@ -115,6 +115,7 @@ import com.muellhaus.nostalgex.playback.NowPlayingSession
 import com.muellhaus.nostalgex.playback.Playback
 import com.muellhaus.nostalgex.playback.WatchReporter
 import com.muellhaus.nostalgex.plex.PlexClient
+import com.muellhaus.nostalgex.plex.deviceLinks
 import com.muellhaus.nostalgex.plex.PlexHttpException
 import com.muellhaus.nostalgex.plex.AddressRecovery
 import com.muellhaus.nostalgex.plex.SavedAddress
@@ -221,7 +222,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = Prefs(context)
     private val versionName = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
-    private val plex = PlexClient(prefs.clientId, versionName)
+    private val plex = PlexClient(prefs.clientId, versionName).also { it.networkLinks = { deviceLinks(context) } }
     private val mediaBrowser = MediaBrowserClient(prefs.clientId, versionName)
     val playback = Playback(context, plex, mediaBrowser, this)
 

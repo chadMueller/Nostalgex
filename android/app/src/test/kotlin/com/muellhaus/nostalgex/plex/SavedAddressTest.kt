@@ -227,6 +227,65 @@ class SavedAddressTest {
         assertEquals("one that is already there is the same item", started, ServerIds.restamp(listOf(started), now).single())
     }
 
+    // ── The plain home address is a fallback, never a place to stay (#399) ───────────────────
+
+    private val plainHome = PlexServer("Home", "mach-a", "http://192.168.1.5:32400", "tok-a", plain = true)
+
+    @Test fun theRankSaysHowFarDownTheListASavedAddressIs() {
+        assertEquals(0, SavedAddress.rank(direct))
+        assertEquals(0, SavedAddress.rank(publicAddress))
+        assertEquals(1, SavedAddress.rank(plainHome))
+        assertEquals(2, SavedAddress.rank(relayed))
+    }
+
+    @Test fun aSavedPlainAddressThatAnswersStillAsksForASecureOne_andMovesBackWhenOneWorks() {
+        val c = Calls()
+        val outcome = check(c, moved = mapOf("mach-a" to direct), server = plainHome)
+        assertEquals(SavedAddress.Outcome.Moved(direct), outcome)
+        assertEquals("it answered, and plex.tv was asked anyway", listOf(plainHome.url), c.found)
+    }
+
+    @Test fun aSavedPlainAddressStaysWhenNothingBetterAnswers() {
+        assertEquals("plex.tv has the same plain address again", SavedAddress.Outcome.Alive, check(Calls(), moved = mapOf("mach-a" to plainHome), server = plainHome))
+        assertEquals("or only the relay, which is further down", SavedAddress.Outcome.Alive, check(Calls(), moved = mapOf("mach-a" to relayed), server = plainHome))
+        assertEquals("or nothing", SavedAddress.Outcome.Alive, check(Calls(), server = plainHome))
+    }
+
+    @Test fun aSavedPlainAddressWhenPlexTvCannotBeAskedIsKept() {
+        val outcome = runBlocking { SavedAddress.check(plainHome, probe = {}, find = { throw ConnectException("plex.tv unreachable") }) }
+        assertEquals(SavedAddress.Outcome.Alive, outcome)
+    }
+
+    @Test fun aSavedRelayMovesUpToThePlainAddressWhenThatIsAllThereIs() {
+        assertEquals(SavedAddress.Outcome.Moved(plainHome), check(Calls(), moved = mapOf("mach-a" to plainHome), server = relayed))
+    }
+
+    @Test fun aSavedSecureNameThatDiesWhenTheRouterStartsBlockingItMovesToThePlainAddressAtTheSamePlace() {
+        // The same host and port as the name spells: not "has not moved".
+        val name = PlexServer("Home", "mach-a", "https://192-168-1-5.abcdef0123456789.plex.direct:32400", "tok-a")
+        val c = Calls()
+        val outcome = check(c, dead = setOf(name.url), moved = mapOf("mach-a" to plainHome), server = name)
+        assertEquals(SavedAddress.Outcome.Moved(plainHome), outcome)
+        assertEquals(plainHome, AddressRecovery.movedTo(name, listOf(plainHome)))
+    }
+
+    @Test fun aSavedPlainAddressThatDiesMovesBackToTheNameAtTheSamePlaceWhenItResolvesAgain() {
+        val name = PlexServer("Home", "mach-a", "https://192-168-1-5.abcdef0123456789.plex.direct:32400", "tok-a")
+        assertEquals(name, AddressRecovery.movedTo(plainHome, listOf(name)))
+        assertNull("the same plain address is not a move", AddressRecovery.movedTo(plainHome, listOf(plainHome)))
+        assertNull("the same name is not a move", AddressRecovery.movedTo(name, listOf(name)))
+    }
+
+    @Test fun aServerMovedByAReadIsMarkedFromItsNewAddress() {
+        val toPlain = SavedAddress.movedTo(direct, "http://192.168.1.5:32400", "t")
+        assertTrue(toPlain.plain); assertFalse(toPlain.relay)
+        val backToName = SavedAddress.movedTo(toPlain, direct.url, "t")
+        assertFalse("a server moved off the plain address is not marked as one", backToName.plain)
+        val toRelay = SavedAddress.movedTo(toPlain, relayed.url, "t")
+        assertTrue(toRelay.relay); assertFalse(toRelay.plain)
+        assertFalse("a public address over http is not the plain home address", SavedAddress.movedTo(direct, "http://203.0.113.9:32400", "t").plain)
+    }
+
     @Test fun aServerThatIsNotOnTheRelayAndAnswersNeverCostsALookUp() {
         val c = Calls()
         assertEquals(SavedAddress.Outcome.Alive, check(c, moved = mapOf("mach-a" to publicAddress), server = direct))

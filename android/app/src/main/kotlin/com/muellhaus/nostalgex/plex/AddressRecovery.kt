@@ -28,9 +28,15 @@ object AddressRecovery {
 
     private val GATEWAY = setOf(408, 502, 503, 504)
 
-    /** The server as plex.tv lists it now, when it is the same server (same machine id) on a different address; null otherwise. */
+    /**
+     * The server as plex.tv lists it now, when it is the same server (same machine id) on a different address; null otherwise. The plain
+     * home address and the secure name of the same machine and port are different addresses here: a router that starts blocking the name
+     * leaves the saved name dead and the plain address at the same place the one that answers (and the other way round, once it stops).
+     */
     fun movedTo(saved: PlexServer, discovered: List<PlexServer>): PlexServer? =
-        discovered.firstOrNull { it.machineIdentifier == saved.machineIdentifier && !sameAddress(it.url, saved.url) }?.copy(owned = saved.owned)
+        discovered.firstOrNull {
+            it.machineIdentifier == saved.machineIdentifier && (!sameAddress(it.url, saved.url) || it.plain != saved.plain)
+        }?.copy(owned = saved.owned)
 
     /**
      * Whether two written addresses reach the same place: the host and port, with a plex.direct name (`192-168-1-5.<hash>.plex.direct`)

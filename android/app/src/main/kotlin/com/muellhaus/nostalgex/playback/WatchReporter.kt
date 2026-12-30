@@ -17,6 +17,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import com.muellhaus.nostalgex.plex.PlainRedirectGuard
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -50,7 +51,7 @@ class WatchReporter(private val plexHeaders: Map<String, String>, private val me
     private var markWatched = false
 
     private val queue = Executors.newSingleThreadExecutor()
-    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).addNetworkInterceptor(PlainRedirectGuard).build()
     private val json = Json { ignoreUnknownKeys = true }
     private val main = Handler(Looper.getMainLooper())
 
