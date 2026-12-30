@@ -43,6 +43,15 @@ object SavedAddress {
     }
 
     /**
+     * `server` at the address a read moved it to, with that address's token. Whether the new address is the relay is worked out from the
+     * address, not carried over: a server moved off the relay must not stay marked as one (plex.tv would be asked at every launch).
+     */
+    fun movedTo(server: PlexServer, url: String, token: String): PlexServer {
+        val there = server.copy(url = url, token = token, relay = false)
+        return there.copy(relay = isRelay(there))
+    }
+
+    /**
      * Whether `server` answers where it is saved ([probe] throws when it does not) and, when it does not, where else it is ([find] is
      * the plex.tv lookup: null when the server has not moved or cannot be found). A saved relay is not settled by answering: it answers
      * because it always does, and a direct address that works now (the network was fixed, the router stopped blocking the name) is

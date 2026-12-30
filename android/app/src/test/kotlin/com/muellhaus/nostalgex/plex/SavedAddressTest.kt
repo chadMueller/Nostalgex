@@ -202,6 +202,31 @@ class SavedAddressTest {
         assertFalse("a plain address on 8443 is not plex.tv's relay", SavedAddress.isRelay(direct.copy(url = "http://192.168.1.5:8443")))
     }
 
+    @Test fun aServerMovedOffTheRelayByAReadIsNoLongerMarkedAsOne() {
+        val moved = SavedAddress.movedTo(relayed, direct.url, "tok-new")
+        assertEquals(direct.url, moved.url)
+        assertEquals("tok-new", moved.token)
+        assertFalse("the flag is worked out from the new address: plex.tv is not asked at every launch", moved.relay)
+        assertFalse(SavedAddress.isRelay(moved))
+        assertEquals("the rest of the server is kept", Triple(relayed.name, relayed.machineIdentifier, relayed.owned), Triple(moved.name, moved.machineIdentifier, moved.owned))
+    }
+
+    @Test fun aServerMovedOntoTheRelayByAReadIsMarkedAsOne() {
+        val moved = SavedAddress.movedTo(direct, relayed.url, "tok-new")
+        assertTrue(moved.relay)
+        assertTrue("and a relay that was marked and moves to another relay stays one", SavedAddress.movedTo(relayed, relayed.url, "t").relay)
+    }
+
+    @Test fun aProgrammeFromALineupBuiltBeforeAMoveStartsOnTheNewAddress() {
+        // What AppModel.play does with the programme it is about to start: through the same restamp the guide's items go through.
+        val stale = MediaItem("11", "Film", "movie", 90, 0, serverID = "mach-a", serverUrl = publicAddress.url, serverToken = "tok-old")
+        val now = listOf(ServerIds.Current("mach-a", direct.url, "tok-new"))
+        val started = ServerIds.restamp(listOf(stale), now).single()
+        assertEquals(direct.url, started.serverUrl)
+        assertEquals("tok-new", started.serverToken)
+        assertEquals("one that is already there is the same item", started, ServerIds.restamp(listOf(started), now).single())
+    }
+
     @Test fun aServerThatIsNotOnTheRelayAndAnswersNeverCostsALookUp() {
         val c = Calls()
         assertEquals(SavedAddress.Outcome.Alive, check(c, moved = mapOf("mach-a" to publicAddress), server = direct))

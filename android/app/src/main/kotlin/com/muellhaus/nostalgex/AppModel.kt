@@ -2329,7 +2329,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** `servers` at the addresses the scan answered on: a server that moved during the read is at its new address (collections are read there). */
     private fun withMoves(servers: List<PlexServer>, gaps: ScanGaps): List<PlexServer> =
-        servers.map { s -> gaps.moveOf(keyOf(s))?.let { s.copy(url = it.url, token = it.token) } ?: s }
+        servers.map { s -> gaps.moveOf(keyOf(s))?.let { SavedAddress.movedTo(s, it.url, it.token) } ?: s }
 
     /**
      * The new address of a server that moved during the read, saved together with the library read from it (the store files the library
@@ -2822,7 +2822,10 @@ class AppModel(private val context: Context) : Playback.Listener {
         weather.activate()
     }
 
-    private fun play(pick: Pick?) {
+    private fun play(picked: Pick?) {
+        // The programme as the servers are NOW: a lineup built by a read that was already running when a server moved still names the
+        // old address, and this is the one place every start passes through (#399).
+        val pick = picked?.let { p -> placed(listOf(p.item)).firstOrNull()?.let { p.copy(item = it) } ?: p }
         audioChosenFor = null
         lastTracks = null
         // An audio track chosen in Now Playing was for that programme only.
