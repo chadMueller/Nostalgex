@@ -24,6 +24,7 @@ function NxRunScanGapTests() as Integer
     NxGapMbScanCases(r)
     NxGapPlexScanCases(r)
     NxGapChoiceCases(r)
+    NxGapCollectionCases(r)
     print "scan gaps: "; r.pass; " passed, "; r.fail; " failed"
     return r.fail
 end function
@@ -857,4 +858,61 @@ sub NxGapChoiceCases(r as Object)
     NxCheck(r, "clear: no titles keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 0, false)), "false")
     NxCheck(r, "clear: a read stopped or cut for memory keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 100, true)), "false")
     NxCheck(r, "clear: no server on keeps the mark", NxToStr(NxChoiceMayClear(0, 0, 0, 0, 100, false)), "false")
+end sub
+
+' ── Plex collections: an answer with no list in it is a failed read, not an empty list (web plexPageList) ──
+
+function NxGapCollectionFetcher(docs as Object) as Object
+    return {
+        docs: docs,
+        getJSON: function(path as String, win as Dynamic) as Dynamic
+            if type(win) = "roAssociativeArray" then
+                windowed = m.docs[path + "@" + NxToStr(win.start)]
+                if windowed <> invalid then return windowed
+            end if
+            return m.docs[path]
+        end function
+    }
+end function
+
+sub NxGapCollectionCases(r as Object)
+    sections = { MediaContainer: { Directory: [{ key: "1", type: "movie" }, { key: "2", type: "show" }] } }
+    ' Everything answers as it should.
+    docs = {
+        "/library/sections": sections,
+        "/library/sections/1/collections": { MediaContainer: { Metadata: [{ ratingKey: "10", title: "Saga" }, { ratingKey: "11", title: "Empty" }] } },
+        "/library/sections/2/collections": { MediaContainer: { size: 0 } },
+        "/library/collections/10/children": { MediaContainer: { Metadata: [{ ratingKey: "100" }, { ratingKey: "101" }] } },
+        "/library/collections/11/children": { MediaContainer: { size: 0 } },
+    }
+    out = NxCollectionsFetchPlex("srv", NxGapCollectionFetcher(docs), invalid, invalid)
+    NxCheck(r, "collections: both read, the empty one kept with no children", NxToStr(out.Count()) + "/" + NxToStr(out[0].childKeys.Count()) + "/" + NxToStr(out[1].childKeys.Count()), "2/2/0")
+    ' A section list with no list in it fails the read; one that says size 0 is a server with no libraries.
+    docs["/library/sections"] = { MediaContainer: {} }
+    NxCheck(r, "collections: a section list with no list in it is a failed read", NxToStr(NxCollectionsFetchPlex("srv", NxGapCollectionFetcher(docs), invalid, invalid) = invalid), "true")
+    docs["/library/sections"] = { MediaContainer: { size: 0 } }
+    NxCheck(r, "collections: a section list that says size 0 is no libraries", NxToStr(NxCollectionsFetchPlex("srv", NxGapCollectionFetcher(docs), invalid, invalid).Count()), "0")
+    docs["/library/sections"] = { MediaContainer: { totalSize: 0 } }
+    NxCheck(r, "collections: totalSize 0 is no libraries too", NxToStr(NxCollectionsFetchPlex("srv", NxGapCollectionFetcher(docs), invalid, invalid).Count()), "0")
+    docs["/library/sections"] = sections
+    ' A section whose collections come back with no list is skipped; the other sections stay.
+    docs["/library/sections/1/collections"] = { MediaContainer: {} }
+    docs["/library/sections/2/collections"] = { MediaContainer: { Metadata: [{ ratingKey: "20", title: "Shows" }] } }
+    docs["/library/collections/20/children"] = { MediaContainer: { Metadata: [{ ratingKey: "200" }] } }
+    out = NxCollectionsFetchPlex("srv", NxGapCollectionFetcher(docs), invalid, invalid)
+    NxCheck(r, "collections: a section with no list is skipped, the others are read", NxToStr(out.Count()) + "/" + out[0].id, "1/srv:20")
+    ' A collection whose children come back with no list is dropped, not kept empty.
+    docs["/library/sections/1/collections"] = { MediaContainer: { Metadata: [{ ratingKey: "10", title: "Saga" }] } }
+    docs["/library/collections/10/children"] = { MediaContainer: {} }
+    out = NxCollectionsFetchPlex("srv", NxGapCollectionFetcher(docs), invalid, invalid)
+    NxCheck(r, "collections: children with no list drop the collection", NxToStr(out.Count()) + "/" + out[0].id, "1/srv:20")
+    ' A later window with no list fails the whole list, not half of it.
+    kids = []
+    for i = 1 to 120
+        kids.Push({ ratingKey: "k" + i.ToStr() })
+    end for
+    paged = NxGapCollectionFetcher({ "/x": { MediaContainer: { Metadata: kids, totalSize: 240 } }, "/x@120": { MediaContainer: {} } })
+    NxCheck(r, "collections: a second window with no list fails the list", NxToStr(NxPlexPaged(paged, "/x", "Metadata", 120) = invalid), "true")
+    paged.docs["/x"] = { MediaContainer: { Metadata: kids, totalSize: 120 } }
+    NxCheck(r, "collections: a whole list reads", NxToStr(NxPlexPaged(paged, "/x", "Metadata", 120).Count()), "120")
 end sub

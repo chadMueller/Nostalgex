@@ -18,7 +18,9 @@ Commits carry the detail of *what*; this carries the *why*.
 - A stopped read, a read that got nothing and a read that failed whole keep the guide and the mark, as before. The guide is never blanked while a read is owed.
 - Signing in or out forgets the mark.
 
-**Tests.** `scan-gaps` (`ScanGapTests.brs`): the mark (set, tried, owed at an hour, cleared only by the read that began with it, a damaged one, sign-in), the saved library without the libraries that are off, when a read clears the mark.
+**Plex collections.** An answer with no list in it, and no `size` or `totalSize` of 0, is a failed read, as on the web (`plexPageList`): the section list failing fails the collections read, a section whose collections fail is skipped, a collection whose children fail is dropped, and a later window that fails fails the whole list. An empty list that says `size: 0` stays empty. `NxPlexPagedFrom`, `NxPlexPageSaysEmpty`.
+
+**Tests.** `scan-gaps` (`ScanGapTests.brs`): the mark (set, tried, owed at an hour, cleared only by the read that began with it, a damaged one, sign-in), the saved library without the libraries that are off, when a read clears the mark, and the Plex collections cases above.
 
 **Open.** The stick: switch a library off while another one fails, cut the read, relaunch, and look at the guide and the saved library; and the same with the failing server coming back. The rules a read follows in `LibraryTask.brs` (what keeps the guide, when the mark is cleared) have no unit test of their own, only the pieces they call.
 
