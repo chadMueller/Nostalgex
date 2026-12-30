@@ -5,7 +5,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-30 (all platforms: film channels rotate their films, and a film stays off a second channel the same day, I-158)
 
-**Shipped.** Nowhere yet. Branch `integration/film-rotation-main`: the web engine, the Apple TV, Roku and Android, on one set of shared goldens.
+**Shipped.** Live on the hosted web tuner with this change. In the Apple TV, Roku and Android code, not in a released app yet. All four read one set of shared goldens.
 
 **What was wrong.** A film channel picked each day from a daily shuffle of its whole pool. On a big channel a film came back within days, and a film that fits several channels often aired on two or three of them the same day.
 
@@ -37,7 +37,7 @@ Commits carry the detail of *what*; this carries the *why*.
 - FRESH, the other premiere channels and the holiday channels change their pools or order by the day, so they get no real guarantee.
 - Days are counted by the local calendar date, so the rotation does not slip where the clocks change.
 - Roku: letters outside its lower-case table come back unchanged. The Roku guide keys a day by the bare ratingKey, so two servers that number films alike collide there, as the web's did before #397. The rotation itself looks films up by server and key.
-- Android on this branch keys films by ratingKey only; the saved-address and server-id work is not part of this branch.
+- Android keys films by ratingKey only for now.
 
 ## 2026-12-30 (web tuner: three settled-without-saving bugs from the review of #406)
 
@@ -1370,6 +1370,7 @@ November 28, 2026.
 **Not changed.** The tuner files and the Docker build. "Website analytics are kept as visit counts" (retention line) was left as it was; the script
 sends a random visitor ID, and what the analytics host stores is not visible from here.
 
+
 ## 2026-11-27 (web 1.0.24-next: the release cut, and the guide row click)
 
 **Shipped.** Nothing. `web/1.0.24-next` is pushed and ready; `tunerVersion` is 1.0.24 in the last commit, no `tuner-v` tag, not merged to main.
@@ -1877,6 +1878,7 @@ What it shows. The gate waits when the projection reaches the stop line and appl
 
 **Next.** Marketing fills the slots marked `TODO(marketing)` (the 1.0.33 entry title, the Android page). The Android page does not go out until Google Play shows the app.
 
+
 ## 2026-11-16 (web tuner: a server switch stays in Settings, and CH 299 over a playing channel)
 
 **State.** Branch `web/settings-server-progress` off main `39c0b2a5`. Not merged, not pushed.
@@ -1953,6 +1955,7 @@ What it shows. The gate waits when the projection reaches the stop line and appl
 **Changed.** `scripts/channels-json-check.mjs` (`npm run channels:json:check`, in `npm test` and the CI channel-engine job): the file parses; every channel has its fields of the right kind; ids are unique and numbers are unique, each on its own (a channel's id is not always its number); every bundle has its fields and real channel ids, and a channel's category is a bundle (or franchise); every rule key a channel uses, and every key in `exclusiveRules`, appears in the Swift `Channel.swift`, the JS filter, the Roku `ChannelFilter.brs` and the Android `ChannelFilter.kt`; the optional channel and bundle fields are in all four loaders' sources; `version` is a whole number not lower than the deployed copy; `formatVersion`, when present, is 1 or less. CI sets `NX_CHANNELS_REQUIRE_PREVIOUS=1`, so an unreadable deployed copy fails there; a laptop offline skips only the version comparison and says so. `scripts/channels-json-check-smoke.mjs` (`npm run test:channels-json`, 21 checks): the real file passes and each of 17 bad copies fails with its own message.
 
 **Found.** `exclusiveRules[1]` lists channel id 32, which no channel has. The loaders skip it, so it is a note, not a failure. Not put on `npm run build`: a hosted or Docker build should not depend on the network, and a deploy gate there can be added if Chad wants it.
+
 
 ## 2026-11-15 (Roku 1.0.13 weather build: LOCAL WEATHER CH 299, the live channels.json, N-016 option A)
 
@@ -2422,6 +2425,7 @@ The 1.0.29 mismatch is why 1.0.32 cut; the 1.0.32 cuts over a minute are all at 
 **Checked.** Music video libraries: Plex has no Music Videos library type. "Other Videos" is type `movie`, and the scan only produces items from a movie or show library (an artist library returns artists with no runtime), so a music video library that works today is a movie or show library and stays listed and read, found as music videos by name as before. Confirmed afterwards with one read of `/library/sections` on a real Plex server: its Music Videos library is type `movie`.
 
 **Not done.** The Apple TV, Roku and Android are not changed; they are to port to the golden file.
+
 
 ## 2026-11-15 (Apple TV: one library rule set, N-016 option A)
 
@@ -3948,6 +3952,7 @@ All 292 engine tests pass.
   "Song (Official Music Video)" is now "Song", not "Song ( Music )". `MusicTitleGoldenTest` holds Android to all 37 `clean` and 8 `parse` cases in `scripts/music-title-golden.json`; on the old code all 3 of its tests fail. A hand-written case in `MediaBrowserScanTest` had recorded the old output ("One More Time ( )"); it now expects what the fixed web module gives.
 
 All 277 engine tests pass. Not yet on a TV. A saved library keeps the old titles until the background rescan after the next launch.
+
 
 ## 2026-11-10 (Apple TV 1.0.32 rc2: the launch-time freeze, filter pass moved off the main actor)
 
@@ -6219,6 +6224,7 @@ The return-from-full-screen case fails without the first commit and passes with 
 4K (3rd generation, tvOS 27.2). The two first-appearance cases fail without the second commit on the simulator and pass on
 the TV either way. TV runs use isolated app storage, so nothing the TV holds was touched.
 
+
 ## 2026-11-08 (Roku: CHANNELS & BUNDLES's link rows and pages, #188's second PR)
 
 **Why.** #188 asked for the Apple TV's CHANNELS & BUNDLES (`SettingsChannelsView`, N-028) in two PRs. The rail
@@ -8082,6 +8088,7 @@ A PKCS12 keystore (`keytool`'s default) has one password, so the key password ha
 
 **Watch.** OMDb's free tier is 1,000 requests a day across every client together. This is a fourth client population on the same quota. The shared Supabase cache and the 7 day edge cache absorb most of it.
 
+
 ## 2026-11-02 (Roku docs: Emby's transcode restarts were fMP4's, and TS ended them)
 
 **Why.** `roku/docs/JELLYFIN-EMBY.md` still said Emby restarting its transcode on every segment
@@ -9610,6 +9617,7 @@ also gives MYSTERY BOX TV, CRINGE TV and A24 numbers), and MARVEL "on 101" in
 Found and fixed on the way: after typing in a text field (an address, a username, a password), the next screen's first OK press did nothing. Logging the keys showed OK arriving as key code 45, the letter q: Android TV's keyboard stayed attached but unseen after its field went away, and turned OK into the key it had focused; arrows got through, so any arrow press "fixed" it. This was also the SETTINGS press ignored once on 2026-10-29. Fields now close the keyboard whenever they stop editing; the same sequence then delivered key code 23 and CONTINUE took the first press. Also: on Emby, `Lineup` passed "plex" to the channel filter, so Dolby Vision profile 5 titles stayed on channels; it now passes the real backend, with a test.
 
 **On the SHIELD (Plex), `022f073`.** Installed over the earlier build: the sign-in and settings were kept. Launch from the saved library: 11,436 items read in 1,425 ms, 28 channels built in 1,385 ms, first picture (direct play) 1.6 s after that; the load marker was set and cleared. Settings listed the server's five libraries under LIBRARIES, all included. A forced full read (the saved copy removed, nothing else changed) showed the new loading screen against a real server: CONNECTING TO PLEX, then per-library progress up to TV SHOWS 245/291 in section 3 of 5, then BUILDING CHANNELS; 20.4 s to read, 1.5 s to build, then the guide as before. The channel-count progress bar under BUILDING CHANNELS was not caught on screen (the build took 1.5 s between screenshots 3 s apart), so it is unverified on a device. Watershed was left off and no library was switched off on this device. Not tried on the SHIELD: Jellyfin or Emby, START OVER, LOADING DIDN'T FINISH (all tested on the emulator). Library selection was then used on the SHIELD from Settings, three changes in a row, each re-reading the library (19 to 20 s) and keeping 28 channels: a Plex music library is read but adds nothing, on Android or the Apple TV (Plex lists artists, with no running time, and the scan drops entries without one), so switching one off only saves its requests; a small Other Videos library held 39 items and a Sports library 5 episodes with no genres.
+
 
 ## 2026-10-30 (Roku: port the two filter engine changes of 2026-10-29, so the `roku` job goes green)
 
@@ -12032,6 +12040,7 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 - The footer on every site page now says "Apple TV" and goes to `/apple-tv`: the eight static pages with a footer, and `scripts/site-chrome.mjs` for the blog and the channel guide. The buttons to the App Store, the nav's "Get the tvOS app" included, still go straight there with their `ct`.
 - The tuner pages are left as they are, so `web-tuner.html` keeps its own footer, which still says "Apple TV app" and goes to the App Store. Their build output is unchanged.
 
+
 ## 2026-10-21 (the web tuner, apart from the marketing site)
 
 **Shipped.** With the sign-in in the entry below: the web tuner on nostalgex.app when this lands on main, and Docker as `tuner-v1.0.6` from the same commit. Nothing should look different.
@@ -12099,6 +12108,7 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 
 **Next.** See the entry above.
 
+
 ## 2026-10-21 (ratings from other countries count like their US equivalents, GitHub #41)
 
 **Shipped.** The web tuner on nostalgex.app and Docker `tuner-v1.0.5`, from the same commit. The Apple TV app gets it in 1.0.28 and Roku in beta 1.0.3.
@@ -12131,6 +12141,7 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 - A foreign label it doesn't recognise is left alone, so it passes the adult gate and fails every allow-list, as before.
 
 **Next.** Push main and tag `tuner-v1.0.5`. Apple TV in 1.0.28. Roku 1.0.3 needs a manifest bump and a signed package.
+
 
 ## 2026-10-21 (a real /apple-tv page, the 404 in the house style, one CTA button everywhere)
 
