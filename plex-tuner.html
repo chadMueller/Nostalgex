@@ -8598,17 +8598,24 @@
     LL.state.channelBuildIndex = 0;
     LL.setPhase('buildingChannels', buildAll ? 'Full lineup' : 'Enabled bundles');
 
+    // Each channel's pool is filtered a block of titles at a time with the page given back when a 12 ms slice is used up
+    // (scripts/nostalgex-sliced-filter.js, as the launch-time refilter does): one channel over 20,000 titles was a 60 ms task on its own, and
+    // five of them between give-backs were 300 ms, in which the guide on screen could not scroll. The rows are the ones the one-pass filter returns.
+    const SF = globalThis.NostalgexSlicedFilter;
+    const slicer = SF ? SF.makeSlicer({ isCancelled: () => !!(options.isCurrent && !options.isCurrent()) }) : null;
+    const nowSec = Math.floor(Date.now() / 1000);   // one clock for the whole pass
     for (let i = 0; i < targets.length; i++) {
       const ch = targets[i];
       LL.state.channelBuildIndex = i + 1;
       LL.setPhase('buildingChannels', ch.name);
-      const matched = filterItems(allItems, ch.rules, ch.id, ch.category);
+      const matched = slicer ? await filterItemsSliced(allItems, ch.rules, ch.id, ch.category, slicer, nowSec) : filterItems(allItems, ch.rules, ch.id, ch.category);
+      if (matched === null || (options.isCurrent && !options.isCurrent())) throw supersededLoad();
       setRulePool(ch, matched);
       ch.enabled = ch.itemPool.length >= (ch.minItems || 50);
-      if ((i + 1) % 5 === 0) {
-        await new Promise(r => setTimeout(r, 0));
-        if (options.isCurrent && !options.isCurrent()) throw supersededLoad();
-      }
+      let stopped = false;
+      if (slicer) { if (slicer.tired()) stopped = await slicer.rest(); }
+      else if ((i + 1) % 5 === 0) await new Promise(r => setTimeout(r, 0));
+      if (stopped || (options.isCurrent && !options.isCurrent())) throw supersededLoad();
     }
 
     if (options.isCurrent && !options.isCurrent()) throw supersededLoad();
@@ -8678,8 +8685,9 @@
       await repopulateChannelsFromLibrary(working, options);
       if (options.isCurrent && !options.isCurrent()) throw supersededLoad();
       if (!options.background) startDeferredMusicEnrichmentIfNeeded(working, options);
-      // Not awaited: the guide is built and tuned before any of this lands.
-      startLibraryExtras(working);
+      // Not awaited: the guide is built and tuned before any of this lands. A macrotask later, not in the same task as the build above: the franchises
+      // (one pass over every title) are a 60 ms block of their own, and with the build before it they were 100 ms in one go on a 20,000 title library.
+      setTimeout(() => { if (!options.isCurrent || options.isCurrent()) startLibraryExtras(working); }, 0);
       return working;
     } catch (err) {
       if (err && typeof err === 'object') err.nxBuildFailed = true;
