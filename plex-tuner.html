@@ -8295,14 +8295,15 @@
   // switched off). Web titles carry no library id, so they cannot be filtered by it; the guide is read again instead. Until a read finishes
   // with the new choice the next page load, and the next check in an open tab, read straight away: not after the hour, not after the 6
   // hours or 24. It survives a reload. `<ms>|0` is owed; the read that picks it up makes it `<ms>|1`, so a read that fails too falls back
-  // to the hourly limit (libraryChoiceOwed) and no page loops. A read that finishes (not stopped) with the choice as it was when it began clears it.
+  // to the hourly limit (libraryChoiceOwed) and no page loops. A read that finishes (not stopped) with the choice as it was when it began saves its own guide and clears it:
+  // also when a library is still being tried, the guide is then short of that library (incomplete, read again) but never holds what was switched off.
   const LIBRARY_CHOICE_KEY = 'nostalgex_library_choice_pending';
   function libraryChoiceMark() { try { return String(localStorage.getItem(LIBRARY_CHOICE_KEY) || ''); } catch (e) { return ''; } }
   function noteLibraryChoiceChanged() { try { lsSet(LIBRARY_CHOICE_KEY, `${Date.now()}|0`); } catch (e) {} }
   // Owed: the choice changed and nothing has tried a read for it yet (`|0`), or a read for it was tried and failed (`|1`) and no read was tried in the
   // last hour. A page load and an open tab share the hour (LIBRARY_TRIED_KEY is stored once for the browser), the saved guide shows first and
-  // the read runs behind it, and only a read that finishes clears the mark. A library that fails for good finishes at the 3 reads and 24 hours cap
-  // (the read is saved without it), which clears the mark, so this does not go on for ever.
+  // the read runs behind it, and only a read that finishes and saves its own guide clears the mark. Such a read saves even with a library still
+  // being tried (as an incomplete guide, which the usual hourly rule reads again), so the mark stays only for a read that failed or was stopped.
   function libraryChoiceOwed() {
     const m = libraryChoiceMark();
     return m.endsWith('|0') || (m !== '' && Date.now() - libraryReadTriedAt(plexServerUrl) >= globalThis.NostalgexScanGaps.GAP_RETRY_MS);
@@ -9019,7 +9020,7 @@
     const isCurrent = () => gen === libraryLoadGen;
     if (readAbort) readAbort.abort();   // the read this one replaces
     readAbort = new AbortController();
-    const opts = { ...options, isCurrent, readSignal: readAbort.signal };   // readSignal: this read's own, aborted by a sign-out, a switch or a newer read
+    const opts = { ...options, isCurrent, readSignal: readAbort.signal, choiceMarked: choiceAtStart !== '' };   // readSignal: this read's own, aborted by a sign-out, a switch or a newer read; choiceMarked: the guide does not match the library choice yet
     LL.begin({ cause: options.cause, background: options.background === true });
     let done = false;
     try {
@@ -9032,9 +9033,10 @@
     } finally {
       if (isCurrent()) {
         lastReadWhole = done && !opts.incomplete && !(opts.missing && (opts.missing.shows || opts.missing.libraries || opts.missing.servers));   // a read given up on at the cap left them out for good
-        // A read that finished with a library or server still being tried saved nothing (skipCacheSave), so the saved guide still holds the old
-        // choice: the mark stays until a read saves its own, and the hourly retry (libraryChoiceOwed) goes on until then or until the cap.
-        if (done && !(LL.session && LL.session.cutShort) && !(opts.libsPending > 0)) clearLibraryChoiceIf(choiceAtStart);   // finished and saved with the choice it began with: the guide matches it
+        // A read that kept the saved guide (opts.keepsGuide: a library or server still being tried, the read was stopped, nothing came) saved
+        // nothing, so the guide still holds the old choice and the mark stays. A read for a marked choice saves its own guide even with a library
+        // still being tried (marked incomplete, read again once it is an hour old), so it clears the mark.
+        if (done && !(LL.session && LL.session.cutShort) && !opts.keepsGuide) clearLibraryChoiceIf(choiceAtStart);   // finished and saved with the choice it began with: the guide matches it
         // A saved guide that left a show, library or server out keeps no fingerprint, whichever read saved it (a page load, RESCAN or the check),
         // so the check that finds the server back reads instead of finding the library list unchanged.
         if (done && !lastReadWhole) { try { localStorage.removeItem(LIBRARY_SIGNATURE_KEY); } catch (e) {} }
@@ -9516,7 +9518,7 @@
       // A scan given up on is not the first load either (Apple TV): the next visit does it again.
       skipMarkComplete: background || scanWasAbandoned,
       // A library that lost a view it is still trying for is not saved as the whole library: the next visit reads it again (3 reads and 24 hours).
-      skipCacheSave: options.libsPending > 0,
+      skipCacheSave: options.keepsGuide === true,
       // A library that lost shows is saved (what it had of them is kept) but not as whole: the next visit reads it again behind it.
       cacheIncomplete: options.incomplete === true,
     });
@@ -10057,6 +10059,12 @@
     const serversLost = abandoned ? serverList.length : serverList.filter((v) => !expired.has(SG.showId('srv', v.key))).length;
     const libsPending = libsLost + serversLost;   // still being tried, libraries and servers: the read is not saved, nor shown behind a guide on screen
     options.libsPending = libsPending;
+    // A read for a library choice that has not been saved yet (the mark was set when it began) saves what it got even with a library or server
+    // still being tried, marked incomplete: a guide short of the failing library but matching the choice beats a whole one that still holds what
+    // the viewer switched off. The failing library is counted to the cap and read again once the saved guide is an hour old, and its titles come
+    // back when it answers. A read that was stopped, or that got nothing, keeps the guide and the mark, and is tried again.
+    const savesOwn = libsPending > 0 && options.choiceMarked === true && !abandoned && items.length > 0;
+    options.keepsGuide = libsPending > 0 && !savesOwn;
     // A library that sent some pages before it failed has those titles in the guide: it is read again until the cap like any lost library, but at
     // the cap it is not called missing (the Apple TV and Roku count a library missing only when none of it came).
     const partialLibs = lostNames && lostNames.partial ? lostNames.partial : new Set();
@@ -10065,13 +10073,19 @@
     options.incomplete = gaps.shows.some((s) => !expired.has(SG.showId(s.serverUrl, s.showKey))) || libsPending > 0;
     // Behind a guide that is on screen, a read that lost a library it is still trying is not shown: the guide as it was has the library's
     // titles, and the saved copy was not changed either. The 6 hour check, a page load and the daily read all come here; a REFRESH or RESCAN
-    // the viewer asked for (those carry a cause) takes what the read got.
+    // the viewer asked for (those carry a cause) takes what the read got. Not when the library choice changed and no read has saved with it yet
+    // (savesOwn above): the guide as it was holds what the viewer switched off, so what the read got replaces it.
     // A read that was stopped (STOP WAITING, a stall) over a guide that is on screen keeps that guide, on screen and saved: what it read of the
     // library is a part, and a part must not replace the whole. A first read has no guide to keep and shows what it got.
     if (abandoned && options.cause && allItemsCache.length > 0) {
       throw new Error('The read was stopped; keeping the guide it had');
     }
-    if (libsPending > 0 && !abandoned && options.background && !options.cause && allItemsCache.length > 0) {
+    // A read that got nothing while a library or server is still being tried is a failed read, not an empty library (a server that answered with
+    // no titles, because its libraries are switched off, does not make the others' failure a success): the guide as it was stays.
+    if (libsPending > 0 && !abandoned && items.length === 0 && allItemsCache.length > 0) {
+      throw new Error('Nothing answered; keeping the guide it had');
+    }
+    if (libsPending > 0 && !abandoned && options.background && !options.cause && allItemsCache.length > 0 && !savesOwn) {
       const what = serversLost ? `${serversLost} ${serversLost === 1 ? 'server' : 'servers'}${libsLost ? ` and ${libsLost} ${libsLost === 1 ? 'library' : 'libraries'}` : ''}`
         : `${libsLost} ${libsLost === 1 ? 'library' : 'libraries'}`;
       throw new Error(`${what} did not answer; keeping the guide it had`);
@@ -10165,7 +10179,7 @@
       // A scan given up on is not the first load either (Apple TV): the next visit does it again.
       skipMarkComplete: background || lostSections.abandoned === true,
       // A library that lost a section it is still trying for is not saved as the whole library: the next visit reads it again (3 reads and 24 hours).
-      skipCacheSave: options.libsPending > 0,
+      skipCacheSave: options.keepsGuide === true,
       // A library that lost shows is saved (what it had of them is kept) but not as whole: the next visit reads it again behind it.
       cacheIncomplete: options.incomplete === true,
     });

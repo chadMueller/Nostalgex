@@ -44,6 +44,7 @@ let itemsMode = null;                                  // "series-nolist": the l
 let movies = 0;                                        // a second library, of movies: how many it holds (0: the server has the shows library only)
 let moviesDown = false;                                // that library answers 500
 let moviesHoldMs = 0;                                  // that library is held this long before it answers (a read that is cut short while it waits)
+let docsLib = false;                                   // Jellyfin and Emby: a third library, of 3 documentaries
 let moviesFailAt = 0;                                  // that library is paged and answers 500 from this start index on (some pages come, then it fails)
 let listings = 0;                                      // how many times the list of shows was asked for (a read got that far)
 const asked = (id) => {
@@ -112,7 +113,7 @@ const jellyfin = http.createServer(async (req, res) => {
     if (viewsMode === "nolist") return res.end("{}");
     if (viewsMode === "empty") return res.end(JSON.stringify({ Items: [], TotalRecordCount: 0 }));
   }
-  if (u.pathname === "/UserViews" || /^\/Users\/[^/]+\/Views$/.test(u.pathname)) return res.end(JSON.stringify({ Items: [{ Id: "lib-tv", Name: "Shows", CollectionType: "tvshows" }, ...(movies ? [{ Id: "lib-mov", Name: "Movies", CollectionType: "movies" }] : [])], TotalRecordCount: movies ? 2 : 1 }));
+  if (u.pathname === "/UserViews" || /^\/Users\/[^/]+\/Views$/.test(u.pathname)) return res.end(JSON.stringify({ Items: [{ Id: "lib-tv", Name: "Shows", CollectionType: "tvshows" }, ...(movies ? [{ Id: "lib-mov", Name: "Movies", CollectionType: "movies" }] : []), ...(docsLib ? [{ Id: "lib-doc", Name: "Documentaries", CollectionType: "movies" }] : [])], TotalRecordCount: 1 + (movies ? 1 : 0) + (docsLib ? 1 : 0) }));
   if (u.pathname === "/Items") {
     const parent = u.searchParams.get("ParentId");
     const types = String(u.searchParams.get("IncludeItemTypes") || "").split(",");
@@ -127,6 +128,11 @@ const jellyfin = http.createServer(async (req, res) => {
         if (from >= moviesFailAt) { res.writeHead(500); return res.end("{}"); }
         return res.end(JSON.stringify({ Items: list.slice(from, from + Number(u.searchParams.get("Limit") || list.length)), TotalRecordCount: list.length }));
       }
+      return res.end(JSON.stringify({ Items: list, TotalRecordCount: list.length }));
+    }
+    if (parent === "lib-doc") {
+      list = [1, 2, 3].map((i) => ({ Id: `d${i}`, Name: `Documentary ${i}`, Type: "Movie", ProductionYear: 2001, Genres: ["Documentary"], OfficialRating: "PG", RunTimeTicks: TICKS(90), ProviderIds: {}, DateCreated: "2024-01-01T00:00:00Z",
+        MediaSources: [{ Id: `d${i}`, Container: "mp4", RunTimeTicks: TICKS(90), MediaStreams: [{ Type: "Video", Codec: "h264", Height: 720, Index: 0 }, { Type: "Audio", Codec: "aac", Index: 1 }] }] }));
       return res.end(JSON.stringify({ Items: list, TotalRecordCount: list.length }));
     }
     if (parent === "lib-tv" && types.includes("Series") && itemsMode === "series-nolist") return res.end("{}");
@@ -153,26 +159,29 @@ const jellyfin = http.createServer(async (req, res) => {
 // A second Plex server (Plex with several servers): one library of 3 films. `second.down`: it answers 500 to the list of libraries;
 // `second.nolist`: the list of libraries is a 200 with no list in it. `second.allfail`: the list works and the library itself answers 500.
 const second = { down: false, nolist: false, allfail: false };
-const plex2 = http.createServer((req, res) => {
+const third = { down: false, nolist: false, allfail: false };   // a third Plex server (the same shape): one library of 3 cartoons
+const extraServer = (st, base, library, titleWord, machine) => http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "*");
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, "http://x");
   res.setHeader("Content-Type", "application/json");
-  if (url.pathname === "/identity") return res.end(JSON.stringify({ MediaContainer: { machineIdentifier: "lab-plex-2", version: "1.43.4" } }));
+  if (url.pathname === "/identity") return res.end(JSON.stringify({ MediaContainer: { machineIdentifier: machine, version: "1.43.4" } }));
   if (url.pathname === "/library/sections") {
-    if (second.down) { res.writeHead(500); return res.end("{}"); }
-    if (second.nolist) return res.end(JSON.stringify({ MediaContainer: {} }));
-    return res.end(JSON.stringify({ MediaContainer: { size: 1, Directory: [{ key: "1", title: "Documentaries", type: "movie" }] } }));
+    if (st.down) { res.writeHead(500); return res.end("{}"); }
+    if (st.nolist) return res.end(JSON.stringify({ MediaContainer: {} }));
+    return res.end(JSON.stringify({ MediaContainer: { size: 1, Directory: [{ key: "1", title: library, type: "movie" }] } }));
   }
   if (url.pathname === "/library/sections/1/all") {
-    if (second.allfail) { res.writeHead(500); return res.end("{}"); }
-    const films = [1, 2, 3].map((n) => ({ ratingKey: `90${n}`, title: `Documentary ${n}`, summary: "", year: 2001, duration: 5400000, type: "movie", addedAt: Math.floor(Date.now() / 1000), Genre: [{ tag: "Documentary" }],
-      Media: [{ container: "mp4", videoResolution: "720", bitrate: 2000, videoCodec: "h264", audioCodec: "aac", Part: [{ key: `/library/parts/90${n}/file.mp4` }] }] }));
+    if (st.allfail) { res.writeHead(500); return res.end("{}"); }
+    const films = [1, 2, 3].map((n) => ({ ratingKey: `${base}${n}`, title: `${titleWord} ${n}`, summary: "", year: 2001, duration: 5400000, type: "movie", addedAt: Math.floor(Date.now() / 1000), Genre: [{ tag: "Documentary" }],
+      Media: [{ container: "mp4", videoResolution: "720", bitrate: 2000, videoCodec: "h264", audioCodec: "aac", Part: [{ key: `/library/parts/${base}${n}/file.mp4` }] }] }));
     return res.end(JSON.stringify({ MediaContainer: { size: films.length, totalSize: films.length, Metadata: films } }));
   }
   res.end(JSON.stringify({ MediaContainer: { size: 0 } }));
 });
+const plex2 = extraServer(second, 90, "Documentaries", "Documentary", "lab-plex-2");
+const plex3 = extraServer(third, 95, "Cartoons", "Cartoon", "lab-plex-3");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".cjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
 const files = http.createServer((req, res) => {
@@ -183,8 +192,8 @@ const files = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": types[extname(p)] || "application/octet-stream" });
   res.end(body);
 });
-for (const s of [plex, plex2, jellyfin, files]) await new Promise((r) => s.listen(0, "127.0.0.1", r));
-const apiOf = { plex: `http://127.0.0.1:${plex.address().port}`, plex2: `http://127.0.0.1:${plex2.address().port}`, jellyfin: `http://127.0.0.1:${jellyfin.address().port}` };
+for (const s of [plex, plex2, plex3, jellyfin, files]) await new Promise((r) => s.listen(0, "127.0.0.1", r));
+const apiOf = { plex: `http://127.0.0.1:${plex.address().port}`, plex2: `http://127.0.0.1:${plex2.address().port}`, plex3: `http://127.0.0.1:${plex3.address().port}`, jellyfin: `http://127.0.0.1:${jellyfin.address().port}` };
 const base = `http://127.0.0.1:${files.address().port}`;
 
 let passed = 0;
@@ -197,7 +206,7 @@ async function openGuide(kind, setup) {
   SHOWS = setup.shows || 8;
   plan = { always: new Set(setup.always || []), first: new Set(setup.first || []), zero: new Set(setup.zero || []) };
   for (const k of Object.keys(calls)) delete calls[k];
-  down = false; movies = setup.movies || 0; moviesDown = false; moviesFailAt = 0; listings = 0; viewsMode = null; itemsMode = null; holdMs = 0; libZero = false; embyShaped = kind === "emby"; second.down = setup.secondDown === true; second.nolist = false; second.allfail = false;
+  down = false; movies = setup.movies || 0; docsLib = setup.docs === true; moviesDown = false; moviesFailAt = 0; listings = 0; viewsMode = null; itemsMode = null; holdMs = 0; libZero = false; embyShaped = kind === "emby"; second.down = setup.secondDown === true; second.nolist = false; second.allfail = false; third.down = false; third.nolist = false; third.allfail = false;
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   if (setup.clockAt) await ctx.clock.setFixedTime(setup.clockAt);   // a fake clock: Date.now() is what the test says, timers run
   await ctx.route((u) => !u.hostname.match(/^(127\.0\.0\.1|localhost)$/), (route) => route.abort());
@@ -208,7 +217,7 @@ async function openGuide(kind, setup) {
   const auth = kind === "plex"
     ? { token: "t", serverUrl: apiOf.plex, serverName: "lab", backend: "plex", userToken: "t" }
     : { token: "t", serverUrl: apiOf.jellyfin, serverName: "lab", backend: kind, jellyfinUserId: "u" };
-  const servers = setup.second ? [{ name: "lab", url: apiOf.plex, token: "t", connections: [{ uri: apiOf.plex }], machineIdentifier: "SRV-A" }, { name: "second", url: apiOf.plex2, token: "t", connections: [{ uri: apiOf.plex2 }], machineIdentifier: "SRV-B" }] : null;
+  const servers = setup.second ? [{ name: "lab", url: apiOf.plex, token: "t", connections: [{ uri: apiOf.plex }], machineIdentifier: "SRV-A" }, { name: "second", url: apiOf.plex2, token: "t", connections: [{ uri: apiOf.plex2 }], machineIdentifier: "SRV-B" }, ...(setup.third ? [{ name: "third", url: apiOf.plex3, token: "t", connections: [{ uri: apiOf.plex3 }], machineIdentifier: "SRV-C" }] : [])] : null;
   await ctx.addInitScript(([a, tried, two]) => {
     if (location.pathname.endsWith("plex-tuner.html") && !sessionStorage.getItem("nx-seeded")) {
       sessionStorage.setItem("nx-seeded", "1");
@@ -253,6 +262,15 @@ const saved = (page) => page.evaluate(async () => {
   const c = await NostalgexStorage.libraryCache.load().catch(() => null);
   return c ? { items: c.items.length, incomplete: c.incomplete === true } : null;
 });
+/** What the guide on screen and the saved guide hold of each library (by title): the second server's documentaries, the first's films, the third's cartoons. */
+const held = (page) => page.evaluate(async () => {
+  const c = await NostalgexStorage.libraryCache.load().catch(() => null);
+  const n = (list, re) => list.filter((i) => re.test(i.title || "")).length;
+  const sv = c ? c.items : [];
+  return { screen: { all: allItemsCache.length, doc: n(allItemsCache, /^Documentary/), film: n(allItemsCache, /^Film/), cartoon: n(allItemsCache, /^Cartoon/) }, saved: { all: sv.length, doc: n(sv, /^Documentary/), film: n(sv, /^Film/), cartoon: n(sv, /^Cartoon/), incomplete: !!c && c.incomplete === true } };
+});
+/** The guide holds titles matching `re` (a read that was behind the page load has brought a library back), or the wait runs out. */
+const waitFor = (page, re, ms = 20000) => page.waitForFunction((src) => allItemsCache.some((i) => new RegExp(src).test(i.title || "")), re.source, { timeout: ms }).catch(() => {});
 const reread = (page) => page.evaluate(() => fetchLibraryFromServer({ background: true, buildAllChannels: false }));
 const total = (n) => n * EPISODES;
 /** Episodes of the shows in the order the guide holds them: show 1's, then 2's, and so on. */
@@ -630,6 +648,32 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     check(`${name}: and the mark is cleared`, (await mark()) === null, String(await mark()));
     await ctx.close();
   }
+  if (kind !== "plex") {
+    // 28j. Jellyfin and Emby: a library switched off while another library fails: the read saves its own guide, short of the failing library,
+    // and the switched-off library is on neither the screen nor the saved guide, right after, on a reload and past the hour.
+    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+    const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5, docs: true });
+    await readyLine(page);
+    const mark = () => page.evaluate(() => localStorage.getItem("nostalgex_library_choice_pending"));
+    check(`${name}: switch with a library failing: all three libraries are in the first read`, (await guide(page)).length === total(8) + 5 + 3, String((await guide(page)).length));
+    await page.evaluate(async () => { await refreshLibraryRows(); });
+    moviesDown = true;
+    await page.evaluate(() => { const sec = knownLibrarySections.find((s) => /documentar/i.test(s.title)); toggleLibrarySection(sec); });
+    await page.waitForTimeout(3500);
+    let h = await held(page);
+    check(`${name}: switch with a library failing: right after: no documentaries on screen or saved, short of the failing library, not whole`, h.screen.doc === 0 && h.saved.doc === 0 && h.saved.all === total(8) && h.saved.incomplete === true, JSON.stringify(h));
+    check(`${name}: switch with a library failing: that read saved its own guide, so the mark is cleared`, (await mark()) === null, String(await mark()));
+    await visitAt(ctx, page, T0 + 10 * 60000, { reads: false });
+    h = await held(page);
+    check(`${name}: switch with a library failing: a reload within the hour`, h.screen.doc === 0 && h.saved.doc === 0 && h.screen.all === total(8), JSON.stringify(h));
+    moviesDown = false;
+    await visitAt(ctx, page, T0 + 2 * H, { reads: false });
+    await waitFor(page, /^Film/);
+    await page.waitForTimeout(1500);
+    h = await held(page);
+    check(`${name}: switch with a library failing: past the hour the failing library comes back, whole, the documentaries still out`, h.saved.film === 5 && h.saved.incomplete === false && h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
+    await ctx.close();
+  }
   if (kind === "plex") {
     // 20. Plex with two servers, one of which does not answer (the list of its libraries fails): counted like a lost library, kept as it was for 3
     // reads and 24 hours, then saved without it and "1 SERVER MISSING" (Android, Apple TV, Roku). Its libraries are not counted as well,
@@ -734,37 +778,136 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
       check(`${name}: server back after a give-up: and the fingerprint is kept again`, !!(await stored()), String(await stored()));
       await ctx.close();
     }
-    {
-      // 28. A library switched off while another library fails (still being tried): that read saves nothing, so the saved guide still holds the
-      // old choice. The mark must stay, or a reload brings the old guide back (the library that was switched off in it) and no read runs for 24
-      // hours. The hourly retry goes on until a read saves its own, and the 3 reads and 24 hours cap on the failing library ends it.
+    for (const recover of [true, false]) {
+      // 28. A library switched off while another library fails (still being tried). Once a read has finished with the new choice, a guide
+      // that holds what was switched off is never shown or restored again: the read saves its own guide, short of the failing library (marked
+      // incomplete, read again every hour), and the failing library's titles come back when it answers, or it is given up on at the cap.
       const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const tag = recover ? "answers again" : "never answers";
       const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5, second: true });
       await readyLine(page);
       const whole = total(8) + 5 + 3;
       const mark = () => page.evaluate(() => localStorage.getItem("nostalgex_library_choice_pending"));
-      check(`${name}: switch with a library failing: all three libraries are in the first read`, (await guide(page)).length === whole, String((await guide(page)).length));
+      check(`${name}: switch with a library failing (${tag}): all three libraries are in the first read`, (await guide(page)).length === whole, String((await guide(page)).length));
       await page.evaluate(async () => { await refreshLibraryRows(); });
       moviesDown = true;
       await page.evaluate(() => { const sec = knownLibrarySections.find((s) => /documentar/i.test(s.title)); toggleLibrarySection(sec); });
       await page.waitForTimeout(3500);
-      check(`${name}: switch with a library failing: that read saved nothing, so the saved guide is as it was`, (await saved(page))?.items === whole, JSON.stringify(await saved(page)));
-      check(`${name}: switch with a library failing: and the mark stays (nothing was saved with the new choice)`, !!(await mark()), String(await mark()));
-      listings = 0;
+      let h = await held(page);
+      check(`${name}: switch with a library failing (${tag}): right after: the guide and the saved guide have no documentaries`, h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
+      check(`${name}: switch with a library failing (${tag}): the saved guide is the new choice, short of the failing library, and not whole`, h.saved.all === total(8) && h.saved.film === 0 && h.saved.incomplete === true, JSON.stringify(h));
+      check(`${name}: switch with a library failing (${tag}): that read saved its own guide, so the mark is cleared`, (await mark()) === null, String(await mark()));
       await visitAt(ctx, page, T0 + 10 * 60000, { reads: false });
-      check(`${name}: switch with a library failing: a reload within the hour opens on the saved guide`, (await guide(page)).length === whole, String((await guide(page)).length));
+      h = await held(page);
+      check(`${name}: switch with a library failing (${tag}): a reload within the hour opens on the new guide`, h.screen.doc === 0 && h.saved.doc === 0 && h.screen.all === total(8), JSON.stringify(h));
       listings = 0;
       await visitAt(ctx, page, T0 + 2 * H, { reads: false });
-      check(`${name}: switch with a library failing: a reload past the hour reads again (not after 24 hours)`, listings >= 1, String(listings));
-      check(`${name}: switch with a library failing: and the mark is still there while the library is tried`, !!(await mark()), String(await mark()));
+      h = await held(page);
+      check(`${name}: switch with a library failing (${tag}): a reload past the hour reads again, and the documentaries stay out`, listings >= 1 && h.screen.doc === 0 && h.saved.doc === 0, `${listings}, ${JSON.stringify(h)}`);
       await visitAt(ctx, page, T0 + 4 * H, { reads: false });
-      listings = 0;
-      await visitAt(ctx, page, T0 + 26 * H, { reads: false });
-      check(`${name}: switch with a library failing: at the cap the read saves its own guide, without the library switched off and without the one given up on`, (await saved(page))?.items === total(8) && (await guide(page)).length === total(8), `${JSON.stringify(await saved(page))}, ${(await guide(page)).length}`);
-      check(`${name}: switch with a library failing: and the mark is cleared by that read`, (await mark()) === null, String(await mark()));
-      listings = 0;
-      await visitAt(ctx, page, T0 + 28 * H, { reads: false });
-      check(`${name}: switch with a library failing: a reload after that makes no read`, listings === 0, String(listings));
+      h = await held(page);
+      check(`${name}: switch with a library failing (${tag}): and a reload after that`, h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
+      if (recover) {
+        moviesDown = false;
+        await visitAt(ctx, page, T0 + 6 * H, { reads: false });
+        await waitFor(page, /^Film/);
+        await page.waitForTimeout(1500);
+        h = await held(page);
+        check(`${name}: switch with a library failing (${tag}): the failing library's titles come back, saved whole, the documentaries still out`, h.screen.film === 5 && h.saved.film === 5 && h.saved.incomplete === false && h.screen.doc === 0 && h.saved.doc === 0 && h.saved.all === total(8) + 5, JSON.stringify(h));
+      } else {
+        await visitAt(ctx, page, T0 + 26 * H, { reads: false });
+        h = await held(page);
+        check(`${name}: switch with a library failing (${tag}): at the cap the guide is saved whole without it, the documentaries still out`, h.saved.all === total(8) && h.saved.incomplete === false && h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
+        listings = 0;
+        await visitAt(ctx, page, T0 + 28 * H, { reads: false });
+        check(`${name}: switch with a library failing (${tag}): a reload after that makes no read`, listings === 0, String(listings));
+      }
+      await ctx.close();
+    }
+    {
+      // 28a. The same for a server switched off while another server is down: the guide never holds the switched-off server's titles.
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, second: true, third: true });
+      await readyLine(page);
+      const whole = total(8) + 3 + 3;
+      check(`${name}: server switched off, another server down: all three servers are in the first read`, (await guide(page)).length === whole, String((await guide(page)).length));
+      const mark = () => page.evaluate(() => localStorage.getItem("nostalgex_library_choice_pending"));
+      third.down = true;
+      await page.evaluate(() => { discoveredServers = JSON.parse(JSON.stringify(selectedServers)); return toggleServerInSettings("SRV-B", "second"); });
+      await page.waitForTimeout(3500);
+      let h = await held(page);
+      check(`${name}: server switched off, another server down: right after: no titles of the switched-off server on screen or saved`, h.screen.doc === 0 && h.saved.doc === 0 && h.saved.all === total(8) && h.saved.incomplete === true, JSON.stringify(h));
+      check(`${name}: server switched off, another server down: that read saved its own guide, so the mark is cleared`, (await mark()) === null, String(await mark()));
+      await visitAt(ctx, page, T0 + 10 * 60000, { reads: false });
+      h = await held(page);
+      check(`${name}: server switched off, another server down: a reload within the hour`, h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
+      await visitAt(ctx, page, T0 + 2 * H, { reads: false });
+      h = await held(page);
+      check(`${name}: server switched off, another server down: past the hour`, h.screen.doc === 0 && h.saved.doc === 0, JSON.stringify(h));
+      third.down = false;
+      await visitAt(ctx, page, T0 + 4 * H, { reads: false });
+      await waitFor(page, /^Cartoon/);
+      await page.waitForTimeout(1500);
+      h = await held(page);
+      check(`${name}: server switched off, another server down: the server that was down answers: its titles come back, the switched-off one's do not`, h.screen.cartoon === 3 && h.saved.cartoon === 3 && h.screen.doc === 0 && h.saved.doc === 0 && h.saved.incomplete === false, JSON.stringify(h));
+      await ctx.close();
+    }
+    {
+      // 28b. A switch read that fails completely keeps the guide and the mark; the page load that follows gets a part: the part is shown and saved.
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0);
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5, second: true });
+      await readyLine(page);
+      const whole = total(8) + 5 + 3;
+      const mark = () => page.evaluate(() => localStorage.getItem("nostalgex_library_choice_pending"));
+      await page.evaluate(async () => { await refreshLibraryRows(); });
+      down = true; moviesDown = true;
+      await page.evaluate(() => { const sec = knownLibrarySections.find((s) => /documentar/i.test(s.title)); toggleLibrarySection(sec); });
+      await page.waitForTimeout(3500);
+      let h = await held(page);
+      check(`${name}: switch read fails completely: the guide and the saved guide are as they were, and the choice is still marked`, h.screen.all === whole && h.saved.all === whole && /\|0$/.test((await mark()) || ""), `${JSON.stringify(h)} ${await mark()}`);
+      down = false;   // the shows answer again, the films still do not
+      await visitAt(ctx, page, T0 + 60000, { reads: false });
+      h = await held(page);
+      check(`${name}: switch read fails completely: the page load that gets a part shows it, and it is saved (no documentaries)`, h.screen.all === total(8) && h.screen.doc === 0 && h.saved.all === total(8) && h.saved.doc === 0 && h.saved.incomplete === true, JSON.stringify(h));
+      check(`${name}: switch read fails completely: and the mark is cleared by it`, (await mark()) === null, String(await mark()));
+      await ctx.close();
+    }
+    {
+      // 28c. A library switched ON while another library fails: the new library is in the guide and saved, short of the failing one.
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5, second: true });
+      await readyLine(page);
+      await page.evaluate(async () => { await refreshLibraryRows(); });
+      const flip = () => page.evaluate(() => { const sec = knownLibrarySections.find((s) => /documentar/i.test(s.title)); toggleLibrarySection(sec); });
+      await flip();   // off, everything answers
+      await page.waitForTimeout(3000);
+      let h = await held(page);
+      check(`${name}: library switched on with another failing: first switched off with everything answering: no documentaries, whole`, h.screen.doc === 0 && h.saved.doc === 0 && h.saved.incomplete === false && h.saved.all === total(8) + 5, JSON.stringify(h));
+      moviesDown = true;
+      await flip();   // on, the films fail
+      await page.waitForTimeout(3500);
+      h = await held(page);
+      check(`${name}: library switched on with another failing: the new library is in the guide and saved, short of the failing one`, h.screen.doc === 3 && h.saved.doc === 3 && h.saved.film === 0 && h.saved.incomplete === true, JSON.stringify(h));
+      moviesDown = false;
+      await visitAt(ctx, page, T0 + 2 * H, { reads: false });
+      await waitFor(page, /^Film/);
+      await page.waitForTimeout(1500);
+      h = await held(page);
+      check(`${name}: library switched on with another failing: the failing library comes back, whole`, h.saved.doc === 3 && h.saved.film === 5 && h.saved.incomplete === false, JSON.stringify(h));
+      await ctx.close();
+    }
+    {
+      // 28d. Control: no switch, so no mark. One library fails on a background read: the whole saved guide stays.
+      const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
+      const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5, second: true });
+      await readyLine(page);
+      const whole = total(8) + 5 + 3;
+      moviesDown = true;
+      await ctx.clock.setFixedTime(T0 + 7 * H);
+      await page.evaluate(() => fetchLibraryFromServer({ background: true, buildAllChannels: false }).catch(() => {}));
+      await page.waitForTimeout(2500);
+      const h = await held(page);
+      check(`${name}: no switch, a library fails on a background read: the whole guide stays, on screen and saved`, h.screen.all === whole && h.saved.all === whole && h.saved.incomplete === false && h.saved.film === 5, JSON.stringify(h));
       await ctx.close();
     }
     {
@@ -858,24 +1001,26 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     await ctx.close();
   }
   {
-    // 25b. A library that fails for good while the choice mark is on: the mark brings one try an hour, and the 3 reads and 24 hours cap still ends it.
-    // The read that finishes at the cap with the library missing clears the mark, so no page load reads every hour for ever.
+    // 25b. A library that fails for good while the choice mark is on: the first read saves its own guide, short of the library (incomplete), and
+    // clears the mark. Then the usual rules: a page load reads it again once the saved guide is an hour old, and the 3 reads and 24 hours cap
+    // ends it with the library counted missing, saved whole, so no page load reads every hour for ever.
     const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000;
     const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5 });
     await readyLine(page);
-    const whole = total(8) + 5;
     const mark = () => page.evaluate(() => localStorage.getItem("nostalgex_library_choice_pending"));
     moviesDown = true;
     await page.evaluate(() => noteLibraryChoiceChanged());
-    for (const [label, t] of [["first", T0 + 66 * 60000], ["second", T0 + 132 * 60000], ["third", T0 + 198 * 60000]]) {
+    listings = 0;
+    await visitAt(ctx, page, T0 + 66 * 60000, { reads: false });
+    check(`${name}: mark and a library that fails for good: the first page load reads, saves its own guide short of the library, and clears the mark`, listings >= 1 && (await guide(page)).length === total(8) && (await saved(page))?.items === total(8) && (await saved(page))?.incomplete === true && (await mark()) === null, `${listings}, ${(await guide(page)).length}, ${JSON.stringify(await saved(page))}, ${await mark()}`);
+    for (const [label, t] of [["second", T0 + 132 * 60000], ["third", T0 + 198 * 60000]]) {
       listings = 0;
       await visitAt(ctx, page, t, { reads: false });
-      check(`${name}: mark and a library that fails for good: the ${label} page load reads, and the guide is as it was`, listings >= 1 && (await guide(page)).length === whole && !!(await mark()), `${listings}, ${(await guide(page)).length}, ${await mark()}`);
+      check(`${name}: mark and a library that fails for good: the ${label} page load, an hour on, reads again (incomplete guide)`, listings >= 1 && (await guide(page)).length === total(8), `${listings}, ${(await guide(page)).length}`);
     }
     listings = 0;
     await visitAt(ctx, page, T0 + 26 * H, { reads: false });
-    check(`${name}: mark and a library that fails for good: past 3 reads and 24 hours the read finishes without the library`, listings >= 1 && (await guide(page)).length === total(8) && (await saved(page))?.items === total(8), `${listings}, ${(await guide(page)).length}, ${JSON.stringify(await saved(page))}`);
-    check(`${name}: mark and a library that fails for good: and the mark is cleared`, (await mark()) === null, String(await mark()));
+    check(`${name}: mark and a library that fails for good: past 3 reads and 24 hours the read is saved whole without the library`, listings >= 1 && (await guide(page)).length === total(8) && (await saved(page))?.items === total(8) && (await saved(page))?.incomplete === false, `${listings}, ${(await guide(page)).length}, ${JSON.stringify(await saved(page))}`);
     listings = 0;
     await visitAt(ctx, page, T0 + 28 * H, { reads: false });
     check(`${name}: mark and a library that fails for good: a page load after that makes no read`, listings === 0, String(listings));
@@ -1003,7 +1148,7 @@ for (const kind of process.env.KIND ? (process.env.KIND === "plex" ? [] : [proce
 }
 
 await browser.close();
-for (const s of [plex, plex2, jellyfin, files]) s.close();
+for (const s of [plex, plex2, plex3, jellyfin, files]) s.close();
 if (failures.length) {
   console.error(`show failures: ${failures.length} failed, ${passed} passed`);
   for (const f of failures) console.error(`  FAIL ${f}`);
