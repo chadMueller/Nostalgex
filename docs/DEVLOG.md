@@ -191,6 +191,13 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
 
+## 2026-12-30 (web tuner: the 6 hour library check runs when a page is opened, I-169)
+
+**Why.** The check that finds new films and episodes (every 15 minutes, due at 6 hours, Plex asks one fingerprint request first) only ran in a tab left open for hours. A page opened for a few minutes a day never ran it, and the saved guide was saved again with the day's date by every restore, so it never looked 6 hours old either. The Apple TV keeps its guide's read date and checks within 15 minutes of launch.
+
+**Changed.** (1) A restored guide is never saved again: it keeps the date of its last real read. (2) The check also runs once after a restored guide is on screen: when the picture has started (the video's `playing`), or 30 seconds if nothing plays, then 5 seconds and the browser's idle moment, so never in the way of the first tune-in. A guide that is not 6 hours old schedules nothing. (3) When the last check was made is kept across page loads for the server it was made against (`nostalgex_library_checked`, removed at sign-out), so ten opens in an hour make one check: one request to a Plex server, one read on Jellyfin or Emby (which have no fingerprint, so at most one read in 6 hours). The hourly "last tried" rule still applies: no check while a read was tried in the last hour. (4) The check is the same background read as before: no loading screen, no retune, the channel on air stays. Every whole Plex read now keeps the fingerprint taken as it started (before, only the check's own read did), so the next check has one to compare with. `show-failures-browser-smoke.mjs` scenario 18, for Plex, Jellyfin and Emby.
+
+## 2026-12-30 (web tuner: a saved guide that is old keeps the date it was read on)
 **Why.** The picker shows five libraries at a time and nothing said so (#381). It opens on CONTINUE, so with six libraries one press of Up scrolled the first one off the top, and it looked missing. Chad picked an on-screen sign over showing seven rows.
 
 **Changed.** A faded arrow above the rows, below them, or both, whenever libraries are out of sight on that side (`roku/components/LibraryPickerView.brs`, `NxRowsHidden` in `LibrarySections.brs`). With more than five libraries the gap above CONTINUE is 54 px instead of 24, so the lower arrow fits: the rows sit 15 px higher and CONTINUE 15 px lower. Five or fewer look as before. The arrows are drawn by `scripts/look-images.py` (`more_up.png`, `more_down.png`), as the bundled fonts have no arrow. Tests: seven cases in the `library-sections` suite.

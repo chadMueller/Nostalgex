@@ -7004,7 +7004,6 @@
   // with the guide staying up. On Plex it first asks each server for a fingerprint of its sections and skips the read while nothing
   // changed, up to a 24 hour cap. A tab or TV browser coming back to the foreground runs the same check. (scripts/nostalgex-library-refresh.js)
   let lastLibraryLoadAt = Date.now();
-  let lastLibraryCheckAt = Date.now();
   let libraryRefreshRunning = false;
   const LIBRARY_SIGNATURE_KEY = 'nostalgex_library_signature';
   async function plexLibrarySignature() {
@@ -7020,6 +7019,8 @@
     }
     return NostalgexLibraryRefresh.combine(per);
   }
+  // The check: due when the guide's read is 6 hours old and the last check was 6 hours ago, and not while a read was tried in the last hour.
+  // The last check is remembered for the server across page loads (see noteLibraryChecked).
   async function refreshLibraryIfChanged() {
     const LR = NostalgexLibraryRefresh;
     const loader = document.getElementById('loading-library');
@@ -7027,9 +7028,10 @@
     await syncServerChoice();   // the shared choice, and another look for a server plex.tv could not place
     if (serverListUnknown()) return;   // the full list of servers is not known: no check, no read (nothing may replace the guide with a smaller set)
     const nowSec = Date.now() / 1000;
-    const choiceOwed = libraryChoiceOwed();   // the guide does not match the library choice yet: the check reads now, without the 6 hours or the fingerprint
-    if (!choiceOwed && !LR.isDue(nowSec, lastLibraryLoadAt / 1000, lastLibraryCheckAt / 1000)) return;
-    lastLibraryCheckAt = Date.now();
+    const choiceOwed = libraryChoiceOwed();   // the guide does not match the library choice yet: the check reads now, without the 6 hours, the fingerprint or the hourly limit
+    if (!choiceOwed && !LR.isDue(nowSec, lastLibraryLoadAt / 1000, libraryCheckedAt(plexServerUrl) / 1000)) return;
+    if (!choiceOwed && Date.now() - libraryReadTriedAt(plexServerUrl) < globalThis.NostalgexScanGaps.GAP_RETRY_MS) return;
+    noteLibraryChecked();
     libraryRefreshRunning = true;
     try {
       let current = null;
@@ -7038,12 +7040,7 @@
         const stored = localStorage.getItem(LIBRARY_SIGNATURE_KEY);
         if (!choiceOwed && LR.shouldSkipRefresh(nowSec - lastLibraryLoadAt / 1000, stored, current, LR.HARD_CAP_SECONDS)) return;
       }
-      await fetchLibraryFromServer({ background: true, buildAllChannels: true });
-      // A read that left something out keeps no fingerprint, even when the fingerprint could not be taken (a server that is down answers
-      // nothing, so `current` is null): the one stored from before the outage would match again when the server is back, the check would
-      // find the library unchanged, and the server would stay out of the guide until the 24 hour cap.
-      if (current && lastReadWhole) lsSet(LIBRARY_SIGNATURE_KEY, current);
-      else if (!lastReadWhole) localStorage.removeItem(LIBRARY_SIGNATURE_KEY);
+      await fetchLibraryFromServer({ background: true, buildAllChannels: true, signature: current });
       renderActiveGuide();
       if (typeof refreshLibraryRows === 'function') refreshLibraryRows();
     } catch (err) {
@@ -7051,6 +7048,29 @@
     } finally {
       libraryRefreshRunning = false;
     }
+  }
+  // A page opened for a few minutes never reaches a 15 minute tick, so the check also runs once after the restored guide is on screen and the
+  // picture has started (or 30 seconds, when nothing plays), and then waits for the browser to be idle: never in the way of the first tune-in.
+  let startupLibraryCheckScheduled = false;
+  function scheduleStartupLibraryCheck() {
+    if (startupLibraryCheckScheduled) return;
+    const LR = NostalgexLibraryRefresh;
+    if (!LR.isDue(Date.now() / 1000, lastLibraryLoadAt / 1000, libraryCheckedAt(plexServerUrl) / 1000)) return;   // nothing to wait for
+    startupLibraryCheckScheduled = true;
+    const video = document.getElementById('plex-video');
+    let went = false;
+    const go = () => {
+      if (went) return;
+      went = true;
+      if (video) video.removeEventListener('playing', go);
+      setTimeout(() => {
+        const run = () => refreshLibraryIfChanged();
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 10000 });
+        else run();
+      }, 5000);
+    };
+    if (video && !video.paused && !video.ended && video.readyState >= 3) go();
+    else { if (video) video.addEventListener('playing', go); setTimeout(go, 30000); }
   }
   setInterval(refreshLibraryIfChanged, NostalgexLibraryRefresh.CHECK_EVERY_SECONDS * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLibraryIfChanged(); });
@@ -8185,7 +8205,7 @@
     sessionStorage.removeItem('plex90_backend');
     sessionStorage.removeItem('plex90_jellyfin_user_id');
     try { localStorage.removeItem('nostalgex_library_signature'); } catch (e) {}   // the refresh fingerprint goes with the library it describes
-    try { localStorage.removeItem('nostalgex_scan_gaps'); localStorage.removeItem('nostalgex_library_read_tried'); localStorage.removeItem('nostalgex_library_choice_pending'); } catch (e) {}   // and so does what the reads remember of the shows that failed
+    try { localStorage.removeItem('nostalgex_scan_gaps'); localStorage.removeItem('nostalgex_library_read_tried'); localStorage.removeItem('nostalgex_library_choice_pending'); localStorage.removeItem('nostalgex_library_checked'); } catch (e) {}   // and so does what the reads remember of the shows that failed
     try { localStorage.removeItem('plex90_saved_auth'); } catch (e) {}
     forgetServersOn();   // and the servers that were switched on
     setLibraryPickOwed(false);   // nothing is signed in to choose for
@@ -8475,9 +8495,9 @@
   // change read at once regardless (they do not ask the saved guide whether to read), and a page with no saved guide always reads.
   const LIBRARY_TRIED_KEY = 'nostalgex_library_read_tried';
   function noteLibraryReadTried() { try { lsSet(LIBRARY_TRIED_KEY, `${Date.now()}|${plexServerUrl || ''}`); } catch (e) {} }
-  function libraryReadTriedAt(url) {
+  function libraryStampAt(key, url) {
     try {
-      const [at, ...rest] = String(localStorage.getItem(LIBRARY_TRIED_KEY) || '').split('|');
+      const [at, ...rest] = String(localStorage.getItem(key) || '').split('|');
       return rest.join('|') === (url || '') ? (Number(at) || 0) : 0;
     } catch (e) { return 0; }
   }
@@ -8501,6 +8521,12 @@
   }
   function noteLibraryChoiceRetried() { const m = libraryChoiceMark(); if (m.endsWith('|0')) { try { lsSet(LIBRARY_CHOICE_KEY, m.slice(0, -1) + '1'); } catch (e) {} } }
   function clearLibraryChoiceIf(mark) { if (mark && libraryChoiceMark() === mark) { try { localStorage.removeItem(LIBRARY_CHOICE_KEY); } catch (e) {} } }
+  function libraryReadTriedAt(url) { return libraryStampAt(LIBRARY_TRIED_KEY, url); }
+  // When the library was last checked for changes (the 6 hour check below), kept across page loads for the server it was made against, so a
+  // page opened ten times in an hour makes one check (one request to a Plex server, one whole read on Jellyfin or Emby), not ten.
+  const LIBRARY_CHECKED_KEY = 'nostalgex_library_checked';
+  function noteLibraryChecked() { try { lsSet(LIBRARY_CHECKED_KEY, `${Date.now()}|${plexServerUrl || ''}`); } catch (e) {} }
+  function libraryCheckedAt(url) { return libraryStampAt(LIBRARY_CHECKED_KEY, url); }
 
   async function loadLibraryCache(allowStale = false) {
     try {
@@ -9214,8 +9240,12 @@
     const opts = { ...options, isCurrent, readSignal: readAbort.signal, choiceMarked: choiceAtStart !== '' };   // readSignal: this read's own, aborted by a sign-out, a switch or a newer read; choiceMarked: the guide does not match the library choice yet
     LL.begin({ cause: options.cause, background: options.background === true });
     let done = false;
+    // The fingerprint is taken as the read starts (what the read sees is at least this new) and kept when the read ends whole, whichever read it was,
+    // so the 6 hour check has something to compare with. The check passes the one it already asked for. Plex only: Jellyfin and Emby have none.
+    const mediaBrowser = isMediaBrowserBackend(mediaBackend);
+    const signaturePending = mediaBrowser ? null : (options.signature !== undefined ? Promise.resolve(options.signature) : plexLibrarySignature().catch(() => null));
     try {
-      const result = isMediaBrowserBackend(mediaBackend) ? await fetchJellyfinLibraryFromServer(opts) : await fetchPlexLibraryFromServer(opts);
+      const result = mediaBrowser ? await fetchJellyfinLibraryFromServer(opts) : await fetchPlexLibraryFromServer(opts);
       done = true;
       return result;
     } catch (err) {
@@ -9231,6 +9261,7 @@
         // A saved guide that left a show, library or server out keeps no fingerprint, whichever read saved it (a page load, RESCAN or the check),
         // so the check that finds the server back reads instead of finding the library list unchanged.
         if (done && !lastReadWhole) { try { localStorage.removeItem(LIBRARY_SIGNATURE_KEY); } catch (e) {} }
+        if (signaturePending && done) signaturePending.then((sig) => { if (!sig || !isCurrent()) return; if (lastReadWhole) lsSet(LIBRARY_SIGNATURE_KEY, sig); });
         if (done) LL.finish({ titles: allItemsCache.length, shows: opts.missing ? opts.missing.shows : 0, libraries: opts.missing ? opts.missing.libraries : 0, servers: opts.missing ? opts.missing.servers || 0 : 0 });
         else LL.abort();
       }
@@ -10465,13 +10496,14 @@
         LL.show();
         LL.refreshStepRail(false);
         LL.setPhase('preparing', cached.stale ? 'Cached library' : 'Loading cache');
-        // A guide that lost shows, or that is past its 24 hours (or from an older scan: `aged`, which a try in the last hour does not undo), is shown as it was saved and not saved again: its mark and its
-        // age are what tell the next page load when to read. Saving it here dated it today, so a read that failed left a 25-hour-old guide looking
-        // new for another 24 hours. A guide that is not old is saved as before.
-        await finalizeLibraryWithMusicBrainz(cached.items, { buildAllChannels: LL.isFirstLibraryLoad(), skipCacheSave: cached.incomplete === true || cached.aged === true });
+        // A restored guide is shown as it was saved and not saved again: its age (and for a guide that lost shows, its mark) is what tells the
+        // next page load, and the 6 hour check, when to read. Saving it here dated it today, so a read that failed left a 25-hour-old guide looking
+        // new for another 24 hours, and a guide opened every day never looked 6 hours old.
+        await finalizeLibraryWithMusicBrainz(cached.items, { buildAllChannels: LL.isFirstLibraryLoad(), skipCacheSave: true });
         LL.hide();
         tuneFirstOrShowEmpty();
         if (cached.stale) fetchPlexLibraryFresh();
+        else scheduleStartupLibraryCheck();
         return;
       }
 

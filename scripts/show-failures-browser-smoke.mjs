@@ -46,6 +46,8 @@ let moviesDown = false;                                // that library answers 5
 let moviesHoldMs = 0;                                  // that library is held this long before it answers (a read that is cut short while it waits)
 let docsLib = false;                                   // Jellyfin and Emby: a third library, of 3 documentaries
 let moviesFailAt = 0;                                  // that library is paged and answers 500 from this start index on (some pages come, then it fails)
+let stamp = null;                                      // Plex: the sections carry updatedAt/contentChangedAt (the change fingerprint), this value; null: they carry none
+let sectionCalls = 0;                                  // how many times the list of libraries was asked for (the light check, on Plex)
 let listings = 0;                                      // how many times the list of shows was asked for (a read got that far)
 const asked = (id) => {
   calls[id] = (calls[id] || 0) + 1;
@@ -66,7 +68,6 @@ const plex = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   res.setHeader("Content-Type", "application/json");
   if (url.pathname === "/identity") return res.end(JSON.stringify({ MediaContainer: { machineIdentifier: "lab-plex", version: "1.43.4" } }));
-  if (url.pathname === "/library/sections") return res.end(JSON.stringify({ MediaContainer: { Directory: [{ key: "1", title: "Shows", type: "show" }, ...(movies ? [{ key: "2", title: "Movies", type: "movie" }] : [])] } }));
   if (url.pathname === "/library/sections/2/all") {
     if (moviesDown) { res.writeHead(500); return res.end("{}"); }
     if (moviesHoldMs) await new Promise((r) => setTimeout(r, moviesHoldMs));
@@ -74,6 +75,7 @@ const plex = http.createServer(async (req, res) => {
       Media: [{ container: "mp4", videoResolution: "720", bitrate: 2000, videoCodec: "h264", audioCodec: "aac", Part: [{ key: `/library/parts/m${i + 1}/file.mp4` }] }] }));
     return res.end(JSON.stringify({ MediaContainer: { size: list.length, totalSize: list.length, Metadata: list } }));
   }
+  if (url.pathname === "/library/sections") { sectionCalls++; return res.end(JSON.stringify({ MediaContainer: { Directory: [{ key: "1", title: "Shows", type: "show", ...(stamp == null ? {} : { updatedAt: 50, contentChangedAt: stamp }) }, ...(movies ? [{ key: "2", title: "Movies", type: "movie" }] : [])] } })); }
   if (url.pathname === "/library/sections/1/all") {
     listings++; if (down) { res.writeHead(500); return res.end("{}"); }
     if (holdMs) await new Promise((r) => setTimeout(r, holdMs));
@@ -206,7 +208,7 @@ async function openGuide(kind, setup) {
   SHOWS = setup.shows || 8;
   plan = { always: new Set(setup.always || []), first: new Set(setup.first || []), zero: new Set(setup.zero || []) };
   for (const k of Object.keys(calls)) delete calls[k];
-  down = false; movies = setup.movies || 0; docsLib = setup.docs === true; moviesDown = false; moviesFailAt = 0; listings = 0; viewsMode = null; itemsMode = null; holdMs = 0; libZero = false; embyShaped = kind === "emby"; second.down = setup.secondDown === true; second.nolist = false; second.allfail = false; third.down = false; third.nolist = false; third.allfail = false;
+  down = false; movies = setup.movies || 0; docsLib = setup.docs === true; moviesDown = false; moviesFailAt = 0; listings = 0; sectionCalls = 0; stamp = setup.stamp ?? null; viewsMode = null; itemsMode = null; holdMs = 0; libZero = false; embyShaped = kind === "emby"; second.down = setup.secondDown === true; second.nolist = false; second.allfail = false; third.down = false; third.nolist = false; third.allfail = false;
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   if (setup.clockAt) await ctx.clock.setFixedTime(setup.clockAt);   // a fake clock: Date.now() is what the test says, timers run
   await ctx.route((u) => !u.hostname.match(/^(127\.0\.0\.1|localhost)$/), (route) => route.abort());
@@ -256,6 +258,14 @@ const visitAt = async (ctx, page, at, { reads }) => {
   else await page.waitForTimeout(800);   // the save follows the notice by a moment
   if (process.env.DEBUG_STATE) console.log("visit", new Date(at).toISOString(), reads, JSON.stringify(await saved(page)), await page.evaluate(() => localStorage.getItem("nostalgex_scan_gaps")), "calls4", calls[4], "line", line);
   return line;
+};
+/** A page opened at `at`, the picture started (the video says so), and the time the 5 second wait and the idle moment need. */
+const openAt = async (ctx, page, at, { play = true, waitMs = 8000 } = {}) => {
+  await ctx.clock.setFixedTime(at);
+  await page.reload();
+  await settled(page);
+  if (play) await page.evaluate(() => document.getElementById("plex-video").dispatchEvent(new Event("playing")));
+  await page.waitForTimeout(waitMs);
 };
 const guide = (page) => page.evaluate(() => allItemsCache.map((i) => `${i.showKey}:${i.ratingKey}`));
 const saved = (page) => page.evaluate(async () => {
@@ -1024,6 +1034,61 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     listings = 0;
     await visitAt(ctx, page, T0 + 28 * H, { reads: false });
     check(`${name}: mark and a library that fails for good: a page load after that makes no read`, listings === 0, String(listings));
+    await ctx.close();
+  }
+  {
+    // 18. The 6 hour check runs when a page is opened, not only in a tab that stays open for hours (I-169).
+    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0), H = 3600 * 1000, M = 60000;
+    const { ctx, page } = await openGuide(kind, { clockAt: T0, stamp: 100 });
+    await readyLine(page);
+    const mediaBrowser = kind !== "plex";
+    const at0 = await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts);
+    check(`${name}: daily check: the first read saved the guide on ${new Date(T0).toISOString().slice(0, 10)}`, at0 === T0, String(at0));
+    const requests = () => listings + sectionCalls;
+
+    // A guide under 6 hours old: opening the page makes no request at all.
+    let r = requests();
+    await openAt(ctx, page, T0 + 5 * H);
+    check(`${name}: daily check: a guide 5 hours old makes no request when the page is opened`, requests() === r, `${r} -> ${requests()}`);
+    check(`${name}: daily check: and the saved guide keeps the date of its read`, (await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts)) === T0);
+
+    // 7 hours old, a show added on the server: nothing runs before the picture has started, then the check finds it.
+    SHOWS = 9; stamp = 200;
+    r = requests();
+    const dl0 = listings, ds0 = sectionCalls;
+    const channel0 = await page.evaluate(() => currentChannel);
+    await openAt(ctx, page, T0 + 7 * H, { play: false, waitMs: 8000 });
+    check(`${name}: daily check: nothing is asked while the picture has not started`, requests() === r, `${r} -> ${requests()}`);
+    check(`${name}: daily check: the saved guide is on screen meanwhile`, (await guide(page)).length === total(8), String((await guide(page)).length));
+    await page.evaluate(() => { window.__loaderShown = false; new MutationObserver(() => { if (document.getElementById("loading-library").style.display === "flex") window.__loaderShown = true; }).observe(document.getElementById("loading-library"), { attributes: true, attributeFilter: ["style"] }); });
+    await page.evaluate(() => document.getElementById("plex-video").dispatchEvent(new Event("playing")));
+    await page.waitForFunction((n) => allItemsCache.length >= n, total(9), { timeout: 30000 }).catch(() => {});
+    check(`${name}: daily check: once it has, the added show is in the guide`, (await guide(page)).length === total(9), String((await guide(page)).length));
+    check(`${name}: daily check: ${mediaBrowser ? "one read, no fingerprint" : "one fingerprint, one read"}`, listings === dl0 + 1 && sectionCalls === ds0 + (mediaBrowser ? 0 : 1), `reads ${dl0} -> ${listings}, sections ${ds0} -> ${sectionCalls}`);
+    check(`${name}: daily check: no loading screen and the channel stays`, !(await page.evaluate(() => window.__loaderShown)) && (await page.evaluate(() => currentChannel)) === channel0);
+    check(`${name}: daily check: the saved guide is dated by the read`, (await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts)) === T0 + 7 * H);
+
+    // Ten opens in an hour, once the guide is 6 hours old.
+    const base1 = T0 + 14 * H;
+    r = requests(); const l1 = listings, s1 = sectionCalls;
+    for (let k = 0; k < 10; k++) await openAt(ctx, page, base1 + k * 6 * M, { waitMs: 7000 });
+    if (mediaBrowser) check(`${name}: daily check: ten opens in an hour make one read`, listings === l1 + 1, `${l1} -> ${listings}`);
+    else check(`${name}: daily check: ten opens in an hour make one fingerprint request and no read (nothing changed)`, sectionCalls === s1 + 1 && listings === l1, `sections ${s1} -> ${sectionCalls}, reads ${l1} -> ${listings}`);
+
+    // Jellyfin and Emby: at most one read in 6 hours. Plex: the next fingerprint 6 hours after the last.
+    const l2 = listings, s2 = sectionCalls;
+    await openAt(ctx, page, base1 + 5 * H + 30 * M);
+    check(`${name}: daily check: 5 hours 30 minutes on: no request`, listings === l2 && sectionCalls === s2, `reads ${l2} -> ${listings}, sections ${s2} -> ${sectionCalls}`);
+    await openAt(ctx, page, base1 + 6 * H + 15 * M);
+    if (mediaBrowser) check(`${name}: daily check: 6 hours on: one read`, listings === l2 + 1, `${l2} -> ${listings}`);
+    else check(`${name}: daily check: 6 hours on: one fingerprint request, and no read`, sectionCalls === s2 + 1 && listings === l2, `sections ${s2} -> ${sectionCalls}, reads ${l2} -> ${listings}`);
+
+    // The hourly rule: a read tried in the last hour is not followed by a check, though the guide is due.
+    const t3 = base1 + 13 * H + 15 * M;
+    await page.evaluate((v) => localStorage.setItem("nostalgex_library_read_tried", v), `${t3 - 20 * M}|${await page.evaluate(() => plexServerUrl)}`);
+    const l3 = listings, s3 = sectionCalls;
+    await openAt(ctx, page, t3);
+    check(`${name}: daily check: a read tried 20 minutes ago is not followed by a check`, listings === l3 && sectionCalls === s3, `reads ${l3} -> ${listings}, sections ${s3} -> ${sectionCalls}`);
     await ctx.close();
   }
   {
