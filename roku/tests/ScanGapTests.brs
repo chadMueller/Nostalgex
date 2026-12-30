@@ -23,6 +23,7 @@ function NxRunScanGapTests() as Integer
     NxGapSnapshotCases(r)
     NxGapMbScanCases(r)
     NxGapPlexScanCases(r)
+    NxGapChoiceCases(r)
     print "scan gaps: "; r.pass; " passed, "; r.fail; " failed"
     return r.fail
 end function
@@ -789,4 +790,71 @@ sub NxGapSnapshotCases(r as Object)
     NxSnapshotSaveScanned(dir, meta, scan, lesser, t0 + 100&, {})
     NxCheck(r, "keep: without it the lesser read is saved over the copy", NxToStr(NxSnapshotReadMeta(dir).servers["srv"].count), "1")
     NxSnapshotClear(dir)
+end sub
+
+' ── A library switch the guide has not caught up with ──
+' The mark (source/util/LibrarySections.brs) and the rules a read follows (ScanGaps.brs). The rest of the rule is in
+' LibraryTask.brs, where a stopped read, one that got nothing and one that failed whole keep the guide and the mark, and a
+' read that got titles saves its own guide even with a library failing: checked on the stick (open).
+
+sub NxGapChoiceCases(r as Object)
+    reg = NxFakeRegistry()
+    t0 = 1800000000&
+    NxCheck(r, "choice: no mark to begin with", NxToStr(NxLibraryChoiceMark(reg) <> invalid), "false")
+    NxCheck(r, "choice: no mark is not owed", NxToStr(NxLibraryChoiceOwed(NxLibraryChoiceMark(reg), t0, 3600)), "false")
+    NxNoteLibraryChoiceChanged(reg, t0)
+    mark = NxLibraryChoiceMark(reg)
+    NxCheck(r, "choice: a switch leaves a mark", NxToStr(mark.at) + "/" + NxToStr(mark.tried), "1800000000/0")
+    NxCheck(r, "choice: owed at once, never tried", NxToStr(NxLibraryChoiceOwed(mark, t0, 3600)), "true")
+    ' Survives what the registry does: text in, text out.
+    NxCheck(r, "choice: kept as text", reg.Read("libraryChoiceOwed"), FormatJson({ at: t0, tried: 0 }))
+    NxNoteLibraryChoiceTried(reg, t0 + 5&)
+    mark = NxLibraryChoiceMark(reg)
+    NxCheck(r, "choice: a try keeps when it was switched", NxToStr(mark.at) + "/" + NxToStr(mark.tried), "1800000000/1800000005")
+    NxCheck(r, "choice: not owed right after a try", NxToStr(NxLibraryChoiceOwed(mark, t0 + 6&, 3600)), "false")
+    NxCheck(r, "choice: not owed 59 minutes after", NxToStr(NxLibraryChoiceOwed(mark, t0 + 5& + 3599&, 3600)), "false")
+    NxCheck(r, "choice: owed an hour after the try", NxToStr(NxLibraryChoiceOwed(mark, t0 + 5& + 3600&, 3600)), "true")
+    ' A switch made while a read runs is not cleared by that read.
+    NxNoteLibraryChoiceChanged(reg, t0 + 100&)
+    NxClearLibraryChoiceIf(reg, t0)
+    NxCheck(r, "choice: a newer switch stays when the read that began before it finishes", NxToStr(NxLibraryChoiceMark(reg) <> invalid), "true")
+    NxCheck(r, "choice: and is owed again, never tried", NxToStr(NxLibraryChoiceOwed(NxLibraryChoiceMark(reg), t0 + 101&, 3600)), "true")
+    NxClearLibraryChoiceIf(reg, t0 + 100&)
+    NxCheck(r, "choice: the read that began with the mark clears it", NxToStr(NxLibraryChoiceMark(reg) <> invalid), "false")
+    NxNoteLibraryChoiceTried(reg, t0)
+    NxCheck(r, "choice: a try with no mark leaves none", reg.Read("libraryChoiceOwed"), "")
+    reg.Write("libraryChoiceOwed", "not json")
+    NxCheck(r, "choice: a damaged mark is no mark", NxToStr(NxLibraryChoiceMark(reg) <> invalid), "false")
+    ' A sign-in starts again.
+    NxNoteLibraryChoiceChanged(reg, t0)
+    NxResetLibraryChoices(reg, invalid)
+    NxCheck(r, "choice: a new sign-in forgets the mark", reg.Read("libraryChoiceOwed"), "")
+
+    ' What a saved library gives while the mark is set: the libraries that are off taken out, by server.
+    off = { "srv::7": true, "other::7": true }
+    saved = [
+        { ratingKey: "a", libraryKey: "7" },
+        { ratingKey: "b", libraryKey: "8" },
+        { ratingKey: "c" },
+        { ratingKey: "d", libraryKey: "7" },
+    ]
+    kept = NxFilterLibrariesOn(saved, "srv", off)
+    names = []
+    for each it in kept
+        names.Push(it.ratingKey)
+    end for
+    NxCheck(r, "filter: the library that is off goes, the others and a title with no key stay", names.Join(","), "b,c")
+    NxCheck(r, "filter: nothing off for this server gives the list as it is", NxToStr(NxFilterLibrariesOn(saved, "third", off).Count()), "4")
+    NxCheck(r, "filter: nothing off at all gives the list as it is", NxToStr(NxFilterLibrariesOn(saved, "srv", {}).Count()), "4")
+    NxCheck(r, "filter: the saved list is not changed", NxToStr(saved.Count()), "4")
+
+    ' When a read that began with the mark clears it: (read, on, failed whole, copies kept, titles, cut short).
+    NxCheck(r, "clear: every server on read, titles came", NxToStr(NxChoiceMayClear(2, 2, 0, 0, 100, false)), "true")
+    NxCheck(r, "clear: a failed library does not stop it (it is not a server)", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 40, false)), "true")
+    NxCheck(r, "clear: a server that failed whole keeps the mark", NxToStr(NxChoiceMayClear(1, 2, 1, 0, 100, false)), "false")
+    NxCheck(r, "clear: a server taken from its saved copy keeps the mark", NxToStr(NxChoiceMayClear(1, 2, 0, 0, 100, false)), "false")
+    NxCheck(r, "clear: a copy that was kept (no room) keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 1, 100, false)), "false")
+    NxCheck(r, "clear: no titles keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 0, false)), "false")
+    NxCheck(r, "clear: a read stopped or cut for memory keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 100, true)), "false")
+    NxCheck(r, "clear: no server on keeps the mark", NxToStr(NxChoiceMayClear(0, 0, 0, 0, 100, false)), "false")
 end sub

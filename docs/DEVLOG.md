@@ -3,6 +3,25 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (Roku: a library switched off does not come back while another one fails; I-162, #393)
+
+**Shipped.** Nowhere. Branch `roku/next`, on main after the web change that did the same (#406).
+
+**Why.** Switching a library off saves the choice and reads the library again behind the guide. If that read is cut (a server that does not answer, a stop, no room in memory) the guide on screen is kept, and so are the saved guide, pools and library. None of them knows the libraries, so a launch showed the switched-off library again, and on Plex the launch could use the saved library as it was for up to a day. Read from the code (`LibraryTask.brs`); not yet seen on the TV.
+
+**Changed.**
+- A switch leaves a mark in the registry (`libraryChoiceOwed`: when it was made, and when a read last went after it). Settings sets it when it saves a changed library choice, and so does the library picker.
+- While the mark is set, a read for it is owed: now, then again once the last try is an hour old, the same hour as the other retries. The launch's read goes to the server instead of the saved library when it is owed.
+- While the mark is set, a saved library is never used as it was saved: its titles from a library that is off are taken out first. That covers a read inside the hour and a rebuild after a server switch. A saved title with no library key stays (it was saved before the key existed).
+- A read that went to every server that is on, got titles and was not stopped or cut for memory clears the mark. A failed library or show does not stop it: the guide is saved without what was switched off, and the failed part comes back from the saved library when it answers. The mark stays after a server that failed whole, a server left on its saved copy, or a read that kept a server's saved copy for lack of room, because those leave a saved library that still holds what was switched off. The guide is saved all the same.
+- A read with no room to load the saved titles beside it saves its own guide when the mark is set, instead of keeping the one on screen.
+- A stopped read, a read that got nothing and a read that failed whole keep the guide and the mark, as before. The guide is never blanked while a read is owed.
+- Signing in or out forgets the mark.
+
+**Tests.** `scan-gaps` (`ScanGapTests.brs`): the mark (set, tried, owed at an hour, cleared only by the read that began with it, a damaged one, sign-in), the saved library without the libraries that are off, when a read clears the mark.
+
+**Open.** The stick: switch a library off while another one fails, cut the read, relaunch, and look at the guide and the saved library; and the same with the failing server coming back. The rules a read follows in `LibraryTask.brs` (what keeps the guide, when the mark is cleared) have no unit test of their own, only the pieces they call.
+
 ## 2026-12-30 (web tuner: three settled-without-saving bugs from the review of #406)
 
 **Why.** Three places settled something although nothing was saved or asked. (1) A read for a switched library choice that finished with a library or server still being tried saved nothing, but cleared the choice mark. The saved guide still held the old choice, and a reload brought back the library that was switched off. Keeping the mark and the old guide until the failing library recovered was no better: the switched-off library stayed on screen for as long as the other one failed (up to the 3 reads and 24 hours cap). Switching a library off cleared the saved guide before this branch, so a switched-off library never came back. (2) The stored fingerprint of the library list was removed only by the 6 hour check. A page load or RESCAN that gave up on a server at the cap saved the guide without it and left the old fingerprint, so when the server came back the check found the list unchanged and skipped until the 24 hour cap. (3) `settleScanGaps` forgot the count of every tracked library that was not in the lost list, also for a read that was stopped, so a library the stopped read never reached started again at one.

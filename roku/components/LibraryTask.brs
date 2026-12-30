@@ -367,6 +367,16 @@ sub loadLibrary()
     ' does, as it lives in RAM). The registry outlasts that, not a sign-out.
     m.top.savedBefore = m.top.firstRun and NxPlexRegistry().Read("librarySaved") = "1"
     nowSec& = NxFilterClock().nowSec
+    ' A library switch the guide has not caught up with (the mark, source/util/LibrarySections.brs). Until a read that began
+    ' with it has finished and saved its own guide: what a cut read leaves (the saved guide, pools and library) still holds
+    ' what was switched off, so a saved library is not used without the libraries that are off taken out, and a launch whose
+    ' last try is an hour old reads again, as a rescan does. The guide on screen is not blanked meanwhile. Stopped or empty
+    ' reads keep the guide and the mark; the rules are NxChoiceMayClear and the keepSavedGuide calls below.
+    choiceMark = NxLibraryChoiceMark(NxPlexRegistry())
+    choiceMarked = choiceMark <> invalid
+    choiceOwed = choiceMarked and NxLibraryChoiceOwed(choiceMark, nowSec&, NxLedgerRereadSeconds())
+    choiceOff = NxScanOffSet(NxPlexRegistry())
+    if choiceMarked and not m.top.rebuild and (choiceOwed or m.top.rescan) then NxNoteLibraryChoiceTried(NxPlexRegistry(), nowSec&)
     ' Every server keeps its index, on or off, since items carry it, and its
     ' machine identifier keys its collections and its save.
     keys = []
@@ -440,9 +450,13 @@ sub loadLibrary()
                     m.top.progress = "Checking your library on " + NxToStr(servers[i].name) + "…"
                     fresh = NxSnapshotFresh(snap.servers[keys[i]], NxServerSignatureFor(servers[i]), nowSec&)
                 end if
+                ' A read owed for a library switch goes to the server, not to a saved copy that may hold what was switched off.
+                if choiceOwed and not m.top.rebuild then fresh = false
                 if fresh then saved = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
             end if
             if saved <> invalid then
+                ' Not used as it was saved while a switch is owed: without the libraries that are off now.
+                if choiceMarked then saved.items = NxFilterLibrariesOn(saved.items, keys[i], choiceOff)
                 items.Append(saved.items)
                 if saved.collections <> invalid then
                     collections.raw.Append(saved.collections)
@@ -587,7 +601,7 @@ sub loadLibrary()
     ' switched off now is still in the list, and keeps its entries.
     NxLedgerForgetServers(newLedger, keys)
     NxLedgerSave(NxLedgerPath(), newLedger)
-    carryOff = NxScanOffSet(NxPlexRegistry())
+    carryOff = choiceOff
     missingTotal = NxMissingSum(savedMissing, NxGapsMissing(counted.capped))
     gapMissing = {}
     if not NxGapsIsEmpty(counted.carried) then
@@ -615,7 +629,9 @@ sub loadLibrary()
                 carryPct = NxMemPercentSafe()
                 if savedCount > 0 and not NxCarryRoomFor(carryPct, GetGlobalAA().nxScanMemBase, savedCount, NxNumberOr0(GetGlobalAA().nxScanBiggest)) then
                     print "library: no room to load the "; savedCount; " saved titles of server "; i; " beside the read: memory at "; carryPct; "%"
-                    if shown then
+                    ' A read for a library switch that got titles still saves its own guide: the one on screen holds what was
+                    ' switched off. The server's saved copy stays as it is, and so does the mark.
+                    if shown and not choiceMarked then
                         keepSavedGuide()
                         return
                     end if
@@ -814,6 +830,13 @@ sub loadLibrary()
     ' A rebuild cut for a full memory never replaces a whole saved copy that holds more (NxSnapshotSaveScan): the guide shows
     ' what fit, the file keeps the library. Nor does a read whose carry had no room.
     NxSnapshotSaveScanned(snapDir, snap, scanned, items, nowSec&, keepCopy)
+    ' The guide is saved (above) from a read that went to every server on: it matches the library choice.
+    if choiceMarked and NxChoiceMayClear(scanned.Count(), usable, failedServers.Count(), keepCopy.Count(), items.Count(), m.top.incomplete or partial) then
+        NxClearLibraryChoiceIf(NxPlexRegistry(), choiceMark.at)
+        print "library: the guide matches the library choice now"
+    else if choiceMarked then
+        print "library: the guide was saved without what is switched off; the library choice is still owed a whole read"
+    end if
     NxSnapshotForgetServers(snapDir, snap, keys)
     ' What Settings' RESCAN LIBRARY row says the app holds, and since when.
     ' With the movies and episodes each server's last scan dropped for having

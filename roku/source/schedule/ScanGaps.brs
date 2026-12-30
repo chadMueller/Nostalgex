@@ -535,6 +535,31 @@ function NxKeepSavedOnEmpty(useCache as Boolean, rebuild as Boolean, rescan as B
     return readTitles = 0 and savedTitles > 0
 end function
 
+' ── A library switch the guide has not caught up with (the mark: source/util/LibrarySections.brs) ──
+
+' A server's saved titles without the ones from a library that is turned off now. A saved title with no library key (saved before
+' the key was stamped) stays: nothing says where it came from, and the read that is owed replaces the copy.
+function NxFilterLibrariesOn(items as Object, serverKey as String, off as Object) as Object
+    ctx = NxCarryContext(serverKey, off, [])
+    if not ctx.anyOff then return items
+    out = []
+    for each it in items
+        if NxCarryAllowed(it, ctx) then out.Push(it)
+    end for
+    return out
+end function
+
+' Whether a load that began with the mark has caught the guide up, so the mark is cleared: a read of every server that is on,
+' none of them failed whole or stopped or cut short, none left holding its saved copy, and it got titles. A library or show
+' that failed does not stop it: the guide is then saved without what was switched off and the failed part comes back from
+' the saved library when it answers. A server that failed whole keeps a saved copy that still holds what was switched off, so
+' the mark stays and the read is owed again in an hour.
+function NxChoiceMayClear(serversRead as Integer, serversOn as Integer, serversFailed as Integer, copiesKept as Integer, titles as Integer, cutShort as Boolean) as Boolean
+    if cutShort or titles <= 0 then return false
+    if serversOn <= 0 or serversRead <> serversOn then return false
+    return serversFailed = 0 and copiesKept = 0
+end function
+
 ' What a saved server entry says of its gaps, to be carried into the entry that is saved again from it: { gapAt, gapSignature,
 ' missing }, or invalid when it had none.
 function NxGapExtraOf(entry as Dynamic) as Dynamic

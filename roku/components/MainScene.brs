@@ -400,6 +400,8 @@ sub onLibrariesPicked()
     choices = m.libPicker.choices
     NxSaveDeselectedSections(NxPlexRegistry(), choices.off)
     NxSaveIncludedHiddenSections(NxPlexRegistry(), choices.included)
+    pickedAt& = CreateObject("roDateTime").AsSeconds()
+    NxNoteLibraryChoiceChanged(NxPlexRegistry(), pickedAt&)
     NxLibraryPickSettled(NxPlexRegistry())
     print "library: libraries picked after "; m.libPickerClock.TotalMilliseconds(); " ms at the library picker, "; choices.off.Count(); " turned off, "; choices.included.Count(); " hidden turned on"
     closeLibPicker()
