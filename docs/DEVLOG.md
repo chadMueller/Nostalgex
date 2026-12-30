@@ -9,7 +9,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Changed.** `fetchPlexLibraryFromServer` counts a refusing server as a failed server, the way it counts one that is off (3 reads and 24 hours, then 1 SERVER MISSING; its saved titles stay meanwhile). The sign-in is forgotten only when plex.tv itself refuses the account's token (the same `/api/v2/user` check the page makes at start-up). When every server refuses and plex.tv is fine, or cannot be asked, the load screen says so (EVERY SERVER REFUSED THE SIGN-IN. YOUR PLEX ACCOUNT IS FINE) and the saved sign-in and guide stay (the line ends RELOAD THE PAGE OR SIGN IN AGAIN, because a reload can meet the same refusal). RESCAN and a server switch finish with the servers that answer; the automatic refresh keeps the old guide until the 3 reads and 24 hours rule has run out, as it does for a server that is off. Jellyfin and Emby do not share the path (one server, their own check): a real 401 there still means sign in again. `scripts/server-refused-browser-smoke.mjs` (`npm run test:server-refused`) runs the real page against two stub servers. `tunerVersion` is 1.0.28, with the README headings, the Latest line and the changelog entry.
 
-**State.** Prepared on a branch from the 1.0.27 main; not merged, not tagged.
+**State.** Live 2026-12-30: the hosted tuner from #410, and the `tuner-v1.0.28` image.
 
 ## 2026-12-30 (web tuner and Docker 1.0.27; the Apple TV, Android and Roku work of the same round reaches main)
 
