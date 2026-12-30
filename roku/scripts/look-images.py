@@ -11,6 +11,7 @@ SwiftUI drawing code (upstream Nostalgex/Nostalgex/Views):
   stands in for the meta row's "★", which none of the bundled fonts has.
   App/Plex90App.swift    step_ring.png, step_dot.png, step_check.png
                          (LibraryLoadStepRail: Roku draws no circles)
+  more_up.png, more_down.png are the port's own (the library picker's list goes on).
   OnboardingStyle.swift  ob_*.9.png: the connect screens' slab, edges, field
                          frame and capsules, each with its glow
 
@@ -308,6 +309,22 @@ def step_check():
 
 # ── Snow (StaticScreenView.swift) and the OSD gradient ─────────────────────
 
+def more(up):
+    """An arrow for a list that goes on (CHOOSE YOUR LIBRARIES): the port's own."""
+    s = 4
+    img = Image.new("L", (44 * s, 20 * s), 0)
+    pts = [(4 * s, 4 * s), (22 * s, 16 * s), (40 * s, 4 * s)]
+    if up:
+        pts = [(x, 20 * s - y) for x, y in pts]
+    d = ImageDraw.Draw(img)
+    d.line(pts, fill=255, width=4 * s, joint="curve")
+    for x, y in pts:
+        d.ellipse([x - 2 * s, y - 2 * s, x + 2 * s, y + 2 * s], fill=255)
+    out = Image.new("RGBA", (44, 20), (255, 255, 255, 0))
+    out.putalpha(img.resize((44, 20), Image.LANCZOS))
+    return out
+
+
 def snow(seed, w=740, h=556):
     # 4 px blocks of random grey at 45%, drawn at full size so the blocks stay
     # sharp. Sixteen greys keep the file small.
@@ -358,6 +375,8 @@ save(star(), "star.png")
 save(step_ring(), "step_ring.png")
 save(step_dot(), "step_dot.png")
 save(step_check(), "step_check.png")
+save(more(True), "more_up.png")
+save(more(False), "more_down.png")
 for i in range(3):
     save(snow(i), "snow_%d.png" % i)
 save(osd(), "osd.png")
