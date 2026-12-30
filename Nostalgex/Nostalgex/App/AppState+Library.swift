@@ -473,8 +473,11 @@ extension AppState {
             // applied. Its partial item list is a subset of what the user is already
             // watching, so adopting it would shrink a working guide mid-program. Marking
             // the library stale leaves the existing daily-refresh loop to try again.
-            if isBackground, scanWasAbandoned {
-                print("[Plex90] LOAD: background refresh abandoned mid-scan, keeping the loaded lineup")
+            // So is a RESCAN LIBRARY cut short (STOP WAITING, a stall) with a guide on screen: the guide stays as it was,
+            // not the libraries read before the stop (I-162).
+            if scanWasAbandoned, isBackground || (guideLoadInPlace == .loading && !allItems.isEmpty) {
+                print("[Plex90] LOAD: \(isBackground ? "background refresh" : "RESCAN") abandoned mid-scan, keeping the loaded lineup")
+                isLoading = false
                 isBackgroundRefreshing = false
                 isLibraryStale = true
                 endLoadInPlace(readWhole: false)
