@@ -82,6 +82,13 @@ class PlexClient(private val clientId: String, versionName: String) {
     internal fun requestFor(url: String, token: String? = null): Request = request(url, token).build()
 
     /**
+     * The "is this address alive, and whose is it" probe: GET /identity with the client's headers and NO token. /identity answers
+     * without one, and an address from plex.tv's list may be a different server's by now (or a stranger's on a shared network), which
+     * must not be handed the account's token just for being asked who it is.
+     */
+    internal fun identityRequest(baseUrl: String): Request = request("$baseUrl/identity").build()
+
+    /**
      * A Plex answer as JSON. Its bytes are read and repaired first (PlexUtf8Repair, #196): Plex
      * copies a Latin-1 file name into a title byte for byte, and decoding that as UTF-8 showed
      * "Caf\uFFFD Society". A valid answer is decoded as it is; a repaired one logs the Apple TV's line.
@@ -133,7 +140,7 @@ class PlexClient(private val clientId: String, versionName: String) {
         (if (includeShared) resources else owned.ifEmpty { resources }).map { r ->
             async {
                 val token = (r["accessToken"] as? JsonPrimitive)?.content ?: accountToken
-                val url = findWorkingConnection(r, token) ?: return@async null
+                val url = findWorkingConnection(r) ?: return@async null
                 PlexServer(
                     name = r["name"]?.jsonPrimitive?.content ?: "Plex",
                     machineIdentifier = (r["clientIdentifier"] as? JsonPrimitive)?.content ?: "",
@@ -156,7 +163,7 @@ class PlexClient(private val clientId: String, versionName: String) {
      * cancelled when it settles. A probe is /identity with a 5 s timeout, as the web's, and an
      * address that answers as a different Plex server is turned down.
      */
-    private suspend fun findWorkingConnection(resource: JsonObject, token: String): String? {
+    private suspend fun findWorkingConnection(resource: JsonObject): String? {
         val machineId = (resource["clientIdentifier"] as? JsonPrimitive)?.content
         val conns = resource["connections"]?.jsonArray?.map { it.jsonObject }?.map { c ->
             ServerResolve.Conn(
@@ -179,7 +186,7 @@ class PlexClient(private val clientId: String, versionName: String) {
             val graceJob = launch { delay(resolver.graceMs); events.send { resolver.graceFired(elapsed()) } }
             val deadlineJob = launch { delay(resolver.deadlineMs); events.send { resolver.expired(elapsed()) } }
             for (c in resolver.candidates) {
-                val call = probe.newCall(request("${c.conn.uri}/identity", token).build())
+                val call = probe.newCall(identityRequest(c.conn.uri))
                 calls += call
                 call.enqueue(object : okhttp3.Callback {
                     override fun onFailure(call: okhttp3.Call, e: IOException) {

@@ -152,6 +152,14 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Other platforms.** Android has it. The Apple TV and Roku each have their own branch for it. Roku copies the web engine's habits, so what changes here is a port item there: retry once at the end of a library, stop after 4 in a row, count the gaps, keep the saved episodes of a failed show.
 
+## 2026-12-30 (Android: the address probe no longer sends the token)
+
+**Why.** Every address plex.tv lists for a server was probed with GET /identity carrying the account's token, so a stale address that now belongs to some other machine (or a stranger on a shared network) was handed the token just for being asked who it is. /identity needs none: checked on a real server, it answers 200 with its machine id with no token, with the right one and with a wrong one. Roku already sends none ("/identity needs none"). The Apple TV's probe still sends it; that is for its owner to decide, said in the report.
+
+**Changed.** The probe is one function, `PlexClient.identityRequest(baseUrl)`: the client's headers and no token, in the header or the query. The token goes out with the reads that follow, once the machine id has matched. A test (`IdentityRequestTest`) holds both the absence of the token and the client's name on it.
+
+**State.** Releases 19 and 20 still send the token; this goes out with the next release.
+
 ## 2026-12-30 (Android: the longest GUIDE READY line fits, a RESCAN cut short keeps the guide, a show's empty-looking answer is a failed show)
 
 **Why.** The Apple TV found two things in its missing-shows work: its longest header line was cut before MISSING, and a RESCAN stopped part way replaced the guide with the one library it had read. Android was checked for both. The third is the Plex section rule from the review, applied to a show's episodes.
