@@ -155,6 +155,22 @@ class PlexClient(private val clientId: String, versionName: String) {
     private val probe = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
 
     /**
+     * Whether the server answers at the address it is saved with: its own /identity, 5 s at most. Throws what the connection threw, or a
+     * [PlexHttpException] for an answer that is not a success. A server that answers as a different Plex server is [NotPlexException].
+     */
+    suspend fun identity(server: PlexServer) {
+        withContext(Dispatchers.IO) {
+            probe.newCall(request("${server.url}/identity", server.token).build()).execute().use { res ->
+                if (!res.isSuccessful) throw PlexHttpException(res.code, "${server.url}/identity")
+                val answered = runCatching {
+                    ((json.parseToJsonElement(res.body.string()).jsonObject["MediaContainer"] as? JsonObject)?.get("machineIdentifier") as? JsonPrimitive)?.content
+                }.getOrNull()
+                if (!ServerResolve.identityMatches(answered, server.machineIdentifier)) throw AnotherServerException(server.url)
+            }
+        }
+    }
+
+    /**
      * The address to use for one server: every address asked at once, and no more waiting once the
      * answer cannot change (ServerResolve, the Apple TV's bestReachableURI and Roku's
      * NxResolveOutcome, through the web tuner's nostalgex-server-resolve.js). Home network first,
@@ -221,6 +237,9 @@ class PlexClient(private val clientId: String, versionName: String) {
 
     /** The server wants a sign-in from this device: Plex's "allowed without auth" list does not take this network. */
     class PlexUnauthorizedException(val code: Int) : IOException("HTTP $code: this Plex server wants a sign-in")
+
+    /** The saved address now answers as another Plex server (the address changed hands): for this server it is a dead address. */
+    class AnotherServerException(url: String) : IOException("$url answers as another Plex server")
 
     /** What answered at the address is not a Plex server. */
     class NotPlexException : IOException("That address answered, but not as a Plex server")

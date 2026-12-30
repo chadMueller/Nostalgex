@@ -211,6 +211,19 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Half-done.** Branch `roku-picker-scroll-sign`. Seen on a 43S45 (Roku OS 16.0.4) with 8 libraries on a made-up Emby server: the lower arrow at the top of the list, both in the middle, the upper one at the bottom. 5, 6 and 8 libraries were seen in a simulator. Plex and Jellyfin were not tried; they use the same screen.
 
+## 2026-12-29 (Android: a Plex address that stops answering is mended without the viewer, #399)
+
+**Shipped.** Nowhere. Branch `android/saved-address`, off `android/next`.
+
+**Why.** The address a Plex server answered on at sign-in is kept for good. A TV whose router blocks the local `plex.direct` name signs in on the server's public address, and when that address later stops answering, every relaunch kept using it: the guide came up from the saved copy with every title pointing at the dead address, the picture timed out, and only the background refresh, minutes later on a big library, found the new address (the library read already asked plex.tv again, #393). The Apple TV has the same gap: it asks plex.tv for a server's address at sign-in, in Settings and when its saved list is empty, and otherwise tells the viewer to reconnect in Settings.
+
+**Changed.**
+- At launch, with the saved guide already on screen, each server's saved address is asked for its `/identity` (5 seconds at most, all servers at once) and the refresh starts when that is answered. A server that answers costs that one small request. One that does not is looked up again at plex.tv, the same lookup the refresh uses, which tries every address plex.tv lists for it, the raw LAN address among them, so a blocked `plex.direct` name does not stop it. A server found on another address is saved there, the saved titles are put on that address and its token, the guide is rebuilt on it, and the refresh reads from it.
+- A programme that fails because the server could not be reached, was too slow or for a reason not known looks the server up the same way before the failure goes on: if it has moved, the programme plays again on the new address with nothing pressed. A server is looked up once in ten minutes however many programmes fail, so it never loops, and a failure that is the server's own answer (a refusal, a missing file, not signed in) is left alone.
+- Jellyfin and Emby have no plex.tv to ask and are not changed.
+
+**Tests.** A live address (one probe, plex.tv not asked), a dead address that has moved, every way an address can be dead, a server's own errors that are not the address, no other address, a cancel, two servers with one dead (the order kept), tydude001's case over two launches (the dead public address mended on the first, only a probe on the second), the saved titles put on the new address and token, the once-in-ten-minutes limit, which failures start a look-up, and the resolver choosing the raw LAN address when the local name does not resolve and the public address is dead.
+
 ## 2026-12-29 (Android: RESCAN LIBRARY can clear an emptied server, a list that always comes back short differently is let go at the cap)
 
 **Shipped.** Nowhere. Branch `android/next`, on top of the entry below.

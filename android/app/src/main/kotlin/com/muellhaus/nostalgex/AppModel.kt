@@ -117,6 +117,7 @@ import com.muellhaus.nostalgex.playback.WatchReporter
 import com.muellhaus.nostalgex.plex.PlexClient
 import com.muellhaus.nostalgex.plex.PlexHttpException
 import com.muellhaus.nostalgex.plex.AddressRecovery
+import com.muellhaus.nostalgex.plex.SavedAddress
 import com.muellhaus.nostalgex.plex.PlexLibrary
 import com.muellhaus.nostalgex.plex.PlexPin
 import com.muellhaus.nostalgex.plex.PlexServer
@@ -837,6 +838,10 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** The refresh behind the guide (LibraryRefresh), ended the same way. */
     private val refreshPass = BackgroundPass(scope)
 
+    /** The saved addresses checked beside the saved guide at launch, and the look-up a failed play starts (#399), ended the same way. */
+    private val addressPass = BackgroundPass(scope)
+    private val addressLimiter = SavedAddress.Limiter()
+
     /** The library load (loadLibrary): ended the same way, so a load the viewer signed out of mid-way saves and shows nothing. */
     private val loadPass = BackgroundPass(scope)
 
@@ -847,6 +852,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private fun endBackgroundWork() {
         musicPass.invalidate()
         refreshPass.invalidate()
+        addressPass.invalidate()
         loadPass.invalidate()
         // A load ended from outside leaves its marker behind (its own cleanup no longer runs for a library that is gone).
         loadMark.loadAbandoned()
@@ -2030,7 +2036,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                         override suspend fun show(built: Lineup) = this@AppModel.show(built)
                     }
                     if (LibraryLoadCommit(current, effects).runSaved(saved.items) != LoadResult.SHOWN) return@start
-                    refreshInBackground(servers, saved.items)
+                    mendThenRefresh(servers, saved.items)
                 } else {
                     fullLoad = true
                     val firstRun = !prefs.initialLoadComplete
@@ -2380,6 +2386,84 @@ class AppModel(private val context: Context) : Playback.Listener {
      * cache didn't have. The guide changes only if the library or its enrichment did.
      */
     /** `alwaysSave` saves what it read even when nothing changed, for a library store that was just cleared. */
+    /**
+     * A saved Plex address that has stopped answering is mended without the viewer (#399). The saved guide is already up; each server's saved
+     * address is asked for its /identity (5 s at most) beside it, and a server that does not answer is looked up again at plex.tv. One that
+     * has another address that answers is saved there, the saved items are put on it and the guide is rebuilt on it, and then the refresh
+     * reads from the new address. A server that answers costs one small request, nothing else. Jellyfin and Emby have no plex.tv to ask.
+     */
+    private fun mendThenRefresh(servers: List<PlexServer>, saved: List<MediaItem>) {
+        if (demoMode || mbServer != null || servers.isEmpty()) return refreshInBackground(servers, saved)
+        val started = addressPass.start { current ->
+            var readFrom = servers
+            try {
+                val mended = SavedAddress.mend(servers) { s -> SavedAddress.check(s, plex::identity, ::rediscoverServer) }
+                if (current() && mended.changed) {
+                    readFrom = mended.servers
+                    adoptMovedAddresses(mended)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "SERVER ADDRESS check failed; reading from the saved addresses", e)
+            }
+            if (current()) refreshInBackground(readFrom, scannedItems)
+        }
+        if (!started) refreshInBackground(servers, saved)
+    }
+
+    /** The moved servers are saved at their new address, the saved items are put on it, and the guide is rebuilt there; a programme failing on the old address plays again. */
+    private suspend fun adoptMovedAddresses(mended: SavedAddress.Mended) {
+        for ((from, to) in mended.moves) {
+            Log.i(TAG, "SERVER ADDRESS \"${to.name}\" no longer answers where it was saved; it answers elsewhere now, saved there")
+            addressLimiter.moved(keyOf(from))
+        }
+        val replaceAll = { list: List<PlexServer> -> mended.moves.fold(list) { acc, (_, to) -> AddressRecovery.replaced(acc, to) } }
+        prefs.servers = replaceAll(prefs.servers)
+        availableServers = replaceAll(availableServers)
+        val now = prefs.servers.map { ServerIds.Current(ServerIds.idOf(it.machineIdentifier).orEmpty(), it.url, it.token) }
+        scannedItems = ServerIds.restamp(scannedItems, now)
+        val restamped = ServerIds.restamp(libraryItems, now)
+        libraryItems = restamped
+        val fresh = buildLineup(restamped, "address")
+        if (fresh.channels.isEmpty()) return
+        val id = channel?.id
+        lineup = fresh
+        channel = fresh.channels.firstOrNull { it.id == id } ?: channel
+        scheduleTick++
+        // Whatever was failing on the old address plays again, on the new one, with nothing pressed.
+        val ch = channel
+        if (failure != null && ch != null && !ch.weather) play(lineup?.tune(ch))
+    }
+
+    /**
+     * A programme failed in a way an unreachable address would cause: the Plex server it is on is asked at its saved address, and looked up
+     * again if that does not answer, once in ten minutes per server (SavedAddress.Limiter). Returns true when a look-up is under way; its
+     * answer either plays the programme again on the new address or goes on with the failure as it would have without it.
+     */
+    private fun recoverAddressFor(ch: GuideChannel, item: MediaItem, failure: PlaybackFailure): Boolean {
+        if (demoMode || mbServer != null || !SavedAddress.worthALook(failure)) return false
+        val server = prefs.servers.firstOrNull { keyOf(it) == item.serverKey } ?: return false
+        if (!addressLimiter.allow(item.serverKey)) return false
+        this.failure = failure
+        val started = addressPass.start { current ->
+            val outcome = try {
+                SavedAddress.check(server, plex::identity, ::rediscoverServer)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SavedAddress.Outcome.Dead(e)
+            }
+            if (!current() || channel?.id != ch.id) return@start
+            if (outcome is SavedAddress.Outcome.Moved) {
+                adoptMovedAddresses(SavedAddress.Mended(listOf(outcome.to), listOf(server to outcome.to)))
+                if (current() && channel?.id == ch.id && this@AppModel.failure == null) return@start
+            }
+            if (current() && channel?.id == ch.id) afterFailure(ch, item, failure)
+        }
+        return started
+    }
+
     private fun refreshInBackground(servers: List<PlexServer>, saved: List<MediaItem>, alwaysSave: Boolean = false, emptyIsRight: Boolean = false) {
         // Ends with the library it began on (LibraryRefresh): signOut, a server or backend switch and every library load stop it.
         refreshPass.start { current ->
@@ -2963,6 +3047,12 @@ class AppModel(private val context: Context) : Playback.Listener {
         track(AnalyticsEvent.PlaybackError(ch.number, analyticsBackend, AnalyticsPlaybackError.of(failure)))
         skipJob?.cancel()
         recordVerdict(failure.diagnosticSummary, item.title, failure.headline)
+        if (recoverAddressFor(ch, item, failure)) return
+        afterFailure(ch, item, failure)
+    }
+
+    /** What a failed programme leads to: the channel stops after a run of them, otherwise the card shows and the next programme plays in 5 s. */
+    private fun afterFailure(ch: GuideChannel, item: MediaItem, failure: PlaybackFailure) {
         if (failureRun.recordFailure(ch.id)) {
             playback.stop()
             val stopped = PlaybackFailure.ChannelStopped(failure)
