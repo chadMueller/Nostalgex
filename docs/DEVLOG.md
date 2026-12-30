@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (web tuner: a click on the guide is not lost when the guide is redrawn)
+
+**Why.** Every draw of the guide replaces its rows, and a browser makes no click when the row the button went down on is gone by the time it comes up. A channel change draws the guide twice within about a second, so the second of two quick picks could do nothing at all. A programme change and a library read behind the guide draw it too. Taps on a touch screen and the arrow keys were not affected.
+
+**Changed.**
+- `plex-tuner.html`: a draw that falls due while the main button is down on the guide waits until it is up. A press whose end the page never hears of holds it for 3 seconds at most. Draws the arrow keys ask for are not held.
+- `scripts/guide-click-redraw-browser-smoke.mjs` (`npm run test:guide-click-redraw`): 15 checks with a mouse and a touch. 7 of them fail without the change.
+
+**State.** Checked in headless Chromium, and by hand-written probe in headless Firefox: there a press with a draw in the middle was lost 2 times out of 2 before and 0 out of 2 after. The rows are still replaced at every draw, which is what makes the wait necessary.
+
 ## 2026-12-29 (site: Android release 19)
 
 **Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
