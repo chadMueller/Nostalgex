@@ -9974,7 +9974,7 @@
       noteScanAnswer();
       if (!res.ok) {
         const e = new Error(`Section ${section.title} returned HTTP ${res.status}`);
-        if (res.status === 401 || res.status === 403) e.plexStatus = res.status;   // ends the scan, not just the section
+        if (res.status === 401 || res.status === 403) e.plexStatus = res.status;   // ends this server's scan, not just the section (the read counts the server as failed)
         throw e;
       }
       let data;
@@ -10290,7 +10290,7 @@
         });
       } catch (err) {
         console.warn(`Failed to fetch section ${section.title}:`, err);
-        if (err && err.plexStatus) throw err;   // a refused sign-in ends the scan
+        if (err && err.plexStatus) throw err;   // a refusing server ends its own scan: the read counts it as failed
         lostSections.push(multiServer ? `${server.name} · ${section.title}` : section.title);
         lastSectionError = err;
         if (scanIsAbandoned()) break;   // the sections after this one are not read
@@ -10429,6 +10429,37 @@
   /** The read has stopped: STOP WAITING, or overtaken by a sign-out, a server or library change, or a newer read (its own signal aborted). */
   function scanStopped(gaps) { return scanIsAbandoned() || !!(gaps && gaps.readSignal && gaps.readSignal.aborted); }
 
+  /**
+   * Whether plex.tv itself refuses the account's token (401 or 403), as the start-up check asks it. null when it could not be asked: that is no
+   * proof of anything. A server saying no is not this: its own token can be out of date while the account is fine.
+   */
+  async function plexAccountRefused() {
+    const token = sessionStorage.getItem('plex90_user_token') || sessionStorage.getItem('plex90_token') || plexToken;
+    if (!token) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch('https://plex.tv/api/v2/user', {
+        headers: { ...PLEX_HEADERS, 'X-Plex-Client-Identifier': getClientId(), 'X-Plex-Token': token },
+        signal: controller.signal,
+      });
+      return res.status === 401 || res.status === 403;
+    } catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+
+  /**
+   * The error for a read where no server gave a library and at least one refused it. When plex.tv refuses the account, that is a sign-in to
+   * forget (the error keeps plexStatus, and the caller does). Otherwise the sign-in and the saved guide stay, and the error says what happened.
+   */
+  async function refusedByEveryServer(refusal, allRefused, serverCount) {
+    if (!allRefused) return new Error('All servers failed to scan');   // some were refused, the rest did not answer: not a verdict on the login
+    const accountRefused = await plexAccountRefused();
+    if (accountRefused === true) return refusal;
+    const err = new Error(`${serverCount > 1 ? 'Every server' : 'The server'} refused the sign-in; the account itself was ${accountRefused === false ? 'not refused' : 'not checked'}`);
+    err.nxServersRefused = { servers: serverCount, accountFine: accountRefused === false };
+    return err;
+  }
+
   async function fetchPlexLibraryFromServer(options = {}) {
     const LL = options.isCurrent ? loadUIFor(options) : globalThis.NostalgexLibraryLoad;   // an overtaken read writes nowhere the new read's block can show
     const background = options.background === true;
@@ -10461,6 +10492,7 @@
     const lostSections = [];   // sections the server did not answer for: named below, and the library is not cached
     const gaps = newScanGaps(options);   // shows that failed twice: the guide says so and keeps what it had of them
     let abandonedErr = null;   // set when a server's scan was stopped (STOP WAITING or a stall)
+    let refusedCount = 0, refusal = null;   // servers that answered 401 or 403, and the first of those answers
     // Servers that did not answer at all (the library list failed): counted below like a lost library. A chosen server this tab has no address
     // for is one of them, as the Apple TV counts a server it cannot find: 3 reads and 24 hours, then given up on.
     const lostServers = serversMissing.map(m => ({ key: m.id || m.name || 'plex', name: m.name || 'a server' }));
@@ -10476,7 +10508,9 @@
         console.log(`[Nostalgex] ${server.name}: ${items.length} items`);
       } catch (err) {
         console.warn(`[Nostalgex] Scan failed for ${server.name}:`, err);
-        if (err.plexStatus) throw err;
+        // A server that says no (401, 403) is that server failing, like one that is off: the others build the guide, it is counted below
+        // (3 reads and 24 hours, then 1 SERVER MISSING). One server's refusal says nothing about the login: only plex.tv can say that.
+        if (err.plexStatus) { refusedCount++; refusal = refusal || err; }
         if (err.nxAbandoned) abandonedErr = err;
         else if (!lostSections.abandoned) {
           // A server whose every library failed is counted as the server, not as each of its libraries as well: one or the other.
@@ -10486,7 +10520,11 @@
       }
     }
 
-    if (successCount === 0) throw abandonedErr || new Error('All servers failed to scan');
+    if (successCount === 0) {
+      if (abandonedErr) throw abandonedErr;
+      if (refusedCount > 0) throw await refusedByEveryServer(refusal, refusedCount === servers.length, servers.length);
+      throw new Error('All servers failed to scan');
+    }
     if (lostSections.length) {
       console.warn(`[Nostalgex] lost ${lostSections.length} section(s), ${lostSections.join(', ')}; kept ${merged.length} items from the others`);
     }
@@ -10549,13 +10587,18 @@
   function libraryFailureKind(err, errorSource) {
     if (err && err.plexStatus) return 'auth';
     if (err && err.nxAbandoned) return 'abandoned';
+    if (err && err.nxServersRefused) return 'refused';
     if (NostalgexStorage.isQuotaError(err)) return 'storage';
     if (errorSource === 'cache-restore' || (err && err.nxBuildFailed)) return 'local';
     return 'server';
   }
 
   /** The error line for a failure that is not the server's, or null when it is. */
-  function libraryFailureText(kind) {
+  function libraryFailureText(kind, err) {
+    if (kind === 'refused') {
+      const r = err.nxServersRefused;
+      return `${r.servers > 1 ? 'EVERY SERVER' : 'YOUR SERVER'} REFUSED THE SIGN-IN. ${r.accountFine ? 'YOUR PLEX ACCOUNT IS FINE' : 'PLEX.TV COULD NOT BE REACHED TO CHECK YOUR ACCOUNT'}. RELOAD THE PAGE OR SIGN IN AGAIN`;
+    }
     if (kind === 'storage') return 'THIS BROWSER RAN OUT OF STORAGE. YOUR SERVER IS FINE. CLEAR THE SITE DATA FOR THIS PAGE AND RELOAD';
     if (kind === 'local') return 'THE LIBRARY LOADED, BUT THE GUIDE COULD NOT BE BUILT. THE BROWSER CONSOLE HAS THE ERROR';
     if (kind === 'abandoned') return 'STOPPED WAITING BEFORE ANYTHING LOADED. CHECK THAT YOUR SERVER IS RUNNING AND TRY AGAIN';
@@ -10609,7 +10652,7 @@
       globalThis.NostalgexLibraryLoad?.hide();
       const errorEl = document.getElementById('plex-error-label');
       const failureKind = libraryFailureKind(err, errorSource);
-      const notTheServer = libraryFailureText(failureKind);
+      const notTheServer = libraryFailureText(failureKind, err);
       // The server refused the login: forget it, so RECONNECT lands on the sign-in page.
       // mediaBackend stays in memory, so the message below still says Jellyfin, Emby or Plex.
       if (failureKind === 'auth') forgetRejectedLogin();
