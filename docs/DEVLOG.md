@@ -204,7 +204,6 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
 
-## 2026-12-30 (web tuner: a saved guide that is old keeps the date it was read on)
 **Why.** The picker shows five libraries at a time and nothing said so (#381). It opens on CONTINUE, so with six libraries one press of Up scrolled the first one off the top, and it looked missing. Chad picked an on-screen sign over showing seven rows.
 
 **Changed.** A faded arrow above the rows, below them, or both, whenever libraries are out of sight on that side (`roku/components/LibraryPickerView.brs`, `NxRowsHidden` in `LibrarySections.brs`). With more than five libraries the gap above CONTINUE is 54 px instead of 24, so the lower arrow fits: the rows sit 15 px higher and CONTINUE 15 px lower. Five or fewer look as before. The arrows are drawn by `scripts/look-images.py` (`more_up.png`, `more_down.png`), as the bundled fonts have no arrow. Tests: seven cases in the `library-sections` suite.
