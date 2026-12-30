@@ -27,7 +27,7 @@ All five are free. Not sure? Use the app on your TV and the web tuner everywhere
 
 <a id="tvos-nostalgex"></a>
 <a id="apple-tv-app"></a>
-## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.35`
+## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.36`
 
 The best way to watch on a TV. Connect one or more servers, then flip channels with the Siri Remote. Needs tvOS 18 or later.
 
@@ -71,13 +71,17 @@ Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker cont
 
 **Latest: `tuner-v1.0.26`.** THE TELLY, eight channels of British, Irish, Aussie and Kiwi TV and films (CH 140 to 147). Franchise channels now need 12 hours of films and episodes before they air, and keep their numbers. A help screen when sign-in finds no server. Plex no longer burns in a subtitle you didn't pick, and Jellyfin libraries that group movies into collections list their films again. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.26). Already running it? `docker compose pull && docker compose up -d`.
 
-<a id="whats-new-in-1035"></a>
-## What's new in 1.0.35
+<a id="whats-new-in-1036"></a>
+## What's new in 1.0.36
 
-[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.35)
+[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.36)
 
-- **OPEN ON WEATHER.** In Settings, Channels & Bundles, Local Weather. Turn it on and Nostalgex opens on LOCAL WEATHER, channel 299, instead of your last channel. It needs a location set.
-- **Fixes:** LOCAL WEATHER no longer lets the screensaver start, so it keeps your Apple TV awake like a show or a film and the sleep timer still turns it off, the guide goes full screen after GUIDE TIMEOUT on LOCAL WEATHER like on other channels, Retro mode no longer shows a stretched line along the edge of some 4K and Dolby Vision films or draws a faint light line around the edge of the screen, and the holiday bundle banner in the guide matches the guide's text size.
+- **THE TELLY.** Eight channels of British, Irish, Australian and New Zealand shows and films from your library, CH 140 to 147: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE. Turn it on in Settings, Channels & Bundles.
+- **Franchise channels.** A franchise found in your library needs 12 hours of programming to get a channel, and it keeps its channel number from CH 311. A classic franchise channel your library can't fill for 12 hours stays in Settings, off by default. Five new classics: STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS and ROCKY with Creed, CH 306 to 310. JASON BOURNE is now found in your library like other franchises.
+- **A TUNING IN screen** while your guide loads, and a faster launch.
+- **A "can't reach your server" screen** with steps to try and a TRY AGAIN button.
+- **MY COLLECTIONS.** Your own collections are named that in the guide.
+- **Fixes:** on Jellyfin, movies inside a collection no longer go missing when the server groups movies into collections. On Plex, a subtitle track no longer makes your server re-encode the whole picture, subtitles Plex used to burn in no longer show, and 1080p HEVC files in MKV play as a remux instead of a full transcode. The guide's now line lines up with the shows, there's no NO CHANNELS FOUND flash while your saved guide loads, and START OVER on the loading screen works while a sign-in is reading your libraries.
 
 ## Join in
 
@@ -276,7 +280,7 @@ Each film series in your library (Star Wars, Rocky, whatever you own) gets its o
 <a id="maintained"></a>
 Nostalgex has been on the App Store since April 19, 2026, and gets updates every month. I'm one person, and I read every issue.
 
-- **Releases:** 1.0.35 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
+- **Releases:** 1.0.36 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
 - **Dev log:** [docs/DEVLOG.md](docs/DEVLOG.md) explains why things changed and what's still half done.
 - **Outside contributors:** thank you to [@w6trp](https://github.com/w6trp) for #18, #19, #20 and #21 in 1.0.26, and to [@Gorbataras](https://github.com/Gorbataras) for [#5](https://github.com/chadMueller/Nostalgex/pull/5) and [#7](https://github.com/chadMueller/Nostalgex/pull/7) (Emby seek fix, and no more sound over a black picture on Jellyfin and Emby).
 - **Tests** run in CI on every push to `main` and on every pull request.

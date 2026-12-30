@@ -927,6 +927,51 @@
     <div class="changelog-body">
     <!-- CHANGELOG:START (auto-generated) -->
     <div class="changelog__entry changelog__entry--latest">
+      <div class="changelog__meta"><span class="changelog__platform">Apple TV</span><span class="changelog__version">1.0.36</span><span class="changelog__date">DEC 2026</span></div>
+      <h3>THE TELLY, five new franchise channels, and a TUNING IN screen</h3>
+      <ul>
+        <li>THE TELLY, eight channels of British, Irish, Australian and New Zealand shows and films from your library. Turn it on in Settings, Channels & Bundles.</li>
+        <li>Franchise channels: a franchise found in your library needs 12 hours of programming to get a channel and keeps its channel number from CH 311. A classic franchise channel your library can't fill for 12 hours stays in Settings, off by default.</li>
+        <li>A TUNING IN screen while your guide loads, and a faster launch.</li>
+        <li>A "can't reach your server" screen with steps to try and a TRY AGAIN button.</li>
+        <li>Your own collections are named MY COLLECTIONS in the guide.</li>
+      </ul>
+      <h4 class="changelog__section">New channels</h4>
+      <ul>
+        <li>THE TELLY: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE, CH 140 to 147.</li>
+        <li>FRANCHISES: STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS and ROCKY with Creed, CH 306 to 310. JASON BOURNE is now found in your library like other franchises.</li>
+      </ul>
+      <h4 class="changelog__section">Fixes</h4>
+      <ul>
+        <li>On Jellyfin, movies inside a collection no longer go missing when the server groups movies into collections.</li>
+        <li>On Plex, a subtitle track no longer makes your server re-encode the whole picture. Subtitles Plex used to burn in, like forced tracks, no longer show.</li>
+        <li>On Plex, 1080p HEVC files in MKV play as a remux instead of a full transcode, so your server does far less work.</li>
+        <li>The guide's now line lines up with the shows.</li>
+        <li>No NO CHANNELS FOUND flash while your saved guide loads.</li>
+        <li>START OVER on the loading screen works while a sign-in is reading your libraries.</li>
+      </ul>
+    </div>
+    <div class="changelog__entry">
+      <div class="changelog__meta"><span class="changelog__platform">Web and Docker</span><span class="changelog__version">1.0.26</span><span class="changelog__date">DEC 2026</span></div>
+      <h3>THE TELLY, franchise channels that need 12 hours to air, and a help screen when your server can't be reached</h3>
+      <ul>
+        <li>THE TELLY: eight channels of British, Irish, Aussie and Kiwi TV and films, CH 140 to 147. A show counts by the country it came from, not where you live. A film counts only when every country it was made in is on the list, so a Hollywood film shot in London stays off.</li>
+        <li>Franchise channels need 12 hours of films and episodes before they air. A franchise with two shows, or a show and a film, now counts. A new franchise starts off, takes the next free number from CH 311 and keeps it. Franchises you already had on stay on.</li>
+        <li>A can't reach your server screen. When a sign-in finds no server, it says what happened and gives numbered steps, with TRY AGAIN and BACK.</li>
+        <li>The guide stripe beside your own collections and franchise channels is named: MY COLLECTIONS and FRANCHISES.</li>
+      </ul>
+      <h4 class="changelog__section">New channels</h4>
+      <ul>
+        <li>THE TELLY: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE (CH 140 to 147). A channel airs once your library has enough for it.</li>
+      </ul>
+      <h4 class="changelog__section">Fixes</h4>
+      <ul>
+        <li>Plex no longer burns in a subtitle you didn't pick. If your Plex account has subtitles set to always on, or a title has a forced or ASS subtitle track, the picture could carry a subtitle you never chose. The tuner now tells Plex to leave subtitles out unless you pick one.</li>
+        <li>Jellyfin: with Group movies into collections on, a library lost the films that sit inside a collection. The scan now reads them all.</li>
+        <li>Switching on a country package reads missing origin countries again.</li>
+      </ul>
+    </div>
+    <div class="changelog__entry">
       <div class="changelog__meta"><span class="changelog__platform">Android TV</span><span class="changelog__version">release 18</span><span class="changelog__date">DEC 2026</span></div>
       <h3>Nostalgex is on Google Play for Android TV</h3>
       <ul>

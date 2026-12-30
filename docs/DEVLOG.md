@@ -3,6 +3,113 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
+
+**Why.** The picker shows five libraries at a time and nothing said so (#381). It opens on CONTINUE, so with six libraries one press of Up scrolled the first one off the top, and it looked missing. Chad picked an on-screen sign over showing seven rows.
+
+**Changed.** A faded arrow above the rows, below them, or both, whenever libraries are out of sight on that side (`roku/components/LibraryPickerView.brs`, `NxRowsHidden` in `LibrarySections.brs`). With more than five libraries the gap above CONTINUE is 54 px instead of 24, so the lower arrow fits: the rows sit 15 px higher and CONTINUE 15 px lower. Five or fewer look as before. The arrows are drawn by `scripts/look-images.py` (`more_up.png`, `more_down.png`), as the bundled fonts have no arrow. Tests: seven cases in the `library-sections` suite.
+
+**Half-done.** Branch `roku-picker-scroll-sign`. Seen on a 43S45 (Roku OS 16.0.4) with 8 libraries on a made-up Emby server: the lower arrow at the top of the list, both in the middle, the upper one at the bottom. 5, 6 and 8 libraries were seen in a simulator. Plex and Jellyfin were not tried; they use the same screen.
+
+## 2026-12-29 (web tuner: Settings fills the whole window)
+
+**Why.** Chad: the web tuner's Settings should use the full screen, laid out like the Apple TV's. It was a centred, bordered box over a blurred backdrop, with panel sizes that grew by steps on a TV browser.
+
+**Changed.** `tuner/tuner.css`. Settings is the whole window: no box, border, radius or backdrop. The rail runs the full height on the left with one divider, the pane fills the rest, its title and subtitle stay at the top with CLOSE on their line, and only the rows scroll. Rows keep the Apple TV's side padding and stop at 1400px on a very wide screen. LARGE page size and the TV browser zoom steps fill the screen too, so their panel size rules are gone. Under 701px the tab strip stays and uses the whole screen. The key hints at the foot wrap instead of running off a narrow pane. Only existing tokens are used.
+
+**Phones.** The key hints at the foot of Settings (the arrow and enter legend) are hidden on phones and touch screens, where they have no keys to describe (3212f40f). On a narrow window the pinned title can wrap; the scroll padding follows its measured height so a row reached by keyboard never ends up under it. The extra space under the top edge that keeps the logo clear of CLOSE applies to a phone held upright only.
+
+**Not changed.** The rows, the tabs, the keys, the buttons.
+
+**State.** Looked at 390, 768, 800, 960x540, 1440 and 1920 wide, and a phone held sideways. Not run on the Apple TV, the Roku or Android, which already have their own layouts.
+
+**Next.** Nothing for the other platforms: the Apple TV is the layout this follows.
+
+## 2026-12-28 (all platforms: MY COLLECTIONS holds everything that isn't a franchise)
+
+**Shipped.** Nowhere yet. Branch `collections/rule-all-platforms`: the Apple TV rule and its ports to the web tuner and Docker, Roku and Android, as one change.
+
+**Why.** Chad: "my collections - anything that isn't a franchise should appear here - correct? and franchises should only be franchises". Two films of one series made a whole server collection a franchise, and two films of a stock franchise folded the whole collection into that channel and hid it. A big mixed list (4K, a decade, a studio) vanished or sat under FRANCHISES, and a Christmas list read as a franchise because its films share the word.
+
+**Changed, the same on every platform.**
+- The three franchise tests (films sharing a TMDB franchise id, the collection's own name in its titles, the fold into a stock franchise channel) each need 2 or more films that are also at least 60 percent of the collection's films: count * 5 >= total * 3, whole numbers, films only.
+- A holiday list (the name is only holiday and filler words: "Christmas", "Holiday Classics 2024") is MY COLLECTIONS, checked after the enriched test, so a franchise named for a holiday whose films share a TMDB id stays one.
+- "marvel" and "mcu" join the known franchise names: MCU films scatter across many small TMDB collections, so no one id is a majority.
+- Switches were already saved by collection id, so a collection switched on before stays on when it changes group (it moves to CH 400) and a new row starts off.
+- Files: Apple TV `CollectionClassifier.swift`, `FranchiseChannelBuilder.swift`; web `scripts/nostalgex-collections.js`, `scripts/nostalgex-franchise-builder.js`; Roku `roku/source/collections/CollectionClassifier.brs`, `roku/source/franchise/FranchiseBuilder.brs`; Android `CollectionClassifier.kt`, `FranchiseBuilder.kt`.
+
+**Also fixed: music videos named for a decade.** A music video collection called "80's" or "90's" warned "Exists: CH 20 80S SITCOMS" (or CH 5 90S SITCOMS), because the name match reads "80's" as the decade 80s. A collection whose members are all music videos never matches a stock channel by name now: the stock channels are films and shows. A film collection with the same name, or one only partly music videos, still matches. Shown failing first on each platform (Apple TV, Roku and Android all named 80S SITCOMS and 90S SITCOMS), then fixed: Apple TV `CollectionStockMatch.swift` (the name match moved out of `AppState+Channels.swift` so it can be tested), web `isMusicVideoSet` in `scripts/nostalgex-collections.js`, Roku `NxCollectionsIsMusicVideoSet` in `Collections.brs`, Android `Collections.isMusicVideoSet`. The case is in the collection vectors the web engine writes (`roku/tests/gen-collections.mjs`), which Roku and Android both check, and in `CollectionStockMatchTests.swift` and the web collections smoke.
+
+**Proof.** The shared goldens, written by the Apple TV's code: `scripts/franchise-lineup-golden.json` (nine new classifier cases and a lineup where a switched-on decade list stays on at CH 400) and `scripts/franchise-golden.json` `collectionFolds` (the old two-and-two case now folds nowhere; three new cases). Each platform's own tests cover the edges. Checked on a real library: the mixed lists moved to MY COLLECTIONS and every real franchise stayed.
+
+**Next.** Ship with each platform's next release. Roku: not looked at on the stick.
+
+## 2026-12-28 (web tuner: every colour in one stylesheet)
+
+**Why.** The tuner's colours were written out where they were used: about 660 colour literals, 391 in the 3,800-line `<style>` block of `plex-tuner.html`, 166 elsewhere in that page and its scripts, and 108 in the sign-in and landing stylesheets. Changing a colour meant finding every copy of it. Standard practice is one stylesheet of named values that everything else reads.
+
+**Changed.**
+- `tuner/tokens.css` holds every colour as a named custom property (`--nx-text-55` is white at 55%, `--nx-genre-pop` is a genre colour). `tuner/tuner.css` is the page's style block moved out of `plex-tuner.html`, reading those names and holding no colour of its own.
+- `tuner/connect.css`, `tuner/signin.css` and the sign-in page (`web-tuner.html`) read the same tokens. Their own light, dark and black palettes and their colours named by hex and strength are in `tokens.css` too. The sign-in page now loads `tokens.css`.
+- Colours the page's scripts need as values (a canvas, genre and stripe colours, the QR code) are read from the stylesheet with `nxColor()`. The QR code is dark on light even if the stylesheet fails to load: it then draws with the QR library's own default.
+- `scripts/tuner-colour-check.mjs`, in `npm test` as `test:tuner-colours`, fails on a colour literal anywhere in the two pages, the four stylesheets and the scripts they load: hex with or without a space before it, `rgb()`, `rgba()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, and named colours in any case, in a stylesheet, an inline style, a style string, a canvas style or an SVG attribute. It also fails on a token used and not defined, a token defined and never used, and a `var()` that names nothing. The three shared palettes (weather artwork, weather severity, MY COLLECTIONS) are allowed by value, not by file. It now runs from a path with a space in it; before, it exited 0 without checking.
+- `scripts/tuner-style-proof.mjs` compares the same screens before and after from two checkouts, pixel by pixel, at phone, tablet, desktop and 960x540.
+
+**Not changed.** No colour, size or layout. The sign-in and landing stylesheets were also compared declaration by declaration with every token resolved to its value: 0 of 1,229 differ from before. `tuner/fonts.css` holds no colour. The shared palettes in `scripts/` are as they were: the Apple TV and Roku have the same values.
+
+**State.** 55 screens (the guide, Settings, the sign-in page) at phone, phone landscape, tablet, desktop and 960x540, compared before and after: identical, pixel for pixel. The sign-in screen, its error and waiting states, and the landing page's three palettes follow from the declaration comparison, not from screenshots of every state.
+
+## 2026-12-26 (web tuner: two Plex servers whose titles share ids each keep their own programmes)
+
+**Why.** A Plex ratingKey is a small number that is only unique on its own server, so two servers in one guide have many titles that share one. The web tuner stored a day's programmes by that number alone. On a channel holding both, every shared number came back as the title of the server read last: the other server's title never aired, and the one that did sat in a slot of the wrong length. With 60 films on each of two servers under the same numbers, 9 of 15 programmes in the next 24 hours had the other film's slot, and only one server's films were on. The Apple TV has the server in the id (`PlexAPIService.compositeID`).
+
+**Changed.**
+- `scripts/nostalgex-daily-manifest.js`: `itemID`, the server's id and the ratingKey, where the Apple TV's scheduler uses `item.id`. Jellyfin and Emby items have no server id and are stored as before.
+- A day stored before this has bare ratingKeys. They are read as the ids of the channel's titles (`withItemIDs`), for the day itself, for what aired yesterday and ran over midnight, and for what the other channels have on. With one server the same day is packed as before.
+- The pool's fingerprint uses the server only when the pool has titles from more than one. With one server it is what it was, so the day stored before the update is kept and not packed again (from the review of #397). With two, the stored day has the wrong titles in it and is packed again.
+- `scripts/nostalgex-schedule-two-servers-smoke.mjs`, `npm run test:schedule-two-servers`, in `npm test`. 4 of its 14 checks fail without the change.
+
+**Not changed.** The rule that one title is not on two channels at the same moment (`resolveConflicts`, `findConflict`) compares ratingKeys on the Apple TV too, so it can still take two different titles for one. Android's scheduler stores ratingKeys as well; whether its items already carry the server in them was not checked.
+
+**State.** Checked with generated libraries, not with two real servers. The golden files from the Apple TV still match byte for byte.
+
+## 2026-12-25 (repo: checkouts with CRLF or without symlinks)
+
+**Why.** Git for Windows can check text out with CRLF, and without Developer Mode it writes a symlink as a text file. Both were tried on Linux by cloning with those settings. With `core.autocrlf=true`, 13 of the 81 `npm test` steps failed and the self-host build stopped ("analytics left in the self-host build"). With `core.symlinks=false`, the tests and both builds passed, but `channels.json` in the output was 16 bytes: the text `../channels.json`.
+
+**Changed.**
+- `.gitattributes`: text is LF in every checkout. `OFL-DMMono.txt` is committed with CRLF and is left as it is.
+- `scripts/shared-data.mjs`: the hosted and self-host builds stop when `channels.json`, `channels-memberships.json` or `franchises.json` is not JSON, and say what to do. `npm run test:shared-data` checks it, in `npm test`.
+- `scripts/channels-json-check.mjs` and `scripts/nostalgex-server-settings-smoke.mjs` built file paths by hand. In a folder with a space in its name, and by Node's path rules on Windows, the first checked nothing and still exited 0, and the second could not find its files.
+
+**Half-done.** Not tried on a Windows machine. `test:server-settings` and `test:tuner-version` run `docker/40-config.sh` with `sh`, and the first looks for it in `/usr/bin`, so it is expected to fail there still. The guard is in the builds only, so `npm run dev` without symlinks still serves the text file.
+
+## 2026-12-24 (Apple TV 1.0.36 is live: site, README and changelog)
+
+**Shipped.** Apple TV 1.0.36 (build 61) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-24. Built from `4599640f`, which is the store branch point `f67b51e4` plus `channels.json` v53.
+
+**Changed.**
+- `content/changelog.json`: Apple TV 1.0.36 and web and Docker 1.0.26 are `released: true`. The web tuner has been live since 2026-12-23. `index.html`'s changelog region is re-rendered from it.
+- `README.md`: the Apple TV badge, "What's new in 1.0.36" and the Releases line.
+- `how-channels-work.html` and two blog posts: the franchise rule said three films. On Apple TV, the web tuner and Android it is 12 hours of films and episodes, and Roku still uses three films. The franchise post also has the classic channels at CH 300 to 310 and your own franchises from CH 311.
+- This file: the State line of the Apple TV 1.0.36 entries is live.
+
+**Not changed.** `channels.json` stays v52 on main, so the channel pages and lineup on the site don't list THE TELLY or the five new classics yet. They go live with v53, after Roku 1.0.17 is out. The site shows the App Store version only.
+
+**State.** On the branch `appletv/golive-1.0.36`, not pushed. The tag, the GitHub release and the merge are the orchestrator's.
+
+## 2026-12-23 (roku: BACK on the guide asks before leaving)
+
+**Why.** People bounce out of the Roku app by pressing BACK once on the live channel (I-140; also asked in two GitHub threads). Chad asked for a warning.
+
+**Changed.**
+- `roku/source/guide/GuideNav.brs`: `NxGuideBack` takes a `confirmed` flag. Off the live channel or off the live time, BACK still goes back to live. On live it now answers "ask", and only a confirmed BACK leaves (or stops the encode first). New helpers for the prompt words ("Exit Nostalgex?", STAY, EXIT) and the arrow focus move.
+- `roku/components/GuideView.brs`: the "Exit Nostalgex?" prompt reuses the seasonal prompt group and key path. Focus starts on STAY. BACK on the prompt means stay. OK on EXIT runs the same leave path as before (stop the encode, flush reports, leave).
+- `roku/tests/GuideNavTests.brs`: twelve cases for the BACK routing and prompt focus.
+
+**Not changed.** Fullscreen BACK still goes to the guide, setup screens and the can't-reach screen keep their own BACK. Apple TV has no exit prompt (Menu goes to Home), so this is a Roku-only addition.
+
+**Half-done.** Not yet looked at on the stick. guide-nav (89) and settings-channels (75) pass headless.
 ## 2026-12-23 (web tuner and Docker 1.0.26 prepared)
 
 **Changed.** `package.json` `tunerVersion` is 1.0.26 and the README headings and Latest line follow it, which `npm run readme:check` requires. `content/changelog.json` has the web 1.0.26 entry with `released: false`. The release carries what has been on main since 1.0.25 (THE TELLY and the country rule, the franchise 12 hour rule and sticky numbers, the can't reach your server screen, the named collections stripe) and the three changes above: Plex `subtitles=none`, Jellyfin `CollapseBoxSetItems=false`, the nginx docs.
@@ -35,6 +142,33 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Half-done.** The `mediabrowser` request vector is generated from `plex-tuner.html`; it goes in the same PR as the web change (#389), so it passes there. Not run on the lab Jellyfin from the Roku code, and not on a stick (the TV pause stands). A library saved before this fix keeps its missing films until its next scan.
 
+## 2026-12-23 (Apple TV: Jellyfin collections no longer hide movies, I-148)
+
+**Why.** A Jellyfin user had far fewer movies in Nostalgex than on the server. TV shows were fine. He found the cause: Jellyfin's "group movies into collections" setting. Turning it off brought every movie back, but nobody should have to change their server for us.
+
+**Proved first.** A lab Jellyfin 12.2 with eight films, five of them in two collections. The app's own library query, with grouping off, returned 8 films. With grouping on, it returned 5 rows: 3 films and 2 collection (BoxSet) rows. The scan keeps only films, so the 5 films inside collections went missing. The same query with `CollapseBoxSetItems=false` returned all 8 films with grouping on, and the same 8 with it off. No collection rows and no duplicates either way. Reading the films inside a collection gave the same counts with or without the flag, so collection channels are unchanged.
+
+**Changed.**
+- `JellyfinAPIService.swift`: new `MediaBrowserPaging.scanQuery`, the library scan query. It now sends `CollapseBoxSetItems=false`.
+- `EmbyAPIService.swift`: the Emby scan uses the same query. Emby 4.10 has no server-side grouping and only groups when a client asks (`GroupItemsIntoCollections`, which we never send). A lab Emby gave 6 of 6 films either way, so on Emby the flag changes nothing.
+- `MediaBrowserBoxSetScanTests`: the scan query asks not to collapse.
+
+**Next.** Cherry-pick into the 1.0.36 wave next to `appletv/plex-subs-none`. Check the web tuner, Android and Roku scans for the same gap.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`.
+
+## 2026-12-21 (Apple TV 1.0.36: Plex no longer burns in subtitles, #382)
+
+**Why.** tydude001 found on Roku (#382) that asking Plex for `subtitles=auto` lets it burn in a forced or previously picked ASS track, and burning re-encodes the picture. The Apple TV asks the same way. Measured against a real Plex on two 1080p HEVC MKVs with an English ASS track: the Generic hls/mp4 remux (#344) gave `video=transcode` with `auto` and `video=copy` with `none`, so with `auto` the app dropped the remux for an H.264 re-encode with the subtitle burned in. Plex's HLS stream carried no subtitle tracks either way, so the app's SUBTITLES setting never applied to Plex. Chad approved the trade.
+
+**Changed (branch `appletv/plex-subs-none`, off `appletv/1.0.36-next`).** `PlexAPIService.transcodeQueryItems` sends `subtitles=none`. The HEVC remux, the original-video requests, the preservation retry and the decision request are built from it, so they all say `none`. Subtitles Plex burned in before (forced tracks, a track picked in another Plex app) no longer show on Plex. Jellyfin and Emby are unchanged.
+
+**Tested.** `PlexSubtitlesNoneTests` (base, remux, original video, preservation retry, decision URL: `subtitles=none` exactly once; fails with `auto`), plus `PlaybackDecisionTests`, `HEVCRemuxRouteTests` and `AutomaticOriginalVideoTests`. The URLs the built code makes for the two titles, sent to Plex's decision endpoint: remux `video=copy hevc`, subtitle ignored.
+
+**Next.** Proper Plex subtitles (subtitle tracks the app can switch on, or one explicit burn when the viewer asks) is a separate card. Web tuner and Android ports are queued separately.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`.
+
 ## 2026-12-22 (blog: merge main into the jellyfin tv guide refresh)
 
 **Why.** PR #373 conflicted with main on `docs/DEVLOG.md`. Android release 18 is live on Google Play, so the post's open beta lines were stale.
@@ -62,6 +196,20 @@ Commits carry the detail of *what*; this carries the *why*.
 - `scripts/web-tuner-player-smoke.mjs`: checks the helper returns `none` with no pick and for a page-drawn subtitle, and `burn` plus the stream id for an embedded pick, and that the URL builder uses it.
 
 **State.** In web and Docker 1.0.26. Same fix as the Apple TV one for the same issue.
+
+## 2026-12-21 (roku: SUBTITLES OFF asks Plex for no subtitles, #382)
+
+**Why.** The Roku's Plex server stream always sent `subtitles=auto`, so the Plex account's subtitle choice decided the track, whatever SUBTITLES said. Plex 1.43.6 burns ASS subtitles into the picture, as it does PGS and VobSub, and re-encodes the video to do it: a Family Guy episode with English ASS tracks, on an account set to always show subtitles, ran at 0.7x real time and the picture went black twice. A burned-in track is part of the picture, so OFF could not hide it.
+
+**Changed.**
+- `source/plex/PlexPlayback.brs`: `NxPlexSubtitlesParam` sends `subtitles=none` when SUBTITLES is OFF, and `auto` for ALWAYS and FOREIGN AUDIO as before. FOREIGN AUDIO stays `auto` because the app learns the audio language only once the player lists the tracks: Plex's `allLeaves` carries no streams even when asked, and a movie page with `includeElements=Stream` was twice the bytes and about 5x the time (489 KB in 0.22 s against 1.0 MB in 1.08 s for 200 movies).
+- `components/GuideView.brs`: a change between off and on while a Plex server stream plays (Settings, or CC and AUTO SUBTITLES on the Now Playing panel) restarts the same airing where it was (`resubtitle`, as `stepDown` restarts one), rather than waiting for the next programme. CC is offered on every Plex server stream, since a burned-in track lists no track to the player.
+- `components/PlexStopTask.*`: for that restart, the stop is followed by `/video/:/transcode/universal/decision` with the new request. Measured on Plex 1.43.6: the same session restarted with `none` still burned in (Plex kept its stream choices), and a new session identifier for the file just stopped got HTTP 400 ("session lacking decision"). With the decision first, the video was copied for `none` under either identifier, and `none` back to `auto` (same identifier) burned in again.
+- `docs/PORTING.md` and the comment in `NxPlexStreamContent`: ASS is burned in too.
+
+**Checked.** On a 55R617 (Roku OS 16.0.4) against Plex 1.43.6, with Family Guy S9E7 (HEVC Main 10, E-AC-3 5.1, two English ASS tracks): OFF gave `subtitles=none` and the video and audio copied; CC on restarted at 44 s with `auto` and the video re-encoded; CC off restarted at 86 s with `none` and the video copied; AUTO SUBTITLES on restarted at 139 s with `auto`. Each restart's decision answered 200. A channel change afterwards played as before. `tests/run.sh` ends in ALL TESTS PASSED.
+
+**Not covered.** Fix 2 of #382 (ASS sent as text with SUBTITLES on) is left for now, as asked. The Apple TV side is Chad's. Jellyfin and Emby are unchanged.
 
 ## 2026-12-21 (site: Android launch copy tweaks)
 
@@ -144,6 +292,24 @@ Commits carry the detail of *what*; this carries the *why*.
 **Half-done.** Not opened against the production URL. This PR is open only, waiting for review.
 
 **Next.** Do not merge until Chad OKs this PR.
+
+## 2026-12-18 (Apple TV: the country rule and THE TELLY)
+
+**Why.** The Apple TV app ignored THE TELLY, because it did not implement the `countries` rule key the add-on requires (docs/COUNTRY-RULE.md).
+
+**Changed.**
+- `CountryRule` (Models/CountryRule.swift): the same table, name lookups and verdicts as the web engine. A gate at the top of `AppState.filterItems`, in front of editorial overrides and the manifest.
+- `ChannelConfigLoader.supportedAddOnKeys = ["countries"]`: add-ons whose `requires` is a non-empty list of known keys are merged; anything else in `addOns`, including one that does not decode, is left out without costing the file. `ChannelConfigStore.verdict` still rejects a file whose own channel list is empty, whatever its add-ons hold.
+- Items carry `countries`: Plex `Country` tags (episodes take the show's), Jellyfin and Emby `ProductionLocations` (`scanFields` gains it at the end; `scanFieldsVersion` 4 refreshes their saved libraries once). A Plex library picks the field up at its next ordinary refresh; until then films use TMDB's origin, which comes first for them anyway.
+- `MediaEnrichment.originCountries` (`origin_countries`), parsed from TMDB. Kept rows without it are read again only while a channel with a country rule is in a switched-on package, and a row read again keeps its IMDb id and OMDb fields.
+- Plain words: a "From:" line. `dependsOnEnrichment` counts the rule.
+- Package numbering: DECADES keeps 130-139, THE TELLY takes 140-149.
+
+**Proof (simulator).** `CountryRuleTests` (16): the golden table, names, cases and add-on cases, the same cases through `filterItems`, the gate in front of editorial overrides and the manifest, the bundled file merging THE TELLY, a broken add-on not costing the file, the requirement lines against the web engine's golden file, TMDB origin parsing, the snapshot round trip. The full NostalgexTests suite ran: the only failures were four tests that list packages or bundle names, updated for THE TELLY (stripe colour golden rewritten by the Swift writer: 5, the same as Android's).
+
+**Half-done.** Not run on a real Apple TV or against a real Jellyfin or Emby library.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`. THE TELLY's channels ride in `channels.json` v53, which is in the app's bundle but not on main: the live file stays v52 until Roku 1.0.17 is out.
 
 ## 2026-12-18 (Web tuner: a country rule and THE TELLY)
 
@@ -312,7 +478,9 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-10 (Apple TV 1.0.36 prep: the guide's now line, and two franchise freeze gaps)
 
-**Shipped.** On main via PR #366. Not in a store build yet.
+**Shipped.** On main via PR #366.
+
+**State.** Live on the App Store in Apple TV 1.0.36 (build 61) since 2026-12-24, tag `v1.0.36`.
 
 **Now line.** On 1.0.35 the blue now line and the header's times sat left of the programme cells, so a show that had just started looked as if it hadn't. Measured on the simulator (demo guide, 1920 pt): the header's paddings sat outside its frames, so it was 68 pt wider than the screen and the whole guide grew to 1988 pt. The rows were centred in that, 31.5 pt to the right. Header ticks ran every 409 pt from 352, cells every 395 pt from 376.5, and the now line was placed from a flat 340 pt column: 38 pt (about 3 minutes) left of the cells. The 4:00 tick was 24.5 pt left of the 4:00 cell edge. The live row's cells sat 2 pt right of the others. Same numbers with and without the package stripe, so the stripe was not the cause.
 - `GuideGridGeometry` is the one place for the columns: stripe slot 31.5, channel column 344 with its accent bar, divider 1, and the two hours fill the rest of the screen. Header, rows and now line all read it. The accent bar comes out of the channel column, so every row's programmes start at 376.5.

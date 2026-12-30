@@ -15,6 +15,10 @@ sub init()
     m.rowH = 100
     m.rowGap = 12
     m.rowsVisible = 5
+    ' The gap from the last row to CONTINUE, wider when the list scrolls: the
+    ' down arrow sits in it.
+    m.contGap = 24
+    m.contGapScroll = 54
     m.colX = 1000
     m.colW = 820
 end sub
@@ -58,6 +62,17 @@ function newPatch(name as String, color as String, opacity as Float, x as Float,
     p.translation = [x - margin, y - margin]
     p.width = w + 2 * margin
     p.height = h + 2 * margin
+    return p
+end function
+
+' A faded arrow (scripts/look-images.py), centred on the rows' column at height cy.
+function newArrow(name as String, cy as Float) as Object
+    p = CreateObject("roSGNode", "Poster")
+    p.uri = "pkg:/images/look/" + name
+    p.opacity = 0.55
+    p.width = 44
+    p.height = 20
+    p.translation = [m.colX + (m.colW - 44) / 2, cy - 10]
     return p
 end function
 
@@ -123,7 +138,9 @@ sub renderList()
     if shown > m.rowsVisible then shown = m.rowsVisible
     listH = shown * m.rowH + (shown - 1) * m.rowGap
     contH = 80
-    top = (1080 - (listH + 24 + contH)) / 2
+    gap = m.contGap
+    if servers.Count() > m.rowsVisible then gap = m.contGapScroll
+    top = (1080 - (listH + gap + contH)) / 2
 
     g = m.top.FindNode("list")
     g.RemoveChildrenIndex(g.GetChildCount(), 0)
@@ -169,11 +186,17 @@ sub renderList()
         y = y + m.rowH + m.rowGap
     end for
 
+    ' The list goes on: an arrow above the rows, below them, or both (#381).
+    ' Without one a library scrolled off the top looked missing.
+    more = NxRowsHidden(m.top0, m.rowsVisible, servers.Count())
+    if more.above > 0 then g.AppendChild(newArrow("more_up.png", top - gap / 2))
+    if more.below > 0 then g.AppendChild(newArrow("more_down.png", top + listH + gap / 2))
+
     ' CONTINUE: a primary button, faded while nothing is on (it can't take
     ' focus then).
     c = m.top.FindNode("cont")
     c.RemoveChildrenIndex(c.GetChildCount(), 0)
-    cy = top + listH + 24
+    cy = top + listH + gap
     focused = m.focus = continueIndex()
     scale = 1.0
     if focused then scale = 1.07

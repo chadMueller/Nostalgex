@@ -356,3 +356,12 @@ function NxNameSections(sections as Object, servers as Dynamic) as Object
     end for
     return sections
 end function
+
+' How many rows of a scrolling list are out of sight above and below, with
+' `visible` rows on screen from row `top` (0 first): CHOOSE YOUR LIBRARIES draws
+' an arrow for each side that has any (#381).
+function NxRowsHidden(top as Integer, visible as Integer, total as Integer) as Object
+    below = total - (top + visible)
+    if below < 0 then below = 0
+    return { above: top, below: below }
+end function

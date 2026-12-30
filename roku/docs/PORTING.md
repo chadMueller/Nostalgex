@@ -231,6 +231,20 @@ airs in CH 310-399 and an OTHER COLLECTIONS row in CH 400-499 (the blocks
 above). A row already mostly on another channel says so ("N% already on CH X")
 and is dimmed while off.
 
+What makes a collection a franchise (Apple TV, 2026-12-28, ported as is): the
+shared-TMDB-id, own-name-in-titles and stock-franchise fold tests each need 2
+or more films that are also at least 60 percent of the collection's films
+(`NxClassifyIsMost`: count * 5 >= total * 3). Two films of one series in a big
+mixed list ("4K", a decade, a studio) leave it under MY COLLECTIONS and no
+longer fold it away. A holiday list (the name is only holiday and filler words,
+`NxClassifyIsHolidayList`) is MY COLLECTIONS, checked after the enriched test.
+"marvel" and "mcu" are known names. Switches are saved by collection id, so one
+that is on stays on when the collection changes group, and new rows start off.
+Differences: an item with no type counts as a film in the stock fold (the
+golden files' items carry none), and a name's number words are ASCII digits.
+A collection whose members are all music videos never gets the "Exists: CH N"
+name match (`NxCollectionsIsMusicVideoSet`): "80's" is not 80S SITCOMS.
+
 Settings lists them as the Apple TV's 1.0.29 CHANNELS & BUNDLES does (N-028),
 as one list under that tab until its link rows and pages are ported (#188's
 second PR; the rail itself is [below](#settings-as-a-rail-and-a-pane)). The
@@ -776,7 +790,8 @@ Where the Roku does it differently:
 - **No demo mode.** The store's test credentials stand in for it.
 - **The logo** is the port's own wordmark.
 - **The Plex library picker** starts on CONTINUE and has the connect screens'
-  look, as upstream's now does.
+  look, as upstream's now does. It shows five rows; with more, a faded arrow
+  above or below them says the list goes on (#381).
 - **Words** say Roku where upstream's say Apple TV, and "Wi-Fi" has a plain hyphen.
 - **plex.tv unreachable at launch.** With a saved sign-in and the guide up, the
   launch check keeps its own line ("then press OK to try again"): that screen
@@ -1141,9 +1156,17 @@ at `6f05937` with 5,363 items on one server:
   Plex offers only the track the Plex account has selected for the file. It
   ignores `subtitleStreamID` on the request, and choosing a track is a PUT to
   `/library/parts` that changes the account's selection, so the app doesn't.
-  Image subtitles (PGS, VobSub) are still burned in. `/library/streams/<id>`
-  serves external subtitle files only (501 for embedded ones), and
-  direct-played files get no subtitles.
+  Image subtitles (PGS, VobSub) are still burned in, and so is ASS on Plex
+  1.43.6, with the video re-encoded (0.7x real time on a NAS, #382). So with
+  SUBTITLES off (neither ALWAYS nor FOREIGN AUDIO) the app asks for
+  `subtitles=none`. A change between off and on restarts the airing where
+  it was. Plex keeps a session's stream choices across a restart, and
+  refuses a new session for a file it has just stopped (400), so the app asks
+  `/video/:/transcode/universal/decision` with the new request between the
+  stop and the start, which Plex then follows.
+  FOREIGN AUDIO still asks for `auto`: a scan's lists carry no audio language.
+  `/library/streams/<id>` serves external subtitle files only (501 for
+  embedded ones), and direct-played files get no subtitles.
 - Roku draws subtitles only while the TV-wide caption mode is On. The app
   turns it on while they show and puts it back after, saving the old value
   (`captionModeBefore`) so a launch after leaving with Home restores it.

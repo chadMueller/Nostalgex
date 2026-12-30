@@ -97,7 +97,10 @@ await page.waitForTimeout(800);
 const rule = await page.evaluate(() => {
   for (const sheet of document.styleSheets) {
     let rules; try { rules = sheet.cssRules; } catch (e) { continue; }
-    for (const r of rules) if (r.selectorText === "#plex-video::cue") return { text: r.cssText, style: Object.fromEntries([...r.style].map((k) => [k, r.style.getPropertyValue(k)])) };
+    // The colours are tokens (tuner/tokens.css): read each value with its variables resolved, as the browser paints it.
+    const root = getComputedStyle(document.documentElement);
+    const resolve = (v) => v.replace(/var\((--[\w-]+)\)/g, (_, n) => root.getPropertyValue(n).trim());
+    for (const r of rules) if (r.selectorText === "#plex-video::cue") return { text: r.cssText, style: Object.fromEntries([...r.style].map((k) => [k, resolve(r.style.getPropertyValue(k))])) };
   }
   return null;
 });

@@ -3363,7 +3363,7 @@
       "stockChannelID": null
     },
     {
-      "about": "Two stock channels both qualify: the lower one wins.",
+      "about": "Two Harry Potter and two Star Wars films: neither series is most (60 percent) of the collection, so it folds nowhere and stays under MY COLLECTIONS (Chad, 2026-12-28).",
       "availableStockChannelIDs": [
         100,
         102
@@ -3398,7 +3398,139 @@
           }
         }
       ],
-      "stockChannelID": 100
+      "stockChannelID": null
+    },
+    {
+      "about": "A big mixed list (a '4K' or decade collection) holding two Star Wars films is the viewer's own: 2 of 12 is not most of it.",
+      "availableStockChannelIDs": [
+        100
+      ],
+      "items": [
+        {
+          "id": "a",
+          "title": "Star Wars",
+          "enrichment": {
+            "franchiseID": 10
+          }
+        },
+        {
+          "id": "b",
+          "title": "The Empire Strikes Back",
+          "enrichment": {
+            "franchiseID": 10
+          }
+        },
+        {
+          "id": "f0",
+          "title": "Amber"
+        },
+        {
+          "id": "f1",
+          "title": "Basalt"
+        },
+        {
+          "id": "f2",
+          "title": "Cobalt"
+        },
+        {
+          "id": "f3",
+          "title": "Dune"
+        },
+        {
+          "id": "f4",
+          "title": "Ember"
+        },
+        {
+          "id": "f5",
+          "title": "Fjord"
+        },
+        {
+          "id": "f6",
+          "title": "Granite"
+        },
+        {
+          "id": "f7",
+          "title": "Harbor"
+        },
+        {
+          "id": "f8",
+          "title": "Indigo"
+        },
+        {
+          "id": "f9",
+          "title": "Juniper"
+        }
+      ],
+      "stockChannelID": null
+    },
+    {
+      "about": "Three Harry Potter films of five, the other two unrelated: 60 percent is most of it, so it folds onto CH102.",
+      "availableStockChannelIDs": [
+        102
+      ],
+      "items": [
+        {
+          "id": "a",
+          "title": "Harry Potter 1",
+          "enrichment": {
+            "franchiseID": 1241
+          }
+        },
+        {
+          "id": "b",
+          "title": "Harry Potter 2",
+          "enrichment": {
+            "franchiseID": 1241
+          }
+        },
+        {
+          "id": "c",
+          "title": "Harry Potter 3",
+          "enrichment": {
+            "franchiseID": 1241
+          }
+        },
+        {
+          "id": "d",
+          "title": "Amber"
+        },
+        {
+          "id": "e",
+          "title": "Basalt"
+        }
+      ],
+      "stockChannelID": 102
+    },
+    {
+      "about": "Two Harry Potter films of four: 50 percent is not most of it.",
+      "availableStockChannelIDs": [
+        102
+      ],
+      "items": [
+        {
+          "id": "a",
+          "title": "Harry Potter 1",
+          "enrichment": {
+            "franchiseID": 1241
+          }
+        },
+        {
+          "id": "b",
+          "title": "Harry Potter 2",
+          "enrichment": {
+            "franchiseID": 1241
+          }
+        },
+        {
+          "id": "c",
+          "title": "Amber"
+        },
+        {
+          "id": "d",
+          "title": "Basalt"
+        }
+      ],
+      "stockChannelID": null
     }
   ],
   "inheritedSwitches": [

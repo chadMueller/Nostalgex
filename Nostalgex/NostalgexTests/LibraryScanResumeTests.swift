@@ -370,8 +370,13 @@ final class LibraryScanResumeTests: XCTestCase {
         let state = signedInState(on: s)
         defer { state.disconnect() }
         await state.loadLibrary()
+        XCTAssertEqual(state.lostSectionsLastLoad, ["Documentaries"], "the first load lost the section it was meant to")
+        XCTAssertEqual(state.allItems.count, Self.counts["1"]! + Self.counts["3"]!)
         LibrarySnapshotStore.waitForPendingSaves(); LibraryScanProgressStore.waitForPendingWrites()
-        XCTAssertEqual(keptSections(), 2)
+        // Failed once on a slow CI runner (Dec 26, run 51962400077: 0 kept, 20 s). Wait for the
+        // kept sections themselves rather than trusting one look straight after the load.
+        await waitFor({ self.keptSections() == 2 }, seconds: 30)
+        XCTAssertEqual(keptSections(), 2, "the two finished sections are kept after a partial first load")
         XCTAssertFalse(state.channels.isEmpty, "there is a guide on screen, so the next load is a background one")
 
         mode.set()
