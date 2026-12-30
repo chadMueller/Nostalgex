@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,5 +99,34 @@ class BackgroundPassTest {
         pass.invalidate()
         assertFalse(pass.isCurrent(token))
         assertTrue(pass.isCurrent(pass.generation))
+    }
+
+    /** A pass cancelled inside a blocking write (a cache save) keeps running until it returns: stopped() waits for that. */
+    @Test fun stoppedWaitsForACancelledPassThatIsStillInsideABlockingWrite() = runBlocking {
+        val pass = BackgroundPass(scope)
+        val inWrite = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        pass.start { _ ->
+            inWrite.countDown()
+            release.await()           // blocking, not a suspension point: cancel cannot interrupt it
+            finished.set(true)
+        }
+        assertTrue(inWrite.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        pass.invalidate()
+        val waiter = scope.launch { pass.stopped() }
+        settle()
+        assertTrue("still waiting while the write runs", waiter.isActive)
+        release.countDown()
+        waiter.join()
+        assertTrue("the write finished before stopped() returned", finished.get())
+    }
+
+    @Test fun stoppedReturnsAtOnceWhenNothingWasCancelled() = runBlocking {
+        val pass = BackgroundPass(scope)
+        pass.stopped()
+        pass.start { _ -> }
+        settle()
+        pass.stopped()
     }
 }

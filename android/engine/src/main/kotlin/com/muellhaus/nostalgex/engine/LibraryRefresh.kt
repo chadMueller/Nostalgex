@@ -68,7 +68,13 @@ enum class RefreshResult {
  * time. [current] says whether the library it began on is still the one in use; it is asked before every write (the load clock, the
  * kept sections, the library store, the lineup), so a refresh that outlived its library writes nothing of it.
  */
-class LibraryRefresh(private val current: () -> Boolean, private val fx: RefreshEffects, private val alwaysSave: Boolean = false) {
+class LibraryRefresh(
+    private val current: () -> Boolean,
+    private val fx: RefreshEffects,
+    private val alwaysSave: Boolean = false,
+    /** The viewer asked for this read (RESCAN LIBRARY): an empty answer is taken as it is, as the web tuner does. */
+    private val emptyIsRight: Boolean = false,
+) {
     suspend fun run(): RefreshResult {
         val read = fx.scan()
         if (!current()) return RefreshResult.STALE
@@ -90,7 +96,10 @@ class LibraryRefresh(private val current: () -> Boolean, private val fx: Refresh
         // answered with something other than its libraries. The saved guide stays and the next check reads again. (The viewer turning
         // libraries off or switching server clears the saved guide first, so an empty result there is right and never reaches this;
         // `alwaysSave` is the same exception for a refresh over a store that was just cleared.)
-        if (items.isEmpty() && fx.savedItems.isNotEmpty() && !alwaysSave) {
+        // A read the viewer asked for (RESCAN LIBRARY) takes an empty answer as it is, so a server that really has become empty can be
+        // cleared; but only an answer every library gave: a read with a gap in it, or one that threw, is a failed read and keeps the guide.
+        val askedAndWhole = emptyIsRight && read.gaps.isEmpty
+        if (items.isEmpty() && fx.savedItems.isNotEmpty() && !alwaysSave && !askedAndWhole) {
             fx.note("REFRESH read no titles over a saved guide of ${fx.savedItems.size}; keeping the saved library")
             fx.markLoaded(abandoned = true)
             return RefreshResult.ABANDONED

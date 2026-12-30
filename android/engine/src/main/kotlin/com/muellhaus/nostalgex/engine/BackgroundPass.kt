@@ -16,6 +16,9 @@ import kotlinx.coroutines.launch
 class BackgroundPass(private val scope: CoroutineScope) {
     private var job: Job? = null
 
+    /** The pass [invalidate] cancelled last: cancelling does not wait, so it may still be inside a blocking write. */
+    private var stopping: Job? = null
+
     /** Counts the libraries seen: it moves on every [invalidate]. */
     @Volatile
     var generation = 0
@@ -28,8 +31,18 @@ class BackgroundPass(private val scope: CoroutineScope) {
     /** The library changed: cancel the pass and make its unfinished result stale. */
     fun invalidate() {
         generation++
-        job?.cancel()
+        job?.let { it.cancel(); stopping = it }
         job = null
+    }
+
+    /**
+     * Returns once the pass [invalidate] cancelled has really ended. A cancelled pass stops at its next suspension point, not at
+     * once: one inside a blocking save keeps going until that returns. Whoever is about to touch what the pass was touching waits here.
+     */
+    suspend fun stopped() {
+        val ended = stopping ?: return
+        ended.join()
+        if (stopping === ended) stopping = null
     }
 
     /**

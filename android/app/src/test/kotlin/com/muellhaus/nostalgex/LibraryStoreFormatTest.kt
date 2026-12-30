@@ -35,6 +35,30 @@ class LibraryStoreFormatTest {
         assertEquals(listOf("United Kingdom"), back!!.items.single().countries)
     }
 
+    // A rescan that is killed or cancelled partway must leave the saved guide as it was: the copy is replaced only by a whole new one.
+
+    @Test fun aSaveThatWasKilledHalfWayLeavesTheOldGuideToBeReadAndTheNextSaveReplacesIt() {
+        val dir = tmp.newFolder()
+        val store = LibraryStore(dir)
+        store.save(emptyList(), listOf(item), emptyList())
+        // A kill while the new copy was being written leaves a part of it next to the old one.
+        File(dir, "library.json.tmp").writeText("""{"format":12,"servers":[],"items":[{"ratingKey":"half""")
+        val back = store.load(emptyList())
+        assertNotNull(back)
+        assertEquals(listOf("United Kingdom"), back!!.items.single().countries)
+        val newer = MediaItem("n", countries = listOf("France"))
+        store.save(emptyList(), listOf(newer, item), emptyList())
+        assertEquals(2, store.load(emptyList())!!.items.size)
+    }
+
+    @Test fun readingAGuideNeverDeletesIt() {
+        val dir = tmp.newFolder()
+        val store = LibraryStore(dir)
+        store.save(emptyList(), listOf(item), emptyList())
+        repeat(3) { assertNotNull(store.load(emptyList())) }
+        assertNotNull(store.savedAtMs())
+    }
+
     // ── I-165: the saved guide is the server's, not an address's ─────────────────────────────────
 
     private val home = PlexServer("Home", "mach-a", "http://192.168.1.5:32400", "token-home")

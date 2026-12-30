@@ -174,16 +174,88 @@ class GapStreakTest {
         assertTrue(next.isNewShort('S', "mach-b", "1", 9, 10))
     }
 
-    @Test fun aPartialLibraryIsCarriedAndNeverCounted() {
+    @Test fun aPartialLibraryIsCountedAndLetGoAtTheCapButNeverMissingOrLeftToTheServer() {
         val g = ScanGaps().apply { section("mach-a", "1", "Films", "movie", partial = true) }
         var state = emptyMap<String, GapStreak.Entry>()
-        repeat(5) { n ->
-            val counted = run(state, g, t0 + n * 20 * hour)
+        // Three reads within minutes: counted, still carried.
+        repeat(4) { n ->
+            val counted = run(state, g, t0 + n * 60_000L)
             state = counted.state
-            assertEquals(1, counted.carried.sections().size)
+            assertEquals("read ${n + 1}", 1, counted.carried.sections().size)
+            assertTrue(counted.carried.sections().single().partial)
+            assertEquals(0, counted.carried.missingSections)
             assertFalse(counted.leftToServer)
         }
+        assertEquals(4, state.values.single().count)
+        // The next read is a day after the first: the cap is reached. Nothing is carried, nothing is capped, nothing is missing.
+        val atCap = run(state, g, t0 + 25 * hour)
+        assertTrue(atCap.carried.isEmpty)
+        assertTrue(atCap.capped.isEmpty)
+        assertFalse(atCap.leftToServer)
+        assertEquals(0, atCap.carried.missingSections + atCap.capped.missingSections)
+        // And it stays let go while it keeps coming back short.
+        assertTrue(run(atCap.state, g, t0 + 26 * hour).carried.isEmpty)
+    }
+
+    @Test fun aPartialLibraryNeedsThreeReadsAndADayJustLikeAFailedOne() {
+        val g = ScanGaps().apply { section("mach-a", "1", "Films", "movie", partial = true) }
+        var state = run(emptyMap(), g, t0).state
+        state = run(state, g, t0 + 10 * hour).state
+        // The third read, but not yet a day.
+        assertEquals(1, run(state, g, t0 + 20 * hour).carried.sections().size)
+        // A day, but only the second read.
+        assertEquals(1, run(run(emptyMap(), g, t0).state, g, t0 + 30 * hour).carried.sections().size)
+        // Both.
+        assertTrue(run(state, g, t0 + 25 * hour).carried.isEmpty)
+    }
+
+    @Test fun aPartialLibraryThatReadsWholeAgainLeavesTheCount() {
+        val g = ScanGaps().apply { section("mach-a", "1", "Films", "movie", partial = true) }
+        var state = run(emptyMap(), g, t0).state
+        state = run(state, g, t0 + 10 * hour).state
+        state = run(state, ScanGaps(), t0 + 12 * hour).state
         assertTrue(state.isEmpty())
+    }
+
+    @Test fun aPartialShowIsCountedAndLetGoAtTheCapButNeverMissingOrLeftToTheServer() {
+        val g = ScanGaps().apply { show("mach-a", "s1", "Show s1", partial = true) }
+        assertEquals(0, g.missingShows)
+        var state = emptyMap<String, GapStreak.Entry>()
+        repeat(4) { n ->
+            val counted = run(state, g, t0 + n * 60_000L)
+            state = counted.state
+            assertEquals(1, counted.carried.missedShows().size)
+            assertEquals(0, counted.carried.missingShows)
+            assertFalse(counted.leftToServer)
+        }
+        val atCap = run(state, g, t0 + 25 * hour)
+        assertTrue(atCap.carried.isEmpty)
+        assertTrue(atCap.capped.isEmpty)
+        assertFalse(atCap.leftToServer)
+    }
+
+    @Test fun aShowThatFailsOutrightIsStillCappedAsMissing() {
+        val g = ScanGaps().apply { show("mach-a", "s1", "Show s1") }
+        var state = run(emptyMap(), g, t0).state
+        state = run(state, g, t0 + 10 * hour).state
+        val atCap = run(state, g, t0 + 25 * hour)
+        assertEquals(1, atCap.capped.missingShows)
+        assertTrue(atCap.leftToServer)
+    }
+
+    @Test fun aListThatSentNothingIsNeverTheSameShortAgain() {
+        // Said 5, sent none, twice over: the first read is noted, the second must not take it for the list's own count.
+        var shorts = emptyMap<String, ScanGaps.ShortRead>()
+        repeat(4) { n ->
+            val g = ScanGaps(shorts)
+            assertTrue("read $n", g.isNewShort('L', "mach-a", "1", 0, 5))
+            assertTrue("read $n (a show)", g.isNewShort('S', "mach-a", "7", 0, 2))
+            shorts = g.shortsSeen()
+        }
+        assertTrue("nothing is noted for a list that sent none", shorts.isEmpty())
+        // The same short with items is still the list's own count the second time.
+        val a = ScanGaps(); assertTrue(a.isNewShort('L', "mach-a", "1", 90, 100))
+        assertFalse(ScanGaps(a.shortsSeen()).isNewShort('L', "mach-a", "1", 90, 100))
     }
 
     @Test fun eachLibraryAndServerIsCountedOnItsOwn() {

@@ -1901,7 +1901,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         // Demo mode is fully bundled: never the network (loadLibrary's isDemoMode return).
         if (demoMode || loadingLibrary || refreshing) return
         track(AnalyticsEvent.SettingChanged("rescan", "tapped"))
-        refreshInBackground(selectedServers, scannedItems)
+        // The viewer asked: a server that now has nothing is taken as empty (the guide goes to NO CHANNELS), not kept as a failed read.
+        refreshInBackground(selectedServers, scannedItems, emptyIsRight = true)
     }
 
     /** What the app holds, enrichment attached, for the RESCAN LIBRARY row (LibraryDiagnostics.summary). */
@@ -2009,6 +2010,9 @@ class AppModel(private val context: Context) : Playback.Listener {
             try {
                 val servers = selectedServers
                 val t0 = SystemClock.elapsedRealtime()
+                // The music cache is a plain map the lookups write and save: a pass ended by this load may still be inside one of those
+                // writes, so the carry waits until it has really stopped (cancelling does not wait).
+                musicPass.stopped()
                 val saved = withContext(Dispatchers.IO) { carryAddressKeyedState(servers); libraryStore.load(servers) }
                 // Signed out or switched while the saved library was read: nothing of it is held or shown.
                 if (!current()) return@start
@@ -2376,7 +2380,7 @@ class AppModel(private val context: Context) : Playback.Listener {
      * cache didn't have. The guide changes only if the library or its enrichment did.
      */
     /** `alwaysSave` saves what it read even when nothing changed, for a library store that was just cleared. */
-    private fun refreshInBackground(servers: List<PlexServer>, saved: List<MediaItem>, alwaysSave: Boolean = false) {
+    private fun refreshInBackground(servers: List<PlexServer>, saved: List<MediaItem>, alwaysSave: Boolean = false, emptyIsRight: Boolean = false) {
         // Ends with the library it began on (LibraryRefresh): signOut, a server or backend switch and every library load stop it.
         refreshPass.start { current ->
             refreshing = true
@@ -2426,7 +2430,17 @@ class AppModel(private val context: Context) : Playback.Listener {
                     override suspend fun adopt(enriched: List<MediaItem>) {
                         libraryItems = enriched
                         val fresh = buildLineup(enriched, "refreshed")
-                        if (fresh.channels.isEmpty() || !current()) return
+                        if (!current()) return
+                        if (fresh.channels.isEmpty()) {
+                            // A rescan the viewer asked for found a server with nothing on it: the guide says so (NO CHANNELS FOUND), as it
+                            // does after a library switch. Any other empty build keeps the guide that is up.
+                            if (emptyIsRight && enriched.isEmpty()) {
+                                playback.stop()
+                                closeSettings()
+                                show(fresh)
+                            }
+                            return
+                        }
                         // From NO CHANNELS FOUND, a rescan that finds channels brings the guide up, as a
                         // package switch does (#198).
                         if (screen == Screen.NoChannels) {
@@ -2441,7 +2455,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                         scheduleTick++
                     }
                 }
-                val result = LibraryRefresh(current, effects, alwaysSave).run()
+                val result = LibraryRefresh(current, effects, alwaysSave, emptyIsRight).run()
                 // A refresh replaced by a new load leaves the header to it; one cut short keeps the old guide and says nothing.
                 if (readyAfter(result)) guideReady(gapsSeen) else if (result != RefreshResult.STALE) showHeader(null)
             } catch (e: kotlinx.coroutines.CancellationException) {

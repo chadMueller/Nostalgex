@@ -21,8 +21,12 @@ class ScanGaps(
      */
     data class Section(val serverKey: String, val key: String, val title: String, val source: String, val partial: Boolean = false)
 
-    /** A show whose episodes could not be read, even after the second try, or came back short. `showKey` is what its episodes carry. */
-    data class Show(val serverKey: String, val showKey: String, val title: String)
+    /**
+     * A show whose episodes could not be read, even after the second try, or came back short. `showKey` is what its episodes carry.
+     * `partial`: the episode list ended short but with episodes, so the show is in the guide: its saved episodes the read did not bring
+     * back are carried, and it is never counted as a missing show, and never left to the server by the cap.
+     */
+    data class Show(val serverKey: String, val showKey: String, val title: String, val partial: Boolean = false)
 
     /** How many items a list gave and how many the server said it had. */
     data class ShortRead(val loaded: Int, val total: Int)
@@ -40,7 +44,7 @@ class ScanGaps(
 
     @Synchronized fun section(serverKey: String, key: String, title: String, source: String, partial: Boolean = false) { failed += Section(serverKey, key, title, source, partial) }
 
-    @Synchronized fun show(serverKey: String, showKey: String, title: String) { shows += Show(serverKey, showKey, title) }
+    @Synchronized fun show(serverKey: String, showKey: String, title: String, partial: Boolean = false) { shows += Show(serverKey, showKey, title, partial) }
 
     @Synchronized fun server(serverKey: String) { servers += serverKey }
 
@@ -48,9 +52,12 @@ class ScanGaps(
      * A list that ended before the total the server gave (a library of `kind` L, a show's episodes S). Whether it is a gap: only when it
      * came back with something different from the last short read of that list. A server that always counts higher than it returns is
      * the same short every time, and that read is the whole list (it would otherwise be read again, keep deleted titles for a day and
-     * end as MISSING for good). Notes the read for the next one either way.
+     * end as MISSING for good). Notes the read for the next one either way, except one that sent nothing.
      */
     @Synchronized fun isNewShort(kind: Char, serverKey: String, key: String, loaded: Int, total: Int): Boolean {
+        // Said N and sent none is no short read, whatever the last one was: it is a failure, new every time, and it is never noted, so it
+        // is never the whole list. It goes through the cap (three reads and a day) and then counts as missing.
+        if (loaded <= 0) return true
         val id = GapStreak.hashOf("$kind|$serverKey|$key")
         val now = ShortRead(loaded, total)
         shorts[id] = now
@@ -73,9 +80,9 @@ class ScanGaps(
     /** Something did not come back whole (a partial library counts: it is carried and read again). */
     val isEmpty: Boolean @Synchronized get() = failed.isEmpty() && shows.isEmpty() && servers.isEmpty()
 
-    /** What the header says is missing: a library that came back short with items is not one. */
+    /** What the header says is missing: a library or a show that came back short with items is not one. */
     val missingSections: Int @Synchronized get() = failed.count { !it.partial }
-    val missingShows: Int @Synchronized get() = shows.size
+    val missingShows: Int @Synchronized get() = shows.count { !it.partial }
     val missingServers: Int @Synchronized get() = servers.size
 
     @Synchronized fun sections(): List<Section> = failed.toList()
@@ -163,7 +170,7 @@ object ScanCarry {
         // A gap whose saved titles were carried is still in the guide: it is not missing.
         val stillMissing = ScanGaps().also { m ->
             gaps.moveList().forEach { (from, move) -> m.moved(from, move.url, move.token) }
-            gaps.missedShows().filter { "${it.serverKey}|${it.showKey}" !in carriedShows }.forEach { m.show(it.serverKey, it.showKey, it.title) }
+            gaps.missedShows().filter { "${it.serverKey}|${it.showKey}" !in carriedShows }.forEach { m.show(it.serverKey, it.showKey, it.title, it.partial) }
             gaps.sections().filter { "${it.serverKey}|${it.source}" !in carriedKinds }.forEach { m.section(it.serverKey, it.key, it.title, it.source, it.partial) }
             gaps.missedServers().filter { it !in carriedServers }.forEach { m.server(it) }
         }
@@ -183,9 +190,11 @@ object ScanCarry {
  * fails every time cannot keep its saved episodes for ever. A library or show that reads again leaves the count at once. A server is
  * its key (its id, or its address when it gave none), so an address that changed does not restart a count.
  *
- * A library that came back short but with items is a [ScanGaps.Section.partial] one: it is carried and read again, but it takes no part
- * in the cap (it is not missing), because a server that always counts higher than it returns would otherwise end as missing for good.
- * What such a list came back with is kept ([ShortRead] per list) so the next read can tell the same short from a new one.
+ * A library that came back short but with items ([ScanGaps.Section.partial]), or a show whose episode list did ([ScanGaps.Show.partial]),
+ * is carried and read again, and counted in the same way, but it is never missing: at the cap its saved titles are no longer carried and
+ * the read is taken as whole, with nothing said and nothing left to the server (the items it did give are in the guide). Without that a
+ * list whose count changes on every read would hold deleted titles for ever. A list that comes back with the same short as the read before
+ * is not a gap at all ([ScanGaps.isNewShort]); what it came back with is kept ([ShortRead] per list) to tell the same short from a new one.
  *
  * The carry matches saved items by the library's source, not by library (the saved guide holds no library per item), so this also
  * bounds how long a title removed from a working library of the same source can stay while another library keeps failing.
@@ -237,12 +246,16 @@ object GapStreak {
             return entry.count >= CARRY_REFRESHES && nowMs - entry.firstSeenMs >= CARRY_MS
         }
         gaps.sections().forEach { s ->
-            // A library that came back short with items is not failing: carried, never counted.
-            if (s.partial) carried.section(s.serverKey, s.key, s.title, s.source, true)
-            else if (seen(libraryKey(s))) capped.section(s.serverKey, s.key, s.title, s.source) else carried.section(s.serverKey, s.key, s.title, s.source)
+            // A library that came back short with items is counted like a failed one, but at the cap it is not missing and not left to
+            // the server: its items are in the guide, and what it no longer gives is let go (neither carried nor capped).
+            val atCap = seen(libraryKey(s))
+            if (s.partial) { if (!atCap) carried.section(s.serverKey, s.key, s.title, s.source, true) }
+            else if (atCap) capped.section(s.serverKey, s.key, s.title, s.source) else carried.section(s.serverKey, s.key, s.title, s.source)
         }
         gaps.missedShows().forEach { sh ->
-            if (seen(showKey(sh))) capped.show(sh.serverKey, sh.showKey, sh.title) else carried.show(sh.serverKey, sh.showKey, sh.title)
+            val atCap = seen(showKey(sh))
+            if (sh.partial) { if (!atCap) carried.show(sh.serverKey, sh.showKey, sh.title, true) }
+            else if (atCap) capped.show(sh.serverKey, sh.showKey, sh.title) else carried.show(sh.serverKey, sh.showKey, sh.title)
         }
         gaps.missedServers().forEach { key ->
             if (seen(serverKey(key))) capped.server(key) else carried.server(key)

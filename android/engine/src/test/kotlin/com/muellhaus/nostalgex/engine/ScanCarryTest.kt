@@ -140,6 +140,27 @@ class ScanCarryTest {
         assertEquals(0, ScanCarry.mergeWithMissing(emptyList(), listOf(film("m1")), gaps).missing.missingSections)
     }
 
+    @Test fun aShowThatCameBackShortWithEpisodesIsNotMissingWhateverIsSaved() {
+        val gaps = ScanGaps().apply { show(url, "s1", "Show s1", partial = true) }
+        assertEquals(0, gaps.missingShows)
+        assertFalse(gaps.isEmpty)
+        // With nothing saved to stand in for it, it is still not a missing show, and it stays partial.
+        val merged = ScanCarry.mergeWithMissing(emptyList(), listOf(ep("e1", "s1")), gaps)
+        assertEquals(0, merged.missing.missingShows)
+        // Its saved episodes the read did not bring back are carried while it is held.
+        val saved = listOf(ep("e1", "s1"), ep("e2", "s1"))
+        assertTrue(keys(ScanCarry.merge(saved, listOf(ep("e1", "s1")), gaps)) == listOf("e1", "e2"))
+    }
+
+    @Test fun aShortShowWithNoSavedEpisodesToCarryKeepsItsPartialMarkInWhatIsStillMissing() {
+        val saved = listOf(ep("e1", "s2"))
+        val gaps = ScanGaps().apply { show(url, "s1", "Show s1", partial = true); show(url, "s2", "Show s2") }
+        val merged = ScanCarry.mergeWithMissing(saved, listOf(ep("e9", "s1")), gaps)
+        // s2 failed and its saved episode is carried; s1 has nothing saved, stays listed as short, not as missing.
+        assertEquals(listOf(ScanGaps.Show(url, "s1", "Show s1", partial = true)), merged.missing.missedShows())
+        assertEquals(0, merged.missing.missingShows)
+    }
+
     @Test fun nothingIsCarriedWhenTheSavedCopyHasNothingTheGapsName() {
         val saved = listOf(film("m1"))
         val read = listOf(film("m1"))

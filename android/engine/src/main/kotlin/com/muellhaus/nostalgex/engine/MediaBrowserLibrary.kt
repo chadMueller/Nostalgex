@@ -154,7 +154,7 @@ class MediaBrowserLibrary(
             // (a gap, as a failed show), when it differs from the last short read of that show.
             val onShortEpisodes = { show: JsonObject, loaded: Int, total: Int ->
                 val id = show.str("Id") ?: ""
-                if (gaps.isNewShort('S', serverKey, id, loaded, total)) { whole = false; gaps.show(serverKey, id, show.str("Name") ?: "") }
+                if (gaps.isNewShort('S', serverKey, id, loaded, total)) { whole = false; gaps.show(serverKey, id, show.str("Name") ?: "", partial = true) }
             }
             // Read in full by a scan that didn't finish, and still good: not asked again (#288).
             keep.kept(viewId, null)?.let { items ->

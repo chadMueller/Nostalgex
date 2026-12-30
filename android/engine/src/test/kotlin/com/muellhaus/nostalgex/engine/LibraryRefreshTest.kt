@@ -29,12 +29,13 @@ class LibraryRefreshTest {
         val onStep: (String) -> Unit = {},
         val gaps: ScanGaps = ScanGaps(),
         val count: (ScanGaps) -> GapStreak.Counted = { GapStreak.uncounted(it) },
+        val scanFails: Boolean = false,
     ) : RefreshEffects {
         var counted = 0
         val log = ArrayList<String>()
         var savedWith: List<MediaItem>? = null
         private fun did(s: String) { log += s; onStep(s) }
-        override suspend fun scan(): RefreshRead { did("scan"); gate?.await(); blocking?.await(); return RefreshRead(read, abandoned, 5, gaps) }
+        override suspend fun scan(): RefreshRead { did("scan"); if (scanFails) throw java.io.IOException("server did not answer"); gate?.await(); blocking?.await(); return RefreshRead(read, abandoned, 5, gaps) }
         override suspend fun markLoaded(abandoned: Boolean) = did("markLoaded($abandoned)")
         override suspend fun markLoadedLeftToServer() = did("markLoadedLeftToServer")
         override fun countGaps(gaps: ScanGaps): GapStreak.Counted { counted++; return count(gaps) }
@@ -253,5 +254,69 @@ class LibraryRefreshTest {
         val fx = Fake(savedItems = listOf(item("a")), read = emptyList())
         LibraryRefresh({ true }, fx, alwaysSave = true).run()
         assertEquals(emptyList<MediaItem>(), fx.savedWith)
+    }
+
+    // RESCAN LIBRARY: the viewer asked, so a server that really has nothing now is cleared; a failed read still keeps the guide.
+
+    @Test fun aRescanTheViewerAskedForTakesAnEmptyAnswerAsItIs() = runBlocking {
+        val fx = Fake(savedItems = listOf(item("a"), item("b")), read = emptyList())
+        val result = LibraryRefresh({ true }, fx, emptyIsRight = true).run()
+        assertEquals(RefreshResult.ADOPTED, result)
+        assertEquals(emptyList<MediaItem>(), fx.savedWith)
+        assertEquals(listOf("scan", "markLoaded(false)", "clearKeptSections", "readCollections", "save(0)", "enrich", "adopt(0)"), fx.log)
+    }
+
+    @Test fun aRescanOverAGuideOfNothingIsStillLeftAlone() = runBlocking {
+        val fx = Fake(savedItems = emptyList(), read = emptyList())
+        assertEquals(RefreshResult.UNCHANGED, LibraryRefresh({ true }, fx, emptyIsRight = true).run())
+    }
+
+    @Test fun aRescanThatHadAFailedLibraryInItKeepsTheSavedGuideEvenWhenNothingCameBack() = runBlocking {
+        // A library that did not answer is not an answer of nothing: even on a rescan the saved guide stays.
+        val failed = ScanGaps().apply { section("http://s", "1", "Shows", "tv") }
+        val fx = Fake(savedItems = listOf(item("a")), read = emptyList(), gaps = failed)
+        val result = LibraryRefresh({ true }, fx, emptyIsRight = true).run()
+        assertEquals(RefreshResult.ABANDONED, result)
+        assertEquals(null, fx.savedWith)
+        assertTrue(fx.log.none { it.startsWith("adopt") })
+    }
+
+    @Test fun aRescanWhoseReadFailedKeepsTheSavedGuideAndWritesNothing() = runBlocking {
+        val fx = Fake(savedItems = listOf(item("a")), scanFails = true)
+        val thrown = try { LibraryRefresh({ true }, fx, emptyIsRight = true).run(); null } catch (e: java.io.IOException) { e }
+        assertTrue("the failure reaches the caller, which keeps the guide", thrown != null)
+        assertEquals(null, fx.savedWith)
+        assertEquals(listOf("scan"), fx.log)
+    }
+
+    @Test fun aLaunchRefreshStillKeepsTheSavedGuideOverAnEmptyAnswer() = runBlocking {
+        val fx = Fake(savedItems = listOf(item("a")), read = emptyList())
+        assertEquals(RefreshResult.ABANDONED, LibraryRefresh({ true }, fx).run())
+        assertEquals(null, fx.savedWith)
+    }
+
+    // A library or show that came back short with items and has reached the cap is read as whole: nothing carried, nothing missing.
+
+    @Test fun aShortLibraryAtTheCapIsReadAsWholeAndNeverMissing() = runBlocking {
+        val g = ScanGaps().apply { section("http://s", "1", "Films", "movie", partial = true) }
+        val t0 = 1_800_000_000_000L
+        val previous = mapOf(GapStreak.libraryKey(g.sections().single()) to GapStreak.Entry(2, t0 - 25 * 3_600_000L))
+        val saved = listOf(item("a"), item("gone"))
+        val fx = Fake(savedItems = saved, read = listOf(item("a")), gaps = g, count = { GapStreak.count(previous, it, t0) })
+        val result = LibraryRefresh({ true }, fx).run()
+        assertEquals(RefreshResult.ADOPTED, result)
+        assertEquals("what the library no longer gives is let go", listOf("a"), fx.savedWith!!.map { it.ratingKey })
+        assertEquals(null, fx.missing)
+        assertTrue("read as whole", "markLoaded(false)" in fx.log && "markLoadedLeftToServer" !in fx.log)
+    }
+
+    @Test fun aShortLibraryBeforeTheCapKeepsWhatTheSavedGuideHad() = runBlocking {
+        val g = ScanGaps().apply { section("http://s", "1", "Films", "movie", partial = true) }
+        val t0 = 1_800_000_000_000L
+        val saved = listOf(item("a"), item("kept"))
+        val fx = Fake(savedItems = saved, read = listOf(item("a")), gaps = g, count = { GapStreak.count(emptyMap(), it, t0) })
+        LibraryRefresh({ true }, fx).run()
+        assertEquals(listOf("a", "kept"), fx.savedWith?.map { it.ratingKey } ?: listOf("a", "kept"))
+        assertTrue("read again later", "markLoaded(true)" in fx.log)
     }
 }

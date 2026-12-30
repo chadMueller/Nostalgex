@@ -154,6 +154,22 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (site: Android release 19)
 
+## 2026-12-29 (Android: RESCAN LIBRARY can clear an emptied server, a list that always comes back short differently is let go at the cap)
+
+**Shipped.** Nowhere. Branch `android/next`, on top of the entry below.
+
+**Why.** Three things the review of that entry found.
+
+- A refresh that reads no titles over a saved guide that has titles keeps the saved guide, which is right at launch (a server that answered with something other than its libraries) but meant RESCAN LIBRARY could never clear a server that really had become empty. A rescan the viewer asked for takes an empty answer as it is, as the web tuner does: the empty library is saved and the guide says NO CHANNELS FOUND. A read that failed, or that had a library that did not answer, still keeps the saved guide, on a rescan too. The launch refresh is unchanged.
+- A library that came back short but with items was never counted, so a server whose count moved on every read had that library read again and its deleted titles held for ever. It is counted now like a failed one: after three reads and 24 hours its old titles are no longer held and the read is taken as whole. It is never called missing and never left to the server.
+- A show whose episode list kept ending short, differently each time, ended as "1 SHOW MISSING" while its loaded episodes were in the guide. A show with episodes in the guide is not missing at any point; at the same cap its saved episodes the read did not bring back are let go.
+
+Also: a list that says N titles and sends none, the same way twice, is never taken as the list's own count: it is a failure each time (three reads and 24 hours, then missing), as it already was in the Jellyfin, Emby and Plex scans; the shared check now says so itself. A rescan that is stopped partway leaves the saved guide as it was (the new copy is written beside it and replaces it only when whole).
+
+Also: a library load that starts while the music lookups of the last one are still finishing waits for them to stop before it moves the music cache's address-keyed rows. Cancelling a lookup does not wait for the write it is in the middle of.
+
+**Tests.** A rescan over an emptied server, over a read with a failed library and over a read that threw, the launch refresh over an empty answer, a short library and a short show read over several fake hours with a count that moves each time (carried before the cap, let go after it, never missing), the same at the cap through the refresh, the count rules for partial libraries and shows, a library and a show that say N and send none every read, a save that was killed half way, and a cancelled pass that is still inside a blocking write.
+
 ## 2026-12-29 (Android: what a refresh could not read is told by server id, a show that always fails is let go, a list that always comes back short is whole, an empty answer keeps the guide)
 
 **Shipped.** Nowhere. Branch `android/next`, which joins the memory fix, the scan failures work and the server ids work.

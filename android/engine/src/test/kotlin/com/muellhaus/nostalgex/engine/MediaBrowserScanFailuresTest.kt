@@ -45,6 +45,10 @@ class MediaBrowserScanFailuresTest {
         val shortEpisodes: MutableSet<String> = HashSet(), var filmsNone: Boolean = false,
         /** Shows whose episode answer is a success with no list in it. */
         val episodesNoItems: MutableSet<String> = HashSet(),
+        /** Shows whose episode list says a total and sends none, every read. */
+        val noneEpisodes: MutableSet<String> = HashSet(),
+        /** What a short episode list and a short film library say the total is: a server whose count moves on every read changes these. */
+        var shortTotal: Int = 2, var filmsTotal: Int = 5,
     ) {
         val asked = HashMap<String, Int>()
     }
@@ -64,10 +68,11 @@ class MediaBrowserScanFailuresTest {
                         parent == "films" && fake.filmsFail -> 500 to null
                         parent == "films" && fake.filmsNone -> page(emptyList(), total = 5)
                         parent in fake.episodesNoItems -> 200 to JsonObject(mapOf("Message" to JsonPrimitive("ok")))
-                        parent in fake.shortEpisodes -> if (path.contains("StartIndex=0")) page(listOf(episode("${parent}e1")), total = 2) else page(emptyList(), total = 2)
+                        parent in fake.noneEpisodes -> page(emptyList(), total = fake.shortTotal)
+                        parent in fake.shortEpisodes -> if (path.contains("StartIndex=0")) page(listOf(episode("${parent}e1")), total = fake.shortTotal) else page(emptyList(), total = fake.shortTotal)
                         parent == "films" && fake.filmsShort -> {
                             // The server says five and sends two, then none.
-                            if (path.contains("StartIndex=0")) page(listOf(film("f0"), film("f1")), total = 5) else page(emptyList(), total = 5)
+                            if (path.contains("StartIndex=0")) page(listOf(film("f0"), film("f1")), total = fake.filmsTotal) else page(emptyList(), total = fake.filmsTotal)
                         }
                         parent == "films" -> page((0 until 3).map { film("f$it") })
                         left > 0 -> { fake.failuresLeft[parent] = left - 1; 500 to null }
@@ -204,7 +209,8 @@ class MediaBrowserScanFailuresTest {
         // The one episode that came is in the read, and nothing was asked a second time for it (it is not a failed show).
         assertTrue("s1e1" in read.map { it.ratingKey })
         assertTrue("s1e2" !in read.map { it.ratingKey })
-        assertEquals(listOf(ScanGaps.Show("http://jf", "s1", "Show s1")), gaps.missedShows())
+        assertEquals(listOf(ScanGaps.Show("http://jf", "s1", "Show s1", partial = true)), gaps.missedShows())
+        assertEquals("a show that gave episodes is not a missing show", 0, gaps.missingShows)
         assertEquals("the library is not kept as read in full", listOf("films"), keep.done)
         // The refresh puts the saved episode back, in its place.
         assertEquals(saved.map { it.ratingKey }, ScanCarry.merge(saved, read, gaps).map { it.ratingKey })
@@ -254,5 +260,103 @@ class MediaBrowserScanFailuresTest {
             shorts = GapStreak.count(emptyMap(), g, 0L).shorts
         }
         assertTrue(gaps.isEmpty)
+    }
+
+    // ── A list whose count changes on every read: the cap lets it go ─────────────────────────────────
+
+    private val hourMs = 3_600_000L
+    private val start = 1_800_000_000_000L
+
+    @Test fun aShowWhoseEpisodeListEndsShortDifferentlyEachTimeIsLetGoAtTheCapAndNeverMissing() {
+        val saved = library(Fake()).scan(serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+        val fake = Fake(shortEpisodes = hashSetOf("s1"))
+        var shorts = emptyMap<String, ScanGaps.ShortRead>()
+        var state = emptyMap<String, GapStreak.Entry>()
+        for (n in 0 until 7) {
+            fake.shortTotal = 2 + n            // says 2, then 3, then 4 ...: a new short every read
+            val gaps = ScanGaps(shorts)
+            val read = library(fake).scan(gaps = gaps, serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+            val counted = GapStreak.count(state, gaps, start + n * 7 * hourMs)
+            state = counted.state; shorts = counted.shorts
+            val merged = ScanCarry.mergeWithMissing(saved, read, counted.carried)
+            assertEquals("read $n: never a missing show", 0, merged.missing.missingShows + counted.capped.missingShows)
+            assertFalse("read $n: never left to the server", counted.leftToServer)
+            // The episode that loaded is in the guide on every read.
+            assertTrue("s1e1" in merged.items.map { it.ratingKey })
+            if (n * 7 >= 24 && n >= 2) {
+                assertTrue("read $n: the cap is reached, the saved episode is let go", "s1e2" !in merged.items.map { it.ratingKey })
+                assertTrue(counted.carried.isEmpty)
+            } else {
+                assertTrue("read $n: still carried before the cap", "s1e2" in merged.items.map { it.ratingKey })
+            }
+        }
+    }
+
+    @Test fun aLibraryThatEndsShortWithItemsDifferentlyEachTimeIsLetGoAtTheCapAndNeverMissing() {
+        val saved = library(Fake()).scan(serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+        val fake = Fake(filmsShort = true)
+        var shorts = emptyMap<String, ScanGaps.ShortRead>()
+        var state = emptyMap<String, GapStreak.Entry>()
+        for (n in 0 until 7) {
+            fake.filmsTotal = 5 + n
+            val gaps = ScanGaps(shorts)
+            val read = library(fake).scan(gaps = gaps, serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+            val counted = GapStreak.count(state, gaps, start + n * 7 * hourMs)
+            state = counted.state; shorts = counted.shorts
+            val merged = ScanCarry.mergeWithMissing(saved, read, counted.carried)
+            assertEquals("read $n: never a missing library", 0, merged.missing.missingSections + counted.capped.missingSections)
+            assertFalse("read $n: never left to the server", counted.leftToServer)
+            assertTrue("f0" in merged.items.map { it.ratingKey })
+            if (n >= 4) assertTrue("read $n: the film the server no longer gives is let go", "f2" !in merged.items.map { it.ratingKey })
+            else assertTrue("read $n: carried before the cap", "f2" in merged.items.map { it.ratingKey })
+        }
+    }
+
+    // ── Says N, sends none, the same way every time: never whole, counted as missing at the cap ──────
+
+    @Test fun aShowThatSaysTwoAndSendsNoneTheSameWayEveryReadIsMissingUntilTheCapAndThenLeftToTheServer() {
+        val saved = library(Fake()).scan(serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+        val fake = Fake(noneEpisodes = hashSetOf("s1"))
+        var shorts = emptyMap<String, ScanGaps.ShortRead>()
+        var state = emptyMap<String, GapStreak.Entry>()
+        for (n in 0 until 7) {
+            val gaps = ScanGaps(shorts)
+            val read = library(fake).scan(gaps = gaps, serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+            assertEquals("read $n: the show is missing, not whole", 1, gaps.missingShows)
+            assertFalse(gaps.missedShows().single().partial)
+            val counted = GapStreak.count(state, gaps, start + n * 7 * hourMs)
+            state = counted.state; shorts = counted.shorts
+            val merged = ScanCarry.mergeWithMissing(saved, read, counted.carried)
+            if (n >= 4) {
+                assertEquals("read $n: capped, and counted as missing", 1, counted.capped.missingShows)
+                assertTrue(counted.leftToServer)
+                assertTrue("read $n: its saved episodes are let go", "s1e1" !in merged.items.map { it.ratingKey })
+            } else {
+                assertTrue("read $n: not capped yet", counted.capped.isEmpty)
+                assertTrue("read $n: its saved episodes are carried", "s1e1" in merged.items.map { it.ratingKey })
+                assertEquals("read $n: and it is missing only if nothing carried", 0, merged.missing.missingShows)
+            }
+        }
+    }
+
+    @Test fun aLibraryThatSaysFiveAndSendsNoneTheSameWayEveryReadIsMissingUntilTheCapAndThenLeftToTheServer() {
+        val saved = library(Fake()).scan(serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+        val fake = Fake(filmsNone = true)
+        var shorts = emptyMap<String, ScanGaps.ShortRead>()
+        var state = emptyMap<String, GapStreak.Entry>()
+        for (n in 0 until 7) {
+            val gaps = ScanGaps(shorts)
+            val read = library(fake).scan(gaps = gaps, serverKey = "http://jf").map { it.copy(serverUrl = "http://jf") }
+            assertEquals("read $n: a missing library, never whole", 1, gaps.missingSections)
+            val counted = GapStreak.count(state, gaps, start + n * 7 * hourMs)
+            state = counted.state; shorts = counted.shorts
+            val merged = ScanCarry.mergeWithMissing(saved, read, counted.carried)
+            if (n >= 4) {
+                assertEquals("read $n: capped, and counted as missing", 1, counted.capped.missingSections)
+                assertTrue("read $n: its saved films are let go", "f0" !in merged.items.map { it.ratingKey })
+            } else {
+                assertTrue("read $n: its saved films are carried", "f0" in merged.items.map { it.ratingKey })
+            }
+        }
     }
 }
