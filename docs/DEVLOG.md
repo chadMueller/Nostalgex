@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (web tuner: the X-Plex-Token header on the /identity probe stays)
+
+**Asked.** `testConnection` sends `X-Plex-Token` on the /identity probe of every address plex.tv lists for a server, before the machine id in the answer is checked. /identity answers without a token, so the question was whether to drop the header.
+
+**Found, against a real Plex server (curl with an `Origin` header; no address or token kept here).** A GET /identity with no custom header is answered `200` with `Access-Control-Allow-Origin: https://app.plex.tv`, whatever the page's origin (`https://nostalgex.app`, a LAN host, a name): the browser would not give that answer to the page. Only an origin of `http://127.0.0.1:...` is echoed. The answer to a preflight (OPTIONS) echoes the origin. A made-up token, as a header or in the query, changes nothing: the server decides on a valid token (`Vary: X-Plex-Token`), so with the real token it echoes the origin and the page can read the answer. plex.direct and the relay were not tested.
+
+**Decision.** Do not remove the header: without it the probe cannot be read cross-origin and sign-in fails on every page but one served from 127.0.0.1. The Roku app sends no token on its probe, but it is not a browser. Nothing changed in the page.
+
 ## 2026-12-30 (web tuner: follow-up, a lost library keeps its saved titles, not built)
 
 **Why.** A library that never answers is counted and, after 3 reads and 24 hours, saved without it (`1 LIBRARY MISSING`). The Apple TV and Roku do better: they keep that library's saved titles in the guide. The web cannot yet, because a web item does not say which library it came from.
