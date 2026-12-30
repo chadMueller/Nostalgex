@@ -30,12 +30,13 @@ class LibraryRefreshTest {
         val gaps: ScanGaps = ScanGaps(),
         val count: (ScanGaps) -> GapStreak.Counted = { GapStreak.uncounted(it) },
         val scanFails: Boolean = false,
+        val scanCancelled: Boolean = false,
     ) : RefreshEffects {
         var counted = 0
         val log = ArrayList<String>()
         var savedWith: List<MediaItem>? = null
         private fun did(s: String) { log += s; onStep(s) }
-        override suspend fun scan(): RefreshRead { did("scan"); if (scanFails) throw java.io.IOException("server did not answer"); gate?.await(); blocking?.await(); return RefreshRead(read, abandoned, 5, gaps) }
+        override suspend fun scan(): RefreshRead { did("scan"); if (scanFails) throw java.io.IOException("server did not answer"); if (scanCancelled) throw kotlinx.coroutines.CancellationException("rescan cancelled"); gate?.await(); blocking?.await(); return RefreshRead(read, abandoned, 5, gaps) }
         override suspend fun markLoaded(abandoned: Boolean) = did("markLoaded($abandoned)")
         override suspend fun markLoadedLeftToServer() = did("markLoadedLeftToServer")
         override fun countGaps(gaps: ScanGaps): GapStreak.Counted { counted++; return count(gaps) }
@@ -285,6 +286,54 @@ class LibraryRefreshTest {
         val fx = Fake(savedItems = listOf(item("a")), scanFails = true)
         val thrown = try { LibraryRefresh({ true }, fx, emptyIsRight = true).run(); null } catch (e: java.io.IOException) { e }
         assertTrue("the failure reaches the caller, which keeps the guide", thrown != null)
+        assertEquals(null, fx.savedWith)
+        assertEquals(listOf("scan"), fx.log)
+    }
+
+    // A RESCAN cut short (STOP WAITING, a stall, a cancel) with a guide on screen keeps that guide, on every platform: what the cut-short read
+    // got is a part of the library, never the library. (The Apple TV replaced the whole guide with the one library it had read.)
+
+    private fun library(prefix: String, n: Int) = (1..n).map { item("$prefix$it") }
+
+    @Test fun aRescanCutShortAfterOneLibraryWasReadKeepsTheWholeGuide() = runBlocking {
+        val guide = library("movie", 6) + library("show", 4) + library("anime", 3)
+        val fx = Fake(savedItems = guide, currentItems = guide, read = library("movie", 6), abandoned = true)
+        val result = LibraryRefresh({ true }, fx, emptyIsRight = true).run()
+        assertEquals(RefreshResult.ABANDONED, result)
+        assertEquals(null, fx.savedWith)
+        assertTrue("nothing saved or rebuilt: ${fx.log}", fx.log.none { it.startsWith("save") || it.startsWith("adopt") })
+        assertEquals(listOf("scan", "markLoaded(true)"), fx.log)
+        assertEquals(null, fx.missing)
+    }
+
+    @Test fun aRescanCutShortAfterOneServerWasReadKeepsTheGuideOfBoth() = runBlocking {
+        // The same through the real server loop: server A answered in full, the viewer stopped waiting on B (what the loop gives the refresh).
+        val a = library("a", 5); val b = library("b", 7)
+        val totals = ServerScan.readAll(listOf("A", "B")) { s ->
+            if (s == "A") ServerScan.Outcome.Read(a, abandoned = false, byViewer = false)
+            else ServerScan.Outcome.Stalled(byViewer = true, error = RuntimeException("stopped"))
+        }
+        assertTrue(totals.abandoned)
+        val fx = Fake(savedItems = a + b, currentItems = a + b, read = totals.items, abandoned = totals.abandoned)
+        assertEquals(RefreshResult.ABANDONED, LibraryRefresh({ true }, fx, emptyIsRight = true).run())
+        assertEquals(null, fx.savedWith)
+        assertTrue(fx.log.none { it.startsWith("save") || it.startsWith("adopt") })
+    }
+
+    @Test fun aRescanThatStallsInTheLastLibraryOfOneServerKeepsTheGuide() = runBlocking {
+        // A stall part way through a server's libraries (ScanWatch keeps the items read so far and says abandoned).
+        val guide = library("movie", 6) + library("show", 4)
+        val totals = ServerScan.readAll(listOf("A")) { ServerScan.Outcome.Read(library("movie", 6), abandoned = true, byViewer = false) }
+        val fx = Fake(savedItems = guide, currentItems = guide, read = totals.items, abandoned = totals.abandoned)
+        assertEquals(RefreshResult.ABANDONED, LibraryRefresh({ true }, fx, emptyIsRight = true).run())
+        assertEquals(null, fx.savedWith)
+    }
+
+    @Test fun aRescanThatIsCancelledWritesNothingAndKeepsTheGuide() = runBlocking {
+        val guide = library("movie", 6)
+        val fx = Fake(savedItems = guide, currentItems = guide, scanCancelled = true)
+        val thrown = try { LibraryRefresh({ true }, fx, emptyIsRight = true).run(); null } catch (e: kotlinx.coroutines.CancellationException) { e }
+        assertTrue("the cancel reaches the caller", thrown != null)
         assertEquals(null, fx.savedWith)
         assertEquals(listOf("scan"), fx.log)
     }
