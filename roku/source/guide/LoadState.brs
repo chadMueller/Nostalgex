@@ -86,6 +86,8 @@ function NxMissingWhat(missing as Object) as String
 end function
 
 ' The header's note on two lines when it is longer than the one line between the logo and SETTINGS (44 characters at this size):
+' DM Mono Medium's advance is 600 of 1,000 units (hmtx), so 12 px a character at the label's 20 px: 44 characters end at x 968, before
+' SETTINGS (x 1012), and the 640 px label holds 53 on a line (tests/ScanGapTests.brs, "width").
 ' broken after the comma, "GUIDE READY: 21,093 TITLES," then "1,200 SHOWS AND 12 LIBRARIES MISSING". The words are the same on
 ' every platform; only where the line breaks is Roku's.
 function NxHeaderNoteBroken(text as String) as String

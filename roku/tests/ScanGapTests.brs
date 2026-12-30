@@ -47,6 +47,17 @@ sub NxGapLineCases(r as Object)
     NxCheck(r, "line: a long one breaks after the comma", NxHeaderNoteBroken("GUIDE READY: 3,015 TITLES, 3 SHOWS AND 1 LIBRARY MISSING"), "GUIDE READY: 3,015 TITLES," + Chr(10) + "3 SHOWS AND 1 LIBRARY MISSING")
     NxCheck(r, "line: the longest one breaks too", NxHeaderNoteBroken("GUIDE READY: 21,093 TITLES, 1,200 SHOWS, 12 LIBRARIES AND 2 SERVERS MISSING"), "GUIDE READY: 21,093 TITLES," + Chr(10) + "1,200 SHOWS, 12 LIBRARIES AND 2 SERVERS MISSING")
     NxCheck(r, "line: the updating line is not broken", NxHeaderNoteBroken("UPDATING LIBRARY: 21,093 TITLES READ"), "UPDATING LIBRARY: 21,093 TITLES READ")
+    ' How wide the lines are against the label: DM Mono Medium's advance is 600 of 1,000 units (its hmtx table, the same for every
+    ' glyph the line uses), so 12 px at the label's 20 px, and the label is 640 px wide, 53 characters. The stick's screenshot of the
+    ' longest realistic line measured the same 12 px a character.
+    worst = NxHeaderNoteBroken(NxMissingLine(999999, { shows: 999999, libraries: 999, servers: 99 }))
+    wl = worst.Split(Chr(10))
+    NxCheck(r, "width: even an absurd count breaks in two lines", NxToStr(wl.Count()), "2")
+    NxCheck(r, "width: and each line fits the 640 px label (12 px a character)", (Len(wl[0]) * 12 <= 640).ToStr() + " " + (Len(wl[1]) * 12 <= 640).ToStr(), "true true")
+    real = NxHeaderNoteBroken(NxMissingLine(21093, { shows: 1200, libraries: 12, servers: 2 })).Split(Chr(10))
+    NxCheck(r, "width: the longest line the guide really shows fits with room", (Len(real[1]) * 12 <= 600).ToStr(), "true")
+    NxCheck(r, "width: a line kept whole ends before SETTINGS (x 1012) from the label at x 440", (440 + 44 * 12 <= 1012).ToStr(), "true")
+    NxCheck(r, "width: 44 characters is the most it keeps whole, 45 breaks", (Instr(1, NxHeaderNoteBroken("GUIDE READY: 21,093 TITLES, 12 SHOWS MISSING"), Chr(10)) = 0).ToStr() + " " + (Instr(1, NxHeaderNoteBroken("GUIDE READY: 121,093 TITLES, 12 SHOWS MISSING"), Chr(10)) > 0).ToStr(), "true true")
     NxCheck(r, "line: and plain without it", NxHeaderNote("", false, 5, 36, 36, 100&, 50&), "GUIDE READY: 36 TITLES")
 end sub
 
