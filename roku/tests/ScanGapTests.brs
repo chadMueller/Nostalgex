@@ -849,15 +849,39 @@ sub NxGapChoiceCases(r as Object)
     NxCheck(r, "filter: nothing off at all gives the list as it is", NxToStr(NxFilterLibrariesOn(saved, "srv", {}).Count()), "4")
     NxCheck(r, "filter: the saved list is not changed", NxToStr(saved.Count()), "4")
 
-    ' When a read that began with the mark clears it: (read, on, failed whole, copies kept, titles, cut short).
-    NxCheck(r, "clear: every server on read, titles came", NxToStr(NxChoiceMayClear(2, 2, 0, 0, 100, false)), "true")
-    NxCheck(r, "clear: a failed library does not stop it (it is not a server)", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 40, false)), "true")
-    NxCheck(r, "clear: a server that failed whole keeps the mark", NxToStr(NxChoiceMayClear(1, 2, 1, 0, 100, false)), "false")
-    NxCheck(r, "clear: a server taken from its saved copy keeps the mark", NxToStr(NxChoiceMayClear(1, 2, 0, 0, 100, false)), "false")
-    NxCheck(r, "clear: a copy that was kept (no room) keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 1, 100, false)), "false")
-    NxCheck(r, "clear: no titles keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 0, false)), "false")
-    NxCheck(r, "clear: a read stopped or cut for memory keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, 100, true)), "false")
-    NxCheck(r, "clear: no server on keeps the mark", NxToStr(NxChoiceMayClear(0, 0, 0, 0, 100, false)), "false")
+    ' When a read that began with the mark clears it: (servers read, servers on, failed whole, titles, cut short).
+    NxCheck(r, "clear: every server on read, titles came", NxToStr(NxChoiceMayClear(2, 2, 0, 100, false)), "true")
+    NxCheck(r, "clear: a failed library does not stop it (it is not a server)", NxToStr(NxChoiceMayClear(1, 1, 0, 40, false)), "true")
+    NxCheck(r, "clear: a server that failed whole does not stop it", NxToStr(NxChoiceMayClear(1, 2, 1, 100, false)), "true")
+    NxCheck(r, "clear: and neither does one that has failed for days (the same read, the same answer)", NxToStr(NxChoiceMayClear(1, 3, 2, 100, false)), "true")
+    NxCheck(r, "clear: a server taken from its saved copy keeps the mark (a switched-on library is read once)", NxToStr(NxChoiceMayClear(1, 2, 0, 100, false)), "false")
+    NxCheck(r, "clear: no server read, none got titles (the only server is down)", NxToStr(NxChoiceMayClear(0, 1, 1, 0, false)), "false")
+    NxCheck(r, "clear: no titles keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, false)), "false")
+    NxCheck(r, "clear: a read stopped or cut for memory keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 100, true)), "false")
+    NxCheck(r, "clear: no server on keeps the mark", NxToStr(NxChoiceMayClear(0, 0, 0, 100, false)), "false")
+
+    ' A server that never answers: its saved copy still holds the library that was switched off, on disk, for good. It is never
+    ' used as saved (filtered where it is loaded), and the first read that got titles from the other server clears the mark.
+    dir = "tmp:/nx-scan-gaps-choice-test"
+    NxSnapshotClear(dir)
+    meta = NxSnapshotReadMeta(dir)
+    dead = [
+        { title: "A film", ratingKey: "a1", type: "movie", librarySource: "movie", libraryKey: "7", serverIndex: 1 },
+        { title: "Another", ratingKey: "a2", type: "movie", librarySource: "movie", libraryKey: "8", serverIndex: 1 },
+    ]
+    NxSnapshotSaveServer(dir, meta, "dead", dead, 1, [], "sig", t0)
+    meta = NxSnapshotReadMeta(dir)
+    loaded = NxSnapshotLoadServer(dir, meta, "dead", 1)
+    shown = NxFilterLibrariesOn(loaded.items, "dead", { "dead::7": true })
+    NxCheck(r, "dead server: the disk still holds both libraries", NxToStr(loaded.items.Count()), "2")
+    NxCheck(r, "dead server: what is used is the library that is on", NxToStr(shown.Count()) + " " + shown[0].ratingKey, "1 a2")
+    NxNoteLibraryChoiceChanged(reg, t0)
+    started = NxLibraryChoiceMark(reg)
+    NxNoteLibraryChoiceTried(reg, t0 + 1&)
+    NxCheck(r, "dead server: the first read with titles from the other server clears the mark", NxToStr(NxChoiceMayClear(1, 2, 1, 100, false)), "true")
+    NxClearLibraryChoiceIf(reg, started.at)
+    NxCheck(r, "dead server: the mark is gone, nothing is owed in an hour", NxToStr(NxLibraryChoiceMark(reg) <> invalid), "false")
+    NxSnapshotClear(dir)
 end sub
 
 ' ── Plex collections: an answer with no list in it is a failed read, not an empty list (web plexPageList) ──

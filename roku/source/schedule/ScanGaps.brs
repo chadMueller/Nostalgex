@@ -549,15 +549,16 @@ function NxFilterLibrariesOn(items as Object, serverKey as String, off as Object
     return out
 end function
 
-' Whether a load that began with the mark has caught the guide up, so the mark is cleared: a read of every server that is on,
-' none of them failed whole or stopped or cut short, none left holding its saved copy, and it got titles. A library or show
-' that failed does not stop it: the guide is then saved without what was switched off and the failed part comes back from
-' the saved library when it answers. A server that failed whole keeps a saved copy that still holds what was switched off, so
-' the mark stays and the read is owed again in an hour.
-function NxChoiceMayClear(serversRead as Integer, serversOn as Integer, serversFailed as Integer, copiesKept as Integer, titles as Integer, cutShort as Boolean) as Boolean
+' Whether a load that began with the mark has caught the guide up, so the mark is cleared: every server that is on was sent to
+' (read, or failed whole), at least one read, titles came, and it was not stopped or cut short for memory. A library or show that
+' failed does not stop it, and neither does a server that never answers: the guide is saved without what was switched off (the
+' carry and the saved library are both filtered by the libraries on, NxFilterLibrariesOn, NxCarryAllowed), and a saved copy that
+' still holds it is filtered whenever it is loaded, so it cannot bring the library back and does not hold the mark. A server taken
+' from its saved copy without a read does: a library switched on must be read once. No titles, or a read that was cut, keeps it.
+function NxChoiceMayClear(serversRead as Integer, serversOn as Integer, serversFailed as Integer, titles as Integer, cutShort as Boolean) as Boolean
     if cutShort or titles <= 0 then return false
-    if serversOn <= 0 or serversRead <> serversOn then return false
-    return serversFailed = 0 and copiesKept = 0
+    if serversRead < 1 or serversOn <= 0 then return false
+    return serversRead + serversFailed = serversOn
 end function
 
 ' What a saved server entry says of its gaps, to be carried into the entry that is saved again from it: { gapAt, gapSignature,

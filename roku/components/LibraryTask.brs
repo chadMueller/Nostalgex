@@ -369,9 +369,11 @@ sub loadLibrary()
     nowSec& = NxFilterClock().nowSec
     ' A library switch the guide has not caught up with (the mark, source/util/LibrarySections.brs). Until a read that began
     ' with it has finished and saved its own guide: what a cut read leaves (the saved guide, pools and library) still holds
-    ' what was switched off, so a saved library is not used without the libraries that are off taken out, and a launch whose
-    ' last try is an hour old reads again, as a rescan does. The guide on screen is not blanked meanwhile. Stopped or empty
-    ' reads keep the guide and the mark; the rules are NxChoiceMayClear and the keepSavedGuide calls below.
+    ' what was switched off, so a launch whose last try is an hour old reads again, as a rescan does. The guide on screen is
+    ' not blanked meanwhile. Stopped or empty reads keep the guide and the mark; the rules are NxChoiceMayClear and the
+    ' keepSavedGuide calls below. A saved library is never used as it was saved: its titles from a library that is off are taken
+    ' out wherever it is loaded (below and in the carry), mark or no mark, so a copy that cannot be rewritten (a server that never
+    ' answers, a copy kept for lack of room) cannot bring the library back, and does not hold the mark.
     choiceMark = NxLibraryChoiceMark(NxPlexRegistry())
     choiceMarked = choiceMark <> invalid
     choiceOwed = choiceMarked and NxLibraryChoiceOwed(choiceMark, nowSec&, NxLedgerRereadSeconds())
@@ -455,8 +457,8 @@ sub loadLibrary()
                 if fresh then saved = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
             end if
             if saved <> invalid then
-                ' Not used as it was saved while a switch is owed: without the libraries that are off now.
-                if choiceMarked then saved.items = NxFilterLibrariesOn(saved.items, keys[i], choiceOff)
+                ' Not used as it was saved: without the libraries that are off now.
+                saved.items = NxFilterLibrariesOn(saved.items, keys[i], choiceOff)
                 items.Append(saved.items)
                 if saved.collections <> invalid then
                     collections.raw.Append(saved.collections)
@@ -630,7 +632,7 @@ sub loadLibrary()
                 if savedCount > 0 and not NxCarryRoomFor(carryPct, GetGlobalAA().nxScanMemBase, savedCount, NxNumberOr0(GetGlobalAA().nxScanBiggest)) then
                     print "library: no room to load the "; savedCount; " saved titles of server "; i; " beside the read: memory at "; carryPct; "%"
                     ' A read for a library switch that got titles still saves its own guide: the one on screen holds what was
-                    ' switched off. The server's saved copy stays as it is, and so does the mark.
+                    ' switched off. The server's saved copy stays as it is (and is filtered whenever it is loaded).
                     if shown and not choiceMarked then
                         keepSavedGuide()
                         return
@@ -831,11 +833,11 @@ sub loadLibrary()
     ' what fit, the file keeps the library. Nor does a read whose carry had no room.
     NxSnapshotSaveScanned(snapDir, snap, scanned, items, nowSec&, keepCopy)
     ' The guide is saved (above) from a read that went to every server on: it matches the library choice.
-    if choiceMarked and NxChoiceMayClear(scanned.Count(), usable, failedServers.Count(), keepCopy.Count(), items.Count(), m.top.incomplete or partial) then
+    if choiceMarked and NxChoiceMayClear(scanned.Count(), usable, failedServers.Count(), items.Count(), m.top.incomplete or partial) then
         NxClearLibraryChoiceIf(NxPlexRegistry(), choiceMark.at)
         print "library: the guide matches the library choice now"
     else if choiceMarked then
-        print "library: the guide was saved without what is switched off; the library choice is still owed a whole read"
+        print "library: the guide was saved without what is switched off; the library choice is still owed a read of every server"
     end if
     NxSnapshotForgetServers(snapDir, snap, keys)
     ' What Settings' RESCAN LIBRARY row says the app holds, and since when.
