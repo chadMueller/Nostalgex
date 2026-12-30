@@ -14,15 +14,15 @@ object NaturalEnd {
     const val CATCH_UP_SECONDS = 10
 
     /**
-     * `next` is the engine's pick at a natural end (`advancePick(..., fromNaturalEnd = true)`, always at 0 s),
+     * `endedId` is the ended programme's [MediaItem.id]. `next` is the engine's pick at a natural end (`advancePick(..., fromNaturalEnd = true)`, always at 0 s),
      * `guideNow` the programme the guide has on now and how far into it, as a tune-in would play it. When the
      * guide has moved on to the programme `next` names and is [CATCH_UP_SECONDS] or more into it, join it where the
      * clock says. Otherwise start `next` as it is.
      */
-    fun pick(endedRatingKey: String?, next: Pick?, guideNow: Pick?): Pick? {
+    fun pick(endedId: String?, next: Pick?, guideNow: Pick?): Pick? {
         if (next == null || guideNow == null) return next
-        val moved = guideNow.item.ratingKey != endedRatingKey
-        return if (moved && guideNow.item.ratingKey == next.item.ratingKey && guideNow.seekSeconds >= CATCH_UP_SECONDS) {
+        val moved = guideNow.item.id != endedId
+        return if (moved && guideNow.item.id == next.item.id && guideNow.seekSeconds >= CATCH_UP_SECONDS) {
             Pick(next.item, guideNow.seekSeconds)
         } else next
     }

@@ -126,6 +126,43 @@ class MusicEnrichmentTest {
         assertEquals(listOf("Hip-Hop", "Hip Hop", "Rap"), s.cache["http://s#1"]!!.genres)
     }
 
+    /** A row saved by a build that keyed rows by address (`serverUrl#ratingKey`) is still the item's row, and moves to the item's id (I-165). */
+    @Test fun aRowSavedUnderTheAddressKeyStillAnswersAndMovesToTheId() = runBlocking {
+        val net = FakeNet(emptyList())
+        val s = service(net)
+        val row = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
+        s.cache["http://s#1"] = row
+        val item = video("1", "Hello", "Adele").copy(serverID = "srv")
+        assertEquals("the guide reads it before anything moves it", "Hello", s.apply(listOf(item)).single().title)
+        s.enrich(listOf(item), { now }, { })
+        assertEquals(row, s.cache["srv:1"])
+        assertEquals(null, s.cache["http://s#1"])
+        assertTrue("no lookup was needed", net.urls.isEmpty())
+    }
+
+    /** Rows saved under an older address of a server follow the server's id, by the map the saved guide's header gives (I-165). */
+    @Test fun rowsSavedUnderAnOlderAddressMoveToTheServerThatAddressWas() {
+        val s = service(FakeNet(emptyList()))
+        val a = MusicVideoEnrichment("1", "Hello", "Adele", "mb", listOf("Pop"), 2015, now)
+        val b = MusicVideoEnrichment("1", "Other", "Someone", "mb2", listOf("Rock"), 2001, now)
+        val noId = MusicVideoEnrichment("5", "Plain", "Band", "mb3", emptyList(), null, now)
+        s.cache["http://192.168.1.5:32400#1"] = a
+        s.cache["http://192.168.1.6:32400#1"] = b
+        s.cache["http://nas:32400#5"] = noId        // a server with no id: its key is its address, which stays as it is
+        s.cache["http://elsewhere:1#9"] = a         // an address nobody knows stays too
+        val byAddress = mapOf("http://192.168.1.5:32400" to "mach-a", "http://192.168.1.6:32400" to "mach-b", "http://nas:32400" to "http://nas:32400")
+        assertTrue(s.carryAddressKeys(byAddress))
+        assertEquals(a, s.cache["mach-a:1"])
+        assertEquals("two servers that share a number keep a row each", b, s.cache["mach-b:1"])
+        assertEquals(noId, s.cache["http://nas:32400#5"])
+        assertEquals(a, s.cache["http://elsewhere:1#9"])
+        assertEquals(null, s.cache["http://192.168.1.5:32400#1"])
+        assertFalse("nothing more to carry", s.carryAddressKeys(byAddress))
+        // The guide reads a row by its id, and a no-id server's by its address.
+        val out = s.apply(listOf(video("1", "x").copy(serverID = "mach-b", serverUrl = "https://b.example.net"), video("5", "y").copy(serverUrl = "http://nas:32400")))
+        assertEquals(listOf("Other", "Plain"), out.map { it.title })
+    }
+
     @Test fun onlyMusicVideosAreAskedFor() = runBlocking {
         val net = FakeNet(emptyList())
         val film = MediaItem("9", title = "A Film", librarySource = "movie", serverUrl = "http://s")

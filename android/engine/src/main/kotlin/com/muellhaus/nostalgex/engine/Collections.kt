@@ -125,7 +125,7 @@ object Collections {
         /** For naming the manifest overlap's channel; defaults to [staticChannels] by id. */
         val channelsByID: Map<Int, StockChannel>? = null,
         val franchiseChannels: List<StockChannel> = emptyList(),
-        val itemKey: (MediaItem) -> String = { it.ratingKey },
+        val itemKey: (MediaItem) -> String = { it.id },
         val enabledKeys: Set<String> = emptySet(),
         /** channels-memberships.json, or null. */
         val manifest: JsonObject? = null,
@@ -275,7 +275,7 @@ object Collections {
     fun foldTarget(
         collection: Candidate,
         franchiseChannels: List<StockChannel>,
-        itemKey: (MediaItem) -> String = { it.ratingKey },
+        itemKey: (MediaItem) -> String = { it.id },
         threshold: Int = OVERLAP_THRESHOLD,
     ): String? {
         if (franchiseChannels.isEmpty()) return null

@@ -392,6 +392,21 @@ class AppState {
     var guideLoadDetail: String = ""
     /// GUIDE READY's count while it shows in the header (`LoadNotice.readySeconds`).
     var guideReadyTitles: Int? = nil
+    /// What the read that GUIDE READY is for left out (I-162): said on the same line ("2 SHOWS MISSING").
+    var guideReadyMissing: ScanMissing = .none
+    /// How long each failing show, library or server has been kept, and when the last read with gaps was (I-162).
+    @ObservationIgnored var scanGapLedger = ScanGapLedger.load()
+    /// A library or server switch no finished read has saved a guide for yet (#406, `LibraryChoiceMark`). Saved as it
+    /// changes, so it outlives a relaunch.
+    @ObservationIgnored var libraryChoiceMark = LibraryChoiceMark.load() {
+        didSet { if libraryChoiceMark != oldValue { LibraryChoiceMark.save(libraryChoiceMark) } }
+    }
+    /// The guide in memory is still the one from before a library or server switch: it may hold what was switched off,
+    /// so it is saved without that (`saveLibrarySnapshotIfNeeded`) and a read keeps only items that name their library from it.
+    /// False once a read for the new choice puts its own titles in. Not saved: the switch clears the saved guide.
+    @ObservationIgnored var guideHoldsOldLibraryChoice = false
+    /// The library code's clock: the gap ledger, the once-an-hour re-read and the load stamps. Tests move it.
+    @ObservationIgnored var libraryClock: () -> Date = { Date() }
     @ObservationIgnored var guideReadyTask: Task<Void, Never>?
     /// A foreground load is running with the guide still on screen.
     var isLoadingInPlace: Bool { isLoading && guideLoadInPlace != nil && !channels.isEmpty }
@@ -1075,7 +1090,13 @@ class AppState {
 
     func invalidateInFlightLibraryLoads() {
         librarySessionGeneration += 1
+        // A scan's own tasks read this (`ScanSession`): the second pass over failed shows stops at once.
+        scanSessionFlag.end()
+        scanSessionFlag = ScanSessionFlag()
     }
+
+    /// Ended with the sign-in it was made for (`invalidateInFlightLibraryLoads`).
+    @ObservationIgnored var scanSessionFlag = ScanSessionFlag()
 
     /// Whether an item can be served by the servers that are signed in now. Items with no
     /// server id (demo mode, App Review repro, snapshots written before ids were stamped)

@@ -278,7 +278,7 @@ for (const c of golden.serverDefaults.filter((x) => x.servers.length > 0)) {
     fetch: async () => ({ json: async () => c.servers.map((s) => ({ provides: "server", name: s.id, clientIdentifier: s.id, owned: s.owned, connections: [] })) }),
     plexHeaders: () => ({}), discoveredServers: [], selectedServerIndices: new Set(), confirmMultiServerSelection: () => { known.confirmed = [...known.selectedServerIndices]; }, showServerPicker: () => { known.picked = true; },
   };
-  await runLifted([PLEX_FN("async function discoverServers(")], "return discoverServers();", known);
+  await runLifted([PLEX_FN("function serversFromResources("), PLEX_FN("async function discoverServers(")], "return discoverServers();", known);   // the page's own list builder, not a stand-in
   const on = [...known.selectedServerIndices].map((i) => c.servers[i].id);
   check(`page, first-setup servers: ${c.name}`, same(on, c.on) && (c.servers.length === 1 ? known.confirmed !== undefined : known.picked === true), JSON.stringify(on));
 }

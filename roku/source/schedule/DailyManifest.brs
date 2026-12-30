@@ -506,27 +506,17 @@ end sub
 function NxGroupSequelParts(items as Object) as Object
     if items.Count() <= 1 then return items
 
-    ' Anchored to the end of the title, so mid-title words never match.
-    marker = CreateObject("roRegex", "^(.*?)[\s:,-]+(?:part|pt\.?)\s*([0-9]{1,2})\s*$", "i")
     groups = {}
     groups.SetModeCaseSensitive()
     bases = []
     for index = 0 to items.Count() - 1
-        it = items[index]
-        if it.type = "movie" then
-            title = it.title
-            if title = invalid then title = ""
-            match = marker.Match(title)
-            if match.Count() = 3 then
-                base = LCase(match[1]).Trim()
-                if base <> "" then
-                    if not groups.DoesExist(base) then
-                        groups[base] = []
-                        bases.Push(base)
-                    end if
-                    groups[base].Push({ index: index, ordinal: match[2].ToInt() })
-                end if
+        mark = NxSequelMark(items[index])
+        if mark <> invalid then
+            if not groups.DoesExist(mark.base) then
+                groups[mark.base] = []
+                bases.Push(mark.base)
             end if
+            groups[mark.base].Push({ index: index, ordinal: mark.ordinal })
         end if
     end for
 
@@ -621,21 +611,6 @@ function NxOccupancyOverlap(occupancy as Object, ratingKey as String, startSec a
     return sec
 end function
 
-' The story and part of a multi-part film ("... Part 2"), or invalid: the same
-' test as NxGroupSequelParts, as sequelMark.
-function NxSequelMark(item as Object) as Dynamic
-    if item.type <> "movie" then return invalid
-    g = GetGlobalAA()
-    if g.nxSequelRegex = invalid then g.nxSequelRegex = CreateObject("roRegex", "^(.*?)[\s:,-]+(?:part|pt\.?)\s*([0-9]{1,2})\s*$", "i")
-    title = item.title
-    if title = invalid then title = ""
-    match = g.nxSequelRegex.Match(title)
-    if match.Count() <> 3 then return invalid
-    base = LCase(match[1]).Trim()
-    if base = "" then return invalid
-    return { base: base, ordinal: match[2].ToInt() }
-end function
-
 ' A later part may not jump ahead of an earlier part of the same story still
 ' waiting before it.
 function NxWaitsForEarlierPart(queue as Object, i as Integer) as Boolean
@@ -660,11 +635,11 @@ end function
 ' this is always 0: the channel's own order. keepShowOrder (CLASSIC RERUNS) passes over an episode with an
 ' earlier one of its show waiting before it; avoidShow (a show's identity) passes over that show's episodes.
 ' Mirrors DailyManifestScheduler.pickCandidate.
-function NxPickCandidate(queue as Object, t as Integer, occupancy as Dynamic, channelId as Integer, avoidKey as Dynamic, mustFit as Boolean, skipGated = false as Boolean, keepShowOrder = false as Boolean, avoidShow = invalid as Dynamic) as Integer
+function NxPickCandidate(queue as Object, t as Integer, occupancy as Dynamic, channelId as Integer, avoidKey as Dynamic, mustFit as Boolean, skipGated = false as Boolean, keepShowOrder = false as Boolean, avoidShow = invalid as Dynamic, dayRange = invalid as Dynamic, rot = invalid as Dynamic) as Integer
     n = queue.Count()
     if n > NxLookahead() then n = NxLookahead()
     best = -1
-    bestOverlap = 0
+    bestOverlap = 0&
     for i = 0 to n - 1
         item = queue[i]
         skip = false
@@ -673,6 +648,10 @@ function NxPickCandidate(queue as Object, t as Integer, occupancy as Dynamic, ch
         end if
         if not skip and i > 0 then
             if NxWaitsForEarlierPart(queue, i) then skip = true
+        end if
+        ' SAME-DAY RULE on a rotating channel: the window never reaches a film whose slice is after tomorrow's (due 2 or more).
+        if not skip and rot <> invalid and i > 0 then
+            if NxRotationItemDue(rot, item) > 1 then skip = true
         end if
         ' CLASSIC RERUNS (I-103): an episode never goes ahead of an earlier one of its show waiting before it.
         if not skip and keepShowOrder and i > 0 then
@@ -699,14 +678,25 @@ function NxPickCandidate(queue as Object, t as Integer, occupancy as Dynamic, ch
             if occupancy <> invalid then
                 ov = NxOccupancyOverlap(occupancy, item.ratingKey, t, t + NxSlotSeconds(item), channelId, skipGated)
             end if
-            if ov = 0 then return i
-            if best < 0 or ov < bestOverlap then
-                bestOverlap = ov
+            ' SAME-DAY RULE: a film that is on another channel some time today counts as overlapping too, but less than any overlap
+            ' in this slot (a slot's seconds weigh 1000000 each; the day's are capped under one of them). 64 bits: ov * 1000000
+            ' passes 2^31 for a long film.
+            cov = ov * 1000000&
+            if dayRange <> invalid and item.type <> "episode" then
+                dayOv = NxOccupancyOverlap(occupancy, item.ratingKey, dayRange[0], dayRange[1], channelId, skipGated)
+                if dayOv > 999999 then dayOv = 999999
+                cov = cov + dayOv
+            end if
+            if cov = 0 then return i
+            if best < 0 or cov < bestOverlap then
+                bestOverlap = cov
                 best = i
             end if
         end if
     end for
-    if mustFit then return -1
+    ' A rotating channel does not hand over to the filler loop (which holds the whole pool and ignores the slices): of the
+    ' window's films it takes the one that overlaps least.
+    if mustFit and rot = invalid then return -1
     if best >= 0 then return best
     return 0
 end function
@@ -725,7 +715,7 @@ end function
 ' What airs next from `queue` (EPISODE ORDER, I-103). Under CLASSIC RERUNS the second of a pair airs straight after
 ' the first, wherever a programme picked ahead of the pair left it in the queue and whatever another channel has
 ' on; and once a show has had its turn, another title goes next while one is waiting that fits. `pick` holds the
-' day so far ({ blocks, byKey, classic, occupancy, channelId, gated }). Mirrors packDay's pickNext.
+' day so far ({ blocks, byKey, classic, occupancy, channelId, gated, dayRange, rot }). Mirrors packDay's pickNext.
 function NxPickNext(pick as Object, queue as Object, pairs as Object, t as Integer, avoidKey as Dynamic, mustFit as Boolean) as Integer
     last = invalid
     lastKey = ""
@@ -743,11 +733,11 @@ function NxPickNext(pick as Object, queue as Object, pairs as Object, t as Integ
             end for
         end if
         if last.type = "episode" then
-            other = NxPickCandidate(queue, t, pick.occupancy, pick.channelId, avoidKey, true, pick.gated, true, NxShowIdentity(last))
+            other = NxPickCandidate(queue, t, pick.occupancy, pick.channelId, avoidKey, true, pick.gated, true, NxShowIdentity(last), pick.dayRange, pick.rot)
             if other >= 0 then return other
         end if
     end if
-    return NxPickCandidate(queue, t, pick.occupancy, pick.channelId, avoidKey, mustFit, pick.gated, pick.classic, invalid)
+    return NxPickCandidate(queue, t, pick.occupancy, pick.channelId, avoidKey, mustFit, pick.gated, pick.classic, invalid, pick.dayRange, pick.rot)
 end function
 
 ' ── One day's schedule ──────────────────────────────────────────────────────
@@ -780,7 +770,19 @@ function NxPackDay(pool as Object, dayStartSec as Integer, dayEndSec as Integer,
     classic = order = "classic"
     follows = {}
     if classic then follows = NxFollowsOf(pool, followsHolder)
-    ordered = NxInterleaveByShow(unplayed, channelId, dayNumber, order, follows)
+    ' SAME-DAY RULE (I-158): only on a film-only channel (short pools too). A channel that mixes films and shows, or is all shows,
+    ' is packed by the same rules as before it.
+    dayRange = invalid
+    if NxSameDayRuleOn() and occupancy <> invalid then
+        if NxIsFilmOnlyPool(pool) then dayRange = [dayStartSec, dayEndSec]
+    end if
+    ' FILM ROTATION: the day the slices are counted from is the local calendar date, not `dayNumber`, which the daily shuffle's
+    ' seeds keep using as they were. The look-ahead cap at tomorrow's slice (rot) exists only while the same-day rule is on: with
+    ' the rotation on and the rule off there is no cap, and the filler loop can still take over from a rotating channel.
+    rotationDay = NxRotationDayNumber(dayStartSec)
+    rot = invalid
+    if dayRange <> invalid then rot = NxRotationDue(pool, channelId, rotationDay, followsHolder)
+    ordered = NxRotateFilms(NxInterleaveByShow(unplayed, channelId, dayNumber, order, follows), pool, channelId, rotationDay, followsHolder)
     if isPremiereChannel then ordered = NxPromoteRecentlyAdded(ordered, dayStartSec, channelId)
     ordered = NxGroupSequelParts(ordered)
 
@@ -797,7 +799,7 @@ function NxPackDay(pool as Object, dayStartSec as Integer, dayEndSec as Integer,
         byKey[it.ratingKey] = it
     end for
     blocks = []
-    pick = { blocks: blocks, byKey: byKey, classic: classic, occupancy: occupancy, channelId: channelId, gated: gated }
+    pick = { blocks: blocks, byKey: byKey, classic: classic, occupancy: occupancy, channelId: channelId, gated: gated, dayRange: dayRange, rot: rot }
     ' The day starts when the programme running over midnight from yesterday
     ' ends: it plays to its own end (#315), so nothing of today's may be on air
     ' under it. invalid, or before midnight, is the start of the day.

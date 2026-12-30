@@ -17,6 +17,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import com.muellhaus.nostalgex.plex.PlainRedirectGuard
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -50,13 +51,20 @@ class WatchReporter(private val plexHeaders: Map<String, String>, private val me
     private var markWatched = false
 
     private val queue = Executors.newSingleThreadExecutor()
-    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).addNetworkInterceptor(PlainRedirectGuard).build()
     private val json = Json { ignoreUnknownKeys = true }
     private val main = Handler(Looper.getMainLooper())
 
     private var current: Tracker? = null
 
     /** The two switches, applied to the programme playing as well as the next (updateReporting). */
+    /**
+     * Whether a report may go to this address (#399): the plain home address only while the app still holds it as found on this network,
+     * so a programme that started on it and is still playing when the network changes sends nothing more to it (the end of the session
+     * included). Set by the model; open to everything until then.
+     */
+    @Volatile var urlAllowed: (String) -> Boolean = { true }
+
     fun setChoices(nowPlaying: Boolean, markWatched: Boolean) {
         this.nowPlaying = nowPlaying
         this.markWatched = markWatched
@@ -87,6 +95,7 @@ class WatchReporter(private val plexHeaders: Map<String, String>, private val me
 
     /** One request, blocking, on the queue's thread. A network error is null. */
     private fun send(method: String, url: String, headers: Map<String, String> = emptyMap(), body: String? = null): Response? = try {
+        if (!urlAllowed(url)) throw java.io.IOException("not sent: the plain home address is no longer in use")
         val b = Request.Builder().url(url).header("Accept", "application/json")
         headers.forEach { (k, v) -> b.header(k, v) }
         when {

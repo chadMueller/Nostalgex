@@ -21,6 +21,7 @@ sub init()
     m.loadTotal = 0
     m.loadName = ""
     m.readyTitles = 0
+    m.readyMissing = invalid
     m.readyUntil = 0
     m.readyTimer = m.top.FindNode("readyTimer")
     m.readyTimer.ObserveField("fire", "onReadyDone")
@@ -3011,9 +3012,12 @@ end sub
 sub onReadyTitles()
     if m.top.readyTitles <= 0 then return
     m.readyTitles = m.top.readyTitles
-    m.readyUntil = nowSec() + NxReadyShowSec()
+    ' What the read left out (I-162): said on the same line, and held longer.
+    m.readyMissing = m.top.readyMissing
+    secs = NxReadyShowSecFor(m.readyMissing)
+    m.readyUntil = nowSec() + secs
     m.readyTimer.control = "stop"
-    m.readyTimer.duration = NxReadyShowSec()
+    m.readyTimer.duration = secs
     m.readyTimer.control = "start"
     renderLoad()
 end sub
@@ -3066,8 +3070,8 @@ sub renderLoad()
         end if
     end if
     note = m.top.FindNode("headerNote")
-    text = NxHeaderNote(kind, busy, rows, m.loadTitles, m.readyTitles, m.readyUntil, nowSec())
-    note.text = text
+    text = NxHeaderNote(kind, busy, rows, m.loadTitles, m.readyTitles, m.readyUntil, nowSec(), m.readyMissing)
+    note.text = NxHeaderNoteBroken(text)
     note.visible = text <> ""
     ' GUIDE READY in yellow; UPDATING LIBRARY in text2.
     if Left(text, 5) = "GUIDE" then

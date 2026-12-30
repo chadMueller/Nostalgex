@@ -66,7 +66,38 @@ end function
 
 ' Added to a day's pool fingerprint, so a day packed under another order is packed again; nothing for classic.
 function NxEpisodeOrderSuffix() as String
-    if NxEpisodeOrder() = "classic" then return ""
-    return "|order=" + NxEpisodeOrder()
+    suffix = NxSchedulingSwitchesSuffix()
+    if NxEpisodeOrder() = "classic" then return suffix
+    return "|order=" + NxEpisodeOrder() + suffix
+end function
+
+' FILM ROTATION and the SAME-DAY RULE (I-158), the engine's `filmRotation` and `sameDayRule`: both on, as they ship. The switches
+' are for the tests and for measuring (a thread takes them for its run, like the episode order); the app never turns them off.
+function NxFilmRotationOn() as Boolean
+    taken = GetGlobalAA().nxFilmRotation
+    if taken = invalid then return true
+    return taken
+end function
+
+function NxSameDayRuleOn() as Boolean
+    taken = GetGlobalAA().nxSameDayRule
+    if taken = invalid then return true
+    return taken
+end function
+
+sub NxSetFilmRotation(on as Boolean)
+    GetGlobalAA().nxFilmRotation = on
+end sub
+
+sub NxSetSameDayRule(on as Boolean)
+    GetGlobalAA().nxSameDayRule = on
+end sub
+
+' Added to a pool fingerprint like the order's, so a day packed with a rule off is packed again; nothing while both are on.
+function NxSchedulingSwitchesSuffix() as String
+    s = ""
+    if not NxFilmRotationOn() then s = s + "|rot=off"
+    if not NxSameDayRuleOn() then s = s + "|sd=off"
+    return s
 end function
 

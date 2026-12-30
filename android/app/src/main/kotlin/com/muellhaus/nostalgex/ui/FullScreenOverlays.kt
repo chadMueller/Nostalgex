@@ -277,7 +277,7 @@ internal fun NowPlayingPanel(model: AppModel, ch: GuideChannel, item: MediaItem,
                     // Plex or Jellyfin, and only with that app installed: hands this title to it (the Apple TV's row, at the foot of the
                     // left column). Says so when nothing took the link. Emby has no item link, so no row.
                     model.openInName?.let { app ->
-                        var openFailed by remember(item.ratingKey) { mutableStateOf(false) }
+                        var openFailed by remember(item.id) { mutableStateOf(false) }
                         ControlRow(
                             label = "OPEN IN $app", value = if (openFailed) "COULDN'T OPEN" else null, color = color, active = false, disabled = false,
                             note = "Leaves Nostalgex and opens this title in the ${app.lowercase().replaceFirstChar { it.uppercase() }} app.",
@@ -461,8 +461,8 @@ private fun PickerZone(model: AppModel, picker: PanelPicker, color: Color, onDon
  */
 @Composable
 private fun InfoZone(model: AppModel, ch: GuideChannel, item: MediaItem, color: Color) {
-    var poster by remember(item.ratingKey) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(item.ratingKey) { poster = model.poster(item) }
+    var poster by remember(item.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(item.id) { poster = model.poster(item) }
     Row(horizontalArrangement = Arrangement.spacedBy(u(22)), verticalAlignment = Alignment.Top) {
         // Only when the server serves one (Plex's thumbnail transcode); with none, no hole.
         poster?.let {

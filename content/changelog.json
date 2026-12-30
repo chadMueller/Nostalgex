@@ -1,6 +1,68 @@
 {
   "entries": [
     {
+      "platform": "appletv",
+      "version": "1.0.37",
+      "date": "DEC 2026",
+      "released": false,
+      "title": "Fewer repeat movies, and a guide that tells you what's missing",
+      "bullets": [
+        "Film channels repeat movies a lot less, and the same movie rarely airs on two channels on the same day.",
+        "If a show or library doesn't load, Nostalgex asks again and tells you what's missing. GUIDE READY now says things like 2 SHOWS MISSING, and the guide you already had stays put.",
+        "A library you switch off stays off, even if the server had trouble right after.",
+        "MY COLLECTIONS now holds every collection that isn't a franchise, holiday lists included. A few movies from one series no longer turn a big mixed collection into a franchise. Collections newly listed there start switched off."
+      ],
+      "fixes": [
+        "Channel numbers like CH 07 show both digits on the info card.",
+        "The guide has room under the last row.",
+        "RESCAN LIBRARY keeps your saved guide until the new one is ready.",
+        "In full screen with Retro on, a 4:3 show keeps its shape, with black bars at the sides, instead of being cropped.",
+        "On servers that copy Jellyfin's API, playback works when Jellyfin's own stream isn't used.",
+        "RESCAN LIBRARY reads every library again, even ones an unfinished load had kept."
+      ]
+    },
+    {
+      "platform": "web",
+      "version": "1.0.27",
+      "date": "DEC 2026",
+      "released": true,
+      "title": "Fewer repeat movies, new titles found by themselves, and a guide that tells you what's missing",
+      "bullets": [
+        "Film channels repeat movies a lot less, and the same movie rarely airs on two channels on the same day.",
+        "When a show, library or server doesn't load, the guide says what's missing in the corner notice and in Settings, like GUIDE READY: 36 TITLES, 2 SHOWS MISSING. A show that fails is asked for once more first.",
+        "New movies and shows turn up by themselves. When you open the page and your guide is 6 hours old, it checks your server for new titles. You don't need a tab left open.",
+        "With more than one Plex server, you stay signed in and your server picks are remembered across tabs and restarts.",
+        "MY COLLECTIONS now holds every collection that isn't a franchise, holiday lists included. A few movies from one series no longer turn a big mixed collection into a franchise. Collections newly listed there start switched off.",
+        "Settings uses the whole window, laid out like the Apple TV's.",
+        "A DOWNLOAD button in the tuner's bar, with the Apple TV, Roku and Android TV apps in one place. Instagram moved to Settings, under Support."
+      ],
+      "fixes": [
+        "A library you switch off stays off, even if the server had trouble right after.",
+        "The guide scrolls smoother while a big library refreshes in the background.",
+        "With two Plex servers, a title that shares an id with the other server's no longer takes its place in the guide."
+      ]
+    },
+    {
+      "platform": "android",
+      "version": "release 21",
+      "date": "DEC 2026",
+      "released": false,
+      "title": "Fewer repeat movies, a guide that tells you what's missing, and a server it finds again",
+      "bullets": [
+        "Film channels repeat movies a lot less, and the same movie rarely airs on two channels on the same day.",
+        "Retro keeps a 4:3 picture 4:3 in full screen.",
+        "MY COLLECTIONS now holds every collection that isn't a franchise, holiday lists included. A few movies from one series no longer turn a big mixed collection into a franchise. Collections newly listed there start switched off.",
+        "If a show or library doesn't load, Nostalgex asks again and tells you what's missing in the guide.",
+        "If your network blocks Plex's own names, Nostalgex can try your server's plain home address before the relay."
+      ],
+      "fixes": [
+        "A very large Plex library no longer runs the app out of memory.",
+        "With two Plex servers, a title no longer shows or plays as the other server's.",
+        "RESCAN LIBRARY shows an empty server as empty instead of keeping its old guide.",
+        "Your Plex server is found again when its home address changes."
+      ]
+    },
+    {
       "platform": "android",
       "version": "release 19",
       "date": "DEC 2026",

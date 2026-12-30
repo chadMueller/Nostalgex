@@ -141,8 +141,9 @@ check("the same days whatever order the guide asks in", JSON.stringify(runs.guid
   const small = L.slice(0, 20);
   const x = L[20];
   const y = { channel: { id: 7, isPremiereChannel: false, timeRestrictions: null }, pool: x.pool };
-  const clashesWithX = (src) => {
+  const clashesWithX = (src, on) => {
     const { M } = loadEngine(src);
+    M.setFilmRotation(on); M.setSameDayRule(on);
     let current = small;
     M.setLineup(() => current);                       // the page's one provider, never re-registered
     packDays(M, small, order(small.length, "guide"), [0]);
@@ -154,8 +155,11 @@ check("the same days whatever order the guide asks in", JSON.stringify(runs.guid
     for (const a of yDay) for (const b of xDay) if (a.item.ratingKey === b.item.ratingKey && Math.min(a.endSec, b.endSec) > Math.max(a.startSec, b.startSec)) n++;
     return n;
   };
-  check("a channel switched on reaches the next off-guide channel's day", clashesWithX(engineSrc) === 0, `${clashesWithX(engineSrc)} clashes`);
-  check("control: keyed on the day only, the off-guide channel clashes with it", clashesWithX(staleSrc) > 0);
+  // The real check runs with both switches on (as shipped) and off. The control runs with both off: measured, with both on the control
+  // gives no clash either (this pool and lineup, where both channels hold the same films), so there it cannot tell a stale memo from a fresh one.
+  check("a channel switched on reaches the next off-guide channel's day (both switches on)", clashesWithX(engineSrc, true) === 0, `${clashesWithX(engineSrc, true)} clashes`);
+  check("a channel switched on reaches the next off-guide channel's day (both switches off)", clashesWithX(engineSrc, false) === 0, `${clashesWithX(engineSrc, false)} clashes`);
+  check("control: keyed on the day only, the off-guide channel clashes with it", clashesWithX(staleSrc, false) > 0);
 }
 
 // 5c. Two time-gated channels: the second's day doesn't depend on the pool the first had

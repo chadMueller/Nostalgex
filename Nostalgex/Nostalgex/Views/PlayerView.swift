@@ -11,6 +11,8 @@ struct PlayerView: View {
     @State private var showNowPlaying: Bool = false
     @State private var showStatic = false
     @FocusState private var isPlayerFocused: Bool
+    /// The picture's presentation size, for retro's 4:3 frame in full screen (`RetroPicture.fullScreenBox`).
+    @StateObject private var pictureSize = PicturePresentationSize()
 
     var body: some View {
         ZStack {
@@ -25,23 +27,24 @@ struct PlayerView: View {
                 }
 
             // Video player - uses shared player from AppState
-            // Always show the player -- black background covers gaps during loading
-            if let player = appState.player {
-                RawVideoPlayer(player: player, retroFill: appState.retroMode)
-                .ignoresSafeArea()
+            // Always show the player -- black background covers gaps during loading.
+            // Retro: the picture keeps its shape (a 4:3 show between black bars, #375) and the CRT overlay,
+            // scanlines included (RetroLook), sits on the picture. CH 299, LOCAL WEATHER, is drawn by the app over
+            // the whole screen (WeatherChannelView), so its frame is the whole screen.
+            let isWeather = appState.currentChannel?.isWeather == true
+            RetroFullScreenPicture(presentationSize: isWeather ? .zero : pictureSize.size, retroMode: appState.retroMode) {
+                ZStack {
+                    if let player = appState.player {
+                        RawVideoPlayer(player: player, retroFill: appState.retroMode)
+                    }
+                    if isWeather {
+                        WeatherChannelView()
+                    }
+                }
             }
-
-            // CH 299, LOCAL WEATHER: the app draws the picture (WeatherChannelView).
-            if appState.currentChannel?.isWeather == true {
-                WeatherChannelView()
-                    .ignoresSafeArea()
-            }
-
-            // CRT overlay, scanlines included (RetroLook)
-            if appState.retroMode {
-                CRTOverlayView()
-                    .ignoresSafeArea()
-            }
+            .ignoresSafeArea()
+            .onAppear { pictureSize.follow(appState.player) }
+            .onChange(of: appState.player) { _, player in pictureSize.follow(player) }
 
             // Loading / error states. Loading crossfades in the "TUNING" overlay (visual
             // only) once we're past the ~0.75s threshold, so the screen isn't black during a
@@ -453,7 +456,8 @@ private struct ChannelOSD: View {
                             .fill(channel.color)
                             .frame(width: 48, height: 4)
 
-                        Text("CH \(channel.number)")
+                        // Two digits, as the guide and TUNING IN show it.
+                        Text("CH \(String(format: "%02d", channel.number))")
                             .font(.custom("DMMono-Medium", size: 20))
                             .foregroundStyle(channel.color)
 

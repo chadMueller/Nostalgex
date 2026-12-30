@@ -403,7 +403,7 @@ object FranchiseLineup {
         manifest: JsonObject?,
         exclusiveRules: List<ChannelFilter.ExclusiveRule>,
         collections: CollectionInput?,
-        itemKey: (MediaItem) -> String = { it.ratingKey },
+        itemKey: (MediaItem) -> String = { it.id },
         enrichmentFor: (MediaItem) -> Enrichment? = { it.enrichment },
         /** Stored static franchise numbers; the keys "f:<stableID>" also mark the channels the viewer has, which keep the old gate. */
         numberMap: Map<String, Int> = emptyMap(),

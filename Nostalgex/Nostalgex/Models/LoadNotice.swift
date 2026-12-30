@@ -54,6 +54,32 @@ enum LoadNotice {
 
     /// The header's line when it is finished, for `readySeconds`.
     static func readyLine(_ n: Int) -> String { "GUIDE READY: \(count(n)) \(titles(n))" }
+
+    /// How long GUIDE READY stays when something did not load: long enough to read from the sofa.
+    static let incompleteSeconds: Double = 10
+
+    /// GUIDE READY with what is missing (I-162: a read that lost shows said GUIDE READY alone). The same line as Android's
+    /// `LoadNotice.incompleteLine`: "GUIDE READY: 36 TITLES, 2 SHOWS MISSING", "1 SHOW MISSING", "1 LIBRARY MISSING", and
+    /// with more than one kind "12 SHOWS AND 1 LIBRARY MISSING". A server that could not be read is "1 SERVER MISSING".
+    /// The same words on Plex, Jellyfin and Emby.
+    static func incompleteLine(_ n: Int, missing: ScanMissing) -> String {
+        guard !missing.isEmpty else { return readyLine(n) }
+        return "\(readyLine(n)), \(missingWords(missing)) MISSING"
+    }
+
+    /// The same line without the title count, for where the whole line does not fit (the guide's header beside SETTINGS):
+    /// "GUIDE READY: 12 SHOWS, 2 LIBRARIES AND 1 SERVER MISSING", so MISSING always shows. Nil with nothing missing.
+    static func incompleteLineWithoutTitles(missing: ScanMissing) -> String? {
+        missing.isEmpty ? nil : "GUIDE READY: \(missingWords(missing)) MISSING"
+    }
+
+    private static func missingWords(_ missing: ScanMissing) -> String {
+        var parts: [String] = []
+        if missing.shows > 0 { parts.append("\(count(missing.shows)) \(missing.shows == 1 ? "SHOW" : "SHOWS")") }
+        if missing.libraries > 0 { parts.append("\(count(missing.libraries)) \(missing.libraries == 1 ? "LIBRARY" : "LIBRARIES")") }
+        if missing.servers > 0 { parts.append("\(count(missing.servers)) \(missing.servers == 1 ? "SERVER" : "SERVERS")") }
+        return parts.count <= 1 ? parts.joined() : parts.dropLast().joined(separator: ", ") + " AND " + parts.last!
+    }
 }
 
 /// Which load is running in front of a guide that stays on screen.

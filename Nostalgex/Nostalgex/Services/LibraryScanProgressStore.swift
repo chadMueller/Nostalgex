@@ -25,8 +25,9 @@ import Foundation
 ///
 /// Used by foreground loads only. A background refresh already has a library on screen and wants
 /// a fresh read, so it neither reads nor writes here. The snapshot save that follows a complete
-/// scan removes the whole directory; Disconnect, START OVER and RESCAN LIBRARY remove it too
-/// (they clear the snapshot, and `LibrarySnapshotStore.clear()` calls `clearAll()`).
+/// scan removes the whole directory; Disconnect and START OVER remove it too (they clear the
+/// snapshot, and `LibrarySnapshotStore.clear()` calls `clearAll()`). RESCAN LIBRARY keeps the
+/// snapshot until its read replaces it, and calls `clearAll()` itself, so it reads every section.
 enum LibraryScanProgressStore {
     static let formatVersion = 1
     /// Items per file; the same size the snapshot uses, so encoding one costs tens of MB, not a

@@ -132,6 +132,9 @@ tasks.test {
         rootDir.parentFile.resolve("scripts/schedule-parity-golden.json"),
         // EPISODE ORDER (I-103): what the Apple TV airs under SHUFFLE.
         rootDir.parentFile.resolve("scripts/episode-order-golden.json"),
+        // FILM ROTATION and the SAME-DAY RULE (I-158), and the days the clocks change.
+        rootDir.parentFile.resolve("scripts/film-rotation-golden.json"),
+        rootDir.parentFile.resolve("scripts/schedule-dst-golden.json"),
         rootDir.parentFile.resolve("scripts/filter-golden.json"),
         rootDir.parentFile.resolve("scripts/utf8-repair-golden.json"),
         rootDir.parentFile.resolve("scripts/music-title-golden.json"),

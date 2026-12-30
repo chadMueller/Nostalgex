@@ -587,18 +587,35 @@ end sub
 ' fetchItems: it stops at TotalRecordCount, an empty page, or a page that
 ' failed (keeping what came before, as upstream's does).
 function NxMbMorePages(fetcher as Object, userId as String, parentId as String, types as String, first as Dynamic) as Object
+    return NxMbPagesRead(fetcher, userId, parentId, types, first).items
+end function
+
+' The same, and how it ended (I-162): { items, failed, later, short }. `failed`: the first answer was not there, or had no
+' list in it (a success with no list is a failed read, not an empty library); `later`: a later page failed or had no list
+' (the earlier pages are kept); `short`: the list ended, on an empty page, before the server's own total (NxShortRead), else
+' invalid. A real empty list (`Items: []`, total 0) is none of these.
+function NxMbPagesRead(fetcher as Object, userId as String, parentId as String, types as String, first as Dynamic) as Object
     all = []
+    out = { items: all, failed: false, later: false, short: invalid }
     page = first
+    firstPage = true
     while true
-        if page = invalid then exit while
-        items = NxList(page.Items)
+        if page = invalid or type(page) <> "roAssociativeArray" or type(page.Items) <> "roArray" then
+            if firstPage then out.failed = true else out.later = true
+            exit while
+        end if
+        firstPage = false
+        items = page.Items
         all.Append(items)
         total = all.Count()
         if NxIsNumber(page.TotalRecordCount) then total = page.TotalRecordCount
-        if items.Count() = 0 or all.Count() >= total then exit while
+        if items.Count() = 0 or all.Count() >= total then
+            if items.Count() = 0 and all.Count() < total then out.short = NxShortRead(all.Count(), total)
+            exit while
+        end if
         page = fetcher.getJSON(NxMbItemsPath(userId, parentId, types, all.Count()))
     end while
-    return all
+    return out
 end function
 
 ' All of a server's playable items. `fetcher` reads the server
@@ -621,6 +638,15 @@ end function
 function NxMbScanServer(fetcher as Object, kind as String, userId as String, serverIndex as Integer, progress = invalid as Dynamic, includeHidden = false as Boolean, deselected = invalid as Dynamic, serverId = "" as String, included = invalid as Dynamic) as Dynamic
     viewsAnswer = fetcher.getJSON(NxMbViewsPath(kind, userId, false))
     if viewsAnswer = invalid then return invalid
+    ' A success with no list of libraries in it (an error body that came with a 2xx, or one that is not a list) is a failed
+    ' read, not a server with no libraries (I-162). A real empty list is `Items: []`.
+    if type(viewsAnswer) <> "roAssociativeArray" then return invalid
+    if type(viewsAnswer.Items) <> "roArray" then
+        print "mediabrowser: the library list answered with no list in it; reading it as failed"
+        return invalid
+    end if
+    serverKey = serverId
+    if serverKey = "" then serverKey = "s" + serverIndex.ToStr()
     allAnswer = invalid
     if kind = "jellyfin" then allAnswer = fetcher.getJSON(NxMbViewsPath(kind, userId, true))
     allItems = invalid
@@ -668,8 +694,19 @@ function NxMbScanServer(fetcher as Object, kind as String, userId as String, ser
             parentId = NxToStr(view.Id)
             libStart = out.Count()
             NxScanReport(progress, out.Count(), name)
+            ' What the library's items carry as librarySource, for a gap that is carried from the saved library, and how its
+            ' list ended (I-162).
+            source = "movie"
+            if section = "show" then source = "tv"
+            if isMusicVideoSection then source = "musicVideo"
+            listFailed = false
+            listShort = invalid
             if section = "show" then
-                series = NxMbAskedOnly(NxMbMorePages(fetcher, userId, parentId, "Series", fetcher.getJSON(NxMbItemsPath(userId, parentId, "Series", 0))), "Series")
+                seriesRead = NxMbPagesRead(fetcher, userId, parentId, "Series", fetcher.getJSON(NxMbItemsPath(userId, parentId, "Series", 0)))
+                listFailed = seriesRead.failed or seriesRead.later
+                listShort = seriesRead.short
+                if seriesRead.failed and not NxLoadStopped() then NxScanGapLibrary(serverKey, parentId, name, source, 0, invalid)
+                series = NxMbAskedOnly(seriesRead.items, "Series")
                 ' Five shows at a time, as upstream's BATCH_SIZE, kept in
                 ' show order as its Promise.all keeps them.
                 batch = 5
@@ -685,7 +722,8 @@ function NxMbScanServer(fetcher as Object, kind as String, userId as String, ser
                         show = shows[s]
                         showGenres = NxList(show.Genres)
                         showTmdb = NxMbTmdb(show.ProviderIds)
-                        for each ep in NxMbAskedOnly(NxMbMorePages(fetcher, userId, NxToStr(show.Id), "Episode", answers[s]), "Episode")
+                        epRead = NxMbPagesRead(fetcher, userId, NxToStr(show.Id), "Episode", answers[s])
+                        for each ep in NxMbAskedOnly(epRead.items, "Episode")
                             if type(ep) = "roAssociativeArray" then
                                 it = NxMbEpisodeItem(ep, show, showGenres, showTmdb, isMusicVideoSection)
                                 if it <> invalid then
@@ -694,6 +732,11 @@ function NxMbScanServer(fetcher as Object, kind as String, userId as String, ser
                                 end if
                             end if
                         end for
+                        ' A show whose episodes did not all come (I-162): nothing, a first page that never came, a later one that
+                        ' did not, or a list that ended short; what came is kept, and the rest is carried from the saved library.
+                        if (epRead.failed or epRead.later or epRead.short <> invalid) and not NxLoadStopped() then
+                            NxScanGapShow(serverKey, NxToStr(show.Id), NxToStr(show.Name), epRead.items.Count(), epRead.short)
+                        end if
                     end for
                     answers = invalid
                     NxScanReport(progress, out.Count(), name, NxMinInt(b + batch, series.Count()), series.Count())
@@ -719,8 +762,17 @@ function NxMbScanServer(fetcher as Object, kind as String, userId as String, ser
                 ' that failed (keeping what came before) or a full memory.
                 page = fetcher.getJSON(NxMbItemsPath(userId, parentId, types, 0))
                 seen = 0
-                while page <> invalid
-                    rows = NxList(page.Items)
+                firstPage = true
+                while true
+                    ' A page that failed, or came with no list in it (a success with no list is a failed read, I-162): the
+                    ' pages before it are kept.
+                    if page = invalid or type(page) <> "roAssociativeArray" or type(page.Items) <> "roArray" then
+                        listFailed = true
+                        if firstPage and not NxLoadStopped() then NxScanGapLibrary(serverKey, parentId, name, source, 0, invalid)
+                        exit while
+                    end if
+                    firstPage = false
+                    rows = page.Items
                     for each raw in NxMbAskedOnly(rows, types)
                         if type(raw) = "roAssociativeArray" then
                             it = NxMbMovieItem(raw, isMusicVideoSection, musicGenre)
@@ -739,7 +791,11 @@ function NxMbScanServer(fetcher as Object, kind as String, userId as String, ser
                     else
                         NxScanReport(progress, out.Count(), name)
                     end if
-                    if rows.Count() = 0 or seen >= total then exit while
+                    if rows.Count() = 0 or seen >= total then
+                        ' The list ended on an empty page before the server's own total: some of it did not come.
+                        if rows.Count() = 0 and seen < total then listShort = NxShortRead(seen, total)
+                        exit while
+                    end if
                     if NxScanMemoryFull(fetcher, out.Count()) then
                         NxMbNoteCut(fetcher, userId, views, viewAt, out, total - seen)
                         exit while
@@ -753,6 +809,17 @@ function NxMbScanServer(fetcher as Object, kind as String, userId as String, ser
             end if
         end if
         if fetcher.auth then return invalid
+        if section <> "" and section <> "other" then NxScanLibraryRange(parentId, libStart, out.Count())
+        ' A library whose list ended short, or lost a later page: a gap with how many came (a library that gave nothing was
+        ' recorded above).
+        if section <> "" and section <> "other" and not NxLoadStopped() and NxScanCapped() = 0 then
+            loadedHere = out.Count() - libStart
+            if listShort <> invalid then
+                NxScanGapLibrary(serverKey, parentId, name, source, loadedHere, listShort)
+            else if listFailed and loadedHere > 0 then
+                NxScanGapLibrary(serverKey, parentId, name, source, loadedHere, invalid)
+            end if
+        end if
         if NxLoadStopped() then exit for
     end for
     return out

@@ -269,14 +269,13 @@ private struct NavBar: View {
 
             // The loading pattern's header line (LoadNotice): UPDATING LIBRARY while a refresh
             // reads behind the guide, then GUIDE READY in yellow for 4 s.
+            // A line too long for the room beside SETTINGS drops its title count, so the end (MISSING) always shows.
             if let notice = appState.headerLoadNotice {
-                Text(notice.text)
-                    .font(NXFont.captionMedium)
-                    .foregroundStyle(notice.isReady ? Color.nxYellow : Color.nxText2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityIdentifier("guideHeaderNotice")
-                    .transition(.opacity)
+                ViewThatFits(in: .horizontal) {
+                    headerNoticeText(notice.text, isReady: notice.isReady)
+                    if let short = notice.short { headerNoticeText(short, isReady: notice.isReady) }
+                }
+                .transition(.opacity)
                 Spacer(minLength: 24)
             }
 
@@ -290,6 +289,15 @@ private struct NavBar: View {
         .padding(.top, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .focusSection()
+    }
+
+    private func headerNoticeText(_ text: String, isReady: Bool) -> some View {
+        Text(text)
+            .font(NXFont.captionMedium)
+            .foregroundStyle(isReady ? Color.nxYellow : Color.nxText2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityIdentifier("guideHeaderNotice")
     }
 }
 

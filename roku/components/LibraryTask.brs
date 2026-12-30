@@ -367,6 +367,18 @@ sub loadLibrary()
     ' does, as it lives in RAM). The registry outlasts that, not a sign-out.
     m.top.savedBefore = m.top.firstRun and NxPlexRegistry().Read("librarySaved") = "1"
     nowSec& = NxFilterClock().nowSec
+    ' A library switch the guide has not caught up with (the mark, source/util/LibrarySections.brs). Until a read that began
+    ' with it has finished and saved its own guide: what a cut read leaves (the saved guide, pools and library) still holds
+    ' what was switched off, so a launch whose last try is an hour old reads again, as a rescan does. The guide on screen is
+    ' not blanked meanwhile. Stopped or empty reads keep the guide and the mark; the rules are NxChoiceMayClear and the
+    ' keepSavedGuide calls below. A saved library is never used as it was saved: its titles from a library that is off are taken
+    ' out wherever it is loaded (below and in the carry), mark or no mark, so a copy that cannot be rewritten (a server that never
+    ' answers, a copy kept for lack of room) cannot bring the library back, and does not hold the mark.
+    choiceMark = NxLibraryChoiceMark(NxPlexRegistry())
+    choiceMarked = choiceMark <> invalid
+    choiceOwed = choiceMarked and NxLibraryChoiceOwed(choiceMark, nowSec&, NxLedgerRereadSeconds())
+    choiceOff = NxScanOffSet(NxPlexRegistry())
+    if choiceMarked and not m.top.rebuild and (choiceOwed or m.top.rescan) then NxNoteLibraryChoiceTried(NxPlexRegistry(), nowSec&)
     ' Every server keeps its index, on or off, since items carry it, and its
     ' machine identifier keys its collections and its save.
     keys = []
@@ -389,7 +401,11 @@ sub loadLibrary()
     ' Every server on, as NxSnapshotSaveServer takes it, so a save the OS
     ' has cleared from cachefs: can be written again from memory.
     saves = []
+    ' Servers whose saved copy stays as it is this time (the carry had no room): their read is not saved over it.
+    keepCopy = {}
     serversOn = NxServersOn(servers, NxSavedServerChoices())
+    ' A background refresh (the launch's, under the saved guide): the only load whose empty result is not taken as it is.
+    background = m.top.useCache and not m.top.rebuild and not m.top.rescan
     setPhase("library")
     m.top.progress = "Connecting to your servers…"
     missing = NxPlexResolveSaved(servers, serversOn)
@@ -420,6 +436,11 @@ sub loadLibrary()
     NxScanSectionsReset()
     ' Where the app's memory stands before this load reads anything (the guard's reference, NxMemFullFor).
     NxScanMemBaseSet()
+    ' What this load could not read (I-162, source/schedule/ScanGaps.brs): every server's gaps, the servers that could not be
+    ' read while another was, and what the servers served from their save already say they are missing.
+    loadGaps = NxGapsNew()
+    failedServers = []
+    savedMissing = NxMissingNone()
     for i = 0 to servers.Count() - 1
         ' A server with no address is left out this time; it's tried again on
         ' the next load.
@@ -431,16 +452,21 @@ sub loadLibrary()
                     m.top.progress = "Checking your library on " + NxToStr(servers[i].name) + "…"
                     fresh = NxSnapshotFresh(snap.servers[keys[i]], NxServerSignatureFor(servers[i]), nowSec&)
                 end if
+                ' A read owed for a library switch goes to the server, not to a saved copy that may hold what was switched off.
+                if choiceOwed and not m.top.rebuild then fresh = false
                 if fresh then saved = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
             end if
             if saved <> invalid then
+                ' Not used as it was saved: without the libraries that are off now.
+                saved.items = NxFilterLibrariesOn(saved.items, keys[i], choiceOff)
                 items.Append(saved.items)
                 if saved.collections <> invalid then
                     collections.raw.Append(saved.collections)
                 else
                     collections.failed = collections.failed + 1
                 end if
-                saves.Push({ index: i, key: keys[i], signature: saved.entry.signature, collections: saved.collections, savedAt: saved.entry.savedAt, skipped: NxNumberOr0(saved.entry.skipped), cutRead: NxNumberOr0(saved.entry.cutRead), cutOf: NxNumberOr0(saved.entry.cutOf) })
+                saves.Push({ index: i, key: keys[i], signature: saved.entry.signature, collections: saved.collections, savedAt: saved.entry.savedAt, skipped: NxNumberOr0(saved.entry.skipped), cutRead: NxNumberOr0(saved.entry.cutRead), cutOf: NxNumberOr0(saved.entry.cutOf), extra: NxGapExtraOf(saved.entry) })
+                savedMissing = NxMissingSum(savedMissing, NxMissingOf(saved.entry.missing))
                 print "library: "; saved.items.Count(); " items from the saved library, server "; i
             else
                 m.top.progress = "Reading your library from " + NxToStr(servers[i].name) + "…"
@@ -449,8 +475,10 @@ sub loadLibrary()
                 if usable > 1 then label = UCase(NxToStr(servers[i].name))
                 NxScanBaseSet(items.Count(), label)
                 NxScanSkipsReset()
+                NxScanGapsReset()
                 got = scanUnderWatch(servers[i], i, info)
                 if loadStale() then return
+                readFailed = false
                 skipped = NxScanSkips()
                 if got <> invalid then
                     if got.Count() > NxNumberOr0(GetGlobalAA().nxScanBiggest) then GetGlobalAA().nxScanBiggest = got.Count()
@@ -478,17 +506,40 @@ sub loadLibrary()
                     end if
                     partial = true
                 else if got = invalid then
-                    m.top.incomplete = true
-                    if shown then
-                        print "library: background refresh couldn't read the library; keeping the saved guide"
-                        keepSavedGuide()
+                    ' With several servers a failed one is carried and counted in the header, which a load marked incomplete never
+                    ' shows: only a failure that ends the load (one server) is "incomplete".
+                    if NxFailedReadIncomplete(usable) then m.top.incomplete = true
+                    if usable > 1 then
+                        ' Another server may still be read: this one's saved titles stay for now (NxScanCarryMerge), and the
+                        ' load fails or keeps the saved guide below only if no server could be read at all.
+                        print "library: couldn't read the library on server "; i; "; the other servers are read first"
+                        failedServers.Push(i)
+                        readFailed = true
+                        got = []
+                    else
+                        if shown then
+                            print "library: background refresh couldn't read the library; keeping the saved guide"
+                            keepSavedGuide()
+                            return
+                        end if
+                        fail("Couldn't read the library on " + NxToStr(servers[i].name) + ". Press OK to try again.")
                         return
                     end if
-                    fail("Couldn't read the library on " + NxToStr(servers[i].name) + ". Press OK to try again.")
-                    return
                 end if
                 items.Append(got)
-                if stopped = "" then
+                if stopped = "" and not readFailed then
+                    ' What this server could not give, under the key its save and its ledger use.
+                    serverGaps = NxScanGapsNow()
+                    NxStampLibraries(got, serverGaps.ranges)
+                    for each gp in serverGaps.shows
+                        gp.serverKey = keys[i]
+                    end for
+                    for each gp in serverGaps.libraries
+                        gp.serverKey = keys[i]
+                    end for
+                    NxGapsAdd(loadGaps, serverGaps)
+                end if
+                if stopped = "" and not readFailed then
                     s = { index: i, key: keys[i], signature: info.signature, collections: invalid, savedAt: nowSec&, skipped: skipped, cutRead: cutRead, cutOf: cutOf }
                     scanned.Push(s)
                     saves.Push(s)
@@ -496,6 +547,16 @@ sub loadLibrary()
             end if
         end if
     end for
+    ' No server could be read at all: as a load with one server that failed (a guide on screen stays; a first load fails).
+    if failedServers.Count() > 0 and failedServers.Count() >= usable then
+        if shown then
+            print "library: background refresh couldn't read any server; keeping the saved guide"
+            keepSavedGuide()
+            return
+        end if
+        fail("Couldn't read the library on " + NxToStr(servers[failedServers[0]].name) + ". Press OK to try again.")
+        return
+    end if
     print "library: "; items.Count(); " items in "; timer.TotalMilliseconds(); " ms ("; scanned.Count(); " servers scanned)"
     NxMemTraceNote("SCAN", items.Count(), "TITLES")
     if items.Count() = 0 and emptyStop = "viewer" then
@@ -503,6 +564,123 @@ sub loadLibrary()
         return
     else if items.Count() = 0 and emptyStop <> "" then
         fail("Your server stopped sending data partway through the scan and never resumed. Check that it is awake and reachable on this network, then press OK to try again.")
+        return
+    end if
+
+    ' A background refresh that read no titles at all, over a saved library that had some, is dropped as one that failed; a
+    ' rescan the viewer asked for, a rebuild and a first load take an empty library as it is (I-162).
+    savedTitles = 0
+    for each k in snap.servers
+        savedTitles = savedTitles + NxNumberOr0(snap.servers[k].count)
+    end for
+    if shown and NxKeepSavedOnEmpty(m.top.useCache, m.top.rebuild, m.top.rescan, items.Count(), savedTitles) then
+        print "library: background refresh read no titles; keeping the saved guide"
+        ' It was read: noted on the saved copy, so a Plex server is not read again at every launch but at most once an hour.
+        for each s in scanned
+            if s.signature <> invalid then NxSnapshotMarkRead(snapDir, snap, s.key, s.signature, nowSec&)
+        end for
+        keepSavedGuide()
+        return
+    end if
+
+    ' What the scans could not read: counted against the reads before (the ledger), kept from the saved library while it is
+    ' held, and said in the header only when the guide has nothing of it (NxMissingLine).
+    scannedKeys = []
+    for each s in scanned
+        scannedKeys.Push(s.key)
+    end for
+    for each fi in failedServers
+        scannedKeys.Push(keys[fi])
+        NxGapsAddServer(loadGaps, keys[fi])
+    end for
+    ledger = NxLedgerLoad(NxLedgerPath())
+    counted = NxLedgerCount(ledger, loadGaps, scannedKeys, nowSec&)
+    newLedger = counted.ledger
+    ' Saved now, before the carry loads the saved titles beside the read: a load that ends there (the app past its memory) must
+    ' still have counted this read, or the count would never grow. A cancelled load leaves the ledger as it was.
+    if loadStale() then return
+    ' Entries of servers the account no longer has are the oldest, and would crowd the new ones out of the cap. A server only
+    ' switched off now is still in the list, and keeps its entries.
+    NxLedgerForgetServers(newLedger, keys)
+    NxLedgerSave(NxLedgerPath(), newLedger)
+    carryOff = choiceOff
+    missingTotal = NxMissingSum(savedMissing, NxGapsMissing(counted.capped))
+    gapMissing = {}
+    if not NxGapsIsEmpty(counted.carried) then
+        merged = []
+        for i = 0 to servers.Count() - 1
+            block = []
+            for each it in items
+                if it.serverIndex = i then block.Push(it)
+            end for
+            mine = NxGapsNew()
+            for each gp in counted.carried.shows
+                if gp.serverKey = keys[i] then mine.shows.Push(gp)
+            end for
+            for each gp in counted.carried.libraries
+                if gp.serverKey = keys[i] then mine.libraries.Push(gp)
+            end for
+            for each v in counted.carried.servers
+                if v = keys[i] then NxGapsAddServer(mine, v)
+            end for
+            if not NxGapsIsEmpty(mine) then
+                ' The saved titles are held next to the read for a moment: with the app's memory tight they are not loaded. A guide
+                ' on screen stays as it is; a load with none builds from the read and counts the gap as missing.
+                savedCount = 0
+                if type(snap.servers[keys[i]]) = "roAssociativeArray" then savedCount = NxNumberOr0(snap.servers[keys[i]].count)
+                carryPct = NxMemPercentSafe()
+                if savedCount > 0 and not NxCarryRoomFor(carryPct, GetGlobalAA().nxScanMemBase, savedCount, NxNumberOr0(GetGlobalAA().nxScanBiggest)) then
+                    print "library: no room to load the "; savedCount; " saved titles of server "; i; " beside the read: memory at "; carryPct; "%"
+                    ' A read for a library switch that got titles still saves its own guide: the one on screen holds what was
+                    ' switched off. The server's saved copy stays as it is (and is filtered whenever it is loaded).
+                    if shown and not choiceMarked then
+                        keepSavedGuide()
+                        return
+                    end if
+                    left = NxGapsMissing(mine)
+                    ' The guide builds from the read, but this server's saved copy keeps what the read lacks (NxSnapshotSaveScanned).
+                    keepCopy[keys[i]] = true
+                else
+                    savedAll = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
+                    savedItems = []
+                    if savedAll <> invalid then savedItems = savedAll.items
+                    carryCtx = NxCarryContext(keys[i], carryOff, NxCarrySections(NxScanSections(), NxSavedSections(NxPlexRegistry()), keys[i]))
+                    carriedGot = NxScanCarryMerge(savedItems, block, mine, carryCtx)
+                    savedAll = invalid
+                    savedItems = invalid
+                    block = carriedGot.items
+                    left = NxGapsMissing(carriedGot.missing)
+                end if
+                if block.Count() > NxNumberOr0(GetGlobalAA().nxScanBiggest) then GetGlobalAA().nxScanBiggest = block.Count()
+                missingTotal = NxMissingSum(missingTotal, left)
+                if keepCopy[keys[i]] <> true then gapMissing[keys[i]] = left
+            end if
+            merged.Append(block)
+            block = invalid
+        end for
+        items = merged
+        merged = invalid
+        print "library: kept saved titles for what could not be read; "; NxToStr(missingTotal.shows); " shows, "; NxToStr(missingTotal.libraries); " libraries, "; NxToStr(missingTotal.servers); " servers missing"
+        ' A server read with gaps is saved as it is: no change signature (so the next launch reads it again, after the hour),
+        ' and what it is still missing beside it.
+        for each s in saves
+            if keepCopy[s.key] = true then
+                NxMarkKeepCopy(s)
+            else if gapMissing[s.key] <> invalid then
+                s.extra = { gapAt: nowSec&, gapSignature: s.signature, missing: gapMissing[s.key] }
+                s.signature = invalid
+            end if
+        end for
+    end if
+    m.top.missing = missingTotal
+    ' Nothing came, and a server could not be read (the others sent no titles): not a guide with no channels and no word why.
+    if NxReadFailedEmpty(items.Count(), failedServers.Count()) then
+        if shown then
+            print "library: no titles and a server could not be read; keeping the saved guide"
+            keepSavedGuide()
+            return
+        end if
+        fail("Couldn't read the library on " + NxToStr(servers[failedServers[0]].name) + ". Press OK to try again.")
         return
     end if
 
@@ -616,7 +794,7 @@ sub loadLibrary()
             reuse = invalid
         end if
     end if
-    if built = invalid then built = buildGuide(items, config, manifest, collections, shown, reuse, true)
+    if built = invalid then built = buildGuide(items, config, manifest, collections, shown, reuse, background)
     ' A library the switched-on packages fill no channel from (a first run is
     ' NOSTALGEX only): every other package with content is switched on and
     ' kept as the viewer's choice, as upstream's autoEnableBundlesWithContent
@@ -629,14 +807,14 @@ sub loadLibrary()
             trial.Append(enabled)
             trial.Append(extra)
             NxSaveEnabledBundles(trial)
-            built = buildGuide(items, config, manifest, collections, shown, invalid, true)
+            built = buildGuide(items, config, manifest, collections, shown, invalid, background)
             keep = NxBundlesWithContent(config.bundles, extra, built.channels)
             final = []
             final.Append(enabled)
             final.Append(keep)
             NxSaveEnabledBundles(final)
             print "library: no channel from the packages on; switched on "; FormatJson(keep)
-            if keep.Count() < extra.Count() then built = buildGuide(items, config, manifest, collections, shown, invalid, true)
+            if keep.Count() < extra.Count() then built = buildGuide(items, config, manifest, collections, shown, invalid, background)
         end if
     end if
     ' A background refresh that built no channels under a guide that has some
@@ -651,12 +829,16 @@ sub loadLibrary()
     ' Ended while it read or built (sign-out, a switch): nothing it holds is saved.
     if loadStale() then return
     timer.Mark()
-    for each s in scanned
-        ' A rebuild cut for a full memory never replaces a whole saved copy that
-        ' holds more (NxSnapshotSaveScan): the guide shows what fit, the file keeps
-        ' the library.
-        if NxSnapshotSaveScan(snapDir, snap, s, items, nowSec&) = "kept" then print "library: server "; s.index; "'s rebuild was cut, the saved copy is kept"
-    end for
+    ' A rebuild cut for a full memory never replaces a whole saved copy that holds more (NxSnapshotSaveScan): the guide shows
+    ' what fit, the file keeps the library. Nor does a read whose carry had no room.
+    NxSnapshotSaveScanned(snapDir, snap, scanned, items, nowSec&, keepCopy)
+    ' The guide is saved (above) from a read that went to every server on: it matches the library choice.
+    if choiceMarked and NxChoiceMayClear(scanned.Count(), usable, failedServers.Count(), items.Count(), partial) then
+        NxClearLibraryChoiceIf(NxPlexRegistry(), choiceMark.at)
+        print "library: the guide matches the library choice now"
+    else if choiceMarked then
+        print "library: the guide was saved without what is switched off; the library choice is still owed a read of every server"
+    end if
     NxSnapshotForgetServers(snapDir, snap, keys)
     ' What Settings' RESCAN LIBRARY row says the app holds, and since when.
     ' With the movies and episodes each server's last scan dropped for having

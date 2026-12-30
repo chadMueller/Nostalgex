@@ -27,7 +27,9 @@ enum DailyManifestStore {
     /// 2 has minute slots and is packed again once.
     /// 4: CLASSIC RERUNS airs two consecutive episodes of a show, not any two (EPISODE ORDER, I-103). A day stored at
     /// 3 is packed again once.
-    static let schemaVersion = 4
+    /// 6: FILM ROTATION and the SAME-DAY RULE (I-158). The web engine's number: its 5 was this app's 4, and 5 is skipped
+    /// here so both say 6. A day stored at 4 is packed again once.
+    static let schemaVersion = 6
     private static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]
@@ -45,10 +47,11 @@ enum DailyManifestStore {
     /// tomorrow on each build, and the hand-off, the guide's own first build and every later rebuild ask again for the
     /// same pools. Working it out is a sort and a SHA-256 over the whole pool, about 0.46 ms a pool on the simulator
     /// and 41 ms of a 46-channel guide build; a remembered one costs a hash of the ids and slots.
-    static func poolFingerprint(items: [PlexMediaItem]) -> String {
+    static func poolFingerprint(items: [PlexMediaItem], rules: FilmScheduling.Rules = .current) -> String {
         // EPISODE ORDER (I-103) is part of it: a day packed under another order is packed again. CLASSIC RERUNS
         // adds nothing, so every day stored before the setting existed still matches.
-        let suffix = EpisodeOrder.current.fingerprintSuffix
+        // FILM ROTATION and the SAME-DAY RULE (I-158) too: a switch that is off adds to it; both on add nothing.
+        let suffix = EpisodeOrder.current.fingerprintSuffix + rules.fingerprintSuffix
         let key = FingerprintMemo.Key(items: items, suffix: suffix)
         if let hit = FingerprintMemo.shared.value(for: key) { return hit }
         let value = uncachedPoolFingerprint(items: items, suffix: suffix)
@@ -57,7 +60,7 @@ enum DailyManifestStore {
     }
 
     /// The fingerprint worked out from scratch. `poolFingerprint` is the one to call; tests compare the two.
-    static func uncachedPoolFingerprint(items: [PlexMediaItem], suffix: String = EpisodeOrder.current.fingerprintSuffix) -> String {
+    static func uncachedPoolFingerprint(items: [PlexMediaItem], suffix: String = EpisodeOrder.current.fingerprintSuffix + FilmScheduling.fingerprintSuffix) -> String {
         let sorted = items.map { "\($0.id)@\($0.slotSeconds)" }.sorted().joined(separator: ",") + suffix
         let digest = SHA256.hash(data: Data(sorted.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
@@ -154,6 +157,29 @@ enum DailyManifestStore {
 
     static func localDayNumber(for date: Date, calendar: Calendar = .current) -> Int {
         Int(startOfLocalDay(for: date, calendar: calendar).timeIntervalSince1970 / 86400)
+    }
+
+    /// FILM ROTATION (I-158): the days since 1970-01-01 of the local calendar date of `date` (year, month and day read in
+    /// the calendar's zone, then counted as if UTC), so every date is its own number, also where the clocks change.
+    /// `localDayNumber` floors the UTC instant of local midnight, which gives London's 2027-03-28 and 29 one number; the
+    /// daily shuffle's seeds keep using it as they were. Mirrors `rotationDayNumber` in scripts/nostalgex-daily-manifest.js.
+    /// Always the Gregorian calendar in `calendar`'s zone: a device set to the Buddhist or Japanese calendar reads other
+    /// years.
+    static func rotationDayNumber(for date: Date, calendar: Calendar = .current) -> Int {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let c = gregorian.dateComponents([.year, .month, .day], from: date)
+        return daysFromCivil(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1)
+    }
+
+    /// Days since 1970-01-01 of a proleptic Gregorian date, whole numbers only (H. Hinnant's days_from_civil).
+    static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
     }
 
     private static func baseDirectory(credentialFingerprint: String) -> URL? {

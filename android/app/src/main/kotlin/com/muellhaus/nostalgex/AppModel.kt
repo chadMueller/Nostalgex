@@ -3,6 +3,10 @@ package com.muellhaus.nostalgex
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -17,15 +21,18 @@ import com.muellhaus.nostalgex.engine.BackgroundPass
 import com.muellhaus.nostalgex.engine.GuideLoad
 import com.muellhaus.nostalgex.engine.HeaderNotice
 import com.muellhaus.nostalgex.engine.LibraryLoadCommit
+import com.muellhaus.nostalgex.engine.ScanWatch
 import com.muellhaus.nostalgex.engine.LibraryPicker
 import com.muellhaus.nostalgex.engine.MediaBrowserLibrary
 import com.muellhaus.nostalgex.engine.LibraryRefresh
+import com.muellhaus.nostalgex.engine.ScanGaps
 import com.muellhaus.nostalgex.engine.LoadCommitEffects
 import com.muellhaus.nostalgex.engine.LoadCrashMark
 import com.muellhaus.nostalgex.engine.LoadMarkStore
 import com.muellhaus.nostalgex.engine.LoadResult
 import com.muellhaus.nostalgex.engine.LoadNotice
 import com.muellhaus.nostalgex.engine.RefreshResult
+import com.muellhaus.nostalgex.engine.readNotice
 import com.muellhaus.nostalgex.engine.readyAfter
 import com.muellhaus.nostalgex.engine.RefreshEffects
 import com.muellhaus.nostalgex.engine.RefreshRead
@@ -42,8 +49,10 @@ import com.muellhaus.nostalgex.engine.AnalyticsEvent
 import com.muellhaus.nostalgex.engine.AnalyticsPlaybackError
 import com.muellhaus.nostalgex.engine.AnalyticsTuneMethod
 import com.muellhaus.nostalgex.engine.DeepLink
+import com.muellhaus.nostalgex.engine.ServerIds
 import com.muellhaus.nostalgex.engine.ServerTokens
 import com.muellhaus.nostalgex.engine.EveryLibraryFailed
+import com.muellhaus.nostalgex.engine.GapStreak
 import com.muellhaus.nostalgex.engine.GuideTimeout
 import com.muellhaus.nostalgex.engine.GuideTextSize
 import com.muellhaus.nostalgex.engine.MusicEnrichmentService
@@ -110,7 +119,12 @@ import com.muellhaus.nostalgex.playback.NowPlayingSession
 import com.muellhaus.nostalgex.playback.Playback
 import com.muellhaus.nostalgex.playback.WatchReporter
 import com.muellhaus.nostalgex.plex.PlexClient
+import com.muellhaus.nostalgex.plex.deviceLinks
+import com.muellhaus.nostalgex.plex.networkSignature
+import com.muellhaus.nostalgex.engine.PlainAddress
 import com.muellhaus.nostalgex.plex.PlexHttpException
+import com.muellhaus.nostalgex.plex.AddressRecovery
+import com.muellhaus.nostalgex.plex.SavedAddress
 import com.muellhaus.nostalgex.plex.PlexLibrary
 import com.muellhaus.nostalgex.plex.PlexPin
 import com.muellhaus.nostalgex.plex.PlexServer
@@ -214,7 +228,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = Prefs(context)
     private val versionName = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
-    private val plex = PlexClient(prefs.clientId, versionName)
+    private val plex = PlexClient(prefs.clientId, versionName).also { it.networkLinks = { deviceLinks(context) } }
     private val mediaBrowser = MediaBrowserClient(prefs.clientId, versionName)
     val playback = Playback(context, plex, mediaBrowser, this)
 
@@ -634,7 +648,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     private var watchCounted = false
 
     private fun noteWatchStarted(item: MediaItem) {
-        if (watchKey != item.ratingKey) { watchKey = item.ratingKey; watchStartMs = System.currentTimeMillis(); watchCounted = false }
+        if (watchKey != item.id) { watchKey = item.id; watchStartMs = System.currentTimeMillis(); watchCounted = false }
     }
 
     private fun countViewingSessionIfQualifies() {
@@ -715,7 +729,9 @@ class AppModel(private val context: Context) : Playback.Listener {
     }
 
     private fun openInPlex(item: MediaItem): Boolean {
-        val machineID = selectedServers.firstOrNull { it.url == item.serverUrl }?.machineIdentifier
+        // The server the title is on, by its id first (the address can have changed since the item was read), then by address.
+        val machineID = (item.serverID?.takeIf { it.isNotEmpty() }?.let { id -> selectedServers.firstOrNull { it.machineIdentifier == id } }
+            ?: selectedServers.firstOrNull { it.url == item.serverUrl })?.machineIdentifier
             ?: selectedServers.firstOrNull()?.machineIdentifier
         // Plex for Android TV's watch link (OpenInPlex): it plays this title in the Plex app, from where it is now (Plex's own `&offset=`).
         OpenInPlex.watchLink(machineID, item.ratingKey, playback.positionSec())?.let { link ->
@@ -805,13 +821,13 @@ class AppModel(private val context: Context) : Playback.Listener {
      * The scan's question about each section of one server (#288): a kept section stands in for
      * reading it while ScanResume.reusable says so, and each section read in full is kept.
      */
-    private fun keepFor(serverId: String, server: PlexServer, stampRequired: Boolean) = object : com.muellhaus.nostalgex.engine.SectionKeep {
+    private fun keepFor(serverId: String, server: PlexServer, stampRequired: Boolean, stampedId: String?) = object : com.muellhaus.nostalgex.engine.SectionKeep {
         override fun kept(key: String, stamp: String?): List<MediaItem>? {
             val k = sectionStore.load(serverId, key) ?: return null
             if (!ScanResume.reusable(k, System.currentTimeMillis() / 1000, BuildConfig.VERSION_CODE, stamp, stampRequired)) return null
             Log.i(TAG, "RESUME section $key: ${k.items.size} items kept from a scan that didn't finish, ${System.currentTimeMillis() / 1000 - k.savedAtSec} s ago")
             // Kept sections hold no token (MediaItem.serverToken): every item in one is this server's.
-            return ServerTokens.claim(k.items, server.url, server.token)
+            return ServerTokens.claim(k.items, server.url, server.token, stampedId)
         }
 
         override fun done(key: String, stamp: String?, items: List<MediaItem>) =
@@ -829,6 +845,54 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** The refresh behind the guide (LibraryRefresh), ended the same way. */
     private val refreshPass = BackgroundPass(scope)
 
+    /** The saved addresses checked beside the saved guide at launch, and the look-up a failed play starts (#399), ended the same way. */
+    private val addressPass = BackgroundPass(scope)
+    private val addressLimiter = SavedAddress.Limiter()
+
+    /**
+     * The plain home address is held only while the TV is on the network it was found on (#399). A change of the default network, or a VPN
+     * coming up, drops every plain address at once: the servers read as they are saved, what is on screen is put on them, and the saved
+     * addresses are checked again (which finds the plain one again, with every rule, if the new network allows it).
+     */
+    private var networkSeen = networkSignature(context)
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = changed()
+        override fun onLost(network: Network) = changed()
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = changed()
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = changed()
+        private fun changed() { scope.launch(Dispatchers.Main.immediate) { onNetworkMaybeChanged() } }
+    }
+
+    private fun onNetworkMaybeChanged() {
+        val now = networkSignature(context)
+        if (now == networkSeen) return
+        networkSeen = now
+        val playingOnPlain = PlainAddress.isPlainUrl(item?.serverUrl)
+        if (!prefs.dropPlainAddresses()) return
+        Log.i(TAG, "NETWORK changed: the plain home address is dropped and looked for again")
+        // What the viewer was watching came from the dropped address: it stops here (nothing more is sent to it) and starts again on the saved one.
+        if (playingOnPlain) { watchReporter.stop(); playback.stop() }
+        val saved = prefs.servers
+        availableServers = availableServers.mapNotNull { s ->
+            if (!s.plain) s else saved.firstOrNull { it.machineIdentifier == s.machineIdentifier } ?: s.fallbackUrl?.let { s.copy(url = it, plain = false, fallbackUrl = null) }
+        }
+        scannedItems = placed(scannedItems)
+        scope.launch {
+            val restamped = placed(libraryItems)
+            libraryItems = restamped
+            val fresh = if (restamped.isEmpty() || mbServer != null) null else buildLineup(restamped, "network")
+            if (fresh != null && fresh.channels.isNotEmpty()) {
+                val id = channel?.id
+                lineup = fresh
+                channel = fresh.channels.firstOrNull { it.id == id } ?: channel
+                scheduleTick++
+            }
+            if (lineup != null) mendThenRefresh(selectedServers, scannedItems)
+            if (playingOnPlain) channel?.takeIf { !it.weather }?.let { play(lineup?.tune(it)) }
+        }
+    }
+    private val addressLookups = SavedAddress.Lookups()
+
     /** The library load (loadLibrary): ended the same way, so a load the viewer signed out of mid-way saves and shows nothing. */
     private val loadPass = BackgroundPass(scope)
 
@@ -839,6 +903,10 @@ class AppModel(private val context: Context) : Playback.Listener {
     private fun endBackgroundWork() {
         musicPass.invalidate()
         refreshPass.invalidate()
+        addressPass.invalidate()
+        // What was learned about the servers' addresses was about the library that is going: a new one starts fresh.
+        addressLimiter.reset()
+        addressLookups.reset()
         loadPass.invalidate()
         // A load ended from outside leaves its marker behind (its own cleanup no longer runs for a library that is gone).
         loadMark.loadAbandoned()
@@ -867,15 +935,16 @@ class AppModel(private val context: Context) : Playback.Listener {
     private fun showHeader(notice: HeaderNotice?) {
         readyJob?.cancel()
         headerNotice = notice
-        if (notice is HeaderNotice.Ready) readyJob = scope.launch {
-            delay(LoadNotice.READY_MS)
+        if (notice is HeaderNotice.Ready || notice is HeaderNotice.Incomplete) readyJob = scope.launch {
+            delay(if (notice is HeaderNotice.Incomplete) LoadNotice.INCOMPLETE_MS else LoadNotice.READY_MS)
             if (headerNotice === notice) headerNotice = null
         }
     }
 
-    /** The library is read and the guide is up: say so, with how many titles it holds. */
-    private fun guideReady() {
-        if (!demoMode) showHeader(HeaderNotice.Ready(libraryItems.size))
+    /** The library is read and the guide is up: say so, with how many titles it holds, and what did not load when something didn't (I-151). */
+    private fun guideReady(gaps: ScanGaps? = null) {
+        if (demoMode) return
+        showHeader(readNotice(libraryItems.size, gaps))
     }
     private suspend fun musicApplied(items: List<MediaItem>): List<MediaItem> = withContext(Dispatchers.Default) { music.first.apply(items) }
     val enrichmentOn: Boolean get() = enrichment != null
@@ -1033,6 +1102,9 @@ class AppModel(private val context: Context) : Playback.Listener {
         prefs.migrateFranchiseDefaultsIfNeeded().takeIf { it.isNotEmpty() }
             ?.let { Log.i(TAG, "FRANCHISES: kept the former defaults as they were (${it.sorted().joinToString(", ")})") }
         watchReporter.setChoices(prefs.showNowPlaying, prefs.markWatched)
+        // The plain home address gets a report only while it is the address in use (#399).
+        watchReporter.urlAllowed = { url -> !PlainAddress.isPlainUrl(url) || prefs.isServerAddress(url) }
+        runCatching { context.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
         playback.quality = streamQuality
         playback.mediaBrowserServer = mbServer
         playback.player.addListener(object : Player.Listener {
@@ -1346,6 +1418,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         mbServer = null
         libraryStore.clear()
         sectionStore.clear()
+        lineup?.release()
         lineup = null
         guideLoad = null
         showPicker()
@@ -1608,9 +1681,12 @@ class AppModel(private val context: Context) : Playback.Listener {
         if (loadingLibrary || refreshing) return
         val on = isSectionOn(section)
         if (on && enabledSectionCount <= 1) return
-        saveChoices(LibraryPicker.toggled(section, pickerState))
-        track(AnalyticsEvent.SettingChanged("library_section", (!on).toString()))
+        val toggled = LibraryPicker.toggled(section, pickerState)
+        // The saved guide goes before the new choice is saved: a process death in between must not leave the old guide next to the new choice.
         libraryStore.clear()
+        saveChoices(toggled)
+        track(AnalyticsEvent.SettingChanged("library_section", (!on).toString()))
+        prefs.gapStreak = null
         playback.stop()
         loadLibrary(afterSwitch = true)
     }
@@ -1876,6 +1952,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         val included = current.any { it.machineIdentifier == server.machineIdentifier }
         if (included && current.size <= 1) return
         prefs.servers = if (included) current.filterNot { it.machineIdentifier == server.machineIdentifier } else current + server
+        // Another set of servers is another library: the counts of what failed on the one before are not carried over (GapStreak).
+        prefs.gapStreak = null
         // Settings stays open: the progress shows on this page (SettingsLoadStatus), and the guide shows its own block if the viewer leaves.
         playback.stop()
         loadLibrary(afterSwitch = true)
@@ -1886,7 +1964,8 @@ class AppModel(private val context: Context) : Playback.Listener {
         // Demo mode is fully bundled: never the network (loadLibrary's isDemoMode return).
         if (demoMode || loadingLibrary || refreshing) return
         track(AnalyticsEvent.SettingChanged("rescan", "tapped"))
-        refreshInBackground(selectedServers, scannedItems)
+        // The viewer asked: a server that now has nothing is taken as empty (the guide goes to NO CHANNELS), not kept as a failed read.
+        refreshInBackground(selectedServers, scannedItems, emptyIsRight = true)
     }
 
     /** What the app holds, enrichment attached, for the RESCAN LIBRARY row (LibraryDiagnostics.summary). */
@@ -1901,6 +1980,24 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** The franchise and collection switches, as Prefs keeps them. */
     private fun franchiseChoices() = Lineup.FranchiseChoices(prefs.enabledFranchises, prefs.disabledFranchises, prefs.enabledCollections, prefs.frozenFranchises)
+
+    /**
+     * What a build before I-165 saved under a server's address is put under the server's id, so it follows the server: the collections the
+     * viewer switched on ("http://192.168.1.5:32400:123") and the music video rows ("<address>#<ratingKey>"). An address is read as the
+     * server it was when the saved guide was written (its header, [LibraryStore.legacyAddressKeys], which is why this runs before that
+     * copy is written over), then as the server that has that address now; an address found in neither stays as it is and switches
+     * nothing on. Idempotent: what is already under a server key is left alone.
+     */
+    private fun carryAddressKeyedState(servers: List<PlexServer>) {
+        val on = prefs.enabledCollections
+        val rows = music.first.cache.keys.any { '#' in it }
+        if (on.none { "://" in it } && !rows) return
+        val current = servers.map { ServerIds.Current(ServerIds.idOf(it.machineIdentifier).orEmpty(), it.url, it.token) }
+        val byAddress = ServerIds.keyByAddress(current, libraryStore.legacyAddressKeys())
+        val carried = ServerIds.migrateCollectionIds(on, byAddress)
+        if (carried != on) prefs.enabledCollections = carried
+        if (rows && music.first.carryAddressKeys(byAddress)) music.second.save(music.first.cache)
+    }
 
     /**
      * Each server's collections (scanCollections): Plex's from its movie and TV sections, a
@@ -1976,7 +2073,10 @@ class AppModel(private val context: Context) : Playback.Listener {
             try {
                 val servers = selectedServers
                 val t0 = SystemClock.elapsedRealtime()
-                val saved = withContext(Dispatchers.IO) { libraryStore.load(servers) }
+                // The music cache is a plain map the lookups write and save: a pass ended by this load may still be inside one of those
+                // writes, so the carry waits until it has really stopped (cancelling does not wait).
+                musicPass.stopped()
+                val saved = withContext(Dispatchers.IO) { carryAddressKeyedState(servers); libraryStore.load(servers) }
                 // Signed out or switched while the saved library was read: nothing of it is held or shown.
                 if (!current()) return@start
                 if (saved != null) {
@@ -1993,13 +2093,14 @@ class AppModel(private val context: Context) : Playback.Listener {
                         override suspend fun show(built: Lineup) = this@AppModel.show(built)
                     }
                     if (LibraryLoadCommit(current, effects).runSaved(saved.items) != LoadResult.SHOWN) return@start
-                    refreshInBackground(servers, saved.items)
+                    mendThenRefresh(servers, saved.items)
                 } else {
                     fullLoad = true
                     val firstRun = !prefs.initialLoadComplete
                     var phaseNow = LoadPhase.PREPARING
                     if (inGuide) {
                         // The old guide goes, and the empty guide says why (the loading pattern); the old server's schedules must not show.
+                        lineup?.release()
                         lineup = null
                         guideLoad = GuideLoad(afterSwitch)
                     }
@@ -2058,16 +2159,22 @@ class AppModel(private val context: Context) : Playback.Listener {
                     val collections = if (scanned.abandoned) {
                         Log.i(TAG, "COLLECTIONS skipped: the scan was abandoned")
                         emptyList()
-                    } else readCollections(servers)
+                    } else readCollections(withMoves(servers, scanned.gaps))
                     val effects = object : LoadCommitEffects<Lineup> {
                         override suspend fun save(items: List<MediaItem>, collections: List<ServerCollection>) {
                             serverCollections = collections
-                            withContext(Dispatchers.IO) { libraryStore.save(servers, items, serverCollections) }
-                            // The whole library is read and saved: the kept sections have done their job (#288).
-                            if (!scanned.abandoned) sectionStore.clear()
-                            scannedItems = items
+                            // A server that moved during the read is saved at its new address with the library read from it.
+                            commitMoves(scanned.gaps)
+                            withContext(Dispatchers.IO) { libraryStore.save(selectedServers, items, serverCollections) }
+                            // A read that lost shows or libraries is not read in full (I-151): marked like an abandoned one, so the next check reads it again,
+                            // for as many reads as the same gap lasts (GapStreak). After that the kept sections go too: the library is as the server gives it.
+                            val counted = if (scanned.abandoned) GapStreak.uncounted(scanned.gaps) else noteGapStreak(scanned.gaps)
+                            val forced = scanned.abandoned || !counted.carried.isEmpty
+                            // The whole library is read and saved: the kept sections have done their job (#288). A read with gaps keeps them, so the next read resumes.
+                            if (!scanned.abandoned && !forced) sectionStore.clear()
+                            scannedItems = placed(items)
                             libraryUpdatedMs = System.currentTimeMillis()
-                            markLoaded(scanned.abandoned)
+                            markLoaded(forced, recheck = !forced && counted.leftToServer)
                             skippedNoRuntime = scanned.skippedNoRuntime
                         }
                         override suspend fun enrich(items: List<MediaItem>, remote: Boolean): List<MediaItem> {
@@ -2075,7 +2182,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                                 val titles = items.count { it.tmdbID != null }
                                 step(LoadPhase.METADATA, LoadPhase.METADATA.headline("$titles titles"), LoadPhase.METADATA.hint.uppercase())
                             }
-                            libraryItems = this@AppModel.enrich(items, remote = remote) { status, done, total ->
+                            libraryItems = this@AppModel.enrich(placed(items), remote = remote) { status, done, total ->
                                 if (!onScreenFor(LoadPhase.METADATA)) return@enrich
                                 if (inGuide) {
                                     guideLoad = guideLoad?.copy(detail = if (total > 0 && done >= 0) "METADATA $done/$total" else status.uppercase())
@@ -2111,8 +2218,8 @@ class AppModel(private val context: Context) : Playback.Listener {
                     if (LibraryLoadCommit(current, effects).run(items, collections) == LoadResult.SHOWN) {
                         // The read is done and the guide is up: say so (the loading pattern's GUIDE READY), and start the music lookups,
                         // which a first full load has no refresh to start (the Apple TV's startDeferredMusicEnrichmentIfNeeded).
-                        track(AnalyticsEvent.LibraryLoadCompleted(lineup?.channels?.size ?: 0, scannedItems.size, inGuide, (SystemClock.elapsedRealtime() - loadStartedAt).toInt(), partial = false))
-                        guideReady()
+                        track(AnalyticsEvent.LibraryLoadCompleted(lineup?.channels?.size ?: 0, scannedItems.size, inGuide, (SystemClock.elapsedRealtime() - loadStartedAt).toInt(), partial = !scanned.gaps.isEmpty))
+                        guideReady(scanned.gaps)
                         startMusicEnrichment()
                     }
                 }
@@ -2160,7 +2267,7 @@ class AppModel(private val context: Context) : Playback.Listener {
 
     /** Every library but those switched off, with where the scan has got to (on the main thread) and the server's name. */
     /** What a scan read, and whether some server's scan was abandoned (LibraryScanInterrupted). */
-    private class ScanResult(val items: List<MediaItem>, val abandoned: Boolean, val skippedNoRuntime: Int = 0)
+    private class ScanResult(val items: List<MediaItem>, val abandoned: Boolean, val skippedNoRuntime: Int = 0, val gaps: ScanGaps = ScanGaps())
 
     /** Nothing came back before the scan was abandoned (LibraryLoadStalled). */
     private class LoadStalled(val userInitiated: Boolean) : Exception("library scan abandoned")
@@ -2200,36 +2307,107 @@ class AppModel(private val context: Context) : Playback.Listener {
             val excluded = LibrarySection.excludedKeys(deselectedSections, servers.first().machineIdentifier)
             val hiddenRead = LibrarySection.excludedKeys(includedHidden, servers.first().machineIdentifier)
             val skipped = java.util.concurrent.atomic.AtomicInteger()
+            // What the server did not give back (a show that failed twice, a library that failed), as Plex's (I-151, I-159).
+            val mbGaps = ScanGaps(GapStreak.decodeShorts(prefs.gapStreak))
             val (items, abandoned, _) = watched(foreground, mb.name) { onSection, cancelled ->
                 mediaBrowser.scan(mb, { p -> progress(p, mb.name) }, excluded, onSection, cancelled, mb.kind == "jellyfin", hiddenRead, { skipped.incrementAndGet() },
-                    keepFor(mb.serverId.ifEmpty { mb.url }, servers.first(), stampRequired = false))
+                    keepFor(mb.serverId.ifEmpty { mb.url }, servers.first(), stampRequired = false, stampedId = ServerIds.idOf(mb.serverId)), mbGaps)
             }
-            return ScanResult(items, abandoned, skipped.get())
+            return ScanResult(items, abandoned, skipped.get(), mbGaps)
         }
         val library = PlexLibrary(plex)
+        // What the scan could not read, over every server (I-151); each server's attempt is kept apart until it is known to count.
+        val shortsBefore = GapStreak.decodeShorts(prefs.gapStreak)
+        val gaps = ScanGaps(shortsBefore)
         // STOP WAITING ends the whole scan: no server after the press is read (#285, ServerScan).
         // Items read from the servers before, so the loading screen keeps counting across servers.
         var readSoFar = 0
         val totals = ServerScan.readAll(servers) { server ->
             try {
-                val (got, gaveUp, byViewer) = watched(foreground, server.name) { onSection, _ ->
-                    library.scan(server, { p -> progress(p, server.name) }, readSoFar,
-                        LibrarySection.excludedKeys(deselectedSections, server.machineIdentifier), onSection,
-                        keepFor(server.machineIdentifier, server, stampRequired = true))
+                // A saved address that no longer answers is looked up again at plex.tv, and the one that answers is read now and saved with
+                // the library (commitMoves), not before: a read cut short leaves the saved guide where it is found (#393). A stall is not
+                // an address that does not answer: the 210 s watch ends the read as it did, with no second full read.
+                val (got, gaveUp, byViewer) = AddressRecovery.readWithRecovery(
+                    server,
+                    find = ::rediscoverServer,
+                    onMoved = { from, to -> gaps.moved(keyOf(from), to.url, to.token) },
+                ) { s ->
+                    val attempt = ScanGaps(shortsBefore)
+                    val read = watched(foreground, s.name) { onSection, _ ->
+                        library.scan(s, { p -> progress(p, s.name) }, readSoFar,
+                            LibrarySection.excludedKeys(deselectedSections, s.machineIdentifier), onSection,
+                            keepFor(s.machineIdentifier, s, stampRequired = true, stampedId = ServerIds.idOf(s.machineIdentifier)), attempt)
+                    }
+                    gaps.addAll(attempt)
+                    read
                 }
                 readSoFar += got.size
                 ServerScan.Outcome.Read(got, gaveUp, byViewer)
             } catch (e: LoadStalled) {
                 ServerScan.Outcome.Stalled(e.userInitiated, e)
             } catch (e: EveryLibraryFailed) {
-                // A server whose every library failed adds nothing; the others still count (#198).
+                // A server whose every library failed adds nothing; the others still count (#198). A refresh keeps what the guide had of it (I-159).
                 Log.w(TAG, "Every library on ${server.name} failed", e)
+                gaps.server(keyOf(server))
                 ServerScan.Outcome.Failed(e)
             }
         }
         if (totals.serversSkipped > 0) Log.i(TAG, "STOP WAITING: ${totals.serversSkipped} server(s) not read; building from the ${totals.items.size} items kept")
         totals.error?.let { throw it }
-        return ScanResult(totals.items, totals.abandoned, library.skippedNoRuntime.get())
+        return ScanResult(totals.items, totals.abandoned, library.skippedNoRuntime.get(), gaps)
+    }
+
+    /** The server as plex.tv lists it now, when it answers on another address than the saved one; null when it cannot be asked or has not moved. */
+    private suspend fun rediscoverServer(server: PlexServer): PlexServer? = addressLookups.find(server, keyOf(server), ::askPlexTv)
+
+    /** The question itself: plex.tv's list of servers, probed, and the answer for this one when it is on another address. */
+    private suspend fun askPlexTv(server: PlexServer): PlexServer? {
+        // A local server with no plex.tv sign-in has nobody to ask (I-057).
+        if (mbServer != null || !PlexLocal.asksPlexTv(prefs.plexNoPlexTv)) return null
+        val token = prefs.plexToken?.takeIf { it.isNotEmpty() } ?: return null
+        val discovered = try {
+            plex.discoverServers(token, includeShared = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
+        val moved = AddressRecovery.movedTo(server, discovered)
+        Log.i(TAG, "SERVER ADDRESS \"${server.name}\" looked up again: ${if (moved != null) "another address answers" else "no other address answers"}")
+        return moved
+    }
+
+    /** A server as the gaps and the saved guide name it: its id, its address when it gave none ([MediaItem.serverKey]). */
+    private fun keyOf(s: PlexServer) = ServerIds.key(ServerIds.idOf(s.machineIdentifier), s.url)
+
+    /** `servers` at the addresses the scan answered on: a server that moved during the read is at its new address (collections are read there). */
+    private fun withMoves(servers: List<PlexServer>, gaps: ScanGaps): List<PlexServer> =
+        servers.map { s -> gaps.moveOf(keyOf(s))?.let { SavedAddress.movedTo(s, it.url, it.token) } ?: s }
+
+    /**
+     * The new address of a server that moved during the read, saved together with the library read from it (the store files the library
+     * under its servers' addresses, so the two change in the same step): a refresh cut short before this leaves both as they were.
+     */
+    private fun commitMoves(gaps: ScanGaps) {
+        if (gaps.moveList().isEmpty()) return
+        prefs.servers = withMoves(prefs.servers, gaps)
+        availableServers = withMoves(availableServers, gaps)
+    }
+
+    /**
+     * The gap streak after a read that counts (GapStreak): each failed library, each failed show and each missed server on its own, with
+     * when it was first seen. What failed long enough is left to the server; the rest is carried. A library or show that read again drops
+     * out of the count. What came back short is kept with it, to tell the same short next time from a new one.
+     */
+    private fun noteGapStreak(gaps: ScanGaps): GapStreak.Counted {
+        val counted = GapStreak.count(GapStreak.decode(prefs.gapStreak), gaps, System.currentTimeMillis())
+        prefs.gapStreak = GapStreak.encode(counted.state, counted.shorts)
+        if (!gaps.isEmpty) {
+            val most = counted.state.values.maxOfOrNull { it.count } ?: 0
+            Log.i(TAG, "GAPS ${gaps.missingShows} show(s), ${gaps.missingSections} library(ies), ${gaps.missingServers} server(s) not read; " +
+                "${counted.capped.missingShows} show(s), ${counted.capped.missingSections} library(ies) and ${counted.capped.missingServers} server(s) left to the server, the longest failing on $most read(s)")
+        }
+        return counted
     }
 
     /**
@@ -2247,35 +2425,104 @@ class AppModel(private val context: Context) : Playback.Listener {
         // so none can be left over from the server before.
         stopWaitingRequested = false
         if (foreground) loadStalling = false
-        val sections = java.util.Collections.synchronizedList(ArrayList<MediaItem>())
-        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
-        val job = scope.async(Dispatchers.IO) { run({ sections.addAll(it) }, { stop.get() }) }
-        fun now() = SystemClock.elapsedRealtime() / 1000.0
-        val detector = LibraryLoadStallDetector(scanSample, now())
         try {
-            while (true) {
-                val done = withTimeoutOrNull(2_000) { job.await() }
-                if (done != null) return Triple(done, false, false)
-                val user = stopWaitingRequested
-                val verdict = detector.evaluate(scanSample, now())
+            val out = ScanWatch.run(
+                scope = scope,
+                sample = { scanSample },
+                nowSec = { SystemClock.elapsedRealtime() / 1000.0 },
+                viewerStopped = { stopWaitingRequested },
                 // A background refresh has no loading screen: it says nothing and keeps the guide.
-                if (foreground) loadStalling = verdict !is LibraryLoadStallDetector.Verdict.Progressing
-                if (user || verdict is LibraryLoadStallDetector.Verdict.Stalled) {
-                    stop.set(true)
-                    job.cancel()
-                    val kept = sections.toList()
-                    val quiet = (verdict as? LibraryLoadStallDetector.Verdict.Stalled)?.secondsWithoutProgress
-                        ?: (verdict as? LibraryLoadStallDetector.Verdict.Slow)?.secondsWithoutProgress ?: 0.0
+                onVerdict = { verdict -> if (foreground) loadStalling = verdict !is LibraryLoadStallDetector.Verdict.Progressing },
+                onAbandoned = { user, quiet, kept ->
                     Log.i(TAG, "STALL ${if (user) "viewer stopped waiting on" else "no progress from"} $label after ${quiet.toInt()} s quiet; " +
-                        "${kept.size} items kept from what was read")
-                    if (kept.isEmpty()) throw LoadStalled(user)
-                    return Triple(kept, true, user)
-                }
-            }
+                        "$kept items kept from what was read")
+                },
+                run = run,
+            )
+            if (out.abandoned && out.items.isEmpty()) throw LoadStalled(out.byViewer)
+            return Triple(out.items, out.abandoned, out.byViewer)
         } finally {
             if (foreground) loadStalling = false
             stopWaitingRequested = false
-            job.cancel()
+        }
+    }
+
+    /**
+     * A saved Plex address that has stopped answering is mended without the viewer (#399). The saved guide is already up; each server's saved
+     * address is asked for its /identity (5 s at most, no token) beside it, and a server that does not answer is looked up again at plex.tv.
+     * One that has another address that answers is saved there, the saved items are put on it and the guide is rebuilt on it, and then the
+     * refresh reads from the new address. A server saved on plex.tv's relay is asked again for a direct address, since the relay always
+     * answers. A server that answers costs one small request, nothing else. Jellyfin and Emby have no plex.tv to ask.
+     */
+    private fun mendThenRefresh(servers: List<PlexServer>, saved: List<MediaItem>) {
+        if (demoMode || mbServer != null || servers.isEmpty()) return refreshInBackground(servers, saved)
+        val effects = object : SavedAddress.LaunchEffects {
+            override suspend fun check(server: PlexServer) = SavedAddress.check(server, plex::identity, ::rediscoverServer)
+            override suspend fun adopt(mended: SavedAddress.Mended) = adoptMovedAddresses(mended)
+            override fun refresh(readFrom: List<PlexServer>) = refreshInBackground(readFrom, scannedItems)
+            override fun note(line: String, e: Throwable?) { Log.w(TAG, line, e) }
+        }
+        val started = addressPass.start { current -> SavedAddress.LaunchMend(current, effects).run(servers) }
+        if (!started) refreshInBackground(servers, saved)
+    }
+
+    /** The items as the servers in use are now: an item read from an address that has since moved is put on the new one, with its token. */
+    private fun placed(items: List<MediaItem>): List<MediaItem> {
+        if (mbServer != null) return items
+        val now = prefs.servers.map { ServerIds.Current(ServerIds.idOf(it.machineIdentifier).orEmpty(), it.url, it.token) }
+        return ServerIds.restamp(items, now)
+    }
+
+    /** The moved servers are saved at their new address, the items are put on it, and the guide is rebuilt there with the channel kept. */
+    private suspend fun adoptMovedAddresses(found: SavedAddress.Mended) {
+        // A plain home address is adopted only if it is still on a network the TV is on, with no VPN up: the network may have changed since it was found.
+        val links = if (found.moves.any { it.second.plain }) deviceLinks(context) else emptyList()
+        val moves = found.moves.filter { (_, to) -> !to.plain || PlainAddress.onLink(runCatching { java.net.URI(to.url).host }.getOrNull(), links) }
+        if (moves.size < found.moves.size) Log.i(TAG, "SERVER ADDRESS a plain home address found is not on the network the TV is on now; left")
+        if (moves.isEmpty()) return
+        val mended = SavedAddress.Mended(found.servers, moves)
+        for ((from, to) in mended.moves) {
+            Log.i(TAG, "SERVER ADDRESS \"${to.name}\" no longer answers where it was saved; it answers elsewhere now, saved there")
+            addressLimiter.moved(keyOf(from))
+            addressLookups.forget(keyOf(from))
+        }
+        val replaceAll = { list: List<PlexServer> -> mended.moves.fold(list) { acc, (_, to) -> AddressRecovery.replaced(acc, to) } }
+        prefs.servers = replaceAll(prefs.servers)
+        availableServers = replaceAll(availableServers)
+        scannedItems = placed(scannedItems)
+        val restamped = placed(libraryItems)
+        libraryItems = restamped
+        val fresh = buildLineup(restamped, "address")
+        if (fresh.channels.isEmpty()) return
+        val id = channel?.id
+        lineup = fresh
+        channel = fresh.channels.firstOrNull { it.id == id } ?: channel
+        scheduleTick++
+    }
+
+    /**
+     * A programme failed in a way an unreachable address would cause: the Plex server it is on is asked at its saved address, and looked up
+     * again if that does not answer, once in ten minutes per server (SavedAddress.Limiter, spent when the look-up really starts). Returns
+     * true when a look-up is under way; its answer is adopted whichever channel the viewer is on by then, and plays the programme again
+     * only if it is still the one whose card is up (SavedAddress.FailedPlayRecovery).
+     */
+    private fun recoverAddressFor(ch: GuideChannel, item: MediaItem, failure: PlaybackFailure): Boolean {
+        if (demoMode || mbServer != null || !SavedAddress.worthALook(failure)) return false
+        val server = prefs.servers.firstOrNull { keyOf(it) == item.serverKey } ?: return false
+        if (!addressLimiter.canLook(item.serverKey)) return false
+        val effects = object : SavedAddress.RecoveryEffects {
+            override val channelId get() = channel?.id
+            override val failureShown get() = this@AppModel.failure != null
+            override suspend fun check(server: PlexServer) = SavedAddress.check(server, plex::identity, ::rediscoverServer)
+            override suspend fun adopt(mended: SavedAddress.Mended) = adoptMovedAddresses(mended)
+            override fun replay() { channel?.takeIf { !it.weather }?.let { play(lineup?.tune(it)) } }
+            override fun afterFailure() = this@AppModel.afterFailure(ch, item, failure)
+        }
+        // The card says the server cannot be reached while it is asked (a programme that fails again on the new address shows it again).
+        this.failure = failure
+        return addressPass.start { current ->
+            addressLimiter.spend(item.serverKey)
+            SavedAddress.FailedPlayRecovery(current, effects).run(server, ch.id)
         }
     }
 
@@ -2284,7 +2531,7 @@ class AppModel(private val context: Context) : Playback.Listener {
      * cache didn't have. The guide changes only if the library or its enrichment did.
      */
     /** `alwaysSave` saves what it read even when nothing changed, for a library store that was just cleared. */
-    private fun refreshInBackground(servers: List<PlexServer>, saved: List<MediaItem>, alwaysSave: Boolean = false) {
+    private fun refreshInBackground(servers: List<PlexServer>, saved: List<MediaItem>, alwaysSave: Boolean = false, emptyIsRight: Boolean = false) {
         // Ends with the library it began on (LibraryRefresh): signOut, a server or backend switch and every library load stop it.
         refreshPass.start { current ->
             refreshing = true
@@ -2292,6 +2539,10 @@ class AppModel(private val context: Context) : Playback.Listener {
             if (!demoMode) showHeader(HeaderNotice.Updating(null))
             try {
                 var skipped = 0
+                // What the read could not get (I-151), for the header once the refresh is done.
+                var gapsSeen = ScanGaps()
+                // The servers that moved during the read, for the collections and for the save.
+                var movesSeen = ScanGaps()
                 val effects = object : RefreshEffects {
                     override val savedItems get() = saved
                     override val heldCollections get() = serverCollections
@@ -2300,27 +2551,51 @@ class AppModel(private val context: Context) : Playback.Listener {
                         val t0 = SystemClock.elapsedRealtime()
                         val scanned = scan(servers, foreground = false) { p, _ -> if (current() && !demoMode) showHeader(HeaderNotice.Updating(p.itemsSoFar)) }
                         skipped = scanned.skippedNoRuntime
-                        return RefreshRead(scanned.items, scanned.abandoned, SystemClock.elapsedRealtime() - t0)
+                        gapsSeen = scanned.gaps
+                        movesSeen = scanned.gaps
+                        return RefreshRead(scanned.items, scanned.abandoned, SystemClock.elapsedRealtime() - t0, scanned.gaps)
                     }
+                    // Counted by LibraryRefresh once the refresh is known to count (not replaced, not cut short): a library that failed for
+                    // long enough is the server's now, no more carrying, no more forced re-read for it (GapStreak).
+                    override fun countGaps(gaps: ScanGaps) = noteGapStreak(gaps)
+                    override suspend fun markLoadedLeftToServer() = this@AppModel.markLoaded(abandoned = false, recheck = true)
+                    /** What the saved guide could not stand in for: the header counts only this (I-151). */
+                    override fun missing(gaps: ScanGaps) { gapsSeen = gaps }
                     override suspend fun markLoaded(abandoned: Boolean) = this@AppModel.markLoaded(abandoned)
                     override suspend fun readComplete(read: RefreshRead) {
-                        // A whole library read: the kept sections have done their job (#288).
-                        sectionStore.clear()
+                        // A whole library read: the kept sections have done their job (#288). One with gaps keeps them for the next read.
+                        if (!read.incomplete) sectionStore.clear()
                         skippedNoRuntime = skipped
                         libraryUpdatedMs = System.currentTimeMillis()
                     }
-                    override suspend fun readCollections() = this@AppModel.readCollections(servers)
+                    override suspend fun readCollections() = this@AppModel.readCollections(withMoves(servers, movesSeen))
                     override suspend fun save(items: List<MediaItem>, collections: List<ServerCollection>) {
-                        scannedItems = items
                         serverCollections = collections
-                        withContext(Dispatchers.IO) { libraryStore.save(servers, items, collections) }
+                        // A server that moved during the read is saved at its new address in the same step as the library read from it.
+                        commitMoves(movesSeen)
+                        // The items, whichever address they were read or carried from, are on the servers as they are now (a move can land while this reads).
+                        val onNow = placed(items)
+                        scannedItems = onNow
+                        withContext(Dispatchers.IO) { libraryStore.save(selectedServers, onNow, collections) }
                     }
                     override suspend fun enrich(items: List<MediaItem>) = this@AppModel.enrich(items, remote = true)
                     override fun note(line: String) { Log.i(TAG, line) }
                     override suspend fun adopt(enriched: List<MediaItem>) {
-                        libraryItems = enriched
-                        val fresh = buildLineup(enriched, "refreshed")
-                        if (fresh.channels.isEmpty() || !current()) return
+                        // On the servers as they are now: a move that landed while this read would otherwise bring the old address back.
+                        val onNow = placed(enriched)
+                        libraryItems = onNow
+                        val fresh = buildLineup(onNow, "refreshed")
+                        if (!current()) return
+                        if (fresh.channels.isEmpty()) {
+                            // A rescan the viewer asked for found a server with nothing on it: the guide says so (NO CHANNELS FOUND), as it
+                            // does after a library switch. Any other empty build keeps the guide that is up.
+                            if (emptyIsRight && enriched.isEmpty()) {
+                                playback.stop()
+                                closeSettings()
+                                show(fresh)
+                            }
+                            return
+                        }
                         // From NO CHANNELS FOUND, a rescan that finds channels brings the guide up, as a
                         // package switch does (#198).
                         if (screen == Screen.NoChannels) {
@@ -2335,9 +2610,9 @@ class AppModel(private val context: Context) : Playback.Listener {
                         scheduleTick++
                     }
                 }
-                val result = LibraryRefresh(current, effects, alwaysSave).run()
+                val result = LibraryRefresh(current, effects, alwaysSave, emptyIsRight).run()
                 // A refresh replaced by a new load leaves the header to it; one cut short keeps the old guide and says nothing.
-                if (readyAfter(result)) guideReady() else if (result != RefreshResult.STALE) showHeader(null)
+                if (readyAfter(result)) guideReady(gapsSeen) else if (result != RefreshResult.STALE) showHeader(null)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2389,7 +2664,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 }
                 // The lookups take minutes: the library they read may be gone (signed out, another server, a new load).
                 if (!changed || !current()) return@start
-                val applied = musicApplied(libraryItems)
+                val applied = placed(musicApplied(libraryItems))
                 if (applied == libraryItems || !current()) return@start
                 libraryItems = applied
                 Log.i(TAG, "MUSIC genres resolved, rebuilding")
@@ -2432,9 +2707,7 @@ class AppModel(private val context: Context) : Playback.Listener {
             Log.i(TAG, "FRANCHISES: ${map.size} static number(s) remembered")
         }
         lineup.setWeather(weatherRow())
-        var built = 0
         val switchedOn = lineup.build(items, prefs.enabledBundles, serverCollections) { done, total ->
-            built = maxOf(built, done)
             scope.launch { onBuild(done, total) }
         }
         if (switchedOn.isNotEmpty()) {
@@ -2451,7 +2724,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         val tFilter = SystemClock.elapsedRealtime()
         onSchedule()
         lineup.rebuildSchedules()
-        Log.i(TAG, "LINEUP ($source) ${items.size} items; $built channels in ${tFilter - t0} ms (config ${configMs}, item facts ${lineup.prepareMs}, filter ${tFilter - t0 - configMs - lineup.prepareMs}); " +
+        Log.i(TAG, "LINEUP ($source) ${items.size} items; ${lineup.channelsFiltered} channels in ${tFilter - t0} ms (config ${configMs}, item facts ${lineup.prepareMs}, filter ${tFilter - t0 - configMs - lineup.prepareMs}); " +
             "${lineup.channels.size} in the guide; schedules in ${SystemClock.elapsedRealtime() - tFilter} ms; " +
             lineup.doubledMinutes().let { (d, t) -> "$d of $t guide minutes on two channels at once; " } + "channels.json v${config.version}")
         lineup
@@ -2568,9 +2841,11 @@ class AppModel(private val context: Context) : Playback.Listener {
      * A load or refresh finished: the clock and baseline the daily refresh reads. An abandoned
      * scan is backdated a day, so the next check reads it again, and carries no signature.
      */
-    private suspend fun markLoaded(abandoned: Boolean) {
+    private suspend fun markLoaded(abandoned: Boolean, recheck: Boolean = false) {
         val now = System.currentTimeMillis() / 1000
-        prefs.librarySignature = if (abandoned) null else currentSignature()
+        // `recheck`: a library or server is left to the server (GapStreak). No signature, so the 6-hour check reads it again instead of
+        // skipping on an unchanged signature for up to a day: a library that came back up is picked up there.
+        prefs.librarySignature = if (abandoned || recheck) null else currentSignature()
         prefs.lastLoadSec = if (abandoned) now - DailyRefresh.FORCE_AFTER_SECONDS else now
         prefs.lastCheckSec = now
     }
@@ -2606,7 +2881,10 @@ class AppModel(private val context: Context) : Playback.Listener {
         weather.activate()
     }
 
-    private fun play(pick: Pick?) {
+    private fun play(picked: Pick?) {
+        // The programme as the servers are NOW: a lineup built by a read that was already running when a server moved still names the
+        // old address, and this is the one place every start passes through (#399).
+        val pick = picked?.let { p -> placed(listOf(p.item)).firstOrNull()?.let { p.copy(item = it) } ?: p }
         audioChosenFor = null
         lastTracks = null
         // An audio track chosen in Now Playing was for that programme only.
@@ -2803,7 +3081,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         // A file plays to its end (#315): the schedule gives it its real runtime, so the next programme
         // starts at 0, and joins where the guide is only once the guide is 10 s or more into it (NaturalEnd).
         val guide = lineup?.tune(ch)
-        val next = NaturalEnd.pick(item.ratingKey, lineup?.next(ch, item, fromNaturalEnd = true), guide)
+        val next = NaturalEnd.pick(item.id, lineup?.next(ch, item, fromNaturalEnd = true), guide)
         play(next)
     }
 
@@ -2843,6 +3121,12 @@ class AppModel(private val context: Context) : Playback.Listener {
         track(AnalyticsEvent.PlaybackError(ch.number, analyticsBackend, AnalyticsPlaybackError.of(failure)))
         skipJob?.cancel()
         recordVerdict(failure.diagnosticSummary, item.title, failure.headline)
+        if (recoverAddressFor(ch, item, failure)) return
+        afterFailure(ch, item, failure)
+    }
+
+    /** What a failed programme leads to: the channel stops after a run of them, otherwise the card shows and the next programme plays in 5 s. */
+    private fun afterFailure(ch: GuideChannel, item: MediaItem, failure: PlaybackFailure) {
         if (failureRun.recordFailure(ch.id)) {
             playback.stop()
             val stopped = PlaybackFailure.ChannelStopped(failure)
@@ -2929,6 +3213,7 @@ class AppModel(private val context: Context) : Playback.Listener {
         // A load the scope's cancel ends no longer clears its own mark (it is not current): clear it here, so Back during a long load
         // is not counted as an unfinished load at the next cold start.
         loadMark.released()
+        runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         scope.cancel()
         nowPlayingSession.release()
         weather.release()

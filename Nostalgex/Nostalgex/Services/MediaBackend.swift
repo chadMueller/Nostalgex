@@ -70,6 +70,10 @@ protocol MediaBackend: Sendable {
     /// schedule an item with no length. Shown under RESCAN LIBRARY as "N SKIPPED (NO RUNTIME)".
     var skippedNoRuntime: Int { get }
 
+    /// What the last `loadLibrary` could not read (I-162): shows whose episodes failed even on the second try, libraries
+    /// that failed or came back short. Empty when it read everything.
+    var scanGaps: ScanGaps { get }
+
     /// Direct-play URL (raw file) when the container/codecs are AVPlayer-native; else nil.
     func buildDirectPlayURL(for item: PlexMediaItem) -> URL?
 
@@ -309,6 +313,8 @@ typealias LoadProgress = @Sendable (LoadProgressEvent) -> Void
 extension MediaBackend {
     /// A backend that never drops an item for its runtime reports none.
     var skippedNoRuntime: Int { 0 }
+    /// A backend that does not track gaps reports none.
+    var scanGaps: ScanGaps { ScanGaps() }
 }
 
 /// Counts what a scan drops for having no runtime. One per service value, shared by every

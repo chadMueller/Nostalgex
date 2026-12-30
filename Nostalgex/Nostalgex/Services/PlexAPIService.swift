@@ -17,11 +17,35 @@ struct PlexAPIService: MediaBackend {
     /// moved this is not kept by `LibraryScanProgressStore` (I-076): kept sections must be whole.
     let incompleteReads = ScanSkipCounter()
     var skippedNoRuntime: Int { scanSkips.count }
+    /// What the last scan could not read (I-162): shows that failed on the second try too, libraries that failed or came
+    /// back short.
+    let gapRecorder = ScanGapRecorder()
+    var scanGaps: ScanGaps { gapRecorder.current }
+    /// Page lists that ended before the server's own total, with their count and total: the section they were for came
+    /// back short.
+    let shortReads = ShortReadLog()
+
+    /// How long one request waits for an answer, and how many times a failed request is tried. A server that is switched
+    /// off, or takes the connection and never answers, has to fail (all tries, with the waits between them) before the
+    /// library load's stall watch gives up (`LibraryLoadStallDetector.defaultStallAfter`): then it is a failed server, and
+    /// the guide says "1 SERVER MISSING", not a cut-short read that says nothing. `longestRequestSeconds` is checked
+    /// against it by ScanGapTests.
+    static let requestTimeout: TimeInterval = 60
+    static let requestAttempts = 3
+    /// The wait before the next try: after a dropped connection, and after a gateway status (which backs off harder).
+    static func transportBackoff(afterAttempt attempt: Int) -> TimeInterval { 0.5 * Double(1 << attempt) }
+    static func gatewayBackoff(afterAttempt attempt: Int) -> TimeInterval { Double(1 << attempt) }
+    /// The longest one request can take before it fails for good.
+    static var longestRequestSeconds: TimeInterval {
+        Double(requestAttempts) * requestTimeout + (0 ..< requestAttempts - 1).reduce(0) {
+            $0 + max(transportBackoff(afterAttempt: $1), gatewayBackoff(afterAttempt: $1))
+        }
+    }
 
     /// URLSession with timeout configured for Plex API calls
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForRequest = PlexAPIService.requestTimeout
         // Large TV libraries hammer many endpoints; tight totals surface as flaky "connection failed"
         config.timeoutIntervalForResource = 600
         return URLSession(configuration: config)
@@ -99,7 +123,7 @@ struct PlexAPIService: MediaBackend {
     /// Performs a request, retrying transient transport failures with exponential backoff.
     /// Cancellation and non-transport errors (auth, bad status, malformed payload) propagate
     /// immediately — only connection blips are worth waiting on.
-    private func dataWithRetry(_ req: URLRequest, attempts: Int = 3) async throws -> (Data, URLResponse) {
+    private func dataWithRetry(_ req: URLRequest, attempts: Int = PlexAPIService.requestAttempts) async throws -> (Data, URLResponse) {
         var lastError: Error = APIError.invalidResponse
         for attempt in 0 ..< attempts {
             do {
@@ -114,7 +138,7 @@ struct PlexAPIService: MediaBackend {
                     print("[Plex90] RETRY \(attempt + 1)/\(attempts - 1) (HTTP \(http.statusCode)) \(req.url?.path ?? "?")")
                     // Gateway errors usually mean the upstream is still working, so back
                     // off harder than for a dropped connection.
-                    try await Task.sleep(nanoseconds: 1_000_000_000 << UInt64(attempt))
+                    try await Task.sleep(nanoseconds: UInt64(Self.gatewayBackoff(afterAttempt: attempt) * 1_000_000_000))
                     continue
                 }
 
@@ -126,7 +150,7 @@ struct PlexAPIService: MediaBackend {
                 print("[Plex90] RETRY \(attempt + 1)/\(attempts - 1) (\((error as NSError).code)) \(req.url?.path ?? "?")")
                 // 0.5s, then 1s. Long enough to ride out a brief dropout, short enough
                 // that a healthy link never notices.
-                try await Task.sleep(nanoseconds: 500_000_000 << UInt64(attempt))
+                try await Task.sleep(nanoseconds: UInt64(Self.transportBackoff(afterAttempt: attempt) * 1_000_000_000))
             }
         }
         throw lastError
@@ -218,6 +242,8 @@ struct PlexAPIService: MediaBackend {
     func loadLibrary(excludedSectionKeys: Set<String>, checkpoint: LibraryScanProgressStore.Checkpoint?, progress: LoadProgress?) async throws -> [PlexMediaItem] {
         scanSkips.reset()
         incompleteReads.reset()
+        gapRecorder.reset()
+        shortReads.reset()
         guard let req = request(path: "/library/sections") else { throw APIError.invalidResponse }
         // Time the first request to size every page that follows. This call returns a
         // handful of rows, so its duration is essentially pure round-trip latency.
@@ -225,7 +251,7 @@ struct PlexAPIService: MediaBackend {
         let (sectionsData, response) = try await dataWithRetry(req)
         let probeSeconds = Date().timeIntervalSince(probeStart)
         let allSections = try Self.decodePlexJSONResponse(SectionsResponse.self, data: sectionsData, response: response)
-            .MediaContainer.Directory ?? []
+            .MediaContainer.sections()
         // A section the viewer turned off in library selection (I-054) is dropped here,
         // before a single item request for it is made, never fetched, not fetched
         // and discarded.
@@ -254,7 +280,9 @@ struct PlexAPIService: MediaBackend {
             if let kept = checkpoint?.resumable(sectionKey: section.key, signature: signature) {
                 print("[Plex90] RESUME: section '\(section.title)' kept from the earlier scan, \(kept.items.count) items")
                 scanSkips.add(kept.skippedNoRuntime)
-                allItems.append(contentsOf: kept.items)
+                var keptItems = kept.items
+                keptItems.stampLibrary(section.key)
+                allItems.append(contentsOf: keptItems)
                 progress?(LoadProgressEvent(
                     sectionIndex: i, totalSections: sections.count, sectionTitle: section.title,
                     sectionType: section.type, itemsLoadedSoFar: allItems.count, showsCompleted: nil, totalShows: nil
@@ -263,7 +291,8 @@ struct PlexAPIService: MediaBackend {
             }
             let skipsBeforeSection = scanSkips.count
             let incompleteBeforeSection = incompleteReads.count
-            let items: [PlexMediaItem]
+            let shortBeforeSection = shortReads.mark()
+            var items: [PlexMediaItem]
             do {
                 items = try await fetchSection(section, pageSize: pageSize) { showsDone, totalShows, episodesSoFar in
                     progress?(LoadProgressEvent(
@@ -284,10 +313,23 @@ struct PlexAPIService: MediaBackend {
                     throw LibraryScanInterrupted(partialItems: allItems)
                 }
                 // A section that fails for good costs that section, not the scan.
-                if failures.absorb(error, section: section.title) { continue }
+                if failures.absorb(error, section: section.title) {
+                    gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type,
+                                        source: Self.librarySource(section))
+                    continue
+                }
                 throw error
             }
+            // Every item says which library it came from, so a read that loses this library keeps exactly its items (I-162).
+            items.stampLibrary(section.key)
             allItems.append(contentsOf: items)
+            // A page list that ended before the server's total (the show list, the episode sweep, a film library):
+            // some of this library did not come, so it is a gap, not the library (I-162), with how many came and the
+            // total, so the same short list next time is taken as whole (`ScanGapLedger`).
+            if !Task.isCancelled, let short = shortReads.since(shortBeforeSection) {
+                gapRecorder.library(serverID: serverID, key: section.key, title: section.title, type: section.type,
+                                    source: Self.librarySource(section), loaded: items.count, short: short)
+            }
             // Kept only when the section was read to the end: a cancel (Stop Waiting, the stall
             // watch) makes the fetch hand back the pages it had, which is not the section.
             if !Task.isCancelled, incompleteReads.count == incompleteBeforeSection {
@@ -356,7 +398,7 @@ struct PlexAPIService: MediaBackend {
             }
             let container = try Self.decodePlexJSONResponse(SectionItemsResponse.self, data: data, response: response)
                 .MediaContainer
-            let page = container.Metadata ?? []
+            let page = try container.page()
             all.append(contentsOf: page)
             onPage?(page, all.count, container.totalSize ?? all.count)
 
@@ -370,7 +412,10 @@ struct PlexAPIService: MediaBackend {
 
             if page.isEmpty {
                 // The server said there were more and sent none: a short section.
-                if let total = container.totalSize, all.count < total { incompleteReads.add() }
+                if let total = container.totalSize, all.count < total {
+                    incompleteReads.add()
+                    shortReads.add(count: all.count, total: total)
+                }
                 break
             }
             if let total = container.totalSize, all.count >= total { break }
@@ -465,29 +510,48 @@ struct PlexAPIService: MediaBackend {
 
     /// Legacy per-show episode crawl. Retained only as a fallback for servers that ignore
     /// the `type=4` filter — it is one request per show and should not be the normal path.
+    ///
+    /// A show whose request fails is not a show with no episodes (I-162): it is asked once more after the others, two at a
+    /// time (`ShowSecondPass`), and its episodes go back in its place. One that fails again is a gap (`scanGaps`), and
+    /// the section is not kept as whole.
     private func fetchEpisodesPerShow(from shows: [PlexRawItem], onBatch: ShowProgress? = nil) async throws -> [PlexMediaItem] {
-        var results: [PlexMediaItem] = []
+        var byShow = [ShowRead](repeating: .failure, count: shows.count)
+        var episodesSoFar = 0
         // Kept modest: a wide fan-out on a thin connection makes every request slower and
         // more likely to time out.
         let batchSize = 5
         for batchStart in stride(from: 0, to: shows.count, by: batchSize) {
-            let batch = Array(shows[batchStart ..< min(batchStart + batchSize, shows.count)])
+            let batchEnd = min(batchStart + batchSize, shows.count)
             // Shows are fetched together but kept in the order they were listed, not
             // the order their requests finish: the schedule reads the library in order,
             // so arrival order made every rescan build a different guide. Measured in
             // EpisodeBatchOrderHarnessTests.
-            let batchResults = try await withThrowingTaskGroup(of: (Int, [PlexMediaItem]).self) { group in
-                for (offset, show) in batch.enumerated() {
-                    group.addTask { (offset, try await fetchShowEpisodes(show)) }
+            let batchResults = try await withThrowingTaskGroup(of: (Int, ShowRead).self) { group in
+                for index in batchStart ..< batchEnd {
+                    let show = shows[index]
+                    group.addTask { (index, await fetchShowEpisodes(show)) }
                 }
-                var byOffset = Array(repeating: [PlexMediaItem](), count: batch.count)
-                for try await (offset, eps) in group { byOffset[offset] = eps }
-                return byOffset.flatMap { $0 }
+                var found: [(Int, ShowRead)] = []
+                for try await result in group { found.append(result) }
+                return found
             }
-            results.append(contentsOf: batchResults)
-            onBatch?(min(batchStart + batchSize, shows.count), shows.count, results.count)
+            for (index, read) in batchResults {
+                byShow[index] = read
+                episodesSoFar += read.episodes.count
+            }
+            onBatch?(batchEnd, shows.count, episodesSoFar)
         }
-        return results
+        let failed = byShow.indices.filter { !byShow[$0].isWhole }
+        if !failed.isEmpty, !Task.isCancelled {
+            let second = await ShowSecondPass.run(failed, width: 2) { index in await fetchShowEpisodes(shows[index]) }
+            for (index, read) in second.found { byShow[index] = byShow[index].better(read) }
+        }
+        for index in failed where !byShow[index].isWhole && !Task.isCancelled {
+            incompleteReads.add()   // the section is no longer whole
+            gapRecorder.show(serverID: serverID, showKey: shows[index].ratingKey, title: shows[index].title,
+                             loaded: byShow[index].episodes.count, short: byShow[index].short)
+        }
+        return byShow.flatMap(\.episodes)
     }
 
     /// Builds an episode item from the episode payload plus its show's metadata.
@@ -551,16 +615,17 @@ struct PlexAPIService: MediaBackend {
         )
     }
 
-    private func fetchShowEpisodes(_ show: PlexRawItem) async throws -> [PlexMediaItem] {
+    /// One show's episodes, or a failure (the caller asks again, then records a gap).
+    private func fetchShowEpisodes(_ show: PlexRawItem) async -> ShowRead {
         do {
             let episodes = try await fetchAllPages(path: "/library/metadata/\(show.ratingKey)/allLeaves") { data, response in
                 let c = try Self.decodePlexJSONResponse(SectionItemsResponse.self, data: data, response: response).MediaContainer
-                return (c.Metadata ?? [], c.size, c.totalSize)
+                return (try c.page(), c.size, c.totalSize)
             }
-            return episodes.compactMap { makeEpisodeItem($0, show: show) }
+            return .whole(episodes.compactMap { makeEpisodeItem($0, show: show) })
         } catch {
-            incompleteReads.add()   // the guide goes on without this show; the section is no longer whole
-            return [] // skip shows that fail individually
+            print("[Plex90] SHOW: '\(show.title)' episodes failed (\(error))")
+            return .failure
         }
     }
 
@@ -662,7 +727,7 @@ struct PlexAPIService: MediaBackend {
         guard let req = request(path: "/library/sections") else { throw APIError.invalidResponse }
         let (data, response) = try await Self.session.data(for: req)
         return Self.readableSections(try Self.decodePlexJSONResponse(SectionsResponse.self, data: data, response: response)
-            .MediaContainer.Directory ?? [])
+            .MediaContainer.sections())
     }
 
     /// The Plex libraries Nostalgex lists and reads: movie and show only (N-016 option A, the
@@ -673,6 +738,12 @@ struct PlexAPIService: MediaBackend {
 
     static func readableSections(_ sections: [PlexSection]) -> [PlexSection] {
         sections.filter { readableSectionTypes.contains($0.type) }
+    }
+
+    /// What a library's items carry as `librarySource`, as `fetchSection` reads them.
+    static func librarySource(_ section: PlexSection) -> LibrarySource {
+        if section.type == "show" { return .tv }
+        return isMusicVideoLibrary(title: section.title) ? .musicVideo : .movie
     }
 
     /// The name rule that marks a Plex library's items as music videos for HIGH ROTATION.
@@ -1516,9 +1587,14 @@ struct PlexAPIService: MediaBackend {
     /// relay). Concurrent so one unreachable/slow connection can't stall the whole login —
     /// total time is bounded by the slowest single probe, not the sum of all of them.
     private static func bestReachableURI(for server: PlexResource, token: String) async -> String? {
-        await bestReachableURI(
+        let machineID = server.clientIdentifier
+        return await bestReachableURI(
             connections: server.connections.map { ConnectionCandidate(uri: $0.uri, local: $0.local, relay: $0.relay) },
-            reach: { candidate, patient in await testReachable(uri: candidate.uri, token: token, patient: patient) }
+            reach: { candidate, patient in
+                await testReachable(
+                    uri: candidate.uri, token: token, patient: patient, expectedMachineID: machineID
+                )
+            }
         )
     }
 
@@ -1714,6 +1790,12 @@ struct PlexAPIService: MediaBackend {
     /// Tests a Plex connection URI by hitting `/identity` AND an authenticated endpoint
     /// (`/library/sections`) with a short timeout each.
     ///
+    /// `/identity` goes out without the token. Its machine id is compared with
+    /// `expectedMachineID`, the id plex.tv listed for the server, and an address that answers
+    /// as a different server is refused with no second call, so the token never goes to it.
+    /// An answer with no readable id is let through, as the web tuner and Roku do: sign-in
+    /// must not fail on a server that words its identity differently. nil checks nothing.
+    ///
     /// `/identity` alone is insufficient: it's unauthenticated, so it returns 200 even if the
     /// token will later be rejected by the real server. Validating the token here prevents
     /// "discovery succeeded but loadLibrary 401s" — the exact pattern that surfaces as a
@@ -1724,22 +1806,54 @@ struct PlexAPIService: MediaBackend {
     /// often the ONLY path for a user who only has access to a shared remote library. Local
     /// connections stay snappy: on a LAN they answer fast, and waiting on a dead LAN IP only
     /// slows login.
-    static func testReachable(uri: String, token: String, patient: Bool) async -> Bool {
+    static func testReachable(uri: String, token: String, patient: Bool, expectedMachineID: String? = nil) async -> Bool {
         let timeout: TimeInterval = patient ? 25 : 12
         let attempts = patient ? 2 : 1
         for attempt in 0..<attempts {
             // A cancelled probe (bestReachableURI already has its answer from a
             // higher-priority candidate) fails fast rather than retrying once more.
             if Task.isCancelled { return false }
-            // Step 1: identity probe — server is reachable at all
-            guard await probe(uri: "\(uri)/identity", token: token, requireAuth: false, timeout: timeout) else {
+            // Step 1: identity probe, with no token: the server is reachable at all, and is the one plex.tv listed
+            guard case .answered(let machineID) = await identityProbe(uri: "\(uri)/identity", timeout: timeout) else {
                 if attempt < attempts - 1 { continue }
+                return false
+            }
+            if !identityMatches(answered: machineID, expected: expectedMachineID) {
+                print("[Plex90] DISCOVERY: \(uri) answers as another server, not sending the token")
                 return false
             }
             // Step 2: authenticated probe — the token actually works on this connection
             return await probe(uri: "\(uri)/library/sections", token: token, requireAuth: true, timeout: timeout)
         }
         return false
+    }
+
+    /// What `/identity` said: nothing usable, or a 200 with the machine id it carried (nil when unreadable).
+    enum IdentityAnswer: Equatable {
+        case failed
+        case answered(machineID: String?)
+    }
+
+    /// GET `/identity` with no token. A 200 is an answer; its machine id is read when the body has one.
+    private static func identityProbe(uri: String, timeout: TimeInterval) async -> IdentityAnswer {
+        guard let url = URL(string: uri) else { return .failed }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await Self.session.data(for: req)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return .failed }
+            let id = (try? JSONDecoder().decode(IdentityResponse.self, from: data))?.MediaContainer.machineIdentifier
+            return .answered(machineID: id)
+        } catch {
+            return .failed
+        }
+    }
+
+    /// False only when both ids are known and differ. An unreadable or empty id, or no expected id, passes.
+    static func identityMatches(answered: String?, expected: String?) -> Bool {
+        guard let answered, !answered.isEmpty, let expected, !expected.isEmpty else { return true }
+        return answered.caseInsensitiveCompare(expected) == .orderedSame
     }
 
     /// One HTTP GET with timeout. `requireAuth=true` requires a 2xx response and rejects 401/403.
@@ -1904,12 +2018,27 @@ private struct PlexConnection: Decodable {
 
 private struct IdentityResponse: Decodable {
     let MediaContainer: Container
-    struct Container: Decodable { let friendlyName: String? }
+    struct Container: Decodable {
+        let friendlyName: String?
+        let machineIdentifier: String?
+    }
 }
 
 private struct SectionsResponse: Decodable {
     let MediaContainer: Container
-    struct Container: Decodable { let Directory: [PlexSection]? }
+    struct Container: Decodable {
+        let Directory: [PlexSection]?
+        let size: Int?
+
+        /// The libraries. Plex leaves the list out when there are none, and says `size` 0; a success with no list and
+        /// no `size` 0 is not an empty server but a failed read, and is thrown, never read as "no libraries".
+        func sections() throws -> [PlexSection] {
+            if let Directory { return Directory }
+            if size == 0 { return [] }
+            print("[Plex90] LIBRARIES: a success with no list in it, read as a failure")
+            throw PlexAPIService.APIError.invalidResponse
+        }
+    }
 }
 
 struct PlexSection: Decodable {
@@ -1940,6 +2069,16 @@ private struct SectionItemsResponse: Decodable {
         let Metadata: [PlexRawItem]?
 
         private enum CodingKeys: String, CodingKey { case totalSize, size, Metadata }
+
+        /// The page's items. Plex leaves the list out of an empty page and says `size` 0 (or, past the end of a list,
+        /// sends only the total); a success with no list that says it has rows, or says nothing at all, is a failed
+        /// read and is thrown, never read as an empty list.
+        func page() throws -> [PlexRawItem] {
+            if let Metadata { return Metadata }
+            if size == 0 || (size == nil && totalSize != nil) { return [] }
+            print("[Plex90] LIST: a success with no list in it (size \(size.map(String.init) ?? "none")), read as a failure")
+            throw PlexAPIService.APIError.invalidResponse
+        }
 
         /// An item that fails to decode is skipped and logged; the page still loads.
         init(from decoder: Decoder) throws {

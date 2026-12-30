@@ -20,6 +20,9 @@ internal object JsText {
 
     fun trim(s: String): String = s.trim(wsChars)
 
+    /** Whether `c` is one of JavaScript's `\\s` (the same 25 code points as [WS]). */
+    fun isSpace(c: Char): Boolean = wsChars(c)
+
     private fun isWordChar(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
 
     /** `\b` as JavaScript reads it without the `u` flag: ASCII word characters only. */
