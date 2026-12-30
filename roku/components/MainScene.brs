@@ -400,6 +400,8 @@ sub onLibrariesPicked()
     choices = m.libPicker.choices
     NxSaveDeselectedSections(NxPlexRegistry(), choices.off)
     NxSaveIncludedHiddenSections(NxPlexRegistry(), choices.included)
+    pickedAt& = CreateObject("roDateTime").AsSeconds()
+    NxNoteLibraryChoiceChanged(NxPlexRegistry(), pickedAt&)
     NxLibraryPickSettled(NxPlexRegistry())
     print "library: libraries picked after "; m.libPickerClock.TotalMilliseconds(); " ms at the library picker, "; choices.off.Count(); " turned off, "; choices.included.Count(); " hidden turned on"
     closeLibPicker()
@@ -829,7 +831,10 @@ sub onLibraryRefreshed()
     setLibraryBusy(false)
     ' The load is done: GUIDE READY: n TITLES in the guide's header.
     ' Not after a read that was cut short or could not finish: that says nothing.
-    if m.guide <> invalid and m.library <> invalid and not m.library.incomplete then m.guide.readyTitles = m.library.titleCount
+    if m.guide <> invalid and m.library <> invalid and not m.library.incomplete then
+        m.guide.readyMissing = m.library.missing
+        m.guide.readyTitles = m.library.titleCount
+    end if
 end sub
 
 ' How far the scan has read, for the loading block in the guide area.

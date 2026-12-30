@@ -80,13 +80,23 @@ function NxMinInt(a as Integer, b as Integer) as Integer
     return b
 end function
 
+' Whether a MediaContainer says it holds nothing (size or totalSize 0): the one answer with no list in it that is a real answer.
+' Plex leaves the list out of an empty section, show or server, so an answer with no list that does not say so is a failed read
+' (I-162: a success with no list read as "no libraries" replaced a saved guide with an empty one).
+function NxPlexSaysEmpty(mc as Object) as Boolean
+    if NxIsNumber(mc.size) and mc.size = 0 then return true
+    if NxIsNumber(mc.totalSize) and mc.totalSize = 0 then return true
+    return false
+end function
+
 ' Every item in a section, 300 at a time, as fetchPlexSectionPaged. invalid
-' if a page fails (upstream throws and skips the section), except when the
+' if a page fails or has no list in it (upstream throws and skips the section), except when the
 ' scan was told to stop waiting: then the pages read so far, as the Apple
 ' TV's fetchSectionItemsPaged keeps them. includeGuids=1 puts
 ' the `Guid` list (`tmdb://603`, ...) on each item; without it, a library on
-' Plex's current agents has only `plex://` guids and no TMDB ids.
-function NxPlexSectionItems(server as Object, key as String) as Dynamic
+' Plex's current agents has only `plex://` guids and no TMDB ids. `outcome`, if given, gets `short`
+' ({ count, total }, NxShortRead) when the list ended before the server's own total.
+function NxPlexSectionItems(server as Object, key as String, outcome = invalid as Dynamic) as Dynamic
     pageSize = 300
     all = []
     start = 0
@@ -96,9 +106,17 @@ function NxPlexSectionItems(server as Object, key as String) as Dynamic
             if NxLoadStopped() then return all
             return invalid
         end if
+        if type(mc.Metadata) <> "roArray" and not NxPlexSaysEmpty(mc) then
+            print "plex: a section answered with no list in it; reading it as failed"
+            if NxLoadStopped() then return all
+            return invalid
+        end if
         page = NxList(mc.Metadata)
         all.Append(page)
-        if page.Count() = 0 then exit while
+        if page.Count() = 0 then
+            if NxIsNumber(mc.totalSize) and outcome <> invalid and all.Count() < mc.totalSize then outcome.short = NxShortRead(all.Count(), mc.totalSize)
+            exit while
+        end if
         if NxIsNumber(mc.totalSize) then
             if all.Count() >= mc.totalSize then exit while
         else if page.Count() < pageSize then
@@ -121,18 +139,25 @@ end function
 
 ' One film (or other non-show) section read a page at a time, each page made into records at once and
 ' dropped, stopping at totalSize, an empty page, a failed page (invalid: the section is skipped, as upstream
-' skips it) or a full memory (I-091). Returns { seen, total, cut } or invalid. A scan told to stop waiting
+' skips it) or a full memory (I-091). Returns { seen, total, cut, short } (short: NxShortRead when the list ended before totalSize, else invalid) or invalid. A scan told to stop waiting
 ' keeps the pages read, as NxPlexSectionItems does.
 function NxPlexScanPages(server as Object, section as Object, serverIndex as Integer, isMusicVideoSection as Boolean, musicGenre as Object, out as Object, guard as Object, progress as Dynamic) as Dynamic
     pageSize = 300
     start = 0
     seen = 0
     total = 0
+    short = invalid
     title = NxToStr(section.title)
     while true
         mc = NxPlexGetContainer(server, "/library/sections/" + NxToStr(section.key) + "/all?includeGuids=1&X-Plex-Container-Start=" + start.ToStr() + "&X-Plex-Container-Size=" + pageSize.ToStr(), invalid, 30000)
         if mc = invalid then
-            if NxLoadStopped() then return { seen: seen, total: seen, cut: false }
+            if NxLoadStopped() then return { seen: seen, total: seen, cut: false, short: invalid }
+            return invalid
+        end if
+        ' A success with no list in it, that does not say the section is empty, is a failed read (I-162).
+        if type(mc.Metadata) <> "roArray" and not NxPlexSaysEmpty(mc) then
+            print "plex: a section answered with no list in it; reading it as failed"
+            if NxLoadStopped() then return { seen: seen, total: seen, cut: false, short: invalid }
             return invalid
         end if
         rows = NxList(mc.Metadata)
@@ -151,20 +176,24 @@ function NxPlexScanPages(server as Object, section as Object, serverIndex as Int
         else
             NxScanReport(progress, out.Count(), title)
         end if
-        if rows.Count() = 0 then exit while
+        if rows.Count() = 0 then
+            ' The list ended before the server's own total: some of the section did not come (I-162).
+            if NxIsNumber(mc.totalSize) and seen < mc.totalSize then short = NxShortRead(seen, mc.totalSize)
+            exit while
+        end if
         if NxIsNumber(mc.totalSize) then
             if seen >= mc.totalSize then exit while
         else if rows.Count() < pageSize then
             exit while
         end if
-        if NxScanMemoryFull(guard, out.Count()) then return { seen: seen, total: total, cut: true }
+        if NxScanMemoryFull(guard, out.Count()) then return { seen: seen, total: total, cut: true, short: invalid }
         start = start + pageSize
     end while
     if progress <> invalid then
         progress.progress = title + ": " + seen.ToStr() + " items"
         progress.bar = -1
     end if
-    return { seen: seen, total: total, cut: false }
+    return { seen: seen, total: total, cut: false, short: short }
 end function
 
 ' How many titles a section holds, from a request for none (the answer's totalSize), or 0 when the server
@@ -231,7 +260,14 @@ function NxPlexScanServer(server as Object, serverIndex as Integer, progress = i
     err = { auth: false }
     mc = NxPlexGetContainer(server, "/library/sections", err)
     if mc = invalid then return invalid
+    ' A success with no list of libraries in it is a failed read, not a server with none (I-162), unless it says it holds none.
+    if type(mc.Directory) <> "roArray" and not NxPlexSaysEmpty(mc) then
+        print "plex: the library list answered with no list in it; reading it as failed"
+        return invalid
+    end if
     sections = NxList(mc.Directory)
+    serverKey = NxToStr(server.machineIdentifier)
+    if serverKey = "" then serverKey = "s" + serverIndex.ToStr()
     if info <> invalid then info.signature = NxLibrarySignature(NxToStr(server.machineIdentifier), sections)
     ' The libraries the viewer turned off are never read (I-092).
     NxScanSectionsAdd(NxPlexSectionRefs(server, sections))
@@ -255,8 +291,15 @@ function NxPlexScanServer(server as Object, serverIndex as Integer, progress = i
         sectionStart = out.Count()
         NxScanReport(progress, out.Count(), title)
         isMusicVideoSection = mvSection.IsMatch(title.Trim())
+        ' What the section's items carry as librarySource, for a gap that is carried from the saved library.
+        source = "movie"
+        if section.type = "show" then source = "tv"
+        if isMusicVideoSection then source = "musicVideo"
+        shortList = invalid
         if section.type = "show" then
-            items = NxPlexSectionItems(server, NxToStr(section.key))
+            outcome = {}
+            items = NxPlexSectionItems(server, NxToStr(section.key), outcome)
+            shortList = outcome.short
         else
             ' Records are made a page at a time and the raw page dropped: a whole section of raw rows
             ' (6 to 10 KB each, with the Media and Stream lists) held beside its records was most of a big
@@ -266,6 +309,7 @@ function NxPlexScanServer(server as Object, serverIndex as Integer, progress = i
                 items = invalid
             else
                 items = []
+                shortList = read.short
                 if read.cut then NxPlexNoteCut(server, sections, sectionAt, out, read.total - read.seen)
             end if
         end if
@@ -274,6 +318,7 @@ function NxPlexScanServer(server as Object, serverIndex as Integer, progress = i
                 out.Pop()
             end while
             print "plex: skipped a section that failed to load"
+            if not NxLoadStopped() then NxScanGapLibrary(serverKey, NxToStr(section.key), title, source, 0, invalid)
         else
             if section.type = "show" then
                 ' Episodes are fetched five shows at a time, as upstream's
@@ -296,14 +341,24 @@ function NxPlexScanServer(server as Object, serverIndex as Integer, progress = i
                         showTmdb = NxParseTmdbIdFromPlex(show, false)
                         leaves = NxPlexContainerOf(answers[s])
                         if leaves = invalid and not NxLoadStopped() then leaves = NxPlexGetContainer(server, "/library/metadata/" + NxToStr(show.ratingKey) + "/allLeaves")
+                        ' A success with no list that does not say the show has no episodes is a failed read too (I-162).
                         if leaves <> invalid then
-                            for each ep in NxList(leaves.Metadata)
+                            if type(leaves.Metadata) <> "roArray" and not NxPlexSaysEmpty(leaves) then leaves = invalid
+                        end if
+                        if leaves <> invalid then
+                            episodes = NxList(leaves.Metadata)
+                            for each ep in episodes
                                 it = NxPlexEpisodeItem(ep, show, showGenres, showTmdb, isMusicVideoSection)
                                 if it <> invalid then
                                     it.serverIndex = serverIndex
                                     out.Push(it)
                                 end if
                             end for
+                            if NxIsNumber(leaves.totalSize) and leaves.totalSize > episodes.Count() then
+                                NxScanGapShow(serverKey, NxToStr(show.ratingKey), NxToStr(show.title), episodes.Count(), NxShortRead(episodes.Count(), leaves.totalSize))
+                            end if
+                        else if not NxLoadStopped() then
+                            NxScanGapShow(serverKey, NxToStr(show.ratingKey), NxToStr(show.title), 0, invalid)
                         end if
                     end for
                     answers = invalid
@@ -322,6 +377,10 @@ function NxPlexScanServer(server as Object, serverIndex as Integer, progress = i
                     end if
                 end for
             end if
+            ' Every item says which library it came from, so a read that loses this library keeps exactly its items (I-162).
+            NxScanLibraryRange(NxToStr(section.key), sectionStart, out.Count())
+            ' A list that ended before the server's own total: some of this section did not come (I-162).
+            if shortList <> invalid and not NxLoadStopped() then NxScanGapLibrary(serverKey, NxToStr(section.key), title, source, out.Count() - sectionStart, shortList)
             if not NxLoadStopped() then NxPlexStampDovi(out, sectionStart, NxToStr(section.key), NxToStr(section.type), NxDisplayShowsDolbyVision(), { server: server, get: function(key as String, kind as String) as Object
                 return NxPlexDoviProfiles(m.server, key, kind)
             end function })

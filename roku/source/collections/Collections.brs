@@ -822,6 +822,10 @@ function NxPlexPagedFrom(fetcher as Object, path as String, listKey as String, p
         if type(data) <> "roAssociativeArray" then return invalid
         container = {}
         if type(data.MediaContainer) = "roAssociativeArray" then container = data.MediaContainer
+        ' An answer with no list in it did not work (plexPageList on the web, I-162): not an empty list unless it says
+        ' size or totalSize 0, as Plex does. A section's collections are then skipped, a collection's children drop it,
+        ' and a section list that fails fails the read.
+        if type(container[listKey]) <> "roArray" and not NxPlexPageSaysEmpty(container) then return invalid
         page = NxList(container[listKey])
         fresh = []
         for each entry in page
@@ -848,6 +852,13 @@ function NxPlexPagedFrom(fetcher as Object, path as String, listKey as String, p
         start = start + page.Count()
     end for
     return all
+end function
+
+' Whether an answer with no list in it says the list is empty (size or totalSize 0).
+function NxPlexPageSaysEmpty(container as Object) as Boolean
+    if NxIsNumber(container.size) and container.size = 0 then return true
+    if NxIsNumber(container.totalSize) and container.totalSize = 0 then return true
+    return false
 end function
 
 ' An entry's ratingKey, else its key, as text; invalid when it has neither.

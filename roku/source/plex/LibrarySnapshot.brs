@@ -57,7 +57,15 @@ end function
 ' it is under a day old (LibraryChangeSignature.shouldSkipRefresh).
 function NxSnapshotFresh(entry as Dynamic, signature as Dynamic, nowSec as LongInteger) as Boolean
     if type(entry) <> "roAssociativeArray" or signature = invalid then return false
-    if not NxIsNumber(entry.savedAt) or entry.signature = invalid then return false
+    if not NxIsNumber(entry.savedAt) then return false
+    ' A read with gaps (I-162) has no signature of its own: it stands in for a scan only for the hour after it, while the
+    ' server's library is as it was (the signature saved beside the gap), so a show that always fails does not make every
+    ' launch a full read.
+    if NxIsNumber(entry.gapAt) then
+        if not NxMayReadAgain(entry, nowSec) then return nowSec - entry.savedAt < NxSnapshotMaxAgeSec() and entry.gapSignature = signature
+        return false
+    end if
+    if entry.signature = invalid then return false
     if nowSec - entry.savedAt >= NxSnapshotMaxAgeSec() then return false
     return entry.signature = signature
 end function
@@ -160,18 +168,18 @@ end function
 ' What a load does to a server's saved copy after a scan of it: saves what was read,
 ' or keeps the saved copy when this scan was cut for a full memory and the copy is
 ' whole and larger (NxSnapshotKeepSaved). `s` is the scan's record { key, index,
-' collections, signature, skipped, cutRead, cutOf }. Returns "saved" or "kept".
+' collections, signature, skipped, cutRead, cutOf, extra }. Returns "saved" or "kept".
 function NxSnapshotSaveScan(dir as String, meta as Object, s as Object, items as Object, nowSec as LongInteger) as String
     read = NxSnapshotCountServer(items, s.index)
     if NxSnapshotKeepSaved(meta.servers[s.key], read, NxNumberOr0(s.cutRead)) then return "kept"
-    NxSnapshotSaveServer(dir, meta, s.key, items, s.index, s.collections, s.signature, nowSec, NxNumberOr0(s.skipped), NxNumberOr0(s.cutRead), NxNumberOr0(s.cutOf))
+    NxSnapshotSaveServer(dir, meta, s.key, items, s.index, s.collections, s.signature, nowSec, NxNumberOr0(s.skipped), NxNumberOr0(s.cutRead), NxNumberOr0(s.cutOf), s.extra)
     return "saved"
 end function
 
 ' Saves one server's items (only those with this serverIndex) and
 ' collections under a new generation, then the meta, then drops the old
 ' generation's chunks. `collections` may be invalid when they couldn't be read.
-sub NxSnapshotSaveServer(dir as String, meta as Object, key as String, items as Object, serverIndex as Integer, collections as Dynamic, signature as Dynamic, nowSec as LongInteger, skipped = 0 as Integer, cutRead = 0 as Integer, cutOf = 0 as Integer)
+sub NxSnapshotSaveServer(dir as String, meta as Object, key as String, items as Object, serverIndex as Integer, collections as Dynamic, signature as Dynamic, nowSec as LongInteger, skipped = 0 as Integer, cutRead = 0 as Integer, cutOf = 0 as Integer, extra = invalid as Dynamic)
     CreateDirectory(dir)
     old = meta.servers[key]
     gen = 1
@@ -206,12 +214,53 @@ sub NxSnapshotSaveServer(dir as String, meta as Object, key as String, items as 
         meta.servers[key].cutRead = cutRead
         meta.servers[key].cutOf = cutOf
     end if
+    ' A read with gaps (I-162): when, the signature it would have had, and what it is still missing (NxSnapshotFresh).
+    if type(extra) = "roAssociativeArray" then
+        for each k in extra
+            meta.servers[key][k] = extra[k]
+        end for
+    end if
     NxSnapshotWriteMeta(dir, meta)
     if type(old) = "roAssociativeArray" and NxIsNumber(old.chunks) then
         for c = 0 to old.chunks - 1
             DeleteFile(NxSnapshotChunkPath(dir, key, old.gen, c))
         end for
     end if
+end sub
+
+' A server read that found nothing, over a saved copy that had titles, leaves the copy as it is (I-162). It was still read: the
+' copy is noted as read now, so it is not read again at every launch but at most once an hour (NxSnapshotFresh, NxMayReadAgain).
+' `signature` is what the read gave (the signature the next launch asks with when it checks the copy).
+sub NxSnapshotMarkRead(dir as String, meta as Object, key as String, signature as Dynamic, nowSec as LongInteger)
+    entry = meta.servers[key]
+    if type(entry) <> "roAssociativeArray" then return
+    entry.gapAt = nowSec
+    entry.gapSignature = signature
+    NxSnapshotWriteMeta(dir, meta)
+end sub
+
+' A server whose saved copy stays (see below) must not have its read saved with a valid signature if the library is ever written
+' back from memory (after the system empties cachefs): that copy lacks the failing show and would be trusted all day. Its real
+' signature goes to `readSignature`, for the note that it was read (NxSnapshotMarkRead); the record's own is cleared.
+sub NxMarkKeepCopy(s as Object)
+    s.readSignature = s.signature
+    s.signature = invalid
+end sub
+
+' Saves the servers a load read. A server in `keepCopy` (its carry was skipped for memory, so the read lacks what its saved copy has)
+' keeps its saved copy: the copy is noted as read now instead (NxSnapshotMarkRead), so the server is still read again after the hour.
+sub NxSnapshotSaveScanned(dir as String, meta as Object, scanned as Object, items as Object, nowSec as LongInteger, keepCopy as Object)
+    for each s in scanned
+        if keepCopy[s.key] = true then
+            sig = s.signature
+            if s.DoesExist("readSignature") then sig = s.readSignature
+            if sig = invalid and type(meta.servers[s.key]) = "roAssociativeArray" then sig = meta.servers[s.key].signature
+            NxSnapshotMarkRead(dir, meta, s.key, sig, nowSec)
+            print "library: server "; s.index; "'s saved copy is kept, the read had no room to carry what it lacks"
+        else if NxSnapshotSaveScan(dir, meta, s, items, nowSec) = "kept" then
+            print "library: server "; s.index; "'s rebuild was cut, the saved copy is kept"
+        end if
+    end for
 end sub
 
 ' Drops saved servers the account no longer has.
@@ -274,6 +323,8 @@ sub NxClearAccountCaches(root = "" as String)
     DeleteFile(NxCacheOwnerPath(root))
     NxClearPlaybackVerdicts()
     NxClearSeed()
+    ' What the last reads could not get belongs to the account's servers (I-162).
+    NxClearScanLedger(root)
     ' The channel OPEN ON LAST CHANNEL opens on was that lineup's (#230); the
     ' switch stays. Nothing to do in the off-TV interpreter, which has no registry.
     NxForgetLastChannel(NxLastChannelRegistry())
@@ -350,3 +401,38 @@ function NxSnapshotReadFile(path as String) as String
     if not bytes.ReadFile(path) then return ""
     return bytes.ToAsciiString()
 end function
+
+' The ledger lives in a file in cachefs: beside the saved library, not in the registry. A registry section is small and is shared
+' with the seed and the last channel, so a ledger that grew with the failing shows (a few hundred are enough) could make their
+' writes fail; a file has room. The system can empty cachefs: whenever it likes: the ledger is then empty, which only restarts the
+' count (a failing show is carried and read again, its saved titles kept), never drops a title.
+function NxLedgerPath(root = "" as String) as String
+    if root = "" then root = NxCacheRoot()
+    return root + "/nostalgex-scan-ledger.json"
+end function
+
+' The ledger from its file; empty when there is none, it cannot be read or it is rubbish.
+function NxLedgerLoad(path as String) as Object
+    return NxLedgerDecode(NxSnapshotReadFile(path))
+end function
+
+' Writes the ledger (or removes the file when there is nothing to keep). Returns false when the write did not work: the ledger
+' is then simply not there next time, and the count starts again.
+function NxLedgerSave(path as String, ledger as Object) as Boolean
+    NxLedgerCap(ledger)
+    text = NxLedgerEncode(ledger)
+    if text = invalid then
+        DeleteFile(path)
+        return true
+    end if
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(text)
+    if bytes.WriteFile(path) then return true
+    print "scan: the ledger of failing shows could not be written; the count starts again next time"
+    DeleteFile(path)
+    return false
+end function
+
+sub NxClearScanLedger(root = "" as String)
+    DeleteFile(NxLedgerPath(root))
+end sub
