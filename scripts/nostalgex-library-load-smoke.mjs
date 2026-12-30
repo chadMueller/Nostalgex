@@ -165,6 +165,22 @@ check("plex-tuner.html no longer hands the season check to the pool build", () =
   for (const c of calls) assert.equal(c[1].includes("isBundleInSeason"), false);
 });
 
+check("the words for a read that left shows out are the ones Chad approved (2026-12-29)", () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(LL.readyTexts({ titles: 2015, shows: 114, libraries: 0 }))), {
+    text: "GUIDE READY: 2,015 TITLES, 114 SHOWS MISSING",
+    short: "READY: 2,015, 114 SHOWS MISSING",
+    tiny: "114 SHOWS MISSING",
+  });
+  assert.deepEqual(LL.readyTexts({ titles: 36, shows: 1, libraries: 0 }).tiny, "1 SHOW MISSING");
+  assert.deepEqual(LL.readyTexts({ titles: 36, shows: 2, libraries: 1 }).tiny, "2 SHOWS AND 1 LIBRARY MISSING");
+  assert.deepEqual(LL.readyTexts({ titles: 36, shows: 0, libraries: 0, servers: 1 }).tiny, "1 SERVER MISSING");
+  assert.deepEqual(LL.readyTexts({ titles: 36, servers: 1 }).text, "GUIDE READY: 36 TITLES, 1 SERVER MISSING");
+  assert.deepEqual(LL.readyTexts({ titles: 36, servers: 2 }).short, "READY: 36, 2 SERVERS MISSING");
+  assert.deepEqual(LL.readyTexts({ titles: 36, shows: 0, libraries: 0, servers: 0 }).text, "GUIDE READY: 36 TITLES");
+  assert.deepEqual(LL.readyTexts({ titles: 36, shows: 2, libraries: 1, servers: 1 }).tiny, "2 SHOWS, 1 LIBRARY AND 1 SERVER MISSING");
+  assert.deepEqual(LL.readyTexts({ titles: 2015, shows: 0, libraries: 0 }).text, "GUIDE READY: 2,015 TITLES");
+});
+
 if (failures.length) {
   console.error(`library-load smoke: ${failures.length} failed, ${passed} passed`);
   for (const f of failures) console.error(`  FAIL ${f}`);

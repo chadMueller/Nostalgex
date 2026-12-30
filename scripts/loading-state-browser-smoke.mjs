@@ -302,13 +302,13 @@ await sleep(4300);
 s = await read(a.page);
 check("refresh: and it is gone after about 4 seconds", !s.notice.shown, JSON.stringify(s.notice));
 
-// ---- 5. Cut short, and failed ----
+// ---- 5. A library that failed says so; a read that fails says nothing ----
 plan = { libs: ["movies", "classics"], gate: null, failLib: LIBS.classics.id };
 await a.page.evaluate(() => { window.__cut = rescanLibrary(); });
 await a.page.evaluate(() => window.__cut);
 await sleep(500);
 s = await read(a.page);
-check("cut short: a library that failed says nothing (no GUIDE READY)", !s.notice.shown && !s.cfg.shown && s.mode === "none", JSON.stringify([s.notice, s.cfg.shown, s.mode]));
+check("a library that failed: GUIDE READY says 1 LIBRARY MISSING (Android's words, #393)", s.notice.shown && /^GUIDE READY: [\d,]+ TITLES?, 1 LIBRARY MISSING$/.test(s.notice.text) && s.mode === "none", JSON.stringify([s.notice, s.cfg.shown, s.mode]));
 plan = { libs: ["movies"], gate: null, viewsFail: true };
 await a.page.evaluate(async () => { try { await rescanLibrary(); } catch (e) {} });
 await sleep(500);

@@ -292,6 +292,21 @@ const marvel = { id: 101, number: 101, name: "MARVEL", itemPool: [] };
   check("a collection that was on stays on in MY COLLECTIONS, a new one starts off", cands.map((c) => [c.id, c.category, c.enabled]), [["srv:1", "custom", true], ["srv:2", "custom", false]]);
 }
 
+// A Plex answer with no list in it is a failed page, not an empty list (A2); size 0 is an empty list.
+{
+  const list = async (data) => { try { return await C.fetchPlexPaged(async () => data, "/x", "Metadata"); } catch (e) { return "threw: " + e.message; } };
+  check("a page with a list is read", await list({ MediaContainer: { size: 1, Metadata: [{ ratingKey: 1 }] } }), [{ ratingKey: 1 }]);
+  check("a page that says size 0 is an empty list", await list({ MediaContainer: { size: 0 } }), []);
+  check("a page that says totalSize 0 is an empty list", await list({ MediaContainer: { totalSize: 0 } }), []);
+  check("a success with no list and no size throws", /no list of titles/.test(await list({ MediaContainer: {} })), true);
+  check("a success with no MediaContainer throws", /no list of titles/.test(await list({})), true);
+  check("a success that is not an object throws", /no list of titles/.test(await list(null)), true);
+  check("a size above 0 with no list throws", /no list of titles/.test(await list({ MediaContainer: { size: 3 } })), true);
+  const dirs = async (data) => { try { return await C.fetchPlexPaged(async () => data, "/library/sections", "Directory"); } catch (e) { return "threw: " + e.message; } };
+  check("a library list with no Directory throws, naming libraries", /no list of libraries/.test(await dirs({ MediaContainer: {} })), true);
+  check("an empty library list (size 0) is empty", await dirs({ MediaContainer: { size: 0 } }), []);
+}
+
 if (failures.length) {
   console.error(`collections smoke: ${failures.length} failed, ${pass} passed`);
   for (const f of failures) console.error("  - " + f);

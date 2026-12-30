@@ -18,6 +18,7 @@ import { join } from "node:path";
 import "./nostalgex-jellyfin-urls.js";
 import "./nostalgex-daily-manifest.js";
 import "./nostalgex-music-brainz.js";
+import "./nostalgex-scan-gaps.js";
 import "./nostalgex-library-picker.js";
 import "./nostalgex-library-selection.js";
 
@@ -125,8 +126,9 @@ async function mbScan(backend, url) {
     discoveredGenres: {}, jellyfinAuthHeader: () => "", backendDisplayName: () => backend, adoptMediaBrowserKind: () => {},
     finalizeLibraryWithMusicBrainz: async (list) => { items = list; return list; }, CHANNELS: [], LL, channelFilter: () => ({ onChannels: (list) => list }),
     scanSignal: () => undefined, scanIsAbandoned: () => false, noteScanAnswer: () => {}, startScanWatch: () => {}, endScanWatch: () => {}, abandonedScanError: () => new Error("abandoned"),
+    allItemsCache: [], loadLibraryCache: async () => null,
   };
-  await runLifted([lift(html, "function pickBestVersion("), lift(html, "function formatDuration("), lift(html, "async function fetchJellyfinLibraryFromServer("), lift(html, "async function fetchJellyfinLibraryScan(")], "return fetchJellyfinLibraryFromServer({ background: true });", known);
+  await runLifted([lift(html, "function pickBestVersion("), lift(html, "function formatDuration("), lift(html, "function newScanGaps("), lift(html, "function readScanGapState("), lift(html, "function writeScanGapState("), lift(html, "function scanStopped("), lift(html, "async function settleScanGaps("), lift(html, "async function fetchJellyfinLibraryFromServer("), lift(html, "async function fetchJellyfinLibraryScan(")], "return fetchJellyfinLibraryFromServer({ background: true });", known);
   return { parents, items };
 }
 for (const backend of ["jellyfin", "emby"]) {

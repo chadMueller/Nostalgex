@@ -3,6 +3,155 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (web tuner: three settled-without-saving bugs from the review of #406)
+
+**Why.** Three places settled something although nothing was saved or asked. (1) A read for a switched library choice that finished with a library or server still being tried saved nothing, but cleared the choice mark. The saved guide still held the old choice, and a reload brought back the library that was switched off. Keeping the mark and the old guide until the failing library recovered was no better: the switched-off library stayed on screen for as long as the other one failed (up to the 3 reads and 24 hours cap). Switching a library off cleared the saved guide before this branch, so a switched-off library never came back. (2) The stored fingerprint of the library list was removed only by the 6 hour check. A page load or RESCAN that gave up on a server at the cap saved the guide without it and left the old fingerprint, so when the server came back the check found the list unchanged and skipped until the 24 hour cap. (3) `settleScanGaps` forgot the count of every tracked library that was not in the lost list, also for a read that was stopped, so a library the stopped read never reached started again at one.
+
+**Changed.** (1) The rule is: once a read has finished with the new choice, a guide that holds what was switched off is never shown or restored again. A read that began with the choice mark set (`choiceMarked`), was not stopped and got titles saves its own guide even with a library or server still being tried, marked incomplete, and clears the mark. It is short of the failing library, which comes back when it answers: the usual rules apply (a page load reads again once the saved guide is an hour old, the failing library is counted to the 3 reads and 24 hours cap and then called missing in a whole guide). `settleScanGaps` does not throw "did not answer; keeping the guide it had" for such a read, and `fetchLibraryFromServer` clears the mark only when the read did not keep the guide (`keepsGuide`). A read that was stopped, or that got nothing while a library or server was still being tried (a server whose libraries are all switched off does not make the others' failure a success), keeps the guide and the mark and is tried again. A plain background read without the mark that loses a library keeps the saved guide, as before. (2) `fetchLibraryFromServer` removes the fingerprint whenever a read finished and was not whole, whichever read it was. (3) `settleScanGaps` leaves the libraries' counts alone for a stopped read. `plex-tuner.html`.
+
+**Tested.** `show-failures-browser-smoke.mjs`: scenario 28 (Plex, two servers: a library switched off while another fails; right after, on a reload within the hour, past the hour, and at the cap or when the failing library answers, neither the guide nor the saved guide holds the switched-off library, and the failing library's titles come back), 28a (a server switched off while a third server is down), 28b (a switch read that fails completely keeps the guide and the mark; the page load that gets a part shows and saves it), 28c (a library switched on while another fails), 28d (control: no switch, one library fails on a background read, the whole saved guide stays), 28j (the same as 28 on Jellyfin and Emby, with a third library), 25b (a library that fails for good with the mark set), 26b (the server given up on by RESCAN, no fingerprint, the next check brings the server back) and 29 (a stopped read keeps a library's count, and a read that asked forgets it).
+
+## 2026-12-30 (web tuner: a failed read for a changed library choice is tried again once an hour)
+
+**Why.** When a library is switched off or a server is switched, the guide on screen and saved holds what was switched off until a read finishes with the new choice. A page load or the next check reads at once, once. If that read failed too, the mark went to "tried" and nothing read again until the saved guide was 24 hours old, so a server that was off for an evening left the old choice in the guide for a day.
+
+**Changed.** `libraryChoiceOwed()` is now true for the first try, and again for a mark that was tried and failed when no read was tried in the last hour. A page load and an open tab share that hour (the time of the last try is stored once for the browser). The saved guide shows first and the read runs behind it, so a server that is off shows no error screen. Only a read that finishes and saves its own guide clears the mark (a read for the choice saves even with a library still being tried, see the entry above), so this applies to a read that failed or was stopped.
+
+**Tested.** Scenario 25: a page load 20 minutes after the failed try and the open tab's check make no read, a page load past the hour reads once behind the saved guide, and a second tab right after that try does not read. Scenario 27 now reads an hour after the failed try, not a day.
+
+## 2026-12-30 (web tuner: a server whose every library fails is counted as the server only)
+
+**Why.** With several Plex servers, a server whose list of libraries worked but whose every library failed was counted twice: each of its libraries went into the lost libraries, and the server, which the read gives up on when it has nothing to show, went into the lost servers as well. The header then said `1 LIBRARY MISSING` or more plus `1 SERVER MISSING`, for one fault.
+
+**Changed.** When a server is counted lost, the libraries it added to the lost ones are taken back out, so the count is one or the other: the server.
+
+**Tested.** The Plex scenario for a lost server runs a third way (`allfail`): the list works, the library answers 500. Three failed reads and 24 hours later the header says `1 SERVER MISSING` and no library, and only a server is counted.
+
+## 2026-12-30 (web tuner: switching a library off keeps the saved guide until the read has saved its own)
+
+**Why.** `toggleLibrarySection` cleared the saved guide and then started the RESCAN. If that read failed, or the tab was closed in the middle, there was no saved guide, and the next page load with the server off was an error screen. RESCAN itself keeps the saved guide until its own is saved.
+
+**Changed.** The clear is gone. The library-choice mark (set by the toggle, entry below) is what keeps the switched-off library from lingering: a page load opens on the saved guide and reads at once, the open tab's next check reads, and the first read that finishes with the new choice replaces the saved guide and clears the mark. Scenario 27 of `show-failures-browser-smoke.mjs` (library switched off with the server down: guide and saved copy kept, mark set; page load with the server down opens on the saved guide; server back, the first read takes the library out and the mark is cleared).
+
+## 2026-12-30 (web tuner: a server that comes back after a give-up is read again by the next check)
+
+**Why.** The 6 hour check compares a fingerprint of the libraries' list with the one stored after the last whole read, and reads only when they differ (or after 24 hours). A Plex server that is down does not answer the list, so the fingerprint came back null and the stored one, from before the outage, stayed. After the give-up save (3 reads and 24 hours, the guide saved without the server) the server returned, the fingerprint matched the old one, the check found nothing changed, and the server stayed out of the guide until the 24 hour cap.
+
+**Changed.** `lastReadWhole` is false for a read that left a show, a library or a server out, and a read that is not whole removes the stored fingerprint even when none could be taken (in `fetchLibraryFromServer`, so a page load or RESCAN that gave up on the server does it too, not only the check). `plex-tuner.html`. Scenario 26 of `show-failures-browser-smoke.mjs` (Plex, two servers: a check with both up stores the fingerprint; the second server down for three checks and then given up on, saved without it and no fingerprint kept; the server back, the next check reads and it returns).
+
+## 2026-12-30 (web tuner: the APPLE TV side button has no underline)
+
+**Why.** The APPLE TV button in the rail is a link (`<a class="v-btn v-btn--appletv">`) and nothing set `text-decoration` on it, so the browser underlined its words. A computed-style check on the page as it stood said `underline`.
+
+**Changed.** `tuner/tuner.css`: `a.v-btn` (and hover, visited) has `text-decoration: none`. No other link in the rail is a `.v-btn`.
+
+## 2026-12-30 (web tuner: the header words for what is missing are never cut)
+
+**Why.** Asked to check the longest header line with MISSING at phone width and at 960x540. The corner notice is one line, and where the short forms did not fit it was cut with an ellipsis: with the room at 172 px even `114 SHOWS MISSING` was 2 px over, and `1,234 SHOWS AND 12 LIBRARIES MISSING` was twice the room. What is missing is what the viewer needs to read.
+
+**Changed.** After the full words, the short form and the missing words alone, a notice that still does not fit takes a smaller face (`data-fit="small"`, 0.8 of the size, 12 px at least), then a second line (`data-fit="wrap"`). It is never cut. `nostalgex-library-load.js` and `tuner/tuner.css`. Scenario 23 of `show-failures-browser-smoke.mjs` is the check (390 px and 960x540, three lines up to `1,234 SHOWS, 12 LIBRARIES AND 2 SERVERS MISSING`).
+
+## 2026-12-30 (web tuner: after a stopped switch the guide is read again at once)
+
+**Why.** A read that is stopped over a guide keeps the guide (entry below). But the guide it keeps still holds what the viewer switched off, and the saved copy too (a server switch does not clear it). On the Apple TV and Roku a switched-off library's titles are never kept. Web titles carry no library id, so the guide cannot be filtered by the choice; it has to be read again, and the 6 hours, the fingerprint and the hourly limit would each have held that read back.
+
+**Changed.** `nostalgex_library_choice_pending` (`<ms>|0`) is set when a library or a server is switched on or off in Settings. While it says `|0` the guide does not match the choice: `loadLibraryCache` does not use the saved guide (a page load reads at once, even with a read tried a minute ago, the stopped read being that try), and `refreshLibraryIfChanged` reads on its next tick without the 6 hours or the fingerprint. A read without a cause (page load, check) turns it into `|1`: if that read fails too, the hourly limit takes over and no page loops. A read that finishes (not stopped) and saves its own guide with the choice it began with clears it; a switch made while it ran keeps the mark, and so does a read that kept the guide (it was stopped, or got nothing while a library or server was still being tried). It survives a reload and goes with a sign-out.
+
+**Tests.** `show-failures-browser-smoke.mjs` scenario 24 (Plex, two servers: switch one off through Settings, STOP WAITING, reload: one read, the server is gone, mark cleared, saved guide matches) and 25 (the mark itself on every backend: marked, a read tried a minute ago, the saved guide is not used; the check reads; a failed read falls back to the hourly limit; a read that finishes clears it).
+
+## 2026-12-30 (web tuner: a read that is stopped over a guide keeps the guide)
+
+**Why.** The Apple TV found that a RESCAN cut short (cancel, STOP WAITING, a stall) after one library was read replaced the whole guide with that library. The rule on every platform: a scan cut short, with a guide on screen, keeps that guide, on screen and saved.
+
+**Checked.** A web RESCAN (and REFRESH) is a background read: it has no scan watch (`if (!background) startScanWatch`), so STOP WAITING and the stall give-up cannot reach it, and a read overtaken by a sign-out or a newer one throws before it replaces anything. It cannot be cut short. The reads that can be stopped are the foreground ones; with a guide on screen that is the read after a server is switched on or off in Settings (`cause: 'switch'`; a library switched in Settings is read as a RESCAN, in the background, and cannot be stopped), and that one did replace the guide with what it had read, unsaved.
+
+**Changed.** `settleScanGaps`: a stopped read that carries a cause, with a guide on screen, throws "the read was stopped; keeping the guide it had": the guide and its saved copy stay, the loading screen goes. A first read (no guide, no cause) still shows what it got after STOP WAITING. `missingWords` joins three parts with commas, `2 SHOWS, 1 LIBRARY AND 1 SERVER MISSING`.
+
+**Gap closed in the next commit.** What the stopped read leaves: the guide on screen and its saved copy still hold what was switched off. See the entry above.
+
+`show-failures-browser-smoke.mjs` scenario 22 (RESCAN and a switch read over a guide: Plex, Jellyfin, Emby) and 23 (the header with MISSING at 390 px and 960x540).
+
+## 2026-12-30 (web tuner: a Jellyfin or Emby library that sent some pages and then failed is not called missing)
+
+**Why.** A library that sent some of its pages and then failed was counted lost like one that sent none, so at the cap (3 reads and 24 hours) the guide held its titles and the header said `1 LIBRARY MISSING` all the same.
+
+**Changed.** Such a library is read again until the cap like any lost library, and the guide on screen and its saved copy stay as they were until then. At the cap the read is saved with the pages that came, as a whole guide, and the header does not call the library missing. A library that sent none still counts missing. `plex-tuner.html`: the lost list carries which libraries sent some pages (`lostViews.partial`), `settleScanGaps` leaves them out of the missing count.
+
+**Not changed.** Plex: a section that fails loses all of it (its pages are not kept), so there is no partial section. `show-failures-browser-smoke.mjs` scenario 21 (Jellyfin and Emby: 450 titles, the second page fails).
+
+## 2026-12-30 (web tuner: a Plex server that does not answer is counted, then given up on)
+
+**Why.** With two Plex servers, one that did not answer at all (its list of libraries failed) was skipped by the read loop and the read was saved as whole: a smaller guide, with no word about it.
+
+**Changed.** A server that fails is counted like a lost library: in the same saved count (`nostalgex_scan_gaps`, key `srv|<server id>`), once per hour at least. Its libraries are not counted as well, they were never asked for. Until it has failed 3 reads and 24 hours the read is not saved and, behind a guide that is on screen (a page load, the 6 hour check), not shown; a REFRESH or RESCAN the viewer asked for shows what the read got. After that the read is saved without the server, as a whole guide, and the header says `1 SERVER MISSING` (the words Android, the Apple TV and Roku use). A server that answers again is forgotten. A server that is stopped (STOP WAITING, a stall) or a read that was overtaken counts nothing. `nostalgex-library-load.js`: `missingWords` and `finish` take a server count.
+
+**Not changed.** Jellyfin and Emby: the web has one server for them, so a failed library list fails the whole read as before; there is no several-servers path to count. Nothing is carried from the saved guide (the follow-up in this log). Other platforms: Android, the Apple TV and Roku already say `1 SERVER MISSING` for a server that did not answer (Chad approved the words for Android); this brings the web to the same rule. Not checked here whether Roku counts it over 3 reads and 24 hours.
+
+**State.** On this branch. `show-failures-browser-smoke.mjs` scenario 20 (Plex, two stub servers, down and a 200 with no list), `nostalgex-library-load-smoke.mjs` for the words.
+
+## 2026-12-30 (web tuner: a Plex answer with no list in it is a failed read)
+
+**Why.** A Plex answer that was a success but had no list in it (no `Metadata`, no `Directory`) was read as an empty page: a library list of nothing, a section with no titles, a show with no episodes. A server that answered `{}` made the read whole and smaller, with no word about it. Jellyfin and Emby already treat that answer as a failed page.
+
+**Changed.** `scripts/nostalgex-collections.js` `plexPageList`: the list a page carries, or a throw when there is none, unless the page says it is empty (`size` or `totalSize` 0). `fetchPlexPaged` (library list, section collections, a show's episodes) and the section page read in `plex-tuner.html` use it, so a library is lost, a show is asked again and then counted missing, and a list of libraries that fails fails the server. A background read that finds no titles at all behind a guide with some keeps the guide and its saved copy (Jellyfin and Emby had this; a REFRESH or RESCAN the viewer asked for still takes an empty answer).
+
+**Roku.** The engine file is shared, but `fetchPlexPaged` is not part of the golden vectors the Roku job builds from it, so the job is unaffected (`npm run test:collections` passes, 82 checks). The same rule is a port item for Roku's own Plex paging.
+
+**State.** On this branch. `nostalgex-collections-smoke.mjs` (the rule), `plex-section-failures-browser-smoke.mjs` (Plex: a section and a library list with no list, size 0, a background read with no titles).
+
+## 2026-12-30 (web tuner: a library that never answers is counted, then given up on)
+
+**Why.** A library (Plex section, Jellyfin or Emby view) that failed every read, with a 5xx or by reporting N titles and sending none, set "do not save" for good, on every server. The saved guide stayed past 24 hours and every page load after the hour did a full read of the whole server.
+
+**Changed.** A library that did not answer is counted like a show: per server and library name, in the same saved count (`nostalgex_scan_gaps`, key `lib|<address>|<name>`), a read counting once per hour at least. Until it has failed 3 reads and 24 hours, the read is not saved and, behind a guide that is on screen (a page load, the 6 hour check), not shown either: the guide as it was keeps the library's titles, and the saved copy is untouched. A REFRESH or RESCAN LIBRARY the viewer asked for still shows what the read got. After 3 reads and 24 hours the read is saved without the library, as a whole guide, and the header says `1 LIBRARY MISSING`; page loads then make no full read. A library that answers again is forgotten (its count goes) and its titles are back. A read that was stopped counts nothing.
+
+**Not as the Apple TV and Roku do.** They keep the lost library's saved titles in the new guide. The web's items do not say which library they came from, so that needs a field on every item and a saved guide that has it; this keeps the guide and its saved copy whole before the cap and drops the library's titles after it. A healthy library's new titles wait while another library is failing, for up to a day. `show-failures-browser-smoke.mjs` scenario 19, Plex, Jellyfin and Emby.
+
+## 2026-12-30 (web tuner: a saved guide that is old keeps the date it was read on)
+
+**Why.** Found by scenario 14, which failed on both Plex and Jellyfin: an hour after the last try, a page load did not read. Restoring a saved guide built the guide and then saved it again, stamped with the time of the page load. A guide 25 hours old that came back and whose read failed was now saved as new, so the next page load found nothing past 24 hours and did not read for another 24 hours. The same restore on main stamps every guide on every load.
+
+**Changed.** A restored guide that is past its 24 hours, saved by an older scan revision, or marked as having lost shows is not saved again: it keeps the date of its last real read, so the one-hour try rule can read it again. A guide that is not old is saved as before. A guide from an older scan revision follows the same one-hour rule (before, it was marked current by the restore even when the read failed, and the old shape stayed). `show-failures-browser-smoke.mjs` scenario 14 checks the saved date after the first and second failed try.
+
+**Not changed, and the reason.** A fresh guide is still saved again by every restore, so a page opened every day never reaches 24 hours and a new film or episode comes in only through the open tab's 6 hour check or REFRESH. The Apple TV keeps its read date across a relaunch and checks within 15 minutes of launch when the guide is 6 hours old. Matching it is a separate change.
+
+## 2026-12-30 (web tuner: zero of N is a failed read, and RESCAN keeps the saved guide until its own is saved)
+
+**Why.** The Apple TV review of the scan-gaps work found a show or library that says it holds N titles and sends none was accepted as whole when it came the same way on the second read: its saved titles left the guide and nothing said they were missing. The web did the same from the first read, because a page of 0 items was the end of the list whatever the total said. Also, RESCAN LIBRARY cleared the saved guide before it started reading, so a tab closed or a scan cut short in the middle left nothing to restore.
+
+**Changed.** A show's episodes (Plex `totalSize`, Jellyfin and Emby `TotalRecordCount`) that report N above 0 and send none are a failed read: asked again in the second pass, a gap if it comes the same way, its saved episodes kept for 3 reads and 24 hours, then counted missing. A library (Plex section, Jellyfin or Emby view) that does the same is lost, as for a 5xx, and counted missing. Some of N is a short read and is kept as it came; that part is unchanged. `rescanLibrary` no longer calls `clearLibraryCache()`: the new read saves its own when it ends, and until then the saved guide is there. Turning a library on or off in Settings still clears it (the saved guide holds the old choice). `show-failures-browser-smoke.mjs`: scenario 7 now runs for both a show that fails and a show that reports N and sends none, 16 is a library that reports N and sends none, 17 is RESCAN with the tab closed in the middle.
+
+## 2026-12-30 (web tuner: a failed read is not started again by every page load)
+
+**Why.** A saved guide past its 24 hours started a read on every page load. A read that fails (or loses a library) saves nothing, so the guide's age never moved and each load, minutes apart, began another full read of a server that was not answering.
+
+**Changed.** `nostalgex_library_read_tried` (the time of the last read tried, and the server it was tried against) now covers this case too: a guide past its 24 hours is read by a page load only when no read was tried against that server in the last hour; otherwise the page shows the saved guide. A try on another server does not count. REFRESH, RESCAN LIBRARY, a server switch and a library change do not ask the saved guide, so they read at once, and a page with no saved guide always reads. A guide saved by an older scan revision is read at once (changed again in the entry above). `show-failures-browser-smoke.mjs` scenario 14.
+
+## 2026-12-29 (web tuner: a Jellyfin or Emby answer that is not a library is a failed read)
+
+**Why.** Found while testing I-162: a Jellyfin or Emby server that answered the list of libraries with a 500 and a JSON body (an ASP.NET error is one) was read as "no libraries". The read finished with nothing, the guide went empty except LOCAL WEATHER, and the saved guide was overwritten with 0 titles, with no error on screen. Plain-text and HTML 5xx bodies failed the read as they should; Plex was never affected. It is the same on public main.
+
+**Changed** (`fetchJellyfinLibraryScan`, one function for Jellyfin and Emby). The list of libraries throws on any answer that is not ok, after the 401 and 403 check, and on a 200 with no list in it. A page of items that is a 200 with no list (the list of shows, a show's episodes, a film library) is a page that did not come: a library is lost, a show goes the missing-shows path, as for a 500. The Settings list of libraries has the same check. A background read (the 6 hour check, the read behind a restored guide) that finds no titles at all while the guide on screen has some throws and keeps the guide and its saved copy; the next read tries again. A first read, and a RESCAN the viewer asked for, still take an empty library as it is. `show-failures-browser-smoke.mjs` scenario 13, Jellyfin-shaped and Emby-shaped: a JSON 500, a 200 with no list and an empty list keep the guide on screen and saved, also after a page load a day later; the same for the list of shows and for one show's episodes.
+
+## 2026-12-29 (web tuner: a show that fails to load is a gap, not a finished read)
+
+**Why.** GitHub #393 (Trello I-162), found on Android first. A show whose episodes failed to load was dropped without a word, and the read then said it was finished, so a guide missing shows looked whole and the next refresh could replace a good saved guide with the smaller one. Reproduced here first with fake Plex and Jellyfin servers on the old page: 30 checks failed, the failed shows vanished, the header said `GUIDE READY: 36 TITLES` and the smaller guide was saved as whole.
+
+**Changed** (Plex, Jellyfin and Emby; the port of Android 7ca091ae).
+- A show that fails is asked for once more at the end of its library (Plex two at a time after a 2 second pause, Jellyfin and Emby one at a time). The second pass stops after 4 failures in a row, so a server that is down is not asked 500 times. A show that comes back on the second try goes back where it was in the guide.
+- A show that fails twice is a gap. The guide says so, `GUIDE READY: 36 TITLES, 2 SHOWS MISSING` (1 SHOW, 1 LIBRARY, `12 SHOWS AND 1 LIBRARY MISSING`), in the corner notice and in Settings. Where the corner has no room it says `READY: 36, 2 SHOWS MISSING`, then `2 SHOWS MISSING`; Settings always has the full line.
+- A refresh that loses a show keeps the episodes the saved guide had of it, in place, and does not count them as missing. A read with gaps is saved, but marked incomplete: the next visit restores it and reads it again behind it, and the refresh fingerprint is not stored, so the next check reads again rather than trusting a half guide.
+- A library the scan could not read (a lost section or view) counts as a missing library the same way.
+- A show that always fails does not keep the guide incomplete for ever. A guide saved with gaps is left alone by a page load for an hour; after that a page load reads again. A show that fails keeps its saved episodes until it has failed 3 reads and 24 hours have passed since its first failure; then it is dropped, counted as missing in the header, and the read is saved as whole, so the normal schedule (24 hours, the 6 hour refresh) applies again. The count and the first failure are saved per server and show (`nostalgex_scan_gaps`), cleared when the show loads and when the viewer signs out, and reads less than an hour apart count once, so reloading cannot use the 3 up. REFRESH and RESCAN LIBRARY always read at once. A page that restores such a guide shows it without saving it again, so its age and its mark stay what the read left.
+- The second pass also stops when the read is overtaken (a sign-out, a server or library change, a newer read), not only on STOP WAITING. The read carries its own abort signal for that (a foreground read's scan watch is not aborted by a newer read).
+- If the browser cannot save the counts (storage full or blocked), a show that failed is given up on at once, counted missing and the guide saved as whole, which ends the re-reading. Chosen over keeping the counts in the library cache because it is the simpler of the two, at the price that a failed show's saved episodes leave the guide on its first failure in such a browser.
+- The time of the last read tried is saved too: a restored guide with gaps is read again by a page load only when it is an hour old and no read was tried in the last hour, so reads that all fail (they save nothing, so the guide's age never moves) do not start a full read on every page load. Shows are matched by the server's machineIdentifier where there is one (its address otherwise), so a move from a local to a remote address keeps the saved episodes.
+- New `scripts/nostalgex-scan-gaps.js` holds the retry, the gap list and the carry-over so the three scans share them; `scripts/nostalgex-scan-gaps-smoke.mjs` tests it, `scripts/show-failures-browser-smoke.mjs` runs both fake servers end to end.
+
+**Not ported.** Android's address recovery (left out on purpose), its carry of whole libraries and servers, its short-library check ("came back short of the total"), and words for a server-wide failure, which stays silent here as before because no wording is approved for it.
+
+**Other platforms.** Android has it. The Apple TV and Roku each have their own branch for it. Roku copies the web engine's habits, so what changes here is a port item there: retry once at the end of a library, stop after 4 in a row, count the gaps, keep the saved episodes of a failed show.
+
 ## 2026-12-29 (web tuner: a click on the guide is not lost when the guide is redrawn)
 
 **Why.** Every draw of the guide replaces its rows, and a browser makes no click when the row the button went down on is gone by the time it comes up. A channel change draws the guide twice within about a second, so the second of two quick picks could do nothing at all. A programme change and a library read behind the guide draw it too. Taps on a touch screen and the arrow keys were not affected.
@@ -45,6 +194,12 @@ Commits carry the detail of *what*; this carries the *why*.
 **Changed.** A faded arrow above the rows, below them, or both, whenever libraries are out of sight on that side (`roku/components/LibraryPickerView.brs`, `NxRowsHidden` in `LibrarySections.brs`). With more than five libraries the gap above CONTINUE is 54 px instead of 24, so the lower arrow fits: the rows sit 15 px higher and CONTINUE 15 px lower. Five or fewer look as before. The arrows are drawn by `scripts/look-images.py` (`more_up.png`, `more_down.png`), as the bundled fonts have no arrow. Tests: seven cases in the `library-sections` suite.
 
 **Half-done.** Branch `roku-picker-scroll-sign`. Seen on a 43S45 (Roku OS 16.0.4) with 8 libraries on a made-up Emby server: the lower arrow at the top of the list, both in the middle, the upper one at the bottom. 5, 6 and 8 libraries were seen in a simulator. Plex and Jellyfin were not tried; they use the same screen.
+
+## 2026-12-29 (web tuner: Settings on a phone held sideways)
+
+**Why.** Held sideways under 701px (667x375), Settings scrolled its rows under the fixed CLOSE button, so a tap meant for an ON button could close Settings, and the heading touched the top edge.
+
+**Changed.** `tuner/tuner.css`, one landscape rule. The tab strip is pinned to the top of the panel on an opaque ground with room kept on its right for CLOSE, CLOSE sits above it, and the heading has room above it. The rows scroll under the strip, not under CLOSE. The portrait phone and every wider window are unchanged. First try left the strip above CLOSE in the stacking order (the probe showed the strip answering a tap on CLOSE once scrolled), so CLOSE has its own z-index. `scripts/settings-close-landscape-browser-smoke.mjs` checks four landscape sizes: the point under CLOSE is CLOSE, no tab runs under it, the heading has room, the strip stays pinned.
 
 ## 2026-12-29 (web tuner: Settings fills the whole window)
 

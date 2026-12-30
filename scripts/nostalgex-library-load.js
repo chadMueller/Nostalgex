@@ -286,7 +286,7 @@
   // says so in the guide's empty area: a server or library switch is CHANNEL GUIDE IS CHANGING, RESCAN LIBRARY is LOADING YOUR
   // LIBRARY, each with the count read and the library being read under it, and a cyan bar. A refresh behind a guide that stays up
   // says UPDATING LIBRARY: n TITLES READ in the top bar, and any read that ends whole says GUIDE READY: n TITLES there in yellow
-  // for 4 seconds. A read that is cut short or fails says nothing. Settings covers the guide, so it carries the same words.
+  // for 4 seconds, with what it could not read after it (GUIDE READY: 36 TITLES, 2 SHOWS MISSING; I-162). A read that is given up on or fails says nothing. Settings covers the guide, so it carries the same words.
   const TITLE_CHANGING = 'CHANNEL GUIDE IS CHANGING';
   const TITLE_LOADING = 'LOADING YOUR LIBRARY';
   const READY_MS = 4000;
@@ -315,6 +315,28 @@
     return state.scanLibrary ? libraryLine(state.scanLibrary, state.scanLibraryDone, state.scanLibraryTotal) : '';
   }
   const readyLine = (n) => `GUIDE READY: ${formatCount(n)} ${titlesWord(Number(n))}`;
+  /**
+   * What a read left out, in words: "2 SHOWS", "1 LIBRARY", "2 SHOWS AND 1 LIBRARY". Empty when nothing is missing.
+   * The shape is approved (Chad, 2026-12-29, for Android's LoadNotice.incompleteLine): GUIDE READY: 36 TITLES, 2 SHOWS MISSING.
+   */
+  function missingWords(shows, libraries, servers) {
+    const parts = [];
+    if (shows > 0) parts.push(`${formatCount(shows)} ${shows === 1 ? 'SHOW' : 'SHOWS'}`);
+    if (libraries > 0) parts.push(`${formatCount(libraries)} ${libraries === 1 ? 'LIBRARY' : 'LIBRARIES'}`);
+    if (servers > 0) parts.push(`${formatCount(servers)} ${servers === 1 ? 'SERVER' : 'SERVERS'}`);   // 1 SERVER MISSING (Android's words; Apple TV and Roku)
+    return parts.length > 2 ? `${parts.slice(0, -1).join(', ')} AND ${parts[parts.length - 1]}` : parts.join(' AND ');
+  }
+  /** The ready line and the notice's shorter forms for a read that left out `shows` shows and `libraries` libraries (neither: the plain line). */
+  function readyTexts(ready) {
+    const what = missingWords(ready.shows | 0, ready.libraries | 0, ready.servers | 0);
+    if (!what) return { text: readyLine(ready.titles), short: readyShort(ready.titles), tiny: readyTiny(ready.titles) };
+    // The words that are cut first are the title count's: what is missing is what the viewer needs.
+    return {
+      text: `${readyLine(ready.titles)}, ${what} MISSING`,
+      short: `READY: ${formatCount(ready.titles)}, ${what} MISSING`,
+      tiny: `${what} MISSING`,
+    };
+  }
   // The short forms for a narrow top bar (a TV browser's 960 px, a phone): the same facts in fewer letters, tried in turn.
   const updatingShort = (read) => (Number(read) > 0 ? `UPDATING: ${formatCount(read)}` : 'UPDATING');
   const readyShort = (n) => `READY: ${formatCount(n)} ${titlesWord(Number(n))}`;
@@ -356,7 +378,7 @@
     // The top bar: UPDATING LIBRARY behind a guide that stays up, GUIDE READY when a read ends whole.
     let text = '', short = '', tiny = '', kind = '';
     if (mode === 'header') { text = updatingLine(state.scanItemsFound); short = updatingShort(state.scanItemsFound); tiny = short; kind = 'updating'; }
-    else if (mode === 'none' && session.ready) { text = readyLine(session.ready.titles); short = readyShort(session.ready.titles); tiny = readyTiny(session.ready.titles); kind = 'ready'; }
+    else if (mode === 'none' && session.ready) { ({ text, short, tiny } = readyTexts(session.ready)); kind = 'ready'; }
     // The top bar of a phone shows when the page says so; the corner one is for everything else.
     const bar = byId('m-topbar');
     const phoneBar = !!bar && getComputedStyle(bar).display !== 'none';
@@ -376,7 +398,10 @@
           if (room > 0) el.style.maxWidth = `${Math.max(120, room)}px`;
         }
       }
+      el.removeAttribute('data-fit');
       for (const fewer of [short, tiny]) { if (on && el.scrollWidth > el.clientWidth + 1) setText(el, fewer); }
+      // Where even the missing words alone do not fit, they are what the viewer needs: a smaller face first, then a second line. Never cut.
+      for (const fit of ['small', 'wrap']) { if (on && el.scrollWidth > el.clientWidth + 1) el.dataset.fit = fit; }
     }
 
     // Settings covers the guide, so it says the same.
@@ -385,7 +410,7 @@
       let head = '', rest = '', k = '';
       if (mode === 'panel' || mode === 'guide') { head = loadTitle(afterSwitch && mode === 'guide'); rest = [state.scanItemsFound > 0 ? read : '', lib].filter(Boolean).join(' · '); k = 'loading'; }
       else if (mode === 'header') { head = updatingLine(state.scanItemsFound); k = 'loading'; }
-      else if (session.ready) { head = readyLine(session.ready.titles); k = 'ready'; }
+      else if (session.ready) { head = readyTexts(session.ready).text; k = 'ready'; }
       cfg.hidden = !head;
       cfg.dataset.kind = k;
       setText(byId('cfg-load-status-title'), head);
@@ -414,11 +439,11 @@
   }
 
   /** The read ended: GUIDE READY for about 4 seconds, unless it was cut short. */
-  function finish({ titles = 0 } = {}) {
+  function finish({ titles = 0, shows = 0, libraries = 0, servers = 0 } = {}) {
     session.active = false;
     clearReady();
     if (!session.cutShort) {
-      session.ready = { titles };
+      session.ready = { titles, shows, libraries, servers };
       session.readyTimer = setTimeout(() => { session.readyTimer = null; session.ready = null; renderLoading(); }, READY_MS);
     }
     renderLoading();
@@ -494,6 +519,8 @@
     libraryLine,
     updatingLine,
     readyLine,
+    missingWords,
+    readyTexts,
     updatingShort,
     readyShort,
     readyTiny,

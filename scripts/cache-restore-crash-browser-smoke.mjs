@@ -150,6 +150,9 @@ async function run({ query = "" } = {}) {
       get.onerror = () => { db.close(); resolve(false); };
     };
   }), null, { timeout: 15000, polling: 250 });
+  // The loading screen goes away when the guide is built, which can come a moment after the cache record lands on a busy machine: wait for
+  // that (15 seconds at most) instead of reading it once. A screen that never goes away still fails the check below.
+  await page.waitForFunction(() => document.getElementById("loading-library").style.display === "none", null, { timeout: 15000 }).catch(() => {});
   const loadingHiddenAfterFirst = await page.evaluate(() => document.getElementById("loading-library").style.display === "none");
 
   // Second load ("went back to it"): sets the crash flag, then reloads so the saved cache

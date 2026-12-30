@@ -32,7 +32,8 @@ const film = (key, n) => ({
 const sections = [{ key: "1", title: "Movies", type: "movie" }, { key: "2", title: "Classics", type: "movie" }];
 const held = { "1": Array.from({ length: 6 }, (_, i) => film(100 + i, i)), "2": Array.from({ length: 4 }, (_, i) => film(200 + i, i)) };
 
-let plan = {};   // section key -> HTTP status for its pages
+let plan = {};   // section key -> HTTP status for its pages, or "nolist" (a 200 with no list in it), or "empty" (a 200 that says size 0)
+let listMode = null;   // "nolist": the library list answers 200 with no list in it
 const plex = http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "*");
@@ -40,10 +41,12 @@ const plex = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   res.setHeader("Content-Type", "application/json");
   if (url.pathname === "/identity") return res.end(JSON.stringify({ MediaContainer: { machineIdentifier: "lab-plex", version: "1.43.4" } }));
-  if (url.pathname === "/library/sections") return res.end(JSON.stringify({ MediaContainer: { Directory: sections } }));
+  if (url.pathname === "/library/sections") return res.end(listMode === "nolist" ? JSON.stringify({ MediaContainer: {} }) : JSON.stringify({ MediaContainer: { Directory: sections } }));
   const all = url.pathname.match(/^\/library\/sections\/(\d+)\/all$/);
   if (all) {
     const status = plan[all[1]] || 200;
+    if (status === "nolist") return res.end(JSON.stringify({ MediaContainer: {} }));
+    if (status === "empty") return res.end(JSON.stringify({ MediaContainer: { size: 0 } }));
     if (status !== 200) { res.writeHead(status); return res.end("{}"); }
     const list = held[all[1]];
     const start = Number(url.searchParams.get("X-Plex-Container-Start") || 0);
@@ -71,8 +74,8 @@ const failures = [];
 const check = (label, ok, detail = "") => { if (ok) passed += 1; else failures.push(`${label}${detail ? `: ${detail}` : ""}`); };
 
 const browser = await chromium.launch({ headless: true });
-async function visit(failing) {
-  plan = failing;
+async function visit(failing, { list = null, then = null } = {}) {
+  plan = failing; listMode = list;
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.route((u) => !u.hostname.match(/^(127\.0\.0\.1|localhost)$/), (route) => route.abort());
   await ctx.addInitScript(([url]) => {
@@ -98,8 +101,9 @@ async function visit(failing) {
     emptyShown: document.getElementById("plex-empty").style.display === "flex",
     saved: !!(await NostalgexStorage.libraryCache.load().catch(() => null)),
   }));
+  const after = then ? await then(page) : null;
   await ctx.close();
-  return { ...state, logs };
+  return { ...state, logs, after };
 }
 
 const healthy = await visit({});
@@ -121,6 +125,33 @@ check("every section lost: nothing is saved", allLost.saved === false);
 const refused = await visit({ "1": 401, "2": 401 });
 check("sign-in refused: the error line shows", refused.errorShown === true, JSON.stringify({ items: refused.items, empty: refused.emptyShown }));
 check("sign-in refused: not the 'no content' screen", refused.emptyShown === false);
+
+// A 200 with no list of titles in it is a page that did not come, not an empty library (A2); a page that says size 0 is empty.
+const noList = await visit({ "2": "nolist" });
+check("a section that answers 200 with no list: the other section's 6 films load", noList.items === 6, String(noList.items));
+check("a section that answers 200 with no list: it is lost, not an empty library (not saved as whole)", noList.saved === false);
+check("a section that answers 200 with no list: the loss is named", noList.logs.some((l) => /lost 1 section/.test(l) && /Classics/.test(l)), JSON.stringify(noList.logs.slice(-3)));
+const emptySection = await visit({ "2": "empty" });
+check("a section that says size 0 is an empty library: the other's 6 films, saved as whole", emptySection.items === 6 && emptySection.saved === true, JSON.stringify({ items: emptySection.items, saved: emptySection.saved }));
+const noDirectory = await visit({}, { list: "nolist" });
+check("a library list with no list in it: the error line shows, not the 'no content' screen", noDirectory.errorShown === true && noDirectory.emptyShown === false, JSON.stringify({ items: noDirectory.items, empty: noDirectory.emptyShown }));
+check("a library list with no list in it: nothing is saved", noDirectory.saved === false);
+
+// A background read that finds no titles keeps the guide on screen and its saved copy (the check Jellyfin and Emby have); one the viewer asked for takes it.
+const kept = await visit({}, { then: async (page) => {
+  plan = { "1": "empty", "2": "empty" };
+  const out = {};
+  out.threw = await page.evaluate(() => fetchLibraryFromServer({ background: true, buildAllChannels: false }).then(() => "", (e) => String(e && e.message)));
+  out.items = await page.evaluate(() => allItemsCache.length);
+  out.saved = await page.evaluate(async () => { const c = await NostalgexStorage.libraryCache.load().catch(() => null); return c ? c.items.length : -1; });
+  await page.evaluate(() => fetchLibraryFromServer({ background: true, buildAllChannels: false, cause: "rescan" }).catch(() => {}));
+  out.afterRescan = await page.evaluate(() => allItemsCache.length);
+  return out;
+} });
+check("a background read with no titles: it stops and says why", /listed no titles/.test(kept.after.threw), kept.after.threw);
+check("a background read with no titles: the guide stays (10 films)", kept.after.items === 10, String(kept.after.items));
+check("a background read with no titles: the saved guide stays", kept.after.saved === 10, String(kept.after.saved));
+check("a RESCAN the viewer asked for takes the empty answer as it is", kept.after.afterRescan === 0, String(kept.after.afterRescan));
 
 await browser.close();
 plex.close();
