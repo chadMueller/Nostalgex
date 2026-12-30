@@ -1618,9 +1618,11 @@ class AppModel(private val context: Context) : Playback.Listener {
         if (loadingLibrary || refreshing) return
         val on = isSectionOn(section)
         if (on && enabledSectionCount <= 1) return
-        saveChoices(LibraryPicker.toggled(section, pickerState))
-        track(AnalyticsEvent.SettingChanged("library_section", (!on).toString()))
+        val toggled = LibraryPicker.toggled(section, pickerState)
+        // The saved guide goes before the new choice is saved: a process death in between must not leave the old guide next to the new choice.
         libraryStore.clear()
+        saveChoices(toggled)
+        track(AnalyticsEvent.SettingChanged("library_section", (!on).toString()))
         prefs.gapStreak = null
         playback.stop()
         loadLibrary(afterSwitch = true)

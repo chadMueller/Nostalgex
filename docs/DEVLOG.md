@@ -3,6 +3,14 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-31 (Android: a library switch clears the saved guide before it saves the choice; how this differs from the web)
+
+**Why.** The web had a bug where a library switched off came back: the switch kept the old guide until a read saved its own, and a read that was stopped or got nothing left the old guide, with the switched-off library in it, saved and on screen. Android was checked for it and does not have it, because it takes the saved guide away at the switch (`toggleLibrarySection`, `libraryStore.clear()`), and a different server set never reuses the one file (it is keyed by the set of servers).
+
+**Changed.** One reorder: `libraryStore.clear()` now runs before `saveChoices(...)` in `toggleLibrarySection`. Before, a process death between the two lines left the old guide saved next to the new choice (the switched-off library in the guide) until the next refresh replaced it. Now the worst case is a choice not yet saved and no guide, which loads in full with the old choice.
+
+**A difference to know, not a bug.** After a switch where nothing answers, the web keeps the old guide on screen and tries again (once an hour at most, marked until a read saves its own). Android has no old guide to keep: it shows the failed screen with Retry, and the next launch reads in full. A read that is stopped with some titles builds and saves a reduced guide that matches the new choice, marked to be read in full at the next launch. Not changed on purpose: the saved guide never holds what the viewer switched off.
+
 ## 2026-12-30 (web tuner: three settled-without-saving bugs from the review of #406)
 
 **Why.** Three places settled something although nothing was saved or asked. (1) A read for a switched library choice that finished with a library or server still being tried saved nothing, but cleared the choice mark. The saved guide still held the old choice, and a reload brought back the library that was switched off. Keeping the mark and the old guide until the failing library recovered was no better: the switched-off library stayed on screen for as long as the other one failed (up to the 3 reads and 24 hours cap). Switching a library off cleared the saved guide before this branch, so a switched-off library never came back. (2) The stored fingerprint of the library list was removed only by the 6 hour check. A page load or RESCAN that gave up on a server at the cap saved the guide without it and left the old fingerprint, so when the server came back the check found the list unchanged and skipped until the 24 hour cap. (3) `settleScanGaps` forgot the count of every tracked library that was not in the lost list, also for a read that was stopped, so a library the stopped read never reached started again at one.
