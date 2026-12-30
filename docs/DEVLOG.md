@@ -167,10 +167,11 @@ Commits carry the detail of *what*; this carries the *why*.
 **Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
 
 **Changed.**
-- `content/changelog.json`: a new top entry, Android "release 19" (a smaller app; Up works in the Now Playing panel's lists; no subtitle burn-in on Plex; no double THE in the seasonal invite). It has no NEW CHANNELS section, because there are none. `index.html`'s changelog region is re-rendered from it.
+- `content/changelog.json`: a new top entry, Android "release 19": THE TELLY (eight channels, CH 140 to 147) and a smaller app, with fixes for Jellyfin collections, Up in the Now Playing panel's lists, Plex subtitle burn-in and the double THE. `index.html`'s changelog region is re-rendered from it. The first version of this entry came from the five commits on top of main and missed THE TELLY and the Jellyfin fix, which are in the range from release 18's tag to release 19's; the entry now follows that range.
 - `README.md`: the Android heading says `release 19`.
 - Two blog posts no longer say "(release 18)" next to Google Play, so they don't go stale at the next release.
 - `scripts/render-changelog.mjs`: a comment only.
+- The GitHub release notes and the entry above were corrected on the same day.
 
 **Not changed.** `/android` has nothing in it that release 19 made untrue: it makes no claim about subtitles, Up or the app's size. #382 is also a Roku issue and stays open; #391 (Android, Up) is closed.
 
@@ -178,13 +179,13 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (Android release 19 is live on Google Play)
 
-**Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. It was built from the five commits this change brings to main: Up works inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, R8 on for the release build, and versionCode 19.
+**Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. Compared with release 18 (`android-v1.0.0-18`..`android-v1.0.0-19`) it has THE TELLY on Android TV (the country rule, #378 and the Android port, eight channels, CH 140 to 147), Jellyfin collections no longer hiding movies (I-148), Up working inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, and R8 (a smaller app). #403 brought the last five of those commits to main; the rest were already there.
 
 **Changed.** The release's code, squashed into one commit on main, plus the State lines of the three Android entries it carries (R8, Up in the panel's lists, no subtitle burn-in), which still said "nowhere yet" or "not in a store build yet". The two titles that were named in the #382 entry and in a comment of `PlexServerStream.kt` are now "a title with an ASS track". Comment and docs only.
 
 **Not changed.** #382 is also about Roku, which does not have the fix in a store yet, so it stays open. The site and the README follow in a separate change.
 
-**State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (the collections changes), so main is ahead of the store build.
+**State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (#398, MY COLLECTIONS), so main is ahead of the store build.
 
 ## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
 
@@ -245,12 +246,6 @@ The header after a read is now built in one place (`readNotice`) from what the g
 **Why.** A first scan on a bad connection lost part of the library and the guide still said GUIDE READY with the smaller count: a show whose episodes could not be read came back as an empty list, the library was recorded as read in full (kept section, change stamp), and nothing on screen said so. A background refresh that lost a whole library did the same to a good saved guide: it saved the smaller one over it. And a server found on its public address at sign-in kept that address for good, so after the network was fixed every refresh still failed.
 
 **Changed.**
-- `content/changelog.json`: a new top entry, Android "release 19": THE TELLY (eight channels, CH 140 to 147) and a smaller app, with fixes for Jellyfin collections, Up in the Now Playing panel's lists, Plex subtitle burn-in and the double THE. `index.html`'s changelog region is re-rendered from it. The first version of this entry came from the five commits on top of main and missed THE TELLY and the Jellyfin fix, which are in the range from release 18's tag to release 19's; the entry now follows that range.
-- `README.md`: the Android heading says `release 19`.
-- Two blog posts no longer say "(release 18)" next to Google Play, so they don't go stale at the next release.
-- `scripts/render-changelog.mjs`: a comment only.
-- The GitHub release notes and the entry above were corrected on the same day.
-
 - `PlexLibrary.scan` (and the Jellyfin and Emby read, `MediaBrowserLibrary.scan`, the same way) reports what it could not read (`ScanGaps`): a show whose episodes failed twice, a library that failed, a library that came back short of the total the server gave. A failed show is asked for once more at the end of its library (Plex: two at a time after a pause; Jellyfin and Emby: one at a time), and the pass stops after four failures in a row. Its episodes go back where the show was in the library, since the schedule's running order is the library's.
 - A library with gaps is not "read in full": no kept section for it (the Apple TV's `incompleteReads`), the read is marked like an abandoned one (no change stamp, so the next check reads it again), and the header says what is missing, counting only what the guide really lacks (`GUIDE READY: 840 TITLES, 12 SHOWS MISSING`). A show whose saved episodes were kept is still in the guide, so it is not counted.
 - A refresh with gaps keeps what the saved guide had of what failed (`ScanCarry`): a failed show's saved episodes by the show's key, a failed library's saved items of that kind, a server not read at all (when another was) everything saved of it. They go where they were. The saved guide holds no library per item, so two libraries of one kind on a server are not told apart: while one keeps failing, a title removed from the other stays, and one re-added there shows twice. That is bounded, library by library (`GapStreak`): each failed library and each server not read is counted on its own, and once one has failed on at least three refreshes and was first seen failing at least a day ago, nothing more is carried for it and the re-read is no longer forced for it. Three launches within minutes (a drive still waking, a server restarting) never end the carry. The guide then follows what the server gives for that library, the header goes on saying it is missing, and the 6-hour check reads it again without waiting on an unchanged signature, so a library that came back is picked up there. A library that reads again starts at nothing, and a clock that goes backwards starts its day again. Shows are not in the cap: their carry is exact by the show's key. The counts are kept as hashes, counts and times (no title or address), and are cleared on sign-out and when the servers or libraries change.
@@ -262,15 +257,11 @@ The header after a read is now built in one place (`readNotice`) from what the g
 
 ## 2026-12-29 (Android: a Plex library of tens of thousands no longer runs a TV out of heap)
 
-**Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. Compared with release 18 (`android-v1.0.0-18`..`android-v1.0.0-19`) it has THE TELLY on Android TV (the country rule, #378 and the Android port, eight channels, CH 140 to 147), Jellyfin collections no longer hiding movies (I-148), Up working inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, and R8 (a smaller app). #403 brought the last five of those commits to main; the rest were already there.
-
 **Shipped.** Nowhere yet. Branch `android/oom-scan-pages`, on the release 19 code (`android/country-rule`): the page-by-page read and the I-153 slice filter below it, which replaces the branch `android/i153-slice-filter`. Not in a store build.
 
 **Why.** Play vitals for release 18 showed nine memory issues in a day: `OutOfMemoryError` while a Plex section was read (`PlexClient.getJson`, `PlexLibrary.seTag`), while the lineup was built (`Collections.indexLibrary`, `ChannelFilter.itemPasses`) and on the minute clock (`DailyManifest.resolveBlocks`), a collector timeout, two ANRs that were waiting on the collector, and one abort inside the video decoder's allocation. All are the same thing: the heap was full. Release 19 changes the build (R8) and adds the country rule; neither changes how much a library holds, and the numbers below show the same limits for 18 and 19.
 
 **Cause.** `fetchSectionPaged` kept every raw answer of a section until the section ended. A film's answer is a tree of about 12 KB; what the app keeps of it is about 3 KB. A section of 30,000 films held about 480 MB of trees on top of the programmes. The background refresh does this again with the guide's library and lineup still held, so a library the app could load once could not be refreshed.
-
-**State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (#398, MY COLLECTIONS), so main is ahead of the store build.
 
 **Changed.** `PlexLibrary.fetchSectionPaged` turns each page into programmes as it arrives (a film section), and a show keeps only the keys its episodes read (`slimShow`: no cast, crew or media). Nothing else about the read moves: the same items in the same order, the same skipped count, the same progress and the same requests.
 
@@ -464,42 +455,6 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 - `how-channels-work.html` and two blog posts: the franchise rule said three films. On Apple TV, the web tuner and Android it is 12 hours of films and episodes, and Roku still uses three films. The franchise post also has the classic channels at CH 300 to 310 and your own franchises from CH 311.
 - This file: the State line of the Apple TV 1.0.36 entries is live.
 
-**Not changed.** `channels.json` stays v52 on main, so the channel pages and lineup on the site don't list THE TELLY or the five new classics yet. They go live with v53, after Roku 1.0.17 is out. The site shows the App Store version only.
-
-**State.** On the branch `appletv/golive-1.0.36`, not pushed. The tag, the GitHub release and the merge are the orchestrator's.
-
-## 2026-12-23 (roku: BACK on the guide asks before leaving)
-
-**Why.** People bounce out of the Roku app by pressing BACK once on the live channel (I-140; also asked in two GitHub threads). Chad asked for a warning.
-
-**Changed.**
-- `roku/source/guide/GuideNav.brs`: `NxGuideBack` takes a `confirmed` flag. Off the live channel or off the live time, BACK still goes back to live. On live it now answers "ask", and only a confirmed BACK leaves (or stops the encode first). New helpers for the prompt words ("Exit Nostalgex?", STAY, EXIT) and the arrow focus move.
-- `roku/components/GuideView.brs`: the "Exit Nostalgex?" prompt reuses the seasonal prompt group and key path. Focus starts on STAY. BACK on the prompt means stay. OK on EXIT runs the same leave path as before (stop the encode, flush reports, leave).
-- `roku/tests/GuideNavTests.brs`: twelve cases for the BACK routing and prompt focus.
-
-**Not changed.** Fullscreen BACK still goes to the guide, setup screens and the can't-reach screen keep their own BACK. Apple TV has no exit prompt (Menu goes to Home), so this is a Roku-only addition.
-
-## 2026-12-25 (repo: checkouts with CRLF or without symlinks)
-
-**Why.** Git for Windows can check text out with CRLF, and without Developer Mode it writes a symlink as a text file. Both were tried on Linux by cloning with those settings. With `core.autocrlf=true`, 13 of the 81 `npm test` steps failed and the self-host build stopped ("analytics left in the self-host build"). With `core.symlinks=false`, the tests and both builds passed, but `channels.json` in the output was 16 bytes: the text `../channels.json`.
-
-**Changed.**
-- `.gitattributes`: text is LF in every checkout. `OFL-DMMono.txt` is committed with CRLF and is left as it is.
-- `scripts/shared-data.mjs`: the hosted and self-host builds stop when `channels.json`, `channels-memberships.json` or `franchises.json` is not JSON, and say what to do. `npm run test:shared-data` checks it, in `npm test`.
-- `scripts/channels-json-check.mjs` and `scripts/nostalgex-server-settings-smoke.mjs` built file paths by hand. In a folder with a space in its name, and by Node's path rules on Windows, the first checked nothing and still exited 0, and the second could not find its files.
-
-**Half-done.** Not tried on a Windows machine. `test:server-settings` and `test:tuner-version` run `docker/40-config.sh` with `sh`, and the first looks for it in `/usr/bin`, so it is expected to fail there still. The guard is in the builds only, so `npm run dev` without symlinks still serves the text file.
-
-## 2026-12-24 (Apple TV 1.0.36 is live: site, README and changelog)
-
-**Shipped.** Apple TV 1.0.36 (build 61) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-24. Built from `4599640f`, which is the store branch point `f67b51e4` plus `channels.json` v53.
-
-**Changed.**
-- `content/changelog.json`: Apple TV 1.0.36 and web and Docker 1.0.26 are `released: true`. The web tuner has been live since 2026-12-23. `index.html`'s changelog region is re-rendered from it.
-- `README.md`: the Apple TV badge, "What's new in 1.0.36" and the Releases line.
-- `how-channels-work.html` and two blog posts: the franchise rule said three films. On Apple TV, the web tuner and Android it is 12 hours of films and episodes, and Roku still uses three films. The franchise post also has the classic channels at CH 300 to 310 and your own franchises from CH 311.
-- This file: the State line of the Apple TV 1.0.36 entries is live.
-
 **Not changed.** `channels.json` stays v52 on main. THE TELLY is an add-on in v52, so it already works in the apps that read add-ons, but the channel pages and lineup on the site come from the file's main channel list and don't show it. The five new classics (CH 306 to 310) are in v53 only and go live with it, after Roku 1.0.17 is out. The site shows the App Store version only.
 
 **State.** On the branch `appletv/golive-1.0.36`, not pushed. The tag, the GitHub release and the merge are the orchestrator's.
@@ -514,8 +469,6 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 - `roku/tests/GuideNavTests.brs`: twelve cases for the BACK routing and prompt focus.
 
 **Not changed.** Fullscreen BACK still goes to the guide, setup screens and the can't-reach screen keep their own BACK. Apple TV has no exit prompt (Menu goes to Home), so this is a Roku-only addition.
-
-**Half-done.** Not yet looked at on the stick. guide-nav (89) and settings-channels (75) pass headless.
 
 **Half-done.** Not yet looked at on the stick. guide-nav (89) and settings-channels (75) pass headless.
 ## 2026-12-23 (web tuner and Docker 1.0.26 prepared)
