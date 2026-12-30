@@ -21,6 +21,8 @@ class MediaBrowserLibrary(
     private val userId: String,
     /** "jellyfin" or "emby". */
     var backend: String,
+    /** The wait before a failed show is asked again (a server that just timed out is often back a moment later). Tests pass 0. */
+    private val retryPauseMs: Long = RETRY_PAUSE_MS,
 ) {
     /** One GET relative to the server, answered with its status and JSON (null on an error status). */
     fun interface Fetch {
@@ -40,6 +42,8 @@ class MediaBrowserLibrary(
      * with a 404. `includeHidden` asks Jellyfin for the libraries the user hides from the home
      * screen too; Emby's list has no such switch.
      */
+    // An answer that is not a success, or a success with no list in it, is a failed read and throws: it is never "this server has no
+    // libraries", which would give an empty guide and write over the saved one (the web tuner read a JSON 500 that way).
     private fun views(includeHidden: Boolean = false): List<JsonObject> {
         var (status, views) = fetch.get(userViewsPath(backend, userId, includeHidden))
         if (status == 404 && backend == "jellyfin") {
@@ -47,10 +51,13 @@ class MediaBrowserLibrary(
             if (emby.first in 200..299) {
                 backend = "emby"
                 adoptedEmby = true
+                status = emby.first
                 views = emby.second
             }
         }
-        return (views as? JsonObject)?.arr("Items") ?: emptyList()
+        if (status !in 200..299) throw IllegalStateException("HTTP $status for the library list")
+        val items = (views as? JsonObject)?.get("Items") as? JsonArray ?: throw IllegalStateException("the library list has no Items")
+        return items.mapNotNull { it as? JsonObject }
     }
 
     /** One ask of the user's libraries, or null when it failed or answered something that is not a list (N-016: the second ask may fail). */
@@ -73,7 +80,8 @@ class MediaBrowserLibrary(
      * stands, with nothing marked. A view that holds no videos (Playlists, Music, Collections...) is not listed (#206).
      */
     fun listing(serverId: String, serverName: String, askHidden: Boolean): Listing {
-        val plain = views()
+        // A plain list that failed is no list here (the second ask may stand in for it); a scan never takes it for an empty one.
+        val plain = try { views() } catch (e: ScanCancelled) { throw e } catch (e: Exception) { emptyList() }
         val all = if (askHidden && backend == "jellyfin") viewsOrNull(true) else null
         return if (plain.isEmpty() && all != null && all.isNotEmpty()) {
             // The plain list gave nothing but the second answered: nothing is known about which are hidden.
@@ -110,6 +118,9 @@ class MediaBrowserLibrary(
         onSkippedNoRuntime: () -> Unit = {},
         /** Sections kept from a scan that didn't finish, and each one read in full (#288). */
         keep: SectionKeep = SectionKeep.NONE,
+        /** What did not come back, for a refresh to keep the saved guide's part of it (I-159). Named by `serverKey` (the server's id, its address when it gave none), which the items do not carry here. */
+        gaps: ScanGaps = ScanGaps(),
+        serverKey: String = "",
     ): List<MediaItem> {
         // A view with no videos in it is never asked for items (#206).
         val asked = views(includeHidden)
@@ -127,6 +138,24 @@ class MediaBrowserLibrary(
             val name = view.str("Name") ?: "Library"
             progress.update(ScanProgress(index, viewList.size, name, type, out.size))
             val viewId = view.str("Id") ?: ""
+            // False once something of this library did not come back: a library read in part is not kept as read in full (#288).
+            var whole = true
+            // What the library's saved items carry as their librarySource, which ScanCarry matches a failed library by (a failing music video
+            // library holds on to music videos, not to films).
+            val gapSource = if (isMusicVideoSection) "musicVideo" else if (type == "show") "tv" else "movie"
+            // A list that came back short: with items it is a gap only if it differs from the last short read of it (a server that always
+            // counts higher than it returns is the same short every time, and that is the whole list), and never a missing library;
+            // with none it is a failed library.
+            val onShortLibrary = { loaded: Int, total: Int ->
+                if (loaded == 0) { whole = false; gaps.section(serverKey, viewId, name, gapSource) }
+                else if (gaps.isNewShort('L', serverKey, viewId, loaded, total)) { whole = false; gaps.section(serverKey, viewId, name, gapSource, partial = true) }
+            }
+            // A show whose episode list ended short: the episodes that did load stay, and what the saved guide has of the rest is carried
+            // (a gap, as a failed show), when it differs from the last short read of that show.
+            val onShortEpisodes = { show: JsonObject, loaded: Int, total: Int ->
+                val id = show.str("Id") ?: ""
+                if (gaps.isNewShort('S', serverKey, id, loaded, total)) { whole = false; gaps.show(serverKey, id, show.str("Name") ?: "", partial = true) }
+            }
             // Read in full by a scan that didn't finish, and still good: not asked again (#288).
             keep.kept(viewId, null)?.let { items ->
                 out += items
@@ -137,54 +166,18 @@ class MediaBrowserLibrary(
             }
             try {
                 if (type == "show") {
-                    val shows = fetchItems(view.str("Id") ?: "", itemTypes(type)!!)
+                    // The shows listed before the list stopped are in; the rest are not.
+                    val shows = fetchItems(viewId, itemTypes(type)!!, onShort = onShortLibrary)
+                    val failed = ArrayList<FailedShow>()
                     for ((done, show) in shows.withIndex()) {
-                        val showGenres = show.strings("Genres")
-                        val showCountries = show.strings("ProductionLocations")
-                        val showTmdb = tmdbFromProviderIds(show.obj("ProviderIds"))
-                        val episodes = try { fetchItems(show.str("Id") ?: "", "Episode") } catch (e: ScanCancelled) { throw e } catch (e: Exception) { emptyList() }
-                        for (ep in episodes) {
-                            val minutes = DailyManifest.minutesFromTicks(ep.long("RunTimeTicks"))
-                            if (minutes <= 0) { onSkippedNoRuntime(); continue }
-                            val mi = mediaInfo(ep)
-                            val s = ep.long("ParentIndexNumber")?.takeIf { it != 0L }?.let { "S%02d".format(it) } ?: ""
-                            val e = ep.long("IndexNumber")?.takeIf { it != 0L }?.let { "E%02d".format(it) } ?: ""
-                            out += MediaItem(
-                                ratingKey = ep.str("Id") ?: "",
-                                title = show.str("Name")?.ifEmpty { null } ?: "Unknown",
-                                type = "episode",
-                                duration = minutes,
-                                exactDurationSeconds = DailyManifest.secondsFromTicks(ep.long("RunTimeTicks")),
-                                // The season's Primary image, then the series', then the episode's own (#312, as the Plex chain).
-                                posterThumbs = listOfNotNull(ep.str("SeasonId"), show.str("Id"), ep.str("Id")).filter { it.isNotEmpty() }.distinct().map(::primaryImagePath),
-                                addedAt = DailyManifest.unixSecondsFromISO(ep.str("DateCreated")),
-                                episodeTitle = ep.str("Name") ?: "",
-                                seTag = (s + e).ifEmpty { null },
-                                // The series, for a server collection of shows (plex-tuner.html showKey).
-                                showKey = show.str("Id"),
-                                summary = ep.str("Overview")?.ifEmpty { null } ?: show.str("Overview") ?: "",
-                                year = show.long("ProductionYear")?.toInt()?.takeIf { it != 0 },
-                                originallyAvailableAt = (ep.str("PremiereDate")?.ifEmpty { null } ?: show.str("PremiereDate")?.ifEmpty { null })?.take(10),
-                                contentRating = show.str("OfficialRating")?.ifEmpty { null } ?: ep.str("OfficialRating") ?: "",
-                                genres = showGenres,
-                                countries = showCountries,
-                                rating = show.num("CommunityRating"),
-                                viewCount = ep.obj("UserData")?.long("PlayCount")?.toInt() ?: 0,
-                                studio = show.arr("Studios").firstOrNull()?.str("Name") ?: "",
-                                librarySource = if (isMusicVideoSection) "musicVideo" else "tv",
-                                tmdbID = showTmdb,
-                                doviProfile = mi.doviProfile,
-                                audioStreams = mi.audioStreams,
-                                videoWidth = mi.width,
-                                videoHeight = mi.height,
-                                partKey = mi.msid,
-                                container = mi.container,
-                                videoCodec = mi.videoCodec,
-                                audioCodec = mi.audioCodec,
-                                bitrate = mi.bitrate,
-                            )
-                        }
+                        val episodes = showEpisodes(show, isMusicVideoSection, onSkippedNoRuntime, onShortEpisodes)
+                        if (episodes == null) failed += FailedShow(show, out.size) else out += episodes
                         progress.update(ScanProgress(index, viewList.size, name, type, out.size, done + 1, shows.size))
+                    }
+                    if (failed.isNotEmpty()) {
+                        val still = retryFailedShows(failed, isMusicVideoSection, onSkippedNoRuntime, out, onShortEpisodes)
+                        still.forEach { gaps.show(serverKey, it.show.str("Id") ?: "", it.show.str("Name") ?: "") }
+                        if (still.isNotEmpty()) whole = false
                     }
                 } else {
                     // A music video library also holds MusicVideo items, which a request for Movie
@@ -193,7 +186,7 @@ class MediaBrowserLibrary(
                     // Each page goes in as it arrives, with its progress, as Plex does: a big library
                     // keeps the stall watch seeing it arrive, and a stopped scan keeps the pages
                     // read (EmbyAPIService and JellyfinAPIService, N-033).
-                    fetchItems(view.str("Id") ?: "", types) { page ->
+                    fetchItems(viewId, types, onShort = onShortLibrary) { page ->
                         val pageStart = out.size
                         for (jf in page) {
                             val genres = jf.strings("Genres").toMutableList()
@@ -248,7 +241,7 @@ class MediaBrowserLibrary(
                 // A TV library goes in whole; a movie library already went in page by page.
                 if (type == "show") onSection(out.subList(sectionStart, out.size).toList())
                 tally.read()
-                keep.done(viewId, null, out.subList(sectionStart, out.size).toList())
+                if (whole) keep.done(viewId, null, out.subList(sectionStart, out.size).toList())
             } catch (e: ScanCancelled) {
                 throw e
             } catch (e: Exception) {
@@ -257,10 +250,97 @@ class MediaBrowserLibrary(
                 // (Only a stop keeps a movie library's pages, through onSection.)
                 while (out.size > sectionStart) out.removeAt(out.lastIndex)
                 tally.failed(e)
+                gaps.section(serverKey, viewId, name, gapSource)
             }
         }
         // Every library failing is a failed scan, not an empty library (#198).
         tally.check()
+        return out
+    }
+
+    /** A show that did not answer, and where its episodes go in the library's order. */
+    private class FailedShow(val show: JsonObject, val at: Int)
+
+    /**
+     * The shows that failed are asked once more after the rest, as Plex's are: a server that timed out on one is often answering a
+     * moment later, and a failed show is not an empty one. Each recovered show's episodes go back where its place in the library was
+     * (the schedule's running order is the library's). The pass stops after [RETRY_GIVE_UP] failures in a row (the server is still
+     * not answering, and each one costs a timeout). Returns the shows still missing.
+     */
+    private fun retryFailedShows(failed: List<FailedShow>, isMusicVideoSection: Boolean, onSkippedNoRuntime: () -> Unit, out: ArrayList<MediaItem>, onShortEpisodes: (JsonObject, Int, Int) -> Unit): List<FailedShow> {
+        if (retryPauseMs > 0) Thread.sleep(retryPauseMs)
+        val found = arrayOfNulls<List<MediaItem>>(failed.size)
+        var inARow = 0
+        var next = 0
+        while (next < failed.size && inARow < RETRY_GIVE_UP) {
+            val episodes = showEpisodes(failed[next].show, isMusicVideoSection, onSkippedNoRuntime, onShortEpisodes)
+            if (episodes == null) inARow++ else { found[next] = episodes; inARow = 0 }
+            next++
+        }
+        // From the last place back, so the places before it have not moved.
+        for (i in failed.indices.reversed()) found[i]?.let { out.addAll(failed[i].at, it) }
+        return failed.filterIndexed { i, _ -> found[i] == null }
+    }
+
+    /**
+     * A show's episodes, or null when they could not be read (a failed show is not an empty one). A stop is not a failure. A list that
+     * ended short but gave some episodes is the episodes it gave, and `onShortEpisodes` is told (a list that gave none is a failure).
+     */
+    private fun showEpisodes(show: JsonObject, isMusicVideoSection: Boolean, onSkippedNoRuntime: () -> Unit, onShortEpisodes: (JsonObject, Int, Int) -> Unit): List<MediaItem>? {
+        val episodes = try {
+            fetchItems(show.str("Id") ?: "", "Episode", onShort = { loaded, total ->
+                if (loaded == 0) throw IllegalStateException("short list of episodes under ${show.str("Id")}") else onShortEpisodes(show, loaded, total)
+            })
+        } catch (e: ScanCancelled) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
+        val showGenres = show.strings("Genres")
+        val showCountries = show.strings("ProductionLocations")
+        val showTmdb = tmdbFromProviderIds(show.obj("ProviderIds"))
+        val out = ArrayList<MediaItem>(episodes.size)
+        for (ep in episodes) {
+            val minutes = DailyManifest.minutesFromTicks(ep.long("RunTimeTicks"))
+            if (minutes <= 0) { onSkippedNoRuntime(); continue }
+            val mi = mediaInfo(ep)
+            val s = ep.long("ParentIndexNumber")?.takeIf { it != 0L }?.let { "S%02d".format(it) } ?: ""
+            val e = ep.long("IndexNumber")?.takeIf { it != 0L }?.let { "E%02d".format(it) } ?: ""
+            out += MediaItem(
+                ratingKey = ep.str("Id") ?: "",
+                title = show.str("Name")?.ifEmpty { null } ?: "Unknown",
+                type = "episode",
+                duration = minutes,
+                exactDurationSeconds = DailyManifest.secondsFromTicks(ep.long("RunTimeTicks")),
+                // The season's Primary image, then the series', then the episode's own (#312, as the Plex chain).
+                posterThumbs = listOfNotNull(ep.str("SeasonId"), show.str("Id"), ep.str("Id")).filter { it.isNotEmpty() }.distinct().map(::primaryImagePath),
+                addedAt = DailyManifest.unixSecondsFromISO(ep.str("DateCreated")),
+                episodeTitle = ep.str("Name") ?: "",
+                seTag = (s + e).ifEmpty { null },
+                // The series, for a server collection of shows (plex-tuner.html showKey).
+                showKey = show.str("Id"),
+                summary = ep.str("Overview")?.ifEmpty { null } ?: show.str("Overview") ?: "",
+                year = show.long("ProductionYear")?.toInt()?.takeIf { it != 0 },
+                originallyAvailableAt = (ep.str("PremiereDate")?.ifEmpty { null } ?: show.str("PremiereDate")?.ifEmpty { null })?.take(10),
+                contentRating = show.str("OfficialRating")?.ifEmpty { null } ?: ep.str("OfficialRating") ?: "",
+                genres = showGenres,
+                countries = showCountries,
+                rating = show.num("CommunityRating"),
+                viewCount = ep.obj("UserData")?.long("PlayCount")?.toInt() ?: 0,
+                studio = show.arr("Studios").firstOrNull()?.str("Name") ?: "",
+                librarySource = if (isMusicVideoSection) "musicVideo" else "tv",
+                tmdbID = showTmdb,
+                doviProfile = mi.doviProfile,
+                audioStreams = mi.audioStreams,
+                videoWidth = mi.width,
+                videoHeight = mi.height,
+                partKey = mi.msid,
+                container = mi.container,
+                videoCodec = mi.videoCodec,
+                audioCodec = mi.audioCodec,
+                bitrate = mi.bitrate,
+            )
+        }
         return out
     }
 
@@ -270,7 +350,7 @@ class MediaBrowserLibrary(
      * CommunityRating are named because Emby 4.10 leaves both out unless asked (#204); Jellyfin
      * sends them regardless.
      */
-    private fun fetchItems(parentId: String, types: String, onPage: (List<JsonObject>) -> Unit = {}): List<JsonObject> {
+    private fun fetchItems(parentId: String, types: String, onShort: (loaded: Int, total: Int) -> Unit = { _, _ -> }, onPage: (List<JsonObject>) -> Unit = {}): List<JsonObject> {
         val all = ArrayList<JsonObject>()
         var start = 0
         while (true) {
@@ -283,6 +363,8 @@ class MediaBrowserLibrary(
             val (status, body) = fetch.get(path)
             if (status !in 200..299) throw IllegalStateException("HTTP $status for items under $parentId")
             val d = body as? JsonObject ?: JsonObject(emptyMap())
+            // A success with no list in it is a failed read, not an empty one.
+            if (d["Items"] !is JsonArray) throw IllegalStateException("no Items in the answer for $parentId")
             val raw = d.arr("Items")
             // Only the types asked for: a row of another type is dropped (#206).
             val items = raw.filter { hasAskedType(it.str("Type"), types) }
@@ -290,7 +372,12 @@ class MediaBrowserLibrary(
             onPage(items)
             val total = d.long("TotalRecordCount")?.toInt() ?: (start + raw.size)
             start += raw.size
-            if (raw.isEmpty() || start >= total) break
+            if (raw.isEmpty()) {
+                // The server gave a total and sent none before it: a short list, as Plex's (the Apple TV's incompleteReads).
+                if (d.long("TotalRecordCount") != null && start < total) onShort(start, total)
+                break
+            }
+            if (start >= total) break
         }
         return all
     }
@@ -332,6 +419,8 @@ class MediaBrowserLibrary(
     }
 
     companion object {
+        const val RETRY_PAUSE_MS = 2_000L
+        private const val RETRY_GIVE_UP = 4
         private val MUSIC = Regex("music", RegexOption.IGNORE_CASE)
         private val DOVI = Regex("doviprofile(\\d{2,})", RegexOption.IGNORE_CASE)
 

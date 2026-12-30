@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -77,4 +78,23 @@ class ServerResolveTest {
         val r = ServerResolve.Resolver(listOf(null, ServerResolve.Conn("", false, false)))
         assertEquals(ServerResolve.Outcome(true, null, ""), r.result)
     }
+
+    // The check that decides a saved address is dead: only a readable machine id that is this server's counts (#399).
+
+    @Test fun theStrictIdentityRuleNeedsAReadableIdThatIsTheServers() {
+        assertTrue(ServerResolve.identityIsThisServer("abc", "abc"))
+        assertTrue("no id on file: any Plex answer", ServerResolve.identityIsThisServer("abc", ""))
+        assertTrue(ServerResolve.identityIsThisServer("abc", null))
+        assertFalse("another server", ServerResolve.identityIsThisServer("xyz", "abc"))
+        assertFalse("a router page or a captive portal: nothing to read", ServerResolve.identityIsThisServer(null, "abc"))
+        assertFalse(ServerResolve.identityIsThisServer("", "abc"))
+        assertFalse("not even with no id on file", ServerResolve.identityIsThisServer(null, ""))
+    }
+
+    @Test fun theSignInProbeStaysLenientForAnAnswerItCannotRead() {
+        // Unchanged: the probes that find a server at sign-in accept what they cannot read, as the web and Roku do.
+        assertTrue(ServerResolve.identityMatches(null, "abc"))
+        assertFalse(ServerResolve.identityMatches("xyz", "abc"))
+    }
 }
+

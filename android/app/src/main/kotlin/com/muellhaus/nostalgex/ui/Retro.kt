@@ -59,7 +59,7 @@ private object RetroLook {
  * the screen now and then; viewers found it distracting, and it was taken out on every surface.)
  */
 @Composable
-internal fun CrtOverlay() {
+internal fun CrtOverlay(modifier: Modifier = Modifier.fillMaxSize()) {
     var flicker by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -72,7 +72,8 @@ internal fun CrtOverlay() {
         }
     }
     val unit = u(1)
-    Box(Modifier.fillMaxSize()) {
+    // The size of its frame: the screen, or in full screen with a narrower picture, that picture's frame (#375).
+    Box(modifier) {
         // Scanlines every 3 points, 1.5 wide; the path is built once per size.
         Box(
             Modifier

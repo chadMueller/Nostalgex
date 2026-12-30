@@ -171,19 +171,40 @@ class FilmRotationGoldenTest {
         assertEquals(t.slicesById()["c1"], t.slicesById()["c2"])
     }
 
-    /** The id in the hash text is "<serverID>:<ratingKey>", the ratingKey alone where there is no serverID or an empty one (the web engine's itemID). */
-    @Test fun theHashTextUsesTheServerAndRatingKeyId() {
-        assertEquals("abc:5001", FilmRotation.itemId(MediaItem("5001", serverID = "abc")))
-        assertEquals("5001", FilmRotation.itemId(MediaItem("5001", serverID = "")))
-        assertEquals("5001", FilmRotation.itemId(MediaItem("5001")))
-        val pool = (0 until 30).map { MediaItem((5001 + it).toString(), "Film", "movie", 120, 0, serverID = "abc") }
-        val s = FilmRotation.slices(pool, 40)!!
-        val byId = s.slicesById()
-        assertEquals(pool.map { "abc:${it.ratingKey}" }.toSet(), byId.keys)
-        // Slices follow the scrambled "40|abc:<key>" order.
-        val byScramble = pool.withIndex().sortedWith(compareBy({ FilmRotation.scramble("40|abc:${it.value.ratingKey}") }, { it.index })).map { "abc:${it.value.ratingKey}" }
+    /** A title's id is "<serverID>:<ratingKey>", the ratingKey alone where there is no serverID or an empty one (the web engine's itemID, the Apple TV's compositeID). */
+    @Test fun aTitleIdIsTheServerAndTheRatingKey() {
+        assertEquals("abc:5001", MediaItem("5001", serverID = "abc").id)
+        assertEquals("5001", MediaItem("5001", serverID = "").id)
+        assertEquals("5001", MediaItem("5001").id)
+    }
+
+    /**
+     * The hash text of a single film is "<channelId>|<ratingKey>", never with the server id in front: the web leaves Jellyfin and Emby items without
+     * one and the Apple TV stamps one, so the same library must cut the same slices either way. The same pool with and without server ids
+     * gives the same slices; they are looked up by the item, so two films that share a number on two servers are an entry each.
+     */
+    @Test fun theSameFilmsWithAndWithoutServerIdsCutTheSameSlices() {
+        fun pool(server: String?) = (0 until 30).map { MediaItem((5001 + it).toString(), "Film $it", "movie", 120 + it % 5, 0, serverID = server) }
+        val p = pool("abc")
+        val with = FilmRotation.slices(p, 40)!!
+        val without = FilmRotation.slices(pool(null), 40)!!
+        assertEquals(without.count, with.count)
+        assertEquals(without.slicesById().mapKeys { it.key }, with.slicesById().mapKeys { it.key.removePrefix("abc:") })
+        // Slices follow the scrambled "40|<ratingKey>" order.
+        val byId = without.slicesById()
+        val byScramble = pool(null).withIndex().sortedWith(compareBy({ FilmRotation.scramble("40|${it.value.ratingKey}") }, { it.index })).map { it.value.ratingKey }
         val bySlice = byScramble.map { byId.getValue(it) }
         assertEquals("slices never go back as the scrambled order walks", bySlice.sorted(), bySlice)
+        // Each item answers for itself.
+        for (item in p) assertEquals(byId.getValue(item.ratingKey), with.sliceOf(item))
+    }
+
+    @Test fun twoFilmsThatShareANumberOnTwoServersShareASliceAndAreAnEntryEach() {
+        val a = (1..30).map { MediaItem("$it", "A $it", "movie", 120, 0, serverID = "a") }
+        val twin = a + MediaItem("1", "B 1", "movie", 120, 0, serverID = "b")
+        val s = FilmRotation.slices(twin, 41)!!
+        assertEquals(twin.size, s.slicesById().size)
+        assertEquals(s.sliceOf(twin.first()), s.sliceOf(twin.last()))
     }
 
     // ── 64-bit arithmetic and the shift ──────────────────────────────────────────────────────────

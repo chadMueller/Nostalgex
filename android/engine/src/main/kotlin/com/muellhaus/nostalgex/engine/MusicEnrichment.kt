@@ -261,6 +261,27 @@ class MusicEnrichmentService(
     val cache = LinkedHashMap<String, MusicVideoEnrichment>()
 
     /**
+     * Rows saved under an address ("<address>#<ratingKey>") by a build before the server's id was in the key, put under the id of the
+     * server that address was ([keyByAddress]: address to server key). Where the address is a server's and that server has an id, so
+     * a row saved under an older address of a server that has since moved is not asked for again. A row of an address that stands for
+     * no server with an id is left as it is.
+     */
+    fun carryAddressKeys(keyByAddress: Map<String, String>): Boolean {
+        var moved = false
+        for (k in cache.keys.filter { '#' in it }) {
+            val address = k.substringBeforeLast('#')
+            val server = keyByAddress[address]?.takeIf { "://" !in it } ?: continue
+            val target = "$server:${k.substringAfterLast('#')}"
+            if (target in cache) continue
+            cache.remove(k)?.let { cache[target] = it; moved = true }
+        }
+        return moved
+    }
+
+    /** The item's row: under its key, or under the address key an earlier build saved it by when the item has an id ([enrich] moves such a row). */
+    private fun rowOf(item: MediaItem): MusicVideoEnrichment? = cache[key(item)] ?: cache[legacyKey(item)]
+
+    /**
      * Reads every music video that isn't settled and asks for it, in the Apple TV's order: rows MusicBrainz already named but
      * that never got a genre go to Deezer alone (no second MusicBrainz round trip), the rest to MusicBrainz and then, for
      * a row with no useful genre, Deezer. A lookup that fails or finds nothing is kept as a row stamped with the time Deezer
@@ -272,20 +293,22 @@ class MusicEnrichmentService(
         if (candidates.isEmpty()) return false
         val work = ArrayList<MediaItem>()
         val genrePass = ArrayList<MediaItem>()
+        var moved = false
         for (item in candidates) {
-            val cached = cache[key(item)]
+            if (key(item) !in cache && key(item) != legacyKey(item)) cache.remove(legacyKey(item))?.let { cache[key(item)] = it; moved = true }
+            val cached = rowOf(item)
             if (cached != null && isSettled(cached, now())) continue
             if (cached != null && needsOnlyGenres(cached)) { genrePass += item; continue }
             work += item
         }
-        var changed = false
+        var changed = moved
         var sinceSave = 0
         fun touched() { changed = true; if (++sinceSave >= SAVE_EVERY) { sinceSave = 0; onSave(cache) } }
         if (genrePass.isNotEmpty()) {
             log("MUSIC genre pass for ${genrePass.size} cached music videos via Deezer")
             for (item in genrePass) {
                 if (!isActive()) return changed.also { if (it) onSave(cache) }
-                cache[key(item)]?.let { cache[key(item)] = withDeezerGenres(it, item, now()); touched() }
+                rowOf(item)?.let { cache[key(item)] = withDeezerGenres(it, item, now()); touched() }
             }
         }
         if (work.isNotEmpty()) {
@@ -345,7 +368,7 @@ class MusicEnrichmentService(
      */
     fun apply(items: List<MediaItem>, thisYear: Int = java.time.Year.now().value): List<MediaItem> = items.map { item ->
         if (!isMusicVideo(item)) return@map item
-        val row = cache[key(item)]
+        val row = rowOf(item)
         val year = MusicYear.resolve(null, row?.releaseYear, item.year, thisYear)
         if (row == null) return@map if (year == item.year) item else item.copy(year = year)
         item.copy(
@@ -362,8 +385,14 @@ class MusicEnrichmentService(
 
         fun isMusicVideo(item: MediaItem) = item.type != "episode" && item.librarySource == "musicVideo"
 
-        /** A server key is only unique on one server, so the row's key carries the server's address. */
-        fun key(item: MediaItem) = "${item.serverUrl.orEmpty()}#${item.ratingKey}"
+        /**
+         * A ratingKey is only unique on one server, so the row's key is the title's [MediaItem.id], which has the server's id in it. A
+         * server with no id keeps the address in the key, as it always was.
+         */
+        fun key(item: MediaItem) = if (item.serverID.isNullOrEmpty()) legacyKey(item) else item.id
+
+        /** A row's key before the server's id was in it: the address and ratingKey. Still the key of a server with no id. */
+        fun legacyKey(item: MediaItem) = "${item.serverUrl.orEmpty()}#${item.ratingKey}"
 
         fun isUsefulGenre(g: String): Boolean {
             val l = g.lowercase()
