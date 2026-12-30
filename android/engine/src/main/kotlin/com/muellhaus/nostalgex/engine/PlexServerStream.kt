@@ -7,7 +7,7 @@ package com.muellhaus.nostalgex.engine
  * Subtitles: `subtitles=none` asks Plex not to burn the account's selected track into the picture. Left out or
  * `auto`, a selected ASS or SRT track is burned, and a video copy becomes a re-encode (GitHub #382, I-146).
  * Plex's profile for the `Android` platform burns whatever is selected and ignores `none`, measured on the
- * decision endpoint (Princess Switch 3: copy and ignore only with `none` AND a platform that is not `Android`).
+ * decision endpoint (a title with an ASS track: copy and ignore only with `none` AND a platform that is not `Android`).
  * So the platform is sent in lower case, which Plex does not know as Android: video and audio decisions were the
  * same as `Android` on 14 titles of mixed codecs, only the subtitle handling differs. Until proper subtitles
  * exist (N-110) a server stream carries none.
