@@ -63,6 +63,8 @@ export async function mediaBrowserVectors(upstream) {
   // read no storage here: nothing is switched off, and a library hidden on Jellyfin is not read until it is switched on.
   new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-library-picker.js"), "utf8"))(globalThis, globalThis);
   new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-library-selection.js"), "utf8"))(globalThis, globalThis);
+  // The scan asks a show that failed once more at the end of its library and counts what is still missing (#393).
+  new Function("globalThis", "window", readFileSync(join(upstream, "scripts", "nostalgex-scan-gaps.js"), "utf8"))(globalThis, globalThis);
 
   const requests = [];
   let result = null;
@@ -87,6 +89,12 @@ export async function mediaBrowserVectors(upstream) {
     lift(html, "async function fetchJellyfinLibraryFromServer("),
     // The scan itself, which the function above wraps (STOP WAITING, web tuner 1.0.17).
     lift(html, "async function fetchJellyfinLibraryScan("),
+    // Its gap list and the two checks its second pass makes. No earlier read is remembered here.
+    lift(html, "function newScanGaps("),
+    lift(html, "function scanStopped("),
+    "function readScanGapState() { return {}; }",
+    // What the page does with the gaps after the scan (the saved guide, the 24 hour count) isn't the scan.
+    "async function settleScanGaps(items) { return items; }",
     "return fetchJellyfinLibraryFromServer({ background: true });",
   ].join("\n");
   const run = new Function(
