@@ -36,12 +36,14 @@ end function
 
 ' The gaps one scan has recorded so far (a server's scan, reset before it starts).
 sub NxScanGapsReset()
-    GetGlobalAA().nxScanGaps = NxGapsNew()
+    gaps = NxGapsNew()
+    gaps.ranges = []
+    GetGlobalAA().nxScanGaps = gaps
 end sub
 
 function NxScanGapsNow() as Object
     g = GetGlobalAA()
-    if g.nxScanGaps = invalid then g.nxScanGaps = NxGapsNew()
+    if g.nxScanGaps = invalid then NxScanGapsReset()
     return g.nxScanGaps
 end function
 
@@ -236,9 +238,24 @@ end function
 function NxHashText(text as String) as String
     bytes = CreateObject("roByteArray")
     bytes.FromAsciiString(text)
-    d = CreateObject("roEVPDigest")
-    d.Setup("sha1")
-    return Left(d.Process(bytes), 16)
+    h1& = 5381
+    h2& = 52711
+    for each c in bytes
+        h1& = (h1& * 33 + c) mod 4294967296&
+        h2& = (h2& * 131 + c + 7) mod 4294967296&
+    end for
+    return NxHex8(h1&) + NxHex8(h2&)
+end function
+
+function NxHex8(v as LongInteger) as String
+    digits = "0123456789abcdef"
+    out = ""
+    for i = 1 to 8
+        d = v mod 16
+        out = Mid(digits, d + 1, 1) + out
+        v = (v - d) / 16
+    end for
+    return out
 end function
 
 function NxLedgerShowKey(s as Object) as String
@@ -438,10 +455,18 @@ function NxMissingOf(v as Dynamic) as Object
     return { shows: NxNumberOr0(v.shows), libraries: NxNumberOr0(v.libraries), servers: NxNumberOr0(v.servers) }
 end function
 
-' Marks the items out[start..] with the library they came from (the Plex section key, the Jellyfin or Emby library id). One
-' string shared by every item of the library.
-sub NxStampLibrary(out as Object, start as Integer, key as String)
-    for i = start to out.Count() - 1
-        out[i].libraryKey = key
+' Where each library's items are in the scan's own list (it starts empty for every server): the scans note it, and
+' NxStampLibraries marks the items afterwards, so the scan's own items stay as the shared goldens have them.
+sub NxScanLibraryRange(key as String, start as Integer, stop as Integer)
+    NxScanGapsNow().ranges.Push({ key: key, start: start, stop: stop })
+end sub
+
+' Marks each library's items with the library they came from (the Plex section key, the Jellyfin or Emby library id), so a
+' read that loses a library keeps exactly its items. One string shared by every item of the library.
+sub NxStampLibraries(items as Object, ranges as Object)
+    for each rg in ranges
+        for i = rg.start to rg.stop - 1
+            items[i].libraryKey = rg.key
+        end for
     end for
 end sub

@@ -383,7 +383,9 @@ sub NxGapMbScanCases(r as Object)
     ' A whole read has no gaps.
     s = NxGapScanMb(NxGapAnswers())
     NxCheck(r, "mb: a whole read has all its titles and no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
-    NxCheck(r, "mb: every title says which library it came from", s.items[0].libraryKey + " " + s.items[4].libraryKey, "L1 L2")
+    NxCheck(r, "mb: the scan notes where each library's titles are, and leaves the titles as they are", NxToStr(s.gaps.ranges.Count()) + " " + s.gaps.ranges[0].key + NxToStr(s.gaps.ranges[0].start) + NxToStr(s.gaps.ranges[0].stop) + " " + s.gaps.ranges[1].key + NxToStr(s.gaps.ranges[1].start) + NxToStr(s.gaps.ranges[1].stop) + " " + NxToStr(s.items[0].libraryKey = invalid), "2 L102 L225 true")
+    NxStampLibraries(s.items, s.gaps.ranges)
+    NxCheck(r, "mb: every title then says which library it came from", s.items[0].libraryKey + " " + s.items[4].libraryKey, "L1 L2")
 
     ' A show whose episode list never came: a show gap, the others read.
     ans = NxGapAnswers()
@@ -516,6 +518,7 @@ sub NxGapPlexScanCases(r as Object)
     NxCheck(r, "plex films: an empty section (size 0, no list) is no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "0 true")
     s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 5, Metadata: films }) }, listed])
     NxCheck(r, "plex films: a whole section has no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
+    NxStampLibraries(s.items, s.gaps.ranges)
     NxCheck(r, "plex films: every title says which section it came from", s.items[0].libraryKey + " " + s.items[4].libraryKey, "1 1")
     s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 9, Metadata: films }) }, listed])
     NxCheck(r, "plex films: a list that ends short is kept and is a gap with the count", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + NxToStr(s.gaps.libraries[0].short.count) + "/" + NxToStr(s.gaps.libraries[0].short.total), "5 1 5 5/9")

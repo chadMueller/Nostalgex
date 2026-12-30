@@ -378,7 +378,7 @@ function NxPlexScanServer(server as Object, serverIndex as Integer, progress = i
                 end for
             end if
             ' Every item says which library it came from, so a read that loses this library keeps exactly its items (I-162).
-            NxStampLibrary(out, sectionStart, NxToStr(section.key))
+            NxScanLibraryRange(NxToStr(section.key), sectionStart, out.Count())
             ' A list that ended before the server's own total: some of this section did not come (I-162).
             if shortList <> invalid and not NxLoadStopped() then NxScanGapLibrary(serverKey, NxToStr(section.key), title, source, out.Count() - sectionStart, shortList)
             if not NxLoadStopped() then NxPlexStampDovi(out, sectionStart, NxToStr(section.key), NxToStr(section.type), NxDisplayShowsDolbyVision(), { server: server, get: function(key as String, kind as String) as Object

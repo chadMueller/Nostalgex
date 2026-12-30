@@ -809,7 +809,7 @@ function NxMbScanServer(fetcher as Object, kind as String, userId as String, ser
             end if
         end if
         if fetcher.auth then return invalid
-        if section <> "" and section <> "other" then NxStampLibrary(out, libStart, parentId)
+        if section <> "" and section <> "other" then NxScanLibraryRange(parentId, libStart, out.Count())
         ' A library whose list ended short, or lost a later page: a gap with how many came (a library that gave nothing was
         ' recorded above).
         if section <> "" and section <> "other" and not NxLoadStopped() and NxScanCapped() = 0 then

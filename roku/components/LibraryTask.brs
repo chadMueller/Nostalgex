@@ -510,6 +510,7 @@ sub loadLibrary()
                 if stopped = "" and not readFailed then
                     ' What this server could not give, under the key its save and its ledger use.
                     serverGaps = NxScanGapsNow()
+                    NxStampLibraries(got, serverGaps.ranges)
                     for each gp in serverGaps.shows
                         gp.serverKey = keys[i]
                     end for
