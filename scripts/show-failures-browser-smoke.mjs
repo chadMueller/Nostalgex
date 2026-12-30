@@ -260,10 +260,15 @@ const visitAt = async (ctx, page, at, { reads }) => {
   return line;
 };
 /** A page opened at `at`, the picture started (the video says so), and the time the 5 second wait and the idle moment need. */
+// Fingerprint requests (Plex) are counted in the page: the stub cannot tell them from the library listing a page makes anyway.
+let sigTotal = 0;
+const sigs = async (page) => sigTotal + await page.evaluate(() => window.__sig || 0);
 const openAt = async (ctx, page, at, { play = true, waitMs = 8000 } = {}) => {
+  sigTotal = await sigs(page);
   await ctx.clock.setFixedTime(at);
   await page.reload();
   await settled(page);
+  await page.evaluate(() => { window.__sig = 0; if (typeof plexLibrarySignature === "function") { const orig = plexLibrarySignature; plexLibrarySignature = function (...a) { window.__sig++; return orig.apply(this, a); }; } });
   if (play) await page.evaluate(() => document.getElementById("plex-video").dispatchEvent(new Event("playing")));
   await page.waitForTimeout(waitMs);
 };
@@ -1044,51 +1049,53 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     const mediaBrowser = kind !== "plex";
     const at0 = await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts);
     check(`${name}: daily check: the first read saved the guide on ${new Date(T0).toISOString().slice(0, 10)}`, at0 === T0, String(at0));
-    const requests = () => listings + sectionCalls;
+    sigTotal = 0;
+    const requests = async () => listings + await sigs(page);
 
     // A guide under 6 hours old: opening the page makes no request at all.
-    let r = requests();
+    let r = await requests();
     await openAt(ctx, page, T0 + 5 * H);
-    check(`${name}: daily check: a guide 5 hours old makes no request when the page is opened`, requests() === r, `${r} -> ${requests()}`);
+    check(`${name}: daily check: a guide 5 hours old makes no request when the page is opened`, (await requests()) === r, `${r} -> ${await requests()}`);
     check(`${name}: daily check: and the saved guide keeps the date of its read`, (await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts)) === T0);
 
     // 7 hours old, a show added on the server: nothing runs before the picture has started, then the check finds it.
     SHOWS = 9; stamp = 200;
-    r = requests();
-    const dl0 = listings, ds0 = sectionCalls;
+    r = await requests();
+    const dl0 = listings, ds0 = await sigs(page);
     const channel0 = await page.evaluate(() => currentChannel);
     await openAt(ctx, page, T0 + 7 * H, { play: false, waitMs: 8000 });
-    check(`${name}: daily check: nothing is asked while the picture has not started`, requests() === r, `${r} -> ${requests()}`);
+    check(`${name}: daily check: nothing is asked while the picture has not started`, (await requests()) === r, `${r} -> ${await requests()}`);
     check(`${name}: daily check: the saved guide is on screen meanwhile`, (await guide(page)).length === total(8), String((await guide(page)).length));
     await page.evaluate(() => { window.__loaderShown = false; new MutationObserver(() => { if (document.getElementById("loading-library").style.display === "flex") window.__loaderShown = true; }).observe(document.getElementById("loading-library"), { attributes: true, attributeFilter: ["style"] }); });
     await page.evaluate(() => document.getElementById("plex-video").dispatchEvent(new Event("playing")));
     await page.waitForFunction((n) => allItemsCache.length >= n, total(9), { timeout: 30000 }).catch(() => {});
+    await page.waitForFunction(() => libraryRefreshRunning === false, null, { timeout: 30000 });   // the check has finished (it keeps the fingerprint as it ends)
     check(`${name}: daily check: once it has, the added show is in the guide`, (await guide(page)).length === total(9), String((await guide(page)).length));
-    check(`${name}: daily check: ${mediaBrowser ? "one read, no fingerprint" : "one fingerprint, one read"}`, listings === dl0 + 1 && sectionCalls === ds0 + (mediaBrowser ? 0 : 1), `reads ${dl0} -> ${listings}, sections ${ds0} -> ${sectionCalls}`);
+    check(`${name}: daily check: ${mediaBrowser ? "one read, no fingerprint" : "one fingerprint, one read"}`, listings === dl0 + 1 && (await sigs(page)) === ds0 + (mediaBrowser ? 0 : 1), `reads ${dl0} -> ${listings}, fingerprints ${ds0} -> ${await sigs(page)}`);
     check(`${name}: daily check: no loading screen and the channel stays`, !(await page.evaluate(() => window.__loaderShown)) && (await page.evaluate(() => currentChannel)) === channel0);
     check(`${name}: daily check: the saved guide is dated by the read`, (await page.evaluate(async () => (await NostalgexStorage.libraryCache.load()).ts)) === T0 + 7 * H);
 
     // Ten opens in an hour, once the guide is 6 hours old.
     const base1 = T0 + 14 * H;
-    r = requests(); const l1 = listings, s1 = sectionCalls;
+    r = await requests(); const l1 = listings, s1 = await sigs(page);
     for (let k = 0; k < 10; k++) await openAt(ctx, page, base1 + k * 6 * M, { waitMs: 7000 });
     if (mediaBrowser) check(`${name}: daily check: ten opens in an hour make one read`, listings === l1 + 1, `${l1} -> ${listings}`);
-    else check(`${name}: daily check: ten opens in an hour make one fingerprint request and no read (nothing changed)`, sectionCalls === s1 + 1 && listings === l1, `sections ${s1} -> ${sectionCalls}, reads ${l1} -> ${listings}`);
+    else check(`${name}: daily check: ten opens in an hour make one fingerprint request and no read (nothing changed)`, (await sigs(page)) === s1 + 1 && listings === l1, `fingerprints ${s1} -> ${await sigs(page)}, reads ${l1} -> ${listings}`);
 
     // Jellyfin and Emby: at most one read in 6 hours. Plex: the next fingerprint 6 hours after the last.
-    const l2 = listings, s2 = sectionCalls;
+    const l2 = listings, s2 = await sigs(page);
     await openAt(ctx, page, base1 + 5 * H + 30 * M);
-    check(`${name}: daily check: 5 hours 30 minutes on: no request`, listings === l2 && sectionCalls === s2, `reads ${l2} -> ${listings}, sections ${s2} -> ${sectionCalls}`);
+    check(`${name}: daily check: 5 hours 30 minutes on: no request`, listings === l2 && (await sigs(page)) === s2, `reads ${l2} -> ${listings}, fingerprints ${s2} -> ${await sigs(page)}`);
     await openAt(ctx, page, base1 + 6 * H + 15 * M);
     if (mediaBrowser) check(`${name}: daily check: 6 hours on: one read`, listings === l2 + 1, `${l2} -> ${listings}`);
-    else check(`${name}: daily check: 6 hours on: one fingerprint request, and no read`, sectionCalls === s2 + 1 && listings === l2, `sections ${s2} -> ${sectionCalls}, reads ${l2} -> ${listings}`);
+    else check(`${name}: daily check: 6 hours on: one fingerprint request, and no read`, (await sigs(page)) === s2 + 1 && listings === l2, `fingerprints ${s2} -> ${await sigs(page)}, reads ${l2} -> ${listings}`);
 
     // The hourly rule: a read tried in the last hour is not followed by a check, though the guide is due.
     const t3 = base1 + 13 * H + 15 * M;
     await page.evaluate((v) => localStorage.setItem("nostalgex_library_read_tried", v), `${t3 - 20 * M}|${await page.evaluate(() => plexServerUrl)}`);
-    const l3 = listings, s3 = sectionCalls;
+    const l3 = listings, s3 = await sigs(page);
     await openAt(ctx, page, t3);
-    check(`${name}: daily check: a read tried 20 minutes ago is not followed by a check`, listings === l3 && sectionCalls === s3, `reads ${l3} -> ${listings}, sections ${s3} -> ${sectionCalls}`);
+    check(`${name}: daily check: a read tried 20 minutes ago is not followed by a check`, listings === l3 && (await sigs(page)) === s3, `reads ${l3} -> ${listings}, fingerprints ${s3} -> ${await sigs(page)}`);
     await ctx.close();
   }
   {
