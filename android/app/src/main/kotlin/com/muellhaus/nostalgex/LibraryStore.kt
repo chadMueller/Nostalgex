@@ -86,7 +86,13 @@ class LibraryStore(private val dir: File) {
      */
     fun legacyAddressKeys(): Map<String, String> = runCatching {
         if (!file.exists()) return emptyMap()
-        val head = file.inputStream().use { input -> String(input.readNBytes(HEADER_BYTES), Charsets.UTF_8) }
+        // (readNBytes is API 33; minSdk is 28.)
+        val head = file.inputStream().use { input ->
+            val buf = ByteArray(HEADER_BYTES)
+            var n = 0
+            while (n < buf.size) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+            String(buf, 0, n, Charsets.UTF_8)
+        }
         if (!Regex("\"format\"\\s*:\\s*$PREVIOUS_FORMAT\\b").containsMatchIn(head)) return emptyMap()
         val at = head.indexOf("\"servers\"")
         if (at < 0) return emptyMap()
