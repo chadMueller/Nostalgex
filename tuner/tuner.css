@@ -3543,7 +3543,7 @@
     box-sizing: border-box;
     background: var(--tile-bg, var(--nx-tile-yellow));
     color: var(--nx-tile-ink);
-    border: 2px solid #000;
+    border: 2px solid var(--nx-tile-ink);
     box-shadow: 4px 4px 0 rgba(var(--nx-accent-rgb), 0.55);
     text-decoration: none;
     font-family: 'DM Mono', monospace;
