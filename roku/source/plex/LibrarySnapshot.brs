@@ -57,7 +57,15 @@ end function
 ' it is under a day old (LibraryChangeSignature.shouldSkipRefresh).
 function NxSnapshotFresh(entry as Dynamic, signature as Dynamic, nowSec as LongInteger) as Boolean
     if type(entry) <> "roAssociativeArray" or signature = invalid then return false
-    if not NxIsNumber(entry.savedAt) or entry.signature = invalid then return false
+    if not NxIsNumber(entry.savedAt) then return false
+    ' A read with gaps (I-162) has no signature of its own: it stands in for a scan only for the hour after it, while the
+    ' server's library is as it was (the signature saved beside the gap), so a show that always fails does not make every
+    ' launch a full read.
+    if NxIsNumber(entry.gapAt) then
+        if not NxMayReadAgain(entry, nowSec) then return nowSec - entry.savedAt < NxSnapshotMaxAgeSec() and entry.gapSignature = signature
+        return false
+    end if
+    if entry.signature = invalid then return false
     if nowSec - entry.savedAt >= NxSnapshotMaxAgeSec() then return false
     return entry.signature = signature
 end function
@@ -160,18 +168,18 @@ end function
 ' What a load does to a server's saved copy after a scan of it: saves what was read,
 ' or keeps the saved copy when this scan was cut for a full memory and the copy is
 ' whole and larger (NxSnapshotKeepSaved). `s` is the scan's record { key, index,
-' collections, signature, skipped, cutRead, cutOf }. Returns "saved" or "kept".
+' collections, signature, skipped, cutRead, cutOf, extra }. Returns "saved" or "kept".
 function NxSnapshotSaveScan(dir as String, meta as Object, s as Object, items as Object, nowSec as LongInteger) as String
     read = NxSnapshotCountServer(items, s.index)
     if NxSnapshotKeepSaved(meta.servers[s.key], read, NxNumberOr0(s.cutRead)) then return "kept"
-    NxSnapshotSaveServer(dir, meta, s.key, items, s.index, s.collections, s.signature, nowSec, NxNumberOr0(s.skipped), NxNumberOr0(s.cutRead), NxNumberOr0(s.cutOf))
+    NxSnapshotSaveServer(dir, meta, s.key, items, s.index, s.collections, s.signature, nowSec, NxNumberOr0(s.skipped), NxNumberOr0(s.cutRead), NxNumberOr0(s.cutOf), s.extra)
     return "saved"
 end function
 
 ' Saves one server's items (only those with this serverIndex) and
 ' collections under a new generation, then the meta, then drops the old
 ' generation's chunks. `collections` may be invalid when they couldn't be read.
-sub NxSnapshotSaveServer(dir as String, meta as Object, key as String, items as Object, serverIndex as Integer, collections as Dynamic, signature as Dynamic, nowSec as LongInteger, skipped = 0 as Integer, cutRead = 0 as Integer, cutOf = 0 as Integer)
+sub NxSnapshotSaveServer(dir as String, meta as Object, key as String, items as Object, serverIndex as Integer, collections as Dynamic, signature as Dynamic, nowSec as LongInteger, skipped = 0 as Integer, cutRead = 0 as Integer, cutOf = 0 as Integer, extra = invalid as Dynamic)
     CreateDirectory(dir)
     old = meta.servers[key]
     gen = 1
@@ -205,6 +213,12 @@ sub NxSnapshotSaveServer(dir as String, meta as Object, key as String, items as 
     if cutRead > 0 then
         meta.servers[key].cutRead = cutRead
         meta.servers[key].cutOf = cutOf
+    end if
+    ' A read with gaps (I-162): when, the signature it would have had, and what it is still missing (NxSnapshotFresh).
+    if type(extra) = "roAssociativeArray" then
+        for each k in extra
+            meta.servers[key][k] = extra[k]
+        end for
     end if
     NxSnapshotWriteMeta(dir, meta)
     if type(old) = "roAssociativeArray" and NxIsNumber(old.chunks) then
@@ -274,6 +288,8 @@ sub NxClearAccountCaches(root = "" as String)
     DeleteFile(NxCacheOwnerPath(root))
     NxClearPlaybackVerdicts()
     NxClearSeed()
+    ' What the last reads could not get belongs to the account's servers (I-162).
+    NxClearScanLedger()
     ' The channel OPEN ON LAST CHANNEL opens on was that lineup's (#230); the
     ' switch stays. Nothing to do in the off-TV interpreter, which has no registry.
     NxForgetLastChannel(NxLastChannelRegistry())

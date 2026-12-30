@@ -60,6 +60,36 @@ function NxReadyShowSec() as Integer
     return 4
 end function
 
+' How long GUIDE READY stays when something did not load: long enough to read from the sofa.
+function NxReadyShowSecFor(missing as Dynamic) as Integer
+    if NxMissingIsNone(missing) then return NxReadyShowSec()
+    return 10
+end function
+
+' GUIDE READY with what is missing (I-162: a read that lost shows said GUIDE READY alone), as the Apple TV, Android and the web
+' tuner say it: "GUIDE READY: 36 TITLES, 2 SHOWS MISSING", "1 SHOW MISSING", "1 LIBRARY MISSING", "1 SERVER MISSING", and with more
+' than one kind "12 SHOWS AND 1 LIBRARY MISSING". The same words on Plex, Jellyfin and Emby.
+function NxMissingLine(titles as Integer, missing as Dynamic) as String
+    if NxMissingIsNone(missing) then return NxReadyLine(titles)
+    return NxReadyLine(titles) + ", " + NxMissingWhat(missing)
+end function
+
+function NxMissingWhat(missing as Object) as String
+    parts = []
+    if NxNumberOr0(missing.shows) > 0 then parts.Push(NxGroupedInt(missing.shows) + " " + NxPluralWord(missing.shows, "SHOW", "SHOWS"))
+    if NxNumberOr0(missing.libraries) > 0 then parts.Push(NxGroupedInt(missing.libraries) + " " + NxPluralWord(missing.libraries, "LIBRARY", "LIBRARIES"))
+    if NxNumberOr0(missing.servers) > 0 then parts.Push(NxGroupedInt(missing.servers) + " " + NxPluralWord(missing.servers, "SERVER", "SERVERS"))
+    if parts.Count() = 0 then return ""
+    if parts.Count() = 1 then return parts[0] + " MISSING"
+    last = parts.Pop()
+    return parts.Join(", ") + " AND " + last + " MISSING"
+end function
+
+function NxPluralWord(n as Integer, one as String, many as String) as String
+    if n = 1 then return one
+    return many
+end function
+
 ' Which of the guide's loading states is showing: "" none, "changing" (a server or
 ' library switch cleared the rows), "error" (the load failed with nothing to show),
 ' "load" (a first load or a rescan with no rows, or the cold-boot seed's lone
@@ -73,8 +103,8 @@ end function
 
 ' What the header says: GUIDE READY while its seconds last, UPDATING LIBRARY while a
 ' rebuild runs behind rows, otherwise nothing. `readyUntil` and `now` are seconds.
-function NxHeaderNote(kind as String, busy as Boolean, rows as Integer, titles as Integer, readyTitles as Integer, readyUntil as LongInteger, nowSec as LongInteger) as String
-    if readyUntil > nowSec and readyTitles > 0 then return NxReadyLine(readyTitles)
+function NxHeaderNote(kind as String, busy as Boolean, rows as Integer, titles as Integer, readyTitles as Integer, readyUntil as LongInteger, nowSec as LongInteger, missing = invalid as Dynamic) as String
+    if readyUntil > nowSec and readyTitles > 0 then return NxMissingLine(readyTitles, missing)
     if busy and kind = "" and rows > 0 then return NxUpdatingLine(titles)
     return ""
 end function

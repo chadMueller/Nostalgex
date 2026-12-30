@@ -390,6 +390,8 @@ sub loadLibrary()
     ' has cleared from cachefs: can be written again from memory.
     saves = []
     serversOn = NxServersOn(servers, NxSavedServerChoices())
+    ' A background refresh (the launch's, under the saved guide): the only load whose empty result is not taken as it is.
+    background = m.top.useCache and not m.top.rebuild and not m.top.rescan
     setPhase("library")
     m.top.progress = "Connecting to your servers…"
     missing = NxPlexResolveSaved(servers, serversOn)
@@ -420,6 +422,11 @@ sub loadLibrary()
     NxScanSectionsReset()
     ' Where the app's memory stands before this load reads anything (the guard's reference, NxMemFullFor).
     NxScanMemBaseSet()
+    ' What this load could not read (I-162, source/schedule/ScanGaps.brs): every server's gaps, the servers that could not be
+    ' read while another was, and what the servers served from their save already say they are missing.
+    loadGaps = NxGapsNew()
+    failedServers = []
+    savedMissing = NxMissingNone()
     for i = 0 to servers.Count() - 1
         ' A server with no address is left out this time; it's tried again on
         ' the next load.
@@ -440,7 +447,8 @@ sub loadLibrary()
                 else
                     collections.failed = collections.failed + 1
                 end if
-                saves.Push({ index: i, key: keys[i], signature: saved.entry.signature, collections: saved.collections, savedAt: saved.entry.savedAt, skipped: NxNumberOr0(saved.entry.skipped), cutRead: NxNumberOr0(saved.entry.cutRead), cutOf: NxNumberOr0(saved.entry.cutOf) })
+                saves.Push({ index: i, key: keys[i], signature: saved.entry.signature, collections: saved.collections, savedAt: saved.entry.savedAt, skipped: NxNumberOr0(saved.entry.skipped), cutRead: NxNumberOr0(saved.entry.cutRead), cutOf: NxNumberOr0(saved.entry.cutOf), extra: NxGapExtraOf(saved.entry) })
+                savedMissing = NxMissingSum(savedMissing, NxMissingOf(saved.entry.missing))
                 print "library: "; saved.items.Count(); " items from the saved library, server "; i
             else
                 m.top.progress = "Reading your library from " + NxToStr(servers[i].name) + "…"
@@ -449,8 +457,10 @@ sub loadLibrary()
                 if usable > 1 then label = UCase(NxToStr(servers[i].name))
                 NxScanBaseSet(items.Count(), label)
                 NxScanSkipsReset()
+                NxScanGapsReset()
                 got = scanUnderWatch(servers[i], i, info)
                 if loadStale() then return
+                readFailed = false
                 skipped = NxScanSkips()
                 if got <> invalid then
                     if got.Count() > NxNumberOr0(GetGlobalAA().nxScanBiggest) then GetGlobalAA().nxScanBiggest = got.Count()
@@ -479,16 +489,36 @@ sub loadLibrary()
                     partial = true
                 else if got = invalid then
                     m.top.incomplete = true
-                    if shown then
-                        print "library: background refresh couldn't read the library; keeping the saved guide"
-                        keepSavedGuide()
+                    if usable > 1 then
+                        ' Another server may still be read: this one's saved titles stay for now (NxScanCarryMerge), and the
+                        ' load fails or keeps the saved guide below only if no server could be read at all.
+                        print "library: couldn't read the library on server "; i; "; the other servers are read first"
+                        failedServers.Push(i)
+                        readFailed = true
+                        got = []
+                    else
+                        if shown then
+                            print "library: background refresh couldn't read the library; keeping the saved guide"
+                            keepSavedGuide()
+                            return
+                        end if
+                        fail("Couldn't read the library on " + NxToStr(servers[i].name) + ". Press OK to try again.")
                         return
                     end if
-                    fail("Couldn't read the library on " + NxToStr(servers[i].name) + ". Press OK to try again.")
-                    return
                 end if
                 items.Append(got)
-                if stopped = "" then
+                if stopped = "" and not readFailed then
+                    ' What this server could not give, under the key its save and its ledger use.
+                    serverGaps = NxScanGapsNow()
+                    for each gp in serverGaps.shows
+                        gp.serverKey = keys[i]
+                    end for
+                    for each gp in serverGaps.libraries
+                        gp.serverKey = keys[i]
+                    end for
+                    NxGapsAdd(loadGaps, serverGaps)
+                end if
+                if stopped = "" and not readFailed then
                     s = { index: i, key: keys[i], signature: info.signature, collections: invalid, savedAt: nowSec&, skipped: skipped, cutRead: cutRead, cutOf: cutOf }
                     scanned.Push(s)
                     saves.Push(s)
@@ -496,6 +526,16 @@ sub loadLibrary()
             end if
         end if
     end for
+    ' No server could be read at all: as a load with one server that failed (a guide on screen stays; a first load fails).
+    if failedServers.Count() > 0 and failedServers.Count() >= usable then
+        if shown then
+            print "library: background refresh couldn't read any server; keeping the saved guide"
+            keepSavedGuide()
+            return
+        end if
+        fail("Couldn't read the library on " + NxToStr(servers[failedServers[0]].name) + ". Press OK to try again.")
+        return
+    end if
     print "library: "; items.Count(); " items in "; timer.TotalMilliseconds(); " ms ("; scanned.Count(); " servers scanned)"
     NxMemTraceNote("SCAN", items.Count(), "TITLES")
     if items.Count() = 0 and emptyStop = "viewer" then
@@ -505,6 +545,79 @@ sub loadLibrary()
         fail("Your server stopped sending data partway through the scan and never resumed. Check that it is awake and reachable on this network, then press OK to try again.")
         return
     end if
+
+    ' A background refresh that read no titles at all, over a saved library that had some, is dropped as one that failed; a
+    ' rescan the viewer asked for, a rebuild and a first load take an empty library as it is (I-162).
+    savedTitles = 0
+    for each k in snap.servers
+        savedTitles = savedTitles + NxNumberOr0(snap.servers[k].count)
+    end for
+    if shown and NxKeepSavedOnEmpty(m.top.useCache, m.top.rebuild, m.top.rescan, items.Count(), savedTitles) then
+        print "library: background refresh read no titles; keeping the saved guide"
+        keepSavedGuide()
+        return
+    end if
+
+    ' What the scans could not read: counted against the reads before (the ledger), kept from the saved library while it is
+    ' held, and said in the header only when the guide has nothing of it (NxMissingLine).
+    scannedKeys = []
+    for each s in scanned
+        scannedKeys.Push(s.key)
+    end for
+    for each fi in failedServers
+        scannedKeys.Push(keys[fi])
+        NxGapsAddServer(loadGaps, keys[fi])
+    end for
+    ledger = NxLedgerLoad(NxRegSection("scan"))
+    counted = NxLedgerCount(ledger, loadGaps, scannedKeys, nowSec&)
+    newLedger = counted.ledger
+    missingTotal = NxMissingSum(savedMissing, NxGapsMissing(counted.capped))
+    gapMissing = {}
+    if not NxGapsIsEmpty(counted.carried) then
+        merged = []
+        for i = 0 to servers.Count() - 1
+            block = []
+            for each it in items
+                if it.serverIndex = i then block.Push(it)
+            end for
+            mine = NxGapsNew()
+            for each gp in counted.carried.shows
+                if gp.serverKey = keys[i] then mine.shows.Push(gp)
+            end for
+            for each gp in counted.carried.libraries
+                if gp.serverKey = keys[i] then mine.libraries.Push(gp)
+            end for
+            for each v in counted.carried.servers
+                if v = keys[i] then NxGapsAddServer(mine, v)
+            end for
+            if not NxGapsIsEmpty(mine) then
+                savedAll = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
+                savedItems = []
+                if savedAll <> invalid then savedItems = savedAll.items
+                carriedGot = NxScanCarryMerge(savedItems, block, mine)
+                savedAll = invalid
+                savedItems = invalid
+                block = carriedGot.items
+                left = NxGapsMissing(carriedGot.missing)
+                missingTotal = NxMissingSum(missingTotal, left)
+                gapMissing[keys[i]] = left
+            end if
+            merged.Append(block)
+            block = invalid
+        end for
+        items = merged
+        merged = invalid
+        print "library: kept saved titles for what could not be read; "; NxToStr(missingTotal.shows); " shows, "; NxToStr(missingTotal.libraries); " libraries, "; NxToStr(missingTotal.servers); " servers missing"
+        ' A server read with gaps is saved as it is: no change signature (so the next launch reads it again, after the hour),
+        ' and what it is still missing beside it.
+        for each s in saves
+            if gapMissing[s.key] <> invalid then
+                s.extra = { gapAt: nowSec&, gapSignature: s.signature, missing: gapMissing[s.key] }
+                s.signature = invalid
+            end if
+        end for
+    end if
+    m.top.missing = missingTotal
 
     ' Server collections (source/collections/Collections.brs), read after the
     ' library as the web tuner's scan runs after its load, for the servers
@@ -616,7 +729,7 @@ sub loadLibrary()
             reuse = invalid
         end if
     end if
-    if built = invalid then built = buildGuide(items, config, manifest, collections, shown, reuse, true)
+    if built = invalid then built = buildGuide(items, config, manifest, collections, shown, reuse, background)
     ' A library the switched-on packages fill no channel from (a first run is
     ' NOSTALGEX only): every other package with content is switched on and
     ' kept as the viewer's choice, as upstream's autoEnableBundlesWithContent
@@ -629,14 +742,14 @@ sub loadLibrary()
             trial.Append(enabled)
             trial.Append(extra)
             NxSaveEnabledBundles(trial)
-            built = buildGuide(items, config, manifest, collections, shown, invalid, true)
+            built = buildGuide(items, config, manifest, collections, shown, invalid, background)
             keep = NxBundlesWithContent(config.bundles, extra, built.channels)
             final = []
             final.Append(enabled)
             final.Append(keep)
             NxSaveEnabledBundles(final)
             print "library: no channel from the packages on; switched on "; FormatJson(keep)
-            if keep.Count() < extra.Count() then built = buildGuide(items, config, manifest, collections, shown, invalid, true)
+            if keep.Count() < extra.Count() then built = buildGuide(items, config, manifest, collections, shown, invalid, background)
         end if
     end if
     ' A background refresh that built no channels under a guide that has some
@@ -650,6 +763,8 @@ sub loadLibrary()
     end if
     ' Ended while it read or built (sign-out, a switch): nothing it holds is saved.
     if loadStale() then return
+    ' The ledger of what keeps failing, saved once the read is whole enough to build from (a cancelled load leaves it as it was).
+    NxLedgerSave(NxRegSection("scan"), newLedger)
     timer.Mark()
     for each s in scanned
         ' A rebuild cut for a full memory never replaces a whole saved copy that

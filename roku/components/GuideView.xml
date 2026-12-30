@@ -45,6 +45,8 @@
          not read the library. enterChanging clears the rows for a server or
          library switch and shows CHANNEL GUIDE IS CHANGING in their place. -->
     <field id="loadInfo" type="assocarray" onChange="onLoadInfo" />
+    <!-- What the read that readyTitles is for left out: { shows, libraries, servers }, set before readyTitles (I-162). -->
+    <field id="readyMissing" type="assocarray" />
     <field id="readyTitles" type="integer" value="0" alwaysNotify="true" onChange="onReadyTitles" />
     <field id="loadError" type="string" value="" onChange="onLoadError" />
     <function name="enterChanging" />
@@ -58,6 +60,7 @@
   <script type="text/brightscript" uri="pkg:/source/guide/TuneQueue.brs" />
   <script type="text/brightscript" uri="pkg:/source/schedule/LocalTime.brs" />
   <script type="text/brightscript" uri="pkg:/source/guide/Advance.brs" />
+  <script type="text/brightscript" uri="pkg:/source/schedule/ScanGaps.brs" />
   <script type="text/brightscript" uri="pkg:/source/guide/Fallback.brs" />
   <script type="text/brightscript" uri="pkg:/source/guide/PlaybackInfo.brs" />
   <script type="text/brightscript" uri="pkg:/source/guide/SleepTimer.brs" />

@@ -1,0 +1,551 @@
+' Copyright (c) 2026 nostalgex-roku contributors, MIT License.
+'
+' SCAN GAPS (I-162, #393): what a scan could not read is no longer read as "nothing there".
+'  - the pure parts (source/schedule/ScanGaps.brs): the header's words, what a failed part keeps from the saved library, the ledger
+'    that decides how long it is kept, and the registry text;
+'  - the scans (Plex and Jellyfin/Emby): an answer that is not a success, or a success with no list in it, is a failed read; a
+'    failed show or library, and a list that ended short of the server's own total, are recorded as gaps with how many did come.
+' The two Apple TV rules and the Android one are here: a short read counts as whole twice over only when something came; a
+' list that reports N and sends 0 goes through the normal 3 reads and 24 hours and then counts as missing; a short read with a
+' different count each time is held for 3 reads and 24 hours too, and is never missing when something came.
+' Returns the failure count.
+
+function NxRunScanGapTests() as Integer
+    r = { pass: 0, fail: 0 }
+    NxGapLineCases(r)
+    NxGapMissingCases(r)
+    NxGapMergeCases(r)
+    NxGapLedgerCases(r)
+    NxGapStoreCases(r)
+    NxGapEmptyReadCases(r)
+    NxGapSnapshotCases(r)
+    NxGapMbScanCases(r)
+    NxGapPlexScanCases(r)
+    print "scan gaps: "; r.pass; " passed, "; r.fail; " failed"
+    return r.fail
+end function
+
+' ── The header's words ──
+
+sub NxGapLineCases(r as Object)
+    NxCheck(r, "line: nothing missing is the plain line", NxMissingLine(36, NxMissingNone()), "GUIDE READY: 36 TITLES")
+    NxCheck(r, "line: no count at all is the plain line", NxMissingLine(36, invalid), "GUIDE READY: 36 TITLES")
+    NxCheck(r, "line: 2 shows", NxMissingLine(36, { shows: 2, libraries: 0, servers: 0 }), "GUIDE READY: 36 TITLES, 2 SHOWS MISSING")
+    NxCheck(r, "line: 1 show", NxMissingLine(36, { shows: 1, libraries: 0, servers: 0 }), "GUIDE READY: 36 TITLES, 1 SHOW MISSING")
+    NxCheck(r, "line: 1 library", NxMissingLine(36, { shows: 0, libraries: 1, servers: 0 }), "GUIDE READY: 36 TITLES, 1 LIBRARY MISSING")
+    NxCheck(r, "line: 2 libraries", NxMissingLine(36, { shows: 0, libraries: 2, servers: 0 }), "GUIDE READY: 36 TITLES, 2 LIBRARIES MISSING")
+    NxCheck(r, "line: 1 server", NxMissingLine(36, { shows: 0, libraries: 0, servers: 1 }), "GUIDE READY: 36 TITLES, 1 SERVER MISSING")
+    NxCheck(r, "line: 12 shows and 1 library", NxMissingLine(36, { shows: 12, libraries: 1, servers: 0 }), "GUIDE READY: 36 TITLES, 12 SHOWS AND 1 LIBRARY MISSING")
+    NxCheck(r, "line: all three", NxMissingLine(36, { shows: 2, libraries: 1, servers: 1 }), "GUIDE READY: 36 TITLES, 2 SHOWS, 1 LIBRARY AND 1 SERVER MISSING")
+    NxCheck(r, "line: thousands are grouped", NxMissingLine(21093, { shows: 1200, libraries: 0, servers: 0 }), "GUIDE READY: 21,093 TITLES, 1,200 SHOWS MISSING")
+    NxCheck(r, "line: shown 4 seconds when whole", NxReadyShowSecFor(NxMissingNone()).ToStr(), "4")
+    NxCheck(r, "line: shown 10 seconds when something is missing", NxReadyShowSecFor({ shows: 1, libraries: 0, servers: 0 }).ToStr(), "10")
+    NxCheck(r, "line: the header shows it", NxHeaderNote("", false, 5, 36, 36, 100&, 50&, { shows: 2, libraries: 0, servers: 0 }), "GUIDE READY: 36 TITLES, 2 SHOWS MISSING")
+    NxCheck(r, "line: and plain without it", NxHeaderNote("", false, 5, 36, 36, 100&, 50&), "GUIDE READY: 36 TITLES")
+end sub
+
+' ── What is counted as missing ──
+
+sub NxGapMissingCases(r as Object)
+    gaps = NxGapsNew()
+    gaps.shows.Push({ serverKey: "a", showKey: "1", title: "A", loaded: 0, short: invalid })
+    gaps.shows.Push({ serverKey: "a", showKey: "2", title: "B", loaded: 40, short: NxShortRead(40, 52) })
+    gaps.libraries.Push({ serverKey: "a", key: "9", title: "Films", source: "movie", loaded: 0, short: invalid })
+    gaps.libraries.Push({ serverKey: "a", key: "8", title: "More", source: "movie", loaded: 5, short: NxShortRead(5, 9) })
+    NxGapsAddServer(gaps, "b")
+    NxGapsAddServer(gaps, "b")
+    miss = NxGapsMissing(gaps)
+    NxCheck(r, "missing: only what sent nothing is counted", NxToStr(miss.shows) + " " + NxToStr(miss.libraries) + " " + NxToStr(miss.servers), "1 1 1")
+    NxCheck(r, "missing: no gaps is empty", NxGapsIsEmpty(NxGapsNew()).ToStr(), "true")
+    NxCheck(r, "missing: with gaps it is not", NxGapsIsEmpty(gaps).ToStr(), "false")
+    sum = NxMissingSum(miss, miss)
+    NxCheck(r, "missing: sum", NxToStr(sum.shows) + NxToStr(sum.servers), "22")
+    NxCheck(r, "missing: none", NxMissingIsNone(NxMissingNone()).ToStr() + NxMissingIsNone(miss).ToStr() + NxMissingIsNone(invalid).ToStr(), "truefalsetrue")
+    NxCheck(r, "short: the same pair", NxShortSame(NxShortRead(3, 9), NxShortRead(3, 9)).ToStr() + NxShortSame(NxShortRead(3, 9), NxShortRead(4, 9)).ToStr() + NxShortSame(invalid, NxShortRead(3, 9)).ToStr(), "truefalsefalse")
+end sub
+
+' ── What a failed part keeps from the saved library ──
+
+function NxGapMovie(key as String) as Object
+    return { ratingKey: key, type: "movie", librarySource: "movie", title: "Film " + key }
+end function
+
+function NxGapEp(key as String, show as String) as Object
+    return { ratingKey: key, type: "episode", librarySource: "tv", showKey: show, title: "Show " + show }
+end function
+
+function NxGapKeys(items as Object) as String
+    out = []
+    for each it in items
+        out.Push(NxToStr(it.ratingKey))
+    end for
+    return out.Join(",")
+end function
+
+sub NxGapMergeCases(r as Object)
+    saved = [NxGapMovie("m1"), NxGapMovie("m2"), NxGapEp("e1", "A"), NxGapEp("e2", "A"), NxGapEp("e3", "B"), NxGapEp("e4", "B"), NxGapEp("e5", "C")]
+    read = [NxGapMovie("m1"), NxGapMovie("m2"), NxGapEp("e1", "A"), NxGapEp("e2", "A")]
+
+    ' A failed show keeps its saved episodes where they were; a show that is gone from the server is not a gap, so it goes.
+    gaps = NxGapsNew()
+    gaps.shows.Push({ serverKey: "s", showKey: "B", title: "B", loaded: 0, short: invalid })
+    got = NxScanCarryMerge(saved, read, gaps)
+    NxCheck(r, "merge: a failed show's saved episodes come back, a vanished show's do not", NxGapKeys(got.items), "m1,m2,e1,e2,e3,e4")
+    NxCheck(r, "merge: it is not missing, the guide has it", NxToStr(NxGapsMissing(got.missing).shows), "0")
+
+    ' Order: a kept title goes after the saved title before it that the read has.
+    read2 = [NxGapMovie("m1"), NxGapEp("e1", "A"), NxGapEp("e2", "A"), NxGapEp("e5", "C")]
+    saved2 = [NxGapMovie("m1"), NxGapEp("e1", "A"), NxGapEp("e3", "B"), NxGapEp("e2", "A"), NxGapEp("e5", "C")]
+    got = NxScanCarryMerge(saved2, read2, gaps)
+    NxCheck(r, "merge: a kept title keeps its place", NxGapKeys(got.items), "m1,e1,e3,e2,e5")
+    saved3 = [NxGapEp("e3", "B"), NxGapMovie("m1")]
+    got = NxScanCarryMerge(saved3, [NxGapMovie("m1")], gaps)
+    NxCheck(r, "merge: one that was first stays first", NxGapKeys(got.items), "e3,m1")
+
+    ' Nothing saved of a failed show: it is missing.
+    got = NxScanCarryMerge([NxGapMovie("m1")], [NxGapMovie("m1")], gaps)
+    NxCheck(r, "merge: nothing saved of it, it is missing", NxToStr(NxGapsMissing(got.missing).shows) + " " + NxGapKeys(got.items), "1 m1")
+
+    ' A failed library keeps its saved items by the source they carry.
+    gl = NxGapsNew()
+    gl.libraries.Push({ serverKey: "s", key: "1", title: "Films", source: "movie", loaded: 0, short: invalid })
+    got = NxScanCarryMerge(saved, [NxGapEp("e1", "A"), NxGapEp("e2", "A")], gl)
+    NxCheck(r, "merge: a failed film library keeps the saved films", NxGapKeys(got.items), "m1,m2,e1,e2")
+    NxCheck(r, "merge: and is not missing", NxToStr(NxGapsMissing(got.missing).libraries), "0")
+
+    ' A down server keeps all it had.
+    gs = NxGapsNew()
+    NxGapsAddServer(gs, "s")
+    got = NxScanCarryMerge(saved, [], gs)
+    NxCheck(r, "merge: a server that could not be read keeps everything", NxGapKeys(got.items), "m1,m2,e1,e2,e3,e4,e5")
+    NxCheck(r, "merge: and is not missing", NxToStr(NxGapsMissing(got.missing).servers), "0")
+    got = NxScanCarryMerge([], [], gs)
+    NxCheck(r, "merge: a down server with nothing saved is missing", NxToStr(NxGapsMissing(got.missing).servers), "1")
+
+    ' Keys are case sensitive.
+    gc = NxGapsNew()
+    gc.shows.Push({ serverKey: "s", showKey: "b", title: "b", loaded: 0, short: invalid })
+    got = NxScanCarryMerge([NxGapEp("x1", "B"), NxGapEp("x2", "b")], [], gc)
+    NxCheck(r, "merge: show keys that differ in case are two shows", NxGapKeys(got.items), "x2")
+end sub
+
+' ── How long a gap is kept ──
+
+function NxGapShowGap(key as String, loaded as Integer, short as Dynamic) as Object
+    g = NxGapsNew()
+    g.shows.Push({ serverKey: "s1", showKey: key, title: "Show " + key, loaded: loaded, short: short })
+    return g
+end function
+
+function NxGapLibGap(key as String, loaded as Integer, short as Dynamic) as Object
+    g = NxGapsNew()
+    g.libraries.Push({ serverKey: "s1", key: key, title: "Lib " + key, source: "movie", loaded: loaded, short: short })
+    return g
+end function
+
+sub NxGapLedgerCases(r as Object)
+    t0 = 1800000000&
+    hour = 3600&
+    day = 86400&
+    none = NxGapsNew()
+
+    ' A show that fails three launches within minutes is still held (3 reads is not enough alone).
+    s = NxLedgerCount(NxLedgerNew(), NxGapShowGap("1", 0, invalid), ["s1"], t0)
+    NxCheck(r, "ledger: first failure is held", NxToStr(s.carried.shows.Count()) + NxToStr(s.capped.shows.Count()), "10")
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, invalid), ["s1"], t0 + 300&)
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, invalid), ["s1"], t0 + 600&)
+    NxCheck(r, "ledger: three reads in ten minutes are still held", NxToStr(s.carried.shows.Count()) + NxToStr(s.capped.shows.Count()), "10")
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, invalid), ["s1"], t0 + 2 * hour)
+    NxCheck(r, "ledger: four reads in two hours are still held", NxToStr(s.carried.shows.Count()) + NxToStr(s.capped.shows.Count()), "10")
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, invalid), ["s1"], t0 + day)
+    NxCheck(r, "ledger: after 3 reads and 24 hours it is let go", NxToStr(s.carried.shows.Count()) + NxToStr(s.capped.shows.Count()), "01")
+    NxCheck(r, "ledger: and counts as missing, it sent nothing", NxToStr(NxGapsMissing(s.capped).shows), "1")
+
+    ' A day alone is not enough: two reads two days apart.
+    s = NxLedgerCount(NxLedgerNew(), NxGapShowGap("1", 0, invalid), ["s1"], t0)
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, invalid), ["s1"], t0 + 2 * day)
+    NxCheck(r, "ledger: two reads two days apart are still held", NxToStr(s.carried.shows.Count()), "1")
+
+    ' A read that gets it leaves the ledger; a read of another server leaves it as it was.
+    first = NxLedgerCount(NxLedgerNew(), NxGapShowGap("1", 0, invalid), ["s1"], t0)
+    s = NxLedgerCount(first.ledger, none, ["s1"], t0 + hour)
+    NxCheck(r, "ledger: a whole read of the server clears it", NxToStr(s.ledger.entries.Count()), "0")
+    s = NxLedgerCount(first.ledger, none, ["s2"], t0 + hour)
+    NxCheck(r, "ledger: a read of another server leaves it", NxToStr(s.ledger.entries.Count()), "1")
+    ' A clock that went back does not count a day from the future.
+    s = NxLedgerCount(first.ledger, NxGapShowGap("1", 0, invalid), ["s1"], t0 - 5 * day)
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, invalid), ["s1"], t0 - 5 * day + hour)
+    NxCheck(r, "ledger: a clock set back starts the day again", NxToStr(s.carried.shows.Count()), "1")
+
+    ' A down server counts in its own entry.
+    gs = NxGapsNew()
+    NxGapsAddServer(gs, "s1")
+    s = NxLedgerCount(NxLedgerNew(), gs, ["s1"], t0)
+    s = NxLedgerCount(s.ledger, gs, ["s1"], t0 + hour)
+    s = NxLedgerCount(s.ledger, gs, ["s1"], t0 + 2 * hour)
+    NxCheck(r, "ledger: a server down for 3 reads in 2 hours is still held", NxToStr(s.carried.servers.Count()), "1")
+    s = NxLedgerCount(s.ledger, gs, ["s1"], t0 + day + hour)
+    NxCheck(r, "ledger: a server down for a day and 3 reads is let go and missing", NxToStr(s.capped.servers.Count()) + NxToStr(NxGapsMissing(s.capped).servers), "11")
+
+    ' Rule 1 (Apple TV): the same short read twice is whole only when something came.
+    s = NxLedgerCount(NxLedgerNew(), NxGapShowGap("1", 40, NxShortRead(40, 52)), ["s1"], t0)
+    NxCheck(r, "short: the first short read is held", NxToStr(s.carried.shows.Count()) + NxToStr(s.settled.shows.Count()), "10")
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 40, NxShortRead(40, 52)), ["s1"], t0 + hour)
+    NxCheck(r, "short: the same again, with titles, is whole", NxToStr(s.carried.shows.Count()) + NxToStr(s.settled.shows.Count()), "01")
+    s = NxLedgerCount(NxLedgerNew(), NxGapLibGap("9", 300, NxShortRead(300, 400)), ["s1"], t0)
+    s = NxLedgerCount(s.ledger, NxGapLibGap("9", 300, NxShortRead(300, 400)), ["s1"], t0 + hour)
+    NxCheck(r, "short: the same for a library", NxToStr(s.carried.libraries.Count()) + NxToStr(s.settled.libraries.Count()), "01")
+
+    ' A show that reports N and sends none, the same way twice, is no whole read: 3 reads and 24 hours, then missing.
+    s = NxLedgerCount(NxLedgerNew(), NxGapShowGap("1", 0, NxShortRead(0, 12)), ["s1"], t0)
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, NxShortRead(0, 12)), ["s1"], t0 + hour)
+    NxCheck(r, "short: N reported and 0 sent twice is not settled, still held", NxToStr(s.carried.shows.Count()) + NxToStr(s.settled.shows.Count()) + NxToStr(s.capped.shows.Count()), "100")
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, NxShortRead(0, 12)), ["s1"], t0 + 2 * hour)
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 0, NxShortRead(0, 12)), ["s1"], t0 + day + hour)
+    NxCheck(r, "short: a show, after 3 reads and 24 hours, is let go", NxToStr(s.carried.shows.Count()) + NxToStr(s.settled.shows.Count()) + NxToStr(s.capped.shows.Count()), "001")
+    NxCheck(r, "short: and counts as missing", NxToStr(NxGapsMissing(s.capped).shows), "1")
+    s = NxLedgerCount(NxLedgerNew(), NxGapLibGap("9", 0, NxShortRead(0, 120)), ["s1"], t0)
+    s = NxLedgerCount(s.ledger, NxGapLibGap("9", 0, NxShortRead(0, 120)), ["s1"], t0 + hour)
+    NxCheck(r, "short: a library that reports N and sends 0 twice is not settled", NxToStr(s.carried.libraries.Count()) + NxToStr(s.settled.libraries.Count()), "10")
+    s = NxLedgerCount(s.ledger, NxGapLibGap("9", 0, NxShortRead(0, 120)), ["s1"], t0 + 2 * hour)
+    s = NxLedgerCount(s.ledger, NxGapLibGap("9", 0, NxShortRead(0, 120)), ["s1"], t0 + day + hour)
+    NxCheck(r, "short: a library, after 3 reads and 24 hours, is let go and missing", NxToStr(s.capped.libraries.Count()) + NxToStr(NxGapsMissing(s.capped).libraries), "11")
+
+    ' Android's rule: a different count each time is held 3 reads and 24 hours, then taken as whole, never missing.
+    s = NxLedgerCount(NxLedgerNew(), NxGapShowGap("1", 10, NxShortRead(10, 52)), ["s1"], t0)
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 11, NxShortRead(11, 52)), ["s1"], t0 + hour)
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 12, NxShortRead(12, 52)), ["s1"], t0 + 2 * hour)
+    NxCheck(r, "short: a count that moves is held, not settled", NxToStr(s.carried.shows.Count()) + NxToStr(s.settled.shows.Count()), "10")
+    s = NxLedgerCount(s.ledger, NxGapShowGap("1", 13, NxShortRead(13, 52)), ["s1"], t0 + day + hour)
+    NxCheck(r, "short: after 3 reads and 24 hours it stops being held", NxToStr(s.carried.shows.Count()) + NxToStr(s.capped.shows.Count()), "01")
+    NxCheck(r, "short: and is never called missing, titles came", NxToStr(NxGapsMissing(s.capped).shows), "0")
+    s = NxLedgerCount(NxLedgerNew(), NxGapLibGap("9", 100, NxShortRead(100, 300)), ["s1"], t0)
+    s = NxLedgerCount(s.ledger, NxGapLibGap("9", 120, NxShortRead(120, 300)), ["s1"], t0 + hour)
+    s = NxLedgerCount(s.ledger, NxGapLibGap("9", 150, NxShortRead(150, 300)), ["s1"], t0 + day + hour)
+    NxCheck(r, "short: a library with a moving count ends the same way", NxToStr(s.capped.libraries.Count()) + NxToStr(NxGapsMissing(s.capped).libraries), "10")
+end sub
+
+' ── The registry text, the hour between reads, and what a saved read with gaps is ──
+
+sub NxGapStoreCases(r as Object)
+    t0 = 1800000000&
+    gaps = NxGapShowGap("1", 0, NxShortRead(0, 12))
+    s = NxLedgerCount(NxLedgerNew(), gaps, ["s1"], t0)
+    text = NxLedgerEncode(s.ledger)
+    NxCheck(r, "store: a ledger with something in it has text", NxIsString(text).ToStr(), "true")
+    back = NxLedgerDecode(text)
+    NxCheck(r, "store: it reads back as it was", NxToStr(back.entries.Count()) + NxToStr(back.shorts.Count()), "11")
+    NxCheck(r, "store: and counts on from it", NxToStr(NxLedgerCount(back, gaps, ["s1"], t0 + 3600&).carried.shows.Count()), "1")
+    NxCheck(r, "store: nothing to keep is no text", NxToStr(NxLedgerEncode(NxLedgerNew()) = invalid), "true")
+    NxCheck(r, "store: rubbish reads as empty", NxToStr(NxLedgerDecode("not json").entries.Count()) + NxToStr(NxLedgerDecode(invalid).entries.Count()) + NxToStr(NxLedgerDecode("{""entries"":5}").entries.Count()), "000")
+    NxCheck(r, "store: an entry with a bad count is dropped", NxToStr(NxLedgerDecode("{""entries"":{""a"":{""count"":""x"",""firstSeen"":1}}}").entries.Count()), "0")
+    NxCheck(r, "store: no registry (the interpreter) is an empty ledger", NxToStr(NxLedgerLoad(invalid).entries.Count()), "0")
+    NxLedgerSave(invalid, s.ledger)
+    NxClearScanLedger()
+    NxCheck(r, "store: saving and clearing with no registry do nothing", "ok", "ok")
+    ' The hour between reads of a server whose last read had gaps.
+    NxCheck(r, "reread: a server with no gaps may be read at once", NxMayReadAgain({ savedAt: t0 }, t0 + 60&).ToStr(), "true")
+    NxCheck(r, "reread: not within the hour of a read with gaps", NxMayReadAgain({ savedAt: t0, gapAt: t0 }, t0 + 3599&).ToStr(), "false")
+    NxCheck(r, "reread: after the hour", NxMayReadAgain({ savedAt: t0, gapAt: t0 }, t0 + 3600&).ToStr(), "true")
+    NxCheck(r, "reread: a clock set back does not hold it off", NxMayReadAgain({ savedAt: t0, gapAt: t0 }, t0 - 100&).ToStr(), "true")
+    NxCheck(r, "reread: nothing saved", NxMayReadAgain(invalid, t0).ToStr(), "true")
+    ' A saved read with gaps is not a whole saved library: it has no signature, so it is read again, except for the hour (and only
+    ' where the server's library has not changed since: its signature then is the one saved beside the gap).
+    sig = "plex:1=u1/c1"
+    NxCheck(r, "fresh: a whole save under a day is fresh", NxSnapshotFresh({ signature: sig, savedAt: t0 }, sig, t0 + 600&).ToStr(), "true")
+    gapEntry = { signature: invalid, gapSignature: sig, gapAt: t0, savedAt: t0 }
+    NxCheck(r, "fresh: a save with gaps is fresh within the hour", NxSnapshotFresh(gapEntry, sig, t0 + 600&).ToStr(), "true")
+    NxCheck(r, "fresh: and not after it", NxSnapshotFresh(gapEntry, sig, t0 + 3700&).ToStr(), "false")
+    NxCheck(r, "fresh: nor when the server's library has changed", NxSnapshotFresh(gapEntry, "plex:1=u2/c2", t0 + 600&).ToStr(), "false")
+    NxCheck(r, "fresh: a server with no signature (Jellyfin, Emby) is read at every load", NxSnapshotFresh(gapEntry, invalid, t0 + 600&).ToStr(), "false")
+    NxCheck(r, "fresh: a save with no signature and no gap time is never fresh", NxSnapshotFresh({ signature: invalid, savedAt: t0 }, sig, t0 + 60&).ToStr(), "false")
+end sub
+
+' ── Empty reads ──
+
+sub NxGapEmptyReadCases(r as Object)
+    ' A background refresh that finds nothing keeps a saved guide that has titles; a failed read always does; a rescan the viewer
+    ' asked for, a switch of server and a change of libraries take an empty result as it is.
+    NxCheck(r, "empty: a background read of nothing keeps the saved guide", NxKeepSavedOnEmpty(true, false, false, 0, 120).ToStr(), "true")
+    NxCheck(r, "empty: a background read with titles replaces it", NxKeepSavedOnEmpty(true, false, false, 5, 120).ToStr(), "false")
+    NxCheck(r, "empty: nothing saved, nothing to keep", NxKeepSavedOnEmpty(true, false, false, 0, 0).ToStr(), "false")
+    NxCheck(r, "empty: a rescan takes the empty library", NxKeepSavedOnEmpty(true, false, true, 0, 120).ToStr(), "false")
+    NxCheck(r, "empty: a rebuild (libraries turned off, server switched) takes it", NxKeepSavedOnEmpty(true, true, false, 0, 120).ToStr(), "false")
+    NxCheck(r, "empty: a load that showed no saved guide takes it", NxKeepSavedOnEmpty(false, false, false, 0, 120).ToStr(), "false")
+end sub
+
+' ── Jellyfin and Emby ──
+
+function NxGapFilm(id as String) as Object
+    return { Id: id, Name: "Film " + id, Type: "Movie", RunTimeTicks: 36000000000&, ProductionYear: 1990, Genres: ["Drama"] }
+end function
+
+function NxGapSeries(id as String) as Object
+    return { Id: id, Name: "Show " + id, Type: "Series", Genres: ["Comedy"] }
+end function
+
+function NxGapEpisode(id as String) as Object
+    return { Id: id, Name: "Ep " + id, Type: "Episode", RunTimeTicks: 18000000000&, ParentIndexNumber: 1, IndexNumber: 1 }
+end function
+
+' A fetcher over a table of answers: `answers[parentId + ":" + start]` (the views under "views"); a key that is not there is a
+' request that failed.
+function NxGapFetcher(answers as Object) as Object
+    return {
+        answers: answers, auth: false,
+        getJSON: function(path as String) as Dynamic
+            if Instr(1, path, "/Views") > 0 or Instr(1, path, "/UserViews") > 0 then return m.answers["views"]
+            parent = NxGapParam(path, "ParentId=")
+            start = NxGapParam(path, "StartIndex=")
+            return m.answers[parent + ":" + start]
+        end function,
+        getMany: function(paths as Object) as Object
+            out = []
+            for each p in paths
+                out.Push(m.getJSON(p))
+            end for
+            return out
+        end function
+    }
+end function
+
+function NxGapParam(path as String, name as String) as String
+    at = Instr(1, path, name)
+    if at = 0 then return ""
+    at = at + Len(name)
+    out = ""
+    while at <= Len(path) and Mid(path, at, 1) <> "&"
+        out = out + Mid(path, at, 1)
+        at = at + 1
+    end while
+    return out
+end function
+
+function NxGapPage(rows as Object, total as Integer) as Object
+    return { Items: rows, TotalRecordCount: total }
+end function
+
+function NxGapViews(views as Object) as Object
+    return { Items: views, TotalRecordCount: views.Count() }
+end function
+
+' The answers of one test server: two films, two shows (two episodes, one).
+function NxGapAnswers() as Object
+    ans = {}
+    ans["views"] = NxGapViews([{ Id: "L1", Name: "Films", CollectionType: "movies" }, { Id: "L2", Name: "Shows", CollectionType: "tvshows" }])
+    ans["L1:0"] = NxGapPage([NxGapFilm("f1"), NxGapFilm("f2")], 2)
+    ans["L2:0"] = NxGapPage([NxGapSeries("s1"), NxGapSeries("s2")], 2)
+    ans["s1:0"] = NxGapPage([NxGapEpisode("a1"), NxGapEpisode("a2")], 2)
+    ans["s2:0"] = NxGapPage([NxGapEpisode("b1")], 1)
+    return ans
+end function
+
+' The scan of `ans`, with the gaps it recorded: { items, gaps }.
+function NxGapScanMb(ans as Object, serverId = "srv" as String, serverIndex = 0 as Integer) as Object
+    NxScanGapsReset()
+    items = NxMbScanServer(NxGapFetcher(ans), "emby", "u1", serverIndex, invalid, false, invalid, serverId)
+    return { items: items, gaps: NxScanGapsNow() }
+end function
+
+sub NxGapMbScanCases(r as Object)
+    NxScanSkipsReset()
+    NxScanCapSet(0)
+
+    ' The library list: a JSON error answer (a 500 as a proxy or an old server sends it), a success with no list in it, and one
+    ' that is not a list are failed reads. A real, empty list is a server with no libraries.
+    NxCheck(r, "mb views: an error body is a failed read", NxToStr(NxMbScanServer(NxGapFetcher({ views: { error: "Internal Server Error", status: 500 } }), "emby", "u1", 0) = invalid), "true")
+    NxCheck(r, "mb views: a body that is not a list is a failed read", NxToStr(NxMbScanServer(NxGapFetcher({ views: { Items: "none" } }), "emby", "u1", 0) = invalid), "true")
+    NxCheck(r, "mb views: a request that failed is a failed read", NxToStr(NxMbScanServer(NxGapFetcher({ views: invalid }), "emby", "u1", 0) = invalid), "true")
+    got = NxMbScanServer(NxGapFetcher({ views: NxGapViews([]) }), "emby", "u1", 0)
+    NxCheck(r, "mb views: an empty list is a server with no libraries", NxToStr(type(got)) + NxToStr(got.Count()), "roArray0")
+
+    ' A whole read has no gaps.
+    s = NxGapScanMb(NxGapAnswers())
+    NxCheck(r, "mb: a whole read has all its titles and no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
+
+    ' A show whose episode list never came: a show gap, the others read.
+    ans = NxGapAnswers()
+    ans.Delete("s2:0")
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb show: the others are read", NxToStr(s.items.Count()), "4")
+    NxCheck(r, "mb show: a failed show is a gap with nothing loaded", NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].showKey) + " " + NxToStr(s.gaps.shows[0].loaded) + " " + NxToStr(s.gaps.shows[0].serverKey), "1 s2 0 srv")
+    ans["s2:0"] = { error: "boom" }
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb show: an answer with no list is a failed show, not a show with no episodes", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()), "4 1")
+    ' A show that is really empty is not a gap.
+    ans["s2:0"] = NxGapPage([], 0)
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb show: a show with no episodes is no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "4 true")
+    ' A show whose list ends short of its total: a gap with what came.
+    ans["s2:0"] = NxGapPage([NxGapEpisode("b1")], 3)
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb show: a short list keeps what came and says how short", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].loaded) + " " + NxToStr(s.gaps.shows[0].short.count) + "/" + NxToStr(s.gaps.shows[0].short.total), "5 1 1 1/3")
+    NxCheck(r, "mb show: it is not missing, something came", NxToStr(NxGapsMissing(s.gaps).shows), "0")
+    ' Reports titles and sends none: a gap with 0 loaded.
+    ans["s2:0"] = NxGapPage([], 3)
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb show: N reported and none sent is a gap with 0 loaded", NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].loaded) + " " + NxToStr(s.gaps.shows[0].short.total), "1 0 3")
+    NxCheck(r, "mb show: and it is missing", NxToStr(NxGapsMissing(s.gaps).shows), "1")
+    ' A later page of the show's list that failed keeps the first.
+    big = []
+    for i = 1 to 200
+        big.Push(NxGapEpisode("c" + i.ToStr()))
+    end for
+    ans["s2:0"] = NxGapPage(big, 250)
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb show: a later page that failed keeps the first", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].loaded), "206 1 200")
+
+    ' The film library: a first page that failed, one with no list, an empty library, a short list, a later page that failed.
+    ans = NxGapAnswers()
+    ans.Delete("L1:0")
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb films: a failed first page is a library gap, the rest is read", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + s.gaps.libraries[0].source + " " + s.gaps.libraries[0].key, "3 1 0 movie L1")
+    ans["L1:0"] = { error: "boom" }
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb films: an answer with no list is a failed library", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()), "3 1")
+    ans["L1:0"] = NxGapPage([], 0)
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb films: a library with no films is no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "3 true")
+    ans["L1:0"] = NxGapPage([NxGapFilm("f1"), NxGapFilm("f2")], 5)
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb films: a list that ends short is a library gap with the count", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + NxToStr(s.gaps.libraries[0].short.count) + "/" + NxToStr(s.gaps.libraries[0].short.total), "5 1 2 2/5")
+    many = []
+    for i = 1 to 200
+        many.Push(NxGapFilm("g" + i.ToStr()))
+    end for
+    ans["L1:0"] = NxGapPage(many, 450)
+    ans.Delete("L1:200")
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb films: a later page that failed keeps the first and is a gap", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded), "203 1 200")
+
+    ' The show list itself failing: the library is a gap, the other library is read.
+    ans = NxGapAnswers()
+    ans.Delete("L2:0")
+    s = NxGapScanMb(ans)
+    NxCheck(r, "mb tv: a failed show list is a library gap with source tv", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + s.gaps.libraries[0].source + " " + NxToStr(s.gaps.libraries[0].loaded), "2 1 tv 0")
+
+    ' A server with no id still names its gaps.
+    s = NxGapScanMb(ans, "", 3)
+    NxCheck(r, "mb: a server with no id is named by its place", s.gaps.libraries[0].serverKey, "s3")
+end sub
+
+' ── Plex ──
+
+' A Plex net: `routes` is a list of { has, answer } tried in order on the url; an answer is { code, json }.
+function NxGapPlexNet(routes as Object) as Object
+    return {
+        routes: routes,
+        get: function(url as String) as Object
+            for each rt in m.routes
+                if Instr(1, url, rt.has) > 0 then return rt.answer
+            end for
+            return { code: 404, json: invalid }
+        end function
+    }
+end function
+
+function NxGapPlexOk(mc as Object) as Object
+    return { code: 200, json: { MediaContainer: mc } }
+end function
+
+function NxGapPlexFilm(i as Integer) as Object
+    return { ratingKey: "m" + i.ToStr(), title: "Film " + i.ToStr(), duration: 6000000, year: 1990, Genre: [{ tag: "Drama" }], Media: [{ container: "mkv", videoCodec: "h264", audioCodec: "aac", Part: [{ key: "/p" }] }] }
+end function
+
+' The scan of a net, with the gaps it recorded: { items, gaps }.
+function NxGapScanPlex(routes as Object) as Object
+    g = GetGlobalAA()
+    server = { machineIdentifier: "srv", uri: "http://fake", lanUri: "", accessToken: "t", name: "Fake" }
+    g.nxPlexTestNet = NxGapPlexNet(routes)
+    NxScanGapsReset()
+    NxScanCapSet(0)
+    items = NxPlexScanServer(server, 0)
+    return { items: items, gaps: NxScanGapsNow() }
+end function
+
+sub NxGapPlexScanCases(r as Object)
+    g = GetGlobalAA()
+    sec1 = { key: "1", title: "Movies", type: "movie" }
+    sec2 = { key: "2", title: "TV Shows", type: "show" }
+    g.nxMemPercentTest = 10
+    g.nxScanMemBase = invalid
+
+    ' The section list.
+    s = NxGapScanPlex([{ has: "/library/sections", answer: { code: 500, json: { error: "Internal Server Error" } } }])
+    NxCheck(r, "plex sections: a 500 with a JSON body is a failed read", NxToStr(s.items = invalid), "true")
+    s = NxGapScanPlex([{ has: "/library/sections", answer: NxGapPlexOk({ size: 3 }) }])
+    NxCheck(r, "plex sections: a success with no list, when it says it holds some, is a failed read", NxToStr(s.items = invalid), "true")
+    s = NxGapScanPlex([{ has: "/library/sections", answer: NxGapPlexOk({ foo: 1 }) }])
+    NxCheck(r, "plex sections: a success with nothing in it at all is a failed read", NxToStr(s.items = invalid), "true")
+    s = NxGapScanPlex([{ has: "/library/sections", answer: NxGapPlexOk({ size: 0 }) }])
+    NxCheck(r, "plex sections: a server with no libraries says size 0, which is a real empty list", NxToStr(type(s.items)) + NxToStr(s.items.Count()), "roArray0")
+
+    ' A film section: a first page that failed, one with no list, an empty section (size 0), a short list.
+    films = []
+    for i = 0 to 4
+        films.Push(NxGapPlexFilm(i))
+    end for
+    listed = { has: "/library/sections", answer: NxGapPlexOk({ Directory: [sec1] }) }
+    s = NxGapScanPlex([{ has: "/all?", answer: { code: 500, json: invalid } }, listed])
+    NxCheck(r, "plex films: a failed section is a library gap with nothing loaded", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + s.gaps.libraries[0].source + " " + s.gaps.libraries[0].serverKey, "0 1 0 movie srv")
+    s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 4, totalSize: 4 }) }, listed])
+    NxCheck(r, "plex films: a page with no list when it says it holds some is a failed section", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded), "0 1 0")
+    s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 0, totalSize: 0 }) }, listed])
+    NxCheck(r, "plex films: an empty section (size 0, no list) is no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "0 true")
+    s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 5, Metadata: films }) }, listed])
+    NxCheck(r, "plex films: a whole section has no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
+    s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 9, Metadata: films }) }, listed])
+    NxCheck(r, "plex films: a list that ends short is kept and is a gap with the count", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + NxToStr(s.gaps.libraries[0].short.count) + "/" + NxToStr(s.gaps.libraries[0].short.total), "5 1 5 5/9")
+
+    ' A show section: a failed show (after its own tries), a show with no list in its answer, a show with size 0, the list failing.
+    shows = [{ ratingKey: "s1", title: "Show 1", Genre: [{ tag: "Comedy" }] }, { ratingKey: "s2", title: "Show 2", Genre: [{ tag: "Comedy" }] }]
+    eps1 = [{ ratingKey: "e1", title: "Ep 1", duration: 1500000, Media: [{ container: "mkv", videoCodec: "h264", audioCodec: "aac", Part: [{ key: "/p" }] }] }]
+    one = { has: "/library/metadata/s1/allLeaves", answer: NxGapPlexOk({ size: 1, Metadata: eps1 }) }
+    list = { has: "/library/sections/2/all?", answer: NxGapPlexOk({ size: 2, totalSize: 2, Metadata: shows }) }
+    tv = { has: "/library/sections", answer: NxGapPlexOk({ Directory: [sec2] }) }
+    s = NxGapScanPlex([one, { has: "/library/metadata/s2/allLeaves", answer: { code: 500, json: invalid } }, list, tv])
+    NxCheck(r, "plex tv: a show that failed is a show gap, the other is read", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()) + " " + NxToStr(s.gaps.shows[0].showKey) + " " + NxToStr(s.gaps.shows[0].loaded) + " " + s.gaps.shows[0].serverKey, "1 1 s2 0 srv")
+    s = NxGapScanPlex([one, { has: "/library/metadata/s2/allLeaves", answer: NxGapPlexOk({ size: 4 }) }, list, tv])
+    NxCheck(r, "plex tv: an answer with no list for a show that has episodes is a failed show", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.shows.Count()), "1 1")
+    s = NxGapScanPlex([one, { has: "/library/metadata/s2/allLeaves", answer: NxGapPlexOk({ size: 0 }) }, list, tv])
+    NxCheck(r, "plex tv: a show with size 0 is a show with no episodes, no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "1 true")
+    s = NxGapScanPlex([{ has: "/library/sections/2/all?", answer: { code: 500, json: invalid } }, tv])
+    NxCheck(r, "plex tv: a failed show list is a library gap with source tv", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + s.gaps.libraries[0].source, "0 1 tv")
+
+    g.nxPlexTestNet = invalid
+end sub
+
+' ── The saved library through a read with gaps ──
+
+sub NxGapSnapshotCases(r as Object)
+    t0 = 1800000000&
+    dir = "tmp:/nx-scan-gaps-test"
+    NxSnapshotClear(dir)
+    meta = NxSnapshotReadMeta(dir)
+    saved = []
+    for n = 1 to 6
+        saved.Push({ title: "Ep " + n.ToStr(), ratingKey: "e" + n.ToStr(), type: "episode", librarySource: "tv", showKey: "B", serverIndex: 0 })
+    end for
+    saved.Push({ title: "Film", ratingKey: "m1", type: "movie", librarySource: "movie", serverIndex: 0 })
+    NxSnapshotSaveServer(dir, meta, "srv", saved, 0, [], "sig", t0)
+    NxCheck(r, "snapshot: a whole save has no gap marks", (meta.servers["srv"].gapAt = invalid).ToStr(), "true")
+
+    ' A rescan that read the film but not show B: nothing is deleted before the save, and the save keeps B's saved episodes.
+    meta = NxSnapshotReadMeta(dir)
+    before = NxSnapshotLoadServer(dir, meta, "srv", 0)
+    NxCheck(r, "snapshot: until a read is saved the old copy is all there", NxToStr(before.items.Count()), "7")
+    gaps = NxGapsNew()
+    gaps.shows.Push({ serverKey: "srv", showKey: "B", title: "B", loaded: 0, short: invalid })
+    read = [{ title: "Film", ratingKey: "m1", type: "movie", librarySource: "movie", serverIndex: 0 }]
+    merged = NxScanCarryMerge(before.items, read, gaps)
+    extra = { gapAt: t0 + 100&, gapSignature: "sig", missing: NxGapsMissing(merged.missing) }
+    rec = { index: 0, key: "srv", signature: invalid, collections: [], skipped: 0, cutRead: 0, cutOf: 0, extra: extra }
+    NxCheck(r, "snapshot: saved", NxSnapshotSaveScan(dir, meta, rec, merged.items, t0 + 100&), "saved")
+    after = NxSnapshotLoadServer(dir, NxSnapshotReadMeta(dir), "srv", 0)
+    NxCheck(r, "snapshot: the carried episodes are saved with the read", NxToStr(after.items.Count()), "7")
+    NxCheck(r, "snapshot: with no signature, the time of the read and what is missing", (after.entry.signature = invalid).ToStr() + " " + (after.entry.gapAt = t0 + 100&).ToStr() + " " + NxToStr(after.entry.missing.shows), "true true 0")
+    carried = NxGapExtraOf(after.entry)
+    NxCheck(r, "snapshot: a load from it carries the marks on", NxToStr(carried.gapSignature) + " " + NxToStr(NxMissingIsNone(NxMissingOf(carried.missing))), "sig true")
+    NxCheck(r, "snapshot: and is used for the hour only", NxSnapshotFresh(after.entry, "sig", t0 + 200&).ToStr() + NxSnapshotFresh(after.entry, "sig", t0 + 100& + 3600&).ToStr(), "truefalse")
+    NxSnapshotClear(dir)
+end sub

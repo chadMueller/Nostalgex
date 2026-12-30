@@ -829,7 +829,10 @@ sub onLibraryRefreshed()
     setLibraryBusy(false)
     ' The load is done: GUIDE READY: n TITLES in the guide's header.
     ' Not after a read that was cut short or could not finish: that says nothing.
-    if m.guide <> invalid and m.library <> invalid and not m.library.incomplete then m.guide.readyTitles = m.library.titleCount
+    if m.guide <> invalid and m.library <> invalid and not m.library.incomplete then
+        m.guide.readyMissing = m.library.missing
+        m.guide.readyTitles = m.library.titleCount
+    end if
 end sub
 
 ' How far the scan has read, for the loading block in the guide area.
