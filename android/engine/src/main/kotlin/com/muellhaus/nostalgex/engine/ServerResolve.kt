@@ -122,4 +122,12 @@ object ServerResolve {
      */
     fun identityMatches(answered: String?, expected: String?): Boolean =
         expected.isNullOrEmpty() || answered.isNullOrEmpty() || answered == expected
+
+    /**
+     * The strict form, for the check that decides a saved address is dead (#399): the answer must be a Plex one (it names a machine) and,
+     * when the server's id is on file, the same one. An answer that cannot be read is not this server: a 200 from a router's page or a
+     * captive portal is an address that does not answer, where [identityMatches] lets it pass.
+     */
+    fun identityIsThisServer(answered: String?, expected: String?): Boolean =
+        !answered.isNullOrEmpty() && (expected.isNullOrEmpty() || answered == expected)
 }

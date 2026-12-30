@@ -841,6 +841,7 @@ class AppModel(private val context: Context) : Playback.Listener {
     /** The saved addresses checked beside the saved guide at launch, and the look-up a failed play starts (#399), ended the same way. */
     private val addressPass = BackgroundPass(scope)
     private val addressLimiter = SavedAddress.Limiter()
+    private val addressLookups = SavedAddress.Lookups()
 
     /** The library load (loadLibrary): ended the same way, so a load the viewer signed out of mid-way saves and shows nothing. */
     private val loadPass = BackgroundPass(scope)
@@ -853,6 +854,9 @@ class AppModel(private val context: Context) : Playback.Listener {
         musicPass.invalidate()
         refreshPass.invalidate()
         addressPass.invalidate()
+        // What was learned about the servers' addresses was about the library that is going: a new one starts fresh.
+        addressLimiter.reset()
+        addressLookups.reset()
         loadPass.invalidate()
         // A load ended from outside leaves its marker behind (its own cleanup no longer runs for a library that is gone).
         loadMark.loadAbandoned()
@@ -2115,7 +2119,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                             val forced = scanned.abandoned || !counted.carried.isEmpty
                             // The whole library is read and saved: the kept sections have done their job (#288). A read with gaps keeps them, so the next read resumes.
                             if (!scanned.abandoned && !forced) sectionStore.clear()
-                            scannedItems = items
+                            scannedItems = placed(items)
                             libraryUpdatedMs = System.currentTimeMillis()
                             markLoaded(forced, recheck = !forced && counted.leftToServer)
                             skippedNoRuntime = scanned.skippedNoRuntime
@@ -2125,7 +2129,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                                 val titles = items.count { it.tmdbID != null }
                                 step(LoadPhase.METADATA, LoadPhase.METADATA.headline("$titles titles"), LoadPhase.METADATA.hint.uppercase())
                             }
-                            libraryItems = this@AppModel.enrich(items, remote = remote) { status, done, total ->
+                            libraryItems = this@AppModel.enrich(placed(items), remote = remote) { status, done, total ->
                                 if (!onScreenFor(LoadPhase.METADATA)) return@enrich
                                 if (inGuide) {
                                     guideLoad = guideLoad?.copy(detail = if (total > 0 && done >= 0) "METADATA $done/$total" else status.uppercase())
@@ -2301,13 +2305,22 @@ class AppModel(private val context: Context) : Playback.Listener {
     }
 
     /** The server as plex.tv lists it now, when it answers on another address than the saved one; null when it cannot be asked or has not moved. */
-    private suspend fun rediscoverServer(server: PlexServer): PlexServer? {
+    private suspend fun rediscoverServer(server: PlexServer): PlexServer? = addressLookups.find(server, keyOf(server), ::askPlexTv)
+
+    /** The question itself: plex.tv's list of servers, probed, and the answer for this one when it is on another address. */
+    private suspend fun askPlexTv(server: PlexServer): PlexServer? {
         // A local server with no plex.tv sign-in has nobody to ask (I-057).
         if (mbServer != null || !PlexLocal.asksPlexTv(prefs.plexNoPlexTv)) return null
         val token = prefs.plexToken?.takeIf { it.isNotEmpty() } ?: return null
-        val discovered = runCatching { plex.discoverServers(token, includeShared = true) }.getOrNull() ?: return null
+        val discovered = try {
+            plex.discoverServers(token, includeShared = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
         val moved = AddressRecovery.movedTo(server, discovered)
-        Log.i(TAG, "SERVER ADDRESS \"${server.name}\" did not answer; looked up again: ${if (moved != null) "another address answers" else "no other address answers"}")
+        Log.i(TAG, "SERVER ADDRESS \"${server.name}\" looked up again: ${if (moved != null) "another address answers" else "no other address answers"}")
         return moved
     }
 
@@ -2382,48 +2395,43 @@ class AppModel(private val context: Context) : Playback.Listener {
     }
 
     /**
-     * Reads every server again while the guide is up, then asks for the enrichment the local
-     * cache didn't have. The guide changes only if the library or its enrichment did.
-     */
-    /** `alwaysSave` saves what it read even when nothing changed, for a library store that was just cleared. */
-    /**
      * A saved Plex address that has stopped answering is mended without the viewer (#399). The saved guide is already up; each server's saved
-     * address is asked for its /identity (5 s at most) beside it, and a server that does not answer is looked up again at plex.tv. One that
-     * has another address that answers is saved there, the saved items are put on it and the guide is rebuilt on it, and then the refresh
-     * reads from the new address. A server that answers costs one small request, nothing else. Jellyfin and Emby have no plex.tv to ask.
+     * address is asked for its /identity (5 s at most, no token) beside it, and a server that does not answer is looked up again at plex.tv.
+     * One that has another address that answers is saved there, the saved items are put on it and the guide is rebuilt on it, and then the
+     * refresh reads from the new address. A server saved on plex.tv's relay is asked again for a direct address, since the relay always
+     * answers. A server that answers costs one small request, nothing else. Jellyfin and Emby have no plex.tv to ask.
      */
     private fun mendThenRefresh(servers: List<PlexServer>, saved: List<MediaItem>) {
         if (demoMode || mbServer != null || servers.isEmpty()) return refreshInBackground(servers, saved)
-        val started = addressPass.start { current ->
-            var readFrom = servers
-            try {
-                val mended = SavedAddress.mend(servers) { s -> SavedAddress.check(s, plex::identity, ::rediscoverServer) }
-                if (current() && mended.changed) {
-                    readFrom = mended.servers
-                    adoptMovedAddresses(mended)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "SERVER ADDRESS check failed; reading from the saved addresses", e)
-            }
-            if (current()) refreshInBackground(readFrom, scannedItems)
+        val effects = object : SavedAddress.LaunchEffects {
+            override suspend fun check(server: PlexServer) = SavedAddress.check(server, plex::identity, ::rediscoverServer)
+            override suspend fun adopt(mended: SavedAddress.Mended) = adoptMovedAddresses(mended)
+            override fun refresh(readFrom: List<PlexServer>) = refreshInBackground(readFrom, scannedItems)
+            override fun note(line: String, e: Throwable?) { Log.w(TAG, line, e) }
         }
+        val started = addressPass.start { current -> SavedAddress.LaunchMend(current, effects).run(servers) }
         if (!started) refreshInBackground(servers, saved)
     }
 
-    /** The moved servers are saved at their new address, the saved items are put on it, and the guide is rebuilt there; a programme failing on the old address plays again. */
+    /** The items as the servers in use are now: an item read from an address that has since moved is put on the new one, with its token. */
+    private fun placed(items: List<MediaItem>): List<MediaItem> {
+        if (mbServer != null) return items
+        val now = prefs.servers.map { ServerIds.Current(ServerIds.idOf(it.machineIdentifier).orEmpty(), it.url, it.token) }
+        return ServerIds.restamp(items, now)
+    }
+
+    /** The moved servers are saved at their new address, the items are put on it, and the guide is rebuilt there with the channel kept. */
     private suspend fun adoptMovedAddresses(mended: SavedAddress.Mended) {
         for ((from, to) in mended.moves) {
             Log.i(TAG, "SERVER ADDRESS \"${to.name}\" no longer answers where it was saved; it answers elsewhere now, saved there")
             addressLimiter.moved(keyOf(from))
+            addressLookups.forget(keyOf(from))
         }
         val replaceAll = { list: List<PlexServer> -> mended.moves.fold(list) { acc, (_, to) -> AddressRecovery.replaced(acc, to) } }
         prefs.servers = replaceAll(prefs.servers)
         availableServers = replaceAll(availableServers)
-        val now = prefs.servers.map { ServerIds.Current(ServerIds.idOf(it.machineIdentifier).orEmpty(), it.url, it.token) }
-        scannedItems = ServerIds.restamp(scannedItems, now)
-        val restamped = ServerIds.restamp(libraryItems, now)
+        scannedItems = placed(scannedItems)
+        val restamped = placed(libraryItems)
         libraryItems = restamped
         val fresh = buildLineup(restamped, "address")
         if (fresh.channels.isEmpty()) return
@@ -2431,39 +2439,39 @@ class AppModel(private val context: Context) : Playback.Listener {
         lineup = fresh
         channel = fresh.channels.firstOrNull { it.id == id } ?: channel
         scheduleTick++
-        // Whatever was failing on the old address plays again, on the new one, with nothing pressed.
-        val ch = channel
-        if (failure != null && ch != null && !ch.weather) play(lineup?.tune(ch))
     }
 
     /**
      * A programme failed in a way an unreachable address would cause: the Plex server it is on is asked at its saved address, and looked up
-     * again if that does not answer, once in ten minutes per server (SavedAddress.Limiter). Returns true when a look-up is under way; its
-     * answer either plays the programme again on the new address or goes on with the failure as it would have without it.
+     * again if that does not answer, once in ten minutes per server (SavedAddress.Limiter, spent when the look-up really starts). Returns
+     * true when a look-up is under way; its answer is adopted whichever channel the viewer is on by then, and plays the programme again
+     * only if it is still the one whose card is up (SavedAddress.FailedPlayRecovery).
      */
     private fun recoverAddressFor(ch: GuideChannel, item: MediaItem, failure: PlaybackFailure): Boolean {
         if (demoMode || mbServer != null || !SavedAddress.worthALook(failure)) return false
         val server = prefs.servers.firstOrNull { keyOf(it) == item.serverKey } ?: return false
-        if (!addressLimiter.allow(item.serverKey)) return false
-        this.failure = failure
-        val started = addressPass.start { current ->
-            val outcome = try {
-                SavedAddress.check(server, plex::identity, ::rediscoverServer)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                SavedAddress.Outcome.Dead(e)
-            }
-            if (!current() || channel?.id != ch.id) return@start
-            if (outcome is SavedAddress.Outcome.Moved) {
-                adoptMovedAddresses(SavedAddress.Mended(listOf(outcome.to), listOf(server to outcome.to)))
-                if (current() && channel?.id == ch.id && this@AppModel.failure == null) return@start
-            }
-            if (current() && channel?.id == ch.id) afterFailure(ch, item, failure)
+        if (!addressLimiter.canLook(item.serverKey)) return false
+        val effects = object : SavedAddress.RecoveryEffects {
+            override val channelId get() = channel?.id
+            override val failureShown get() = this@AppModel.failure != null
+            override suspend fun check(server: PlexServer) = SavedAddress.check(server, plex::identity, ::rediscoverServer)
+            override suspend fun adopt(mended: SavedAddress.Mended) = adoptMovedAddresses(mended)
+            override fun replay() { channel?.takeIf { !it.weather }?.let { play(lineup?.tune(it)) } }
+            override fun afterFailure() = this@AppModel.afterFailure(ch, item, failure)
         }
-        return started
+        // The card says the server cannot be reached while it is asked (a programme that fails again on the new address shows it again).
+        this.failure = failure
+        return addressPass.start { current ->
+            addressLimiter.spend(item.serverKey)
+            SavedAddress.FailedPlayRecovery(current, effects).run(server, ch.id)
+        }
     }
 
+    /**
+     * Reads every server again while the guide is up, then asks for the enrichment the local
+     * cache didn't have. The guide changes only if the library or its enrichment did.
+     */
+    /** `alwaysSave` saves what it read even when nothing changed, for a library store that was just cleared. */
     private fun refreshInBackground(servers: List<PlexServer>, saved: List<MediaItem>, alwaysSave: Boolean = false, emptyIsRight: Boolean = false) {
         // Ends with the library it began on (LibraryRefresh): signOut, a server or backend switch and every library load stop it.
         refreshPass.start { current ->
@@ -2503,17 +2511,21 @@ class AppModel(private val context: Context) : Playback.Listener {
                     }
                     override suspend fun readCollections() = this@AppModel.readCollections(withMoves(servers, movesSeen))
                     override suspend fun save(items: List<MediaItem>, collections: List<ServerCollection>) {
-                        scannedItems = items
                         serverCollections = collections
                         // A server that moved during the read is saved at its new address in the same step as the library read from it.
                         commitMoves(movesSeen)
-                        withContext(Dispatchers.IO) { libraryStore.save(selectedServers, items, collections) }
+                        // The items, whichever address they were read or carried from, are on the servers as they are now (a move can land while this reads).
+                        val onNow = placed(items)
+                        scannedItems = onNow
+                        withContext(Dispatchers.IO) { libraryStore.save(selectedServers, onNow, collections) }
                     }
                     override suspend fun enrich(items: List<MediaItem>) = this@AppModel.enrich(items, remote = true)
                     override fun note(line: String) { Log.i(TAG, line) }
                     override suspend fun adopt(enriched: List<MediaItem>) {
-                        libraryItems = enriched
-                        val fresh = buildLineup(enriched, "refreshed")
+                        // On the servers as they are now: a move that landed while this read would otherwise bring the old address back.
+                        val onNow = placed(enriched)
+                        libraryItems = onNow
+                        val fresh = buildLineup(onNow, "refreshed")
                         if (!current()) return
                         if (fresh.channels.isEmpty()) {
                             // A rescan the viewer asked for found a server with nothing on it: the guide says so (NO CHANNELS FOUND), as it
@@ -2593,7 +2605,7 @@ class AppModel(private val context: Context) : Playback.Listener {
                 }
                 // The lookups take minutes: the library they read may be gone (signed out, another server, a new load).
                 if (!changed || !current()) return@start
-                val applied = musicApplied(libraryItems)
+                val applied = placed(musicApplied(libraryItems))
                 if (applied == libraryItems || !current()) return@start
                 libraryItems = applied
                 Log.i(TAG, "MUSIC genres resolved, rebuilding")

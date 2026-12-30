@@ -5,9 +5,14 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /**
- * #399: a router whose DNS blocks the local `plex.direct` name. plex.tv lists the server on its raw LAN address as well (a local connection
- * with the plain IP), so the lookup that mends a dead saved address finds it even where the name does not resolve. Not one of the shared
- * vectors: the resolver's rules are the web's, this only pins that case.
+ * #399: what the resolver does when the local `plex.direct` name does not resolve and the public address is dead, given a candidate list
+ * that has a raw LAN address in it. Not one of the shared vectors: the resolver's rules are the web's, this only pins that case.
+ *
+ * What it proves: the resolver takes the raw LAN address over the relay when the names fail. What it does NOT prove: that plex.tv ever
+ * gives the app such a candidate. The app asks plex.tv for `includeHttps=1`, and read on a real account that answer lists only
+ * `plex.direct` names (local, public and relay), no raw http address; the raw ones appear only with `includeHttps=0`, which the app does
+ * not ask. So for a network that blocks the name, today's reachable fallback is the relay. This test passes on the code before #399 as
+ * well: the resolver was not changed.
  */
 class ServerResolveBlockedNameTest {
     private val plexDirect = ServerResolve.Conn("https://192-168-1-5.abcdef0123456789.plex.direct:32400", local = true, relay = false)

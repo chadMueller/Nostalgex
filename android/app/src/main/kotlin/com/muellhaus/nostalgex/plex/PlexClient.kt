@@ -35,7 +35,15 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 @Serializable
-data class PlexServer(val name: String, val machineIdentifier: String, val url: String, val token: String, val owned: Boolean = true)
+data class PlexServer(
+    val name: String,
+    val machineIdentifier: String,
+    val url: String,
+    val token: String,
+    val owned: Boolean = true,
+    /** The saved address is plex.tv's relay (the last resort), found when no direct address answered: a launch asks again for a direct one (#399). */
+    val relay: Boolean = false,
+)
 
 /** A plex.tv/link code; `expiresIn` is how long plex.tv keeps it, in seconds, when it says (#284). */
 data class PlexPin(val id: Long, val code: String, val expiresIn: Long? = null)
@@ -140,13 +148,14 @@ class PlexClient(private val clientId: String, versionName: String) {
         (if (includeShared) resources else owned.ifEmpty { resources }).map { r ->
             async {
                 val token = (r["accessToken"] as? JsonPrimitive)?.content ?: accountToken
-                val url = findWorkingConnection(r) ?: return@async null
+                val conn = findWorkingConnection(r) ?: return@async null
                 PlexServer(
                     name = r["name"]?.jsonPrimitive?.content ?: "Plex",
                     machineIdentifier = (r["clientIdentifier"] as? JsonPrimitive)?.content ?: "",
-                    url = url,
+                    url = conn.uri,
                     token = token,
                     owned = (r["owned"] as? JsonPrimitive)?.booleanOrNull == true,
+                    relay = conn.relay,
                 )
             }
         }.awaitAll().filterNotNull()
@@ -155,20 +164,26 @@ class PlexClient(private val clientId: String, versionName: String) {
     private val probe = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
 
     /**
-     * Whether the server answers at the address it is saved with: its own /identity, 5 s at most. Throws what the connection threw, or a
-     * [PlexHttpException] for an answer that is not a success. A server that answers as a different Plex server is [NotPlexException].
+     * Whether the server answers at the address it is saved with: its own /identity, 5 s at most, with no token. Throws what the
+     * connection threw, or a [PlexHttpException] for an answer that is not a success. An answer that is not this server's is
+     * [AnotherServerException], and that includes a 200 that is no Plex answer at all (a router's page, a captive portal, a body that
+     * cannot be read): only a readable machine id that is the saved one counts. (The sign-in probe accepts an unreadable answer; this one
+     * is the check that decides an address is dead, and a page that is not Plex is not a server that answers.)
      */
     suspend fun identity(server: PlexServer) {
         withContext(Dispatchers.IO) {
-            probe.newCall(request("${server.url}/identity", server.token).build()).execute().use { res ->
+            probe.newCall(identityRequest(server.url)).execute().use { res ->
                 if (!res.isSuccessful) throw PlexHttpException(res.code, "${server.url}/identity")
-                val answered = runCatching {
-                    ((json.parseToJsonElement(res.body.string()).jsonObject["MediaContainer"] as? JsonObject)?.get("machineIdentifier") as? JsonPrimitive)?.content
-                }.getOrNull()
-                if (!ServerResolve.identityMatches(answered, server.machineIdentifier)) throw AnotherServerException(server.url)
+                val body = runCatching { res.body.string() }.getOrNull()
+                if (!ServerResolve.identityIsThisServer(plexMachineId(body), server.machineIdentifier)) throw AnotherServerException(server.url)
             }
         }
     }
+
+    /** The machineIdentifier of a Plex /identity answer, or null when the body is not one. */
+    internal fun plexMachineId(body: String?): String? = runCatching {
+        ((json.parseToJsonElement(body ?: return null).jsonObject["MediaContainer"] as? JsonObject)?.get("machineIdentifier") as? JsonPrimitive)?.content
+    }.getOrNull()
 
     /**
      * The address to use for one server: every address asked at once, and no more waiting once the
@@ -179,7 +194,7 @@ class PlexClient(private val clientId: String, versionName: String) {
      * cancelled when it settles. A probe is /identity with a 5 s timeout, as the web's, and an
      * address that answers as a different Plex server is turned down.
      */
-    private suspend fun findWorkingConnection(resource: JsonObject): String? {
+    private suspend fun findWorkingConnection(resource: JsonObject): ServerResolve.Conn? {
         val machineId = (resource["clientIdentifier"] as? JsonPrimitive)?.content
         val conns = resource["connections"]?.jsonArray?.map { it.jsonObject }?.map { c ->
             ServerResolve.Conn(
@@ -228,7 +243,7 @@ class PlexClient(private val clientId: String, versionName: String) {
             calls.forEach { it.cancel() }
             Log.i(TAG, "SERVER ADDRESS \"$name\": ${out.conn?.let { "${out.kind} ${it.uri.substringBefore("://")}" } ?: "none answered"} in ${elapsed()} ms of ${resolver.candidates.size} tried" +
                 (if (why.isEmpty()) "" else "; failed: " + why.entries.joinToString("; ") { "${it.key} ${it.value}" }))
-            out.conn?.uri
+            out.conn
         }
     }
 

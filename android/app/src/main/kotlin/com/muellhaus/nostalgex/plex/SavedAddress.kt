@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The address a Plex server was saved with at sign-in, checked again (#399). The address that answered first is kept for good: a TV
@@ -32,13 +33,25 @@ object SavedAddress {
     internal fun unreachable(e: Throwable): Boolean = e is PlexClient.AnotherServerException || AddressRecovery.looksUnreachable(e)
 
     /**
+     * Whether a saved address is plex.tv's relay, the last resort: saved so by this build ([PlexServer.relay]), or by an earlier one that
+     * did not say, which a relay's port gives away (plex.tv's relay always answers on 8443 under a plex.direct name).
+     */
+    fun isRelay(server: PlexServer): Boolean {
+        if (server.relay) return true
+        val uri = runCatching { java.net.URI(server.url.trim()) }.getOrNull() ?: return false
+        return uri.port == 8443 && uri.host?.endsWith(".plex.direct", ignoreCase = true) == true
+    }
+
+    /**
      * Whether `server` answers where it is saved ([probe] throws when it does not) and, when it does not, where else it is ([find] is
-     * the plex.tv lookup: null when the server has not moved or cannot be found). A cancelled check is cancelled, not a verdict.
+     * the plex.tv lookup: null when the server has not moved or cannot be found). A saved relay is not settled by answering: it answers
+     * because it always does, and a direct address that works now (the network was fixed, the router stopped blocking the name) is
+     * better, so [find] is asked for one and the server moves when it has one that is not the relay. A cancelled check is cancelled,
+     * not a verdict.
      */
     suspend fun check(server: PlexServer, probe: suspend (PlexServer) -> Unit, find: suspend (PlexServer) -> PlexServer?): Outcome {
         try {
             probe(server)
-            return Outcome.Alive
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -46,6 +59,11 @@ object SavedAddress {
             val moved = find(server) ?: return Outcome.Dead(e)
             return Outcome.Moved(moved)
         }
+        if (isRelay(server)) {
+            val direct = try { find(server) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (direct != null && !isRelay(direct)) return Outcome.Moved(direct)
+        }
+        return Outcome.Alive
     }
 
     /** The servers as they are after every moved one is on its new address, in the same order; [moves] says which moved. */
@@ -67,17 +85,25 @@ object SavedAddress {
 
     /**
      * Lets a server be looked up again once in [cooldownMs], however many programmes fail on it: a play that fails after the address was mended
-     * goes no round again. A server whose address was mended starts fresh ([moved]).
+     * goes no round again. It is spent only when a look-up really starts ([spend]); asking ([canLook]) costs nothing. A server whose address
+     * was mended starts fresh ([moved]), and everything is forgotten on sign-out and when the library in use changes ([reset]).
      */
     class Limiter(private val cooldownMs: Long = COOLDOWN_MS, private val now: () -> Long = System::currentTimeMillis) {
         private val last = HashMap<String, Long>()
 
-        /** True, and the attempt is noted, when `serverKey` has not been looked up in the last [cooldownMs]. */
+        /** Whether `serverKey` has not been looked up in the last [cooldownMs]. Nothing is noted. */
+        @Synchronized fun canLook(serverKey: String): Boolean {
+            val before = last[serverKey] ?: return true
+            return now() - before !in 0 until cooldownMs
+        }
+
+        /** A look-up of `serverKey` starts now. */
+        @Synchronized fun spend(serverKey: String) { last[serverKey] = now() }
+
+        /** [canLook] then [spend], for a caller that starts the look-up on the spot. */
         @Synchronized fun allow(serverKey: String): Boolean {
-            val t = now()
-            val before = last[serverKey]
-            if (before != null && t - before in 0 until cooldownMs) return false
-            last[serverKey] = t
+            if (!canLook(serverKey)) return false
+            spend(serverKey)
             return true
         }
 
@@ -87,7 +113,34 @@ object SavedAddress {
         @Synchronized fun reset() = last.clear()
     }
 
+    /**
+     * A look-up's answer, kept for [ttlMs] so the launch check, the refresh's own recovery (AddressRecovery.readWithRecovery) and a
+     * programme that fails a moment later do not ask plex.tv about the same dead server one after the other. A null answer (no other
+     * address) is an answer too. One look-up at a time per server: a second caller waits for the first and takes its answer.
+     */
+    class Lookups(private val ttlMs: Long = LOOKUP_TTL_MS, private val now: () -> Long = System::currentTimeMillis) {
+        private class Entry(val at: Long, val answer: PlexServer?)
+        private val done = HashMap<String, Entry>()
+        private val locks = HashMap<String, kotlinx.coroutines.sync.Mutex>()
+
+        suspend fun find(server: PlexServer, key: String, ask: suspend (PlexServer) -> PlexServer?): PlexServer? {
+            val lock = synchronized(this) { locks.getOrPut(key) { kotlinx.coroutines.sync.Mutex() } }
+            return lock.withLock {
+                val kept = synchronized(this) { done[key] }
+                if (kept != null && now() - kept.at in 0 until ttlMs) return@withLock kept.answer
+                val answer = ask(server)
+                synchronized(this) { done[key] = Entry(now(), answer) }
+                answer
+            }
+        }
+
+        /** The server is on a new address now, or the library in use changed: what was learned is forgotten. */
+        @Synchronized fun forget(key: String) { done.remove(key) }
+        @Synchronized fun reset() = done.clear()
+    }
+
     const val COOLDOWN_MS = 10L * 60 * 1000
+    const val LOOKUP_TTL_MS = 60L * 1000
 
     /** The failures on which a Plex server's address is looked up again: the server could not be reached, was too slow, or the cause is not known. */
     fun worthALook(failure: PlaybackFailure): Boolean = when (failure) {
@@ -95,5 +148,79 @@ object SavedAddress {
         is PlaybackFailure.ServerTooSlow,
         is PlaybackFailure.Unknown -> true
         else -> false
+    }
+
+    /** What the launch check does to the app, one effect at a time, so the order and the guards are testable without a device. */
+    interface LaunchEffects {
+        suspend fun check(server: PlexServer): Outcome
+        /** The moved servers are saved, the items restamped, the lineup rebuilt on them. */
+        suspend fun adopt(mended: Mended)
+        /** The refresh behind the guide, reading from these servers. */
+        fun refresh(readFrom: List<PlexServer>)
+        fun note(line: String, e: Throwable? = null) {}
+    }
+
+    /**
+     * The launch check (#399): every saved address is asked beside the saved guide, a moved one is adopted, and then the refresh reads from
+     * where the servers are now. [current] says whether the library it began on is still the one in use; a check that outlived it adopts
+     * nothing and starts no refresh (sign-out, another server or backend, a new load).
+     */
+    class LaunchMend(private val current: () -> Boolean, private val fx: LaunchEffects) {
+        suspend fun run(servers: List<PlexServer>) {
+            var readFrom = servers
+            try {
+                val mended = mend(servers) { fx.check(it) }
+                if (current() && mended.changed) {
+                    readFrom = mended.servers
+                    fx.adopt(mended)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fx.note("SERVER ADDRESS check failed; reading from the saved addresses", e)
+            }
+            if (current()) fx.refresh(readFrom)
+        }
+    }
+
+    /** What the look-up after a failed play does to the app. */
+    interface RecoveryEffects {
+        /** The channel on now. */
+        val channelId: Int?
+        /** The failure card is still up: nothing else has started playing since. */
+        val failureShown: Boolean
+        suspend fun check(server: PlexServer): Outcome
+        /** A moved server is saved at its new address, the items restamped, the lineup rebuilt with the channel kept. */
+        suspend fun adopt(mended: Mended)
+        /** The programme that failed plays again, now on the new address. */
+        fun replay()
+        /** What a failed programme leads to without a new address: the card, then the next programme (or the channel stops after a run). */
+        fun afterFailure()
+    }
+
+    /**
+     * A programme failed in a way an unreachable address would cause (#399): the server is asked, and a moved address is adopted for every
+     * channel, whichever one the viewer is on by the time it answers: the answer is about the server, not about the programme. Only the
+     * replay and the failure's usual aftermath belong to the channel that failed, and only while its card is still up. A look-up that
+     * outlived its library ([current] false) does nothing at all.
+     */
+    class FailedPlayRecovery(private val current: () -> Boolean, private val fx: RecoveryEffects) {
+        suspend fun run(server: PlexServer, failedChannel: Int) {
+            val outcome = try {
+                fx.check(server)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Outcome.Dead(e)
+            }
+            if (!current()) return
+            if (outcome is Outcome.Moved) {
+                fx.adopt(Mended(listOf(outcome.to), listOf(server to outcome.to)))
+                if (!current()) return
+                if (fx.channelId == failedChannel && fx.failureShown) fx.replay()
+                return
+            }
+            if (fx.channelId == failedChannel && fx.failureShown) fx.afterFailure()
+        }
     }
 }
