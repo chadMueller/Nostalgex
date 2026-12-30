@@ -3,6 +3,23 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-30 (web tuner: the action bar has a DOWNLOAD button with every store listing)
+
+**What changed.** The Instagram button leaves the bar (it stays in Settings > SUPPORT). The APPLE TV button on the desktop rail becomes DOWNLOAD, the same size and style as the other rail rows, and the INSTAGRAM row in the phone's drawer becomes a DOWNLOAD row. DOWNLOAD opens a small dialog, GET NOSTALGEX, with three tiles in one row, in the style of the Where to watch tiles on the marketing page: APPLE TV (App Store, yellow, the TV drawing), ROKU (Channel Store, purple, the word ROKU in the tuner's own type, no logo) and ANDROID TV (Google Play, orange, the remote drawing), each opening its listing in a new tab. The tile colours are tokens in `tuner/tokens.css`. The dialog works like the sleep and quality pickers: Escape and Backspace close it, left and right (and up, down, Tab) move between the tiles, focus goes back to the button. The listings are the `group: 'get'` entries of `NX_LINKS`, the one list Settings > SUPPORT also reads, so the addresses are in one place; the drawings sit in a small map beside it. Android TV is on there now (the Google Play listing is public). On a TV browser (960x540) the button is hidden, as the APPLE TV button was, because a TV browser cannot use it.
+
+**Cleaned up.** `.v-social`, `.v-btn--appletv` and the rail's "hide the APPLE TV row when AUDIO & SUBS pushes it out" code are gone, with the comments that named Instagram as the thing pushed out of sight. The rail fits at 1440x900 and 1280x720 with and without AUDIO & SUBS (scroll height equals client height: 450/450, 411/411). At 1280x720 with AUDIO & SUBS the rows get a little shorter to fit (it ran 12 px over before). The web-layout smoke's last-link check now looks at the coffee box, since Instagram is no longer in the bar.
+
+**Same page, both builds.** The hosted tuner and the Docker image get it from the same page.
+
+**Seen headless** (1440x900, 1280x720, 390x844, fixture library): the bar, the open dialog, the phone's drawer row, Escape, the arrow keys and the three links.
+
+**Three test mistakes found in the release check (show-failures-browser-smoke.mjs), no change for viewers.**
+- A "daily check: what is playing, and where in it, are the same" check asked the guide's on-air title to stay the same when the check found a new show. A read that finds new titles has always repacked today's schedule (the same on the code before the daily check), so the title may change. The check now asks the thing that matters while someone watches: the page does not stop, reload or give the video another source during the check. Not changed, on the list: after such a check, when the programme on screen ends or the viewer tunes away and back, they land on what the repacked day has on at that moment.
+- "A library failing (answers again)": the new hourly check made a read at 5 h 10 min, so the next retry was due at 6 h 10 min and the test's visit at 6 h was too early. The visit is at 7 h.
+- The daily-check video check counted every load and pause of the video element. The test has no real video, so the player's own error recovery (programme ended, error, retry) does that 11 or 12 times with no check at all (a control with no new titles shows the same stacks). It now counts only touches with the check or the guide rebuild in the stack, and says how many the player made on its own. With a real 2 h clip served as the show file the video played through the check with none.
+- Test leftovers of the same kind from the film rotation and server choice work: `play-to-end-smoke` expected stored day schema 5 (it is 6), `start-over-smoke` had no `forgetServersOn` in its stand-in (and now checks it is called), `nostalgex-library-picker-smoke` lifted `discoverServers` without `serversFromResources` (the page's own is lifted now).
+- "Settings open during a read": looked at the old channel list that Settings no longer shows, so it saw 0 rows before and after. Removed, with its "closed after a read" twin.
+
 ## 2026-12-30 (all platforms: film channels rotate their films, and a film stays off a second channel the same day, I-158)
 
 **Shipped.** Live on the hosted web tuner with this change. In the Apple TV, Roku and Android code, not in a released app yet. All four read one set of shared goldens.

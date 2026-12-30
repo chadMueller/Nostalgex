@@ -145,6 +145,12 @@
     --nx-channel-music: #00CED1;
     --nx-orange: #FF6600;
 
+    /* The GET NOSTALGEX tiles (the marketing site's "Where to watch" colours), and the ink on the bright ones */
+    --nx-tile-yellow: #FFD91C;
+    --nx-tile-orange: #FF8A3D;
+    --nx-tile-purple: #6F1AB1;
+    --nx-tile-ink: #141414;
+
     /* One-off colours of a single component, named for it and for what they fill */
     --nx-genre-chill: #87CEEB;
     --nx-genre-classic-rock: #B8860B;
