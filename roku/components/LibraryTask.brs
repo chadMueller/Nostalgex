@@ -833,7 +833,7 @@ sub loadLibrary()
     ' what fit, the file keeps the library. Nor does a read whose carry had no room.
     NxSnapshotSaveScanned(snapDir, snap, scanned, items, nowSec&, keepCopy)
     ' The guide is saved (above) from a read that went to every server on: it matches the library choice.
-    if choiceMarked and NxChoiceMayClear(scanned.Count(), usable, failedServers.Count(), items.Count(), m.top.incomplete or partial) then
+    if choiceMarked and NxChoiceMayClear(scanned.Count(), usable, failedServers.Count(), items.Count(), partial) then
         NxClearLibraryChoiceIf(NxPlexRegistry(), choiceMark.at)
         print "library: the guide matches the library choice now"
     else if choiceMarked then

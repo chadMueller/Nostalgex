@@ -849,7 +849,7 @@ sub NxGapChoiceCases(r as Object)
     NxCheck(r, "filter: nothing off at all gives the list as it is", NxToStr(NxFilterLibrariesOn(saved, "srv", {}).Count()), "4")
     NxCheck(r, "filter: the saved list is not changed", NxToStr(saved.Count()), "4")
 
-    ' When a read that began with the mark clears it: (servers read, servers on, failed whole, titles, cut short).
+    ' When a read that began with the mark clears it: (servers read, servers on, failed whole, titles, stopped).
     NxCheck(r, "clear: every server on read, titles came", NxToStr(NxChoiceMayClear(2, 2, 0, 100, false)), "true")
     NxCheck(r, "clear: a failed library does not stop it (it is not a server)", NxToStr(NxChoiceMayClear(1, 1, 0, 40, false)), "true")
     NxCheck(r, "clear: a server that failed whole does not stop it", NxToStr(NxChoiceMayClear(1, 2, 1, 100, false)), "true")
@@ -857,7 +857,7 @@ sub NxGapChoiceCases(r as Object)
     NxCheck(r, "clear: a server taken from its saved copy keeps the mark (a switched-on library is read once)", NxToStr(NxChoiceMayClear(1, 2, 0, 100, false)), "false")
     NxCheck(r, "clear: no server read, none got titles (the only server is down)", NxToStr(NxChoiceMayClear(0, 1, 1, 0, false)), "false")
     NxCheck(r, "clear: no titles keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 0, false)), "false")
-    NxCheck(r, "clear: a read stopped or cut for memory keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 100, true)), "false")
+    NxCheck(r, "clear: a read stopped part way keeps the mark", NxToStr(NxChoiceMayClear(1, 1, 0, 100, true)), "false")
     NxCheck(r, "clear: no server on keeps the mark", NxToStr(NxChoiceMayClear(0, 0, 0, 100, false)), "false")
 
     ' A server that never answers: its saved copy still holds the library that was switched off, on disk, for good. It is never

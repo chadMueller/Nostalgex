@@ -550,13 +550,13 @@ function NxFilterLibrariesOn(items as Object, serverKey as String, off as Object
 end function
 
 ' Whether a load that began with the mark has caught the guide up, so the mark is cleared: every server that is on was sent to
-' (read, or failed whole), at least one read, titles came, and it was not stopped or cut short for memory. A library or show that
+' (read, or failed whole), at least one read, titles came, and it was not stopped part way (`stopped`). A read cut by the memory cap is not: it only reads the libraries that are on, so its guide matches the choice. A library or show that
 ' failed does not stop it, and neither does a server that never answers: the guide is saved without what was switched off (the
 ' carry and the saved library are both filtered by the libraries on, NxFilterLibrariesOn, NxCarryAllowed), and a saved copy that
 ' still holds it is filtered whenever it is loaded, so it cannot bring the library back and does not hold the mark. A server taken
 ' from its saved copy without a read does: a library switched on must be read once. No titles, or a read that was cut, keeps it.
-function NxChoiceMayClear(serversRead as Integer, serversOn as Integer, serversFailed as Integer, titles as Integer, cutShort as Boolean) as Boolean
-    if cutShort or titles <= 0 then return false
+function NxChoiceMayClear(serversRead as Integer, serversOn as Integer, serversFailed as Integer, titles as Integer, stopped as Boolean) as Boolean
+    if stopped or titles <= 0 then return false
     if serversRead < 1 or serversOn <= 0 then return false
     return serversRead + serversFailed = serversOn
 end function
