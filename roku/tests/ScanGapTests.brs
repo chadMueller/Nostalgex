@@ -113,6 +113,27 @@ sub NxGapMergeCases(r as Object)
     NxCheck(r, "merge: a failed film library keeps the saved films", NxGapKeys(got.items), "m1,m2,e1,e2")
     NxCheck(r, "merge: and is not missing", NxToStr(NxGapsMissing(got.missing).libraries), "0")
 
+    ' Two film libraries, one failing: a film deleted from the healthy one is not kept by mistake (matched by library key).
+    k1 = NxGapMovie("m1")
+    k1.libraryKey = "L1"
+    k2 = NxGapMovie("m2")
+    k2.libraryKey = "L2"
+    k3 = NxGapMovie("m3")
+    k3.libraryKey = "L2"
+    gk = NxGapsNew()
+    gk.libraries.Push({ serverKey: "s", key: "L1", title: "Films A", source: "movie", loaded: 0, short: invalid })
+    got = NxScanCarryMerge([k1, k2, k3], [k2], gk)
+    NxCheck(r, "merge: a failed library keeps its own saved items, not a healthy library's of the same source", NxGapKeys(got.items), "m1,m2")
+    NxCheck(r, "merge: and is not missing", NxToStr(NxGapsMissing(got.missing).libraries), "0")
+    ' A saved copy from before the key was stamped falls back to the source.
+    got = NxScanCarryMerge([NxGapMovie("o1"), k2, k3], [k2], gk)
+    NxCheck(r, "merge: an old saved item with no library key falls back to its source", NxGapKeys(got.items), "o1,m2")
+    ' A failed library whose key matches nothing saved, with no old items: missing.
+    gk2 = NxGapsNew()
+    gk2.libraries.Push({ serverKey: "s", key: "L9", title: "Films Z", source: "movie", loaded: 0, short: invalid })
+    got = NxScanCarryMerge([k1, k2], [k2], gk2)
+    NxCheck(r, "merge: nothing saved of the failed library, it is missing", NxGapKeys(got.items) + " " + NxToStr(NxGapsMissing(got.missing).libraries), "m2 1")
+
     ' A down server keeps all it had.
     gs = NxGapsNew()
     NxGapsAddServer(gs, "s")
@@ -362,6 +383,7 @@ sub NxGapMbScanCases(r as Object)
     ' A whole read has no gaps.
     s = NxGapScanMb(NxGapAnswers())
     NxCheck(r, "mb: a whole read has all its titles and no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
+    NxCheck(r, "mb: every title says which library it came from", s.items[0].libraryKey + " " + s.items[4].libraryKey, "L1 L2")
 
     ' A show whose episode list never came: a show gap, the others read.
     ans = NxGapAnswers()
@@ -494,6 +516,7 @@ sub NxGapPlexScanCases(r as Object)
     NxCheck(r, "plex films: an empty section (size 0, no list) is no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "0 true")
     s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 5, Metadata: films }) }, listed])
     NxCheck(r, "plex films: a whole section has no gap", NxToStr(s.items.Count()) + " " + NxToStr(NxGapsIsEmpty(s.gaps)), "5 true")
+    NxCheck(r, "plex films: every title says which section it came from", s.items[0].libraryKey + " " + s.items[4].libraryKey, "1 1")
     s = NxGapScanPlex([{ has: "/all?", answer: NxGapPlexOk({ size: 5, totalSize: 9, Metadata: films }) }, listed])
     NxCheck(r, "plex films: a list that ends short is kept and is a gap with the count", NxToStr(s.items.Count()) + " " + NxToStr(s.gaps.libraries.Count()) + " " + NxToStr(s.gaps.libraries[0].loaded) + " " + NxToStr(s.gaps.libraries[0].short.count) + "/" + NxToStr(s.gaps.libraries[0].short.total), "5 1 5 5/9")
 

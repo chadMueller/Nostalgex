@@ -114,11 +114,18 @@ function NxScanCarryMerge(saved as Object, read as Object, gaps as Object) as Ob
     for each s in gaps.shows
         missedShows[NxToStr(s.showKey)] = s
     end for
+    ' A failed library is matched to its saved items by the library key each item carries (`libraryKey`); a saved copy from
+    ' before the key was stamped has none, and falls back to the source its items carry (movie, tv, musicVideo).
     failedKinds = {}
     failedKinds.SetModeCaseSensitive()
+    failedLibs = {}
+    failedLibs.SetModeCaseSensitive()
     for each l in gaps.libraries
         failedKinds[NxToStr(l.source)] = true
+        failedLibs[NxToStr(l.key)] = true
     end for
+    carriedLibs = {}
+    carriedLibs.SetModeCaseSensitive()
     wholeServer = gaps.servers.Count() > 0
     readKeys = {}
     readKeys.SetModeCaseSensitive()
@@ -147,15 +154,23 @@ function NxScanCarryMerge(saved as Object, read as Object, gaps as Object) as Ob
                 end if
             end if
             if not keep then
-                kind = NxToStr(s.librarySource)
-                if kind = "" then kind = "movie"
-                if failedKinds[kind] = true then
-                    keep = true
-                    carriedKinds[kind] = true
-                else if kind = "musicVideo" and s.type = "movie" and failedKinds["movie"] = true then
-                    ' A music video library's film items stand in a film library's gap too.
-                    keep = true
-                    carriedKinds["movie"] = true
+                if s.libraryKey <> invalid then
+                    lk = NxToStr(s.libraryKey)
+                    if failedLibs[lk] = true then
+                        keep = true
+                        carriedLibs[lk] = true
+                    end if
+                else
+                    kind = NxToStr(s.librarySource)
+                    if kind = "" then kind = "movie"
+                    if failedKinds[kind] = true then
+                        keep = true
+                        carriedKinds[kind] = true
+                    else if kind = "musicVideo" and s.type = "movie" and failedKinds["movie"] = true then
+                        ' A music video library's film items stand in a film library's gap too.
+                        keep = true
+                        carriedKinds["movie"] = true
+                    end if
                 end if
             end if
             if keep then
@@ -178,7 +193,7 @@ function NxScanCarryMerge(saved as Object, read as Object, gaps as Object) as Ob
         if carriedShows[NxToStr(s.showKey)] <> true then missing.shows.Push(s)
     end for
     for each l in gaps.libraries
-        if carriedKinds[NxToStr(l.source)] <> true then missing.libraries.Push(l)
+        if carriedLibs[NxToStr(l.key)] <> true and carriedKinds[NxToStr(l.source)] <> true then missing.libraries.Push(l)
     end for
     if not wholeServer then
         missing.servers = gaps.servers
@@ -422,3 +437,11 @@ function NxMissingOf(v as Dynamic) as Object
     if type(v) <> "roAssociativeArray" then return NxMissingNone()
     return { shows: NxNumberOr0(v.shows), libraries: NxNumberOr0(v.libraries), servers: NxNumberOr0(v.servers) }
 end function
+
+' Marks the items out[start..] with the library they came from (the Plex section key, the Jellyfin or Emby library id). One
+' string shared by every item of the library.
+sub NxStampLibrary(out as Object, start as Integer, key as String)
+    for i = start to out.Count() - 1
+        out[i].libraryKey = key
+    end for
+end sub
