@@ -367,7 +367,6 @@ extension AppState {
         // Server identity is deliberately absent — a `true`/`false` toggle is enough
         // to see how often the row is used; the machine identifier is not analytics data.
         Analytics.track(.settingChanged(key: "server", value: wasIncluded ? "false" : "true"))
-        LibrarySnapshotStore.clear()
         markLibraryChoiceChanged()
         beginLoadInPlace(.changing)
         Task { await loadLibrary() }
@@ -459,9 +458,9 @@ extension AppState {
     }
 
     /// Include/exclude one library section from Settings, then rescan. Mirrors
-    /// `toggleServer`: won't turn off the last enabled section, clears the saved
-    /// snapshot so a newly excluded section's items are actually gone from the next
-    /// build, and reloads so a newly re-included section is fetched again.
+    /// `toggleServer`: won't turn off the last enabled section, saves the guide without a
+    /// newly excluded section's items (`markLibraryChoiceChanged`), and reloads so a newly
+    /// re-included section is fetched again.
     func toggleLibrarySection(_ section: LibrarySectionRef) {
         let wasOn = !isLibrarySectionDeselected(section)
         if wasOn {
@@ -479,7 +478,6 @@ extension AppState {
         // A choice made in Settings is the choice: the picker is no longer owed at the next launch.
         LibrarySectionSelectionStore.pickOwed = false
         Analytics.track(.settingChanged(key: "library_section", value: wasOn ? "false" : "true"))
-        LibrarySnapshotStore.clear()
         markLibraryChoiceChanged()
         // A different set of libraries is a different library: a scan already running (an
         // earlier toggle's, or a refresh) must not land the old set or save it (N-016).
@@ -489,10 +487,12 @@ extension AppState {
     }
 
     /// A library or server switch (#406): until a read for it finishes, it is owed a read (at most once an hour after
-    /// the first), and the guide in memory, which may still hold what was switched off, is never saved.
+    /// the first), and the guide in memory, which may still hold what was switched off, is saved without it, at once, so
+    /// a relaunch while the read is out or failing opens on a guide that never holds a switched-off library.
     func markLibraryChoiceChanged() {
         libraryChoiceMark = LibraryChoiceMark(markedAt: Int(libraryClock().timeIntervalSince1970), triedAt: nil)
         guideHoldsOldLibraryChoice = !allItems.isEmpty
+        if guideHoldsOldLibraryChoice { saveLibrarySnapshotIfNeeded() } else { LibrarySnapshotStore.clear() }
     }
 
     /// Display name for a channel id, whether or not it has enough content to air.

@@ -1142,9 +1142,10 @@ final class ScanGapTests: XCTestCase {
 
     private func unix(_ clock: Clock) -> Int { Int(clock.now.timeIntervalSince1970) }
 
-    /// Movies is switched off and the read after the switch fails. Nothing may save the guide still on screen (it holds
-    /// Movies) for a relaunch to bring back as fresh, and the switch is read again an hour on, not after 6 hours or 24.
-    func testASwitchWhoseReadFailsIsNotSavedAndIsReadAgainAnHourOn() async throws {
+    /// Movies is switched off and the read after the switch fails. The guide still on screen holds Movies: it is saved
+    /// without them, so a relaunch opens on a guide and never brings Movies back, and the switch is read again an hour
+    /// on, not after 6 hours or 24.
+    func testASwitchWhoseReadFailsSavesTheGuideWithoutTheLibraryAndIsReadAgainAnHourOn() async throws {
         let libs = Libs()
         let s = try libsServer(libs)
         try await s.start()
@@ -1161,13 +1162,21 @@ final class ScanGapTests: XCTestCase {
         state.toggleLibrarySection(movies)
         try await settle(state)
         XCTAssertNotNil(state.errorMessage, "the read after the switch failed")
-        // A package switched on or a channel rebuild saves the guide in memory; this one is from before the switch.
-        state.saveLibrarySnapshotIfNeeded()
         await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
         let relaunch = signedInState(on: s, clock: clock)
         let restored = await relaunch.restoreLibraryFromSnapshotIfNeeded()
-        XCTAssertTrue(!restored || ids(relaunch, library: "2").isEmpty,
+        XCTAssertTrue(restored, "a relaunch with the server down opens on a guide")
+        XCTAssertTrue(ids(relaunch, library: "2").isEmpty,
                       "a relaunch brought back the library that was switched off: \(ids(relaunch, library: "2").count) titles")
+        XCTAssertEqual(ids(relaunch, library: "3").count, 40)
+        XCTAssertEqual(ids(relaunch, library: "4").count, 20)
+        // A package switched on or a channel rebuild saves the guide in memory, which still holds Movies.
+        state.saveLibrarySnapshotIfNeeded()
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+        let again = signedInState(on: s, clock: clock)
+        let restored1 = await again.restoreLibraryFromSnapshotIfNeeded()
+        XCTAssertTrue(restored1)
+        XCTAssertTrue(ids(again, library: "2").isEmpty, "a later save never brings Movies back")
 
         libs.set()
         clock.now += 30 * 60
@@ -1203,12 +1212,11 @@ final class ScanGapTests: XCTestCase {
         state.stopWaitingForLibraryScan()
         try await settle(state)
         XCTAssertNotNil(state.libraryChoiceMark, "a stopped read leaves the mark")
-        XCTAssertTrue(ids(state, library: "2").isEmpty)
         await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
         let relaunch = signedInState(on: s, clock: clock)
-        if await relaunch.restoreLibraryFromSnapshotIfNeeded() {
-            XCTAssertTrue(ids(relaunch, library: "2").isEmpty, "the saved guide never holds the library switched off")
-        }
+        let restored2 = await relaunch.restoreLibraryFromSnapshotIfNeeded()
+        XCTAssertTrue(restored2, "a relaunch opens on a guide")
+        XCTAssertTrue(ids(relaunch, library: "2").isEmpty, "the saved guide never holds the library switched off")
 
         libs.set()
         clock.now += 3601
@@ -1218,6 +1226,35 @@ final class ScanGapTests: XCTestCase {
         XCTAssertEqual(ids(state, library: "3").count, 40)
         XCTAssertEqual(ids(state, library: "4").count, 20)
         XCTAssertFalse(state.libraryRefreshIsDue(now: unix(clock) + 3601), "and nothing is owed any more")
+    }
+
+    /// Two servers: Movies is switched off on the first while the second is down. A relaunch opens on a guide that has
+    /// the second server's titles and the first server's other libraries, and not Movies.
+    func testASwitchWithOneOfTwoServersDownRelaunchesOnAGuide() async throws {
+        let up = Libs(), down = Libs()
+        let su = try libsServer(up), sd = try libsServer(down)
+        try await su.start()
+        try await sd.start()
+        defer { su.stop(); sd.stop() }
+        let clock = Clock()
+        let state = twoServerState(up: su, downURL: sd.url, clock: clock)
+        defer { state.disconnect() }
+        await state.loadLibrary()
+        XCTAssertGreaterThan(titles(state, server: "srv-down"), 0)
+        await state.refreshAvailableLibrarySections()
+        let movies = try XCTUnwrap(state.librarySectionsForSettings.first { $0.serverID == "srv-up" && $0.sectionKey == "2" })
+
+        down.set(sections: LoopbackReply(delayMs: 0, body: ["error": "Internal Server Error"], status: 500))
+        state.toggleLibrarySection(movies)
+        try await settle(state)
+        await Task.detached { LibrarySnapshotStore.waitForPendingSaves() }.value
+        let relaunch = twoServerState(up: su, downURL: sd.url, clock: clock)
+        let restored3 = await relaunch.restoreLibraryFromSnapshotIfNeeded()
+        XCTAssertTrue(restored3, "a relaunch opens on a guide")
+        let upMovies = relaunch.allItems.filter { $0.serverID == "srv-up" && $0.ratingKey.hasPrefix("m2-") }
+        XCTAssertTrue(upMovies.isEmpty, "Movies, switched off, is not back: \(upMovies.count)")
+        XCTAssertGreaterThan(titles(relaunch, server: "srv-up"), 0, "the server that is up keeps its other libraries")
+        XCTAssertGreaterThan(titles(relaunch, server: "srv-down"), 0, "the server that is down keeps its titles")
     }
 
     /// The read after the switch finishes with another library still failing: it saves its own guide (the failing

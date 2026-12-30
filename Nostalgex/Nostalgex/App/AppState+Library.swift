@@ -192,6 +192,12 @@ extension AppState {
         let loadStartedAt = Date()
         Analytics.track(.libraryLoadStarted(background: background && !channels.isEmpty, firstLoad: isFirstLibraryLoad))
 
+        // A library or server switch no read has finished yet (#406): this read tries it, so the next try is an hour on.
+        if var mark = libraryChoiceMark {
+            mark.triedAt = Int(libraryClock().timeIntervalSince1970)
+            libraryChoiceMark = mark
+        }
+
         if !isUITestStubLibrarySuccess {
             if !background { isLoading = true; loadingMessage = "FINDING YOUR SERVERS..." }
             guard await recoverPlexServersIfNeeded() else {
@@ -210,11 +216,6 @@ extension AppState {
         let viewerChanged = guideLoadInPlace == .changing
         // Read by the scan's own tasks; ended by a sign-out, a server switch or a library change.
         let scanFlag = scanSessionFlag
-        // A library or server switch no read has finished yet (#406): this read tries it, so the next try is an hour on.
-        if var mark = libraryChoiceMark {
-            mark.triedAt = Int(libraryClock().timeIntervalSince1970)
-            libraryChoiceMark = mark
-        }
         let choiceTried = libraryChoiceMark
         // The guide in memory may still hold what that switch turned off: only items that name their library are kept
         // from it, never by kind, and a library turned off is never one of them (`turnedOff`).
@@ -1157,20 +1158,23 @@ extension AppState {
     /// the snapshot has committed.
     func saveLibrarySnapshotIfNeeded(clearsScanProgress: Bool = false) {
         guard !isUITestStubLibrarySuccess else { return }
-        // The guide in memory is from before a library or server switch no read has finished: saved, it would bring back
-        // at the next launch what the viewer switched off, as if it were fresh (#406). The read that finishes saves.
-        guard !guideHoldsOldLibraryChoice else {
-            print("[Plex90] SNAPSHOT: not saved, the guide is from before the library switch")
-            return
+        // The guide in memory is from before a library or server switch no read has finished (#406): it is saved without
+        // what was switched off, so a relaunch never brings that back and still has a guide while the server is down.
+        var items = allItems
+        var channelsToSave = allChannels
+        if guideHoldsOldLibraryChoice {
+            let keep = libraryChoiceFilter()
+            items = items.filter(keep)
+            channelsToSave = channelsToSave.map { var channel = $0; channel.itemPool = channel.itemPool.filter(keep); return channel }
         }
         let payload = LibrarySnapshotStore.makePayload(
             identity: snapshotIdentitySeed,
             serverName: serverName,
             librarySignature: librarySignature,
             lastLoadAtUnix: lastLoadAtUnix,
-            allItems: allItems,
+            allItems: items,
             channelConfigChannels: channelConfigChannels,
-            allChannels: allChannels,
+            allChannels: channelsToSave,
             bundles: bundles,
             enabledBundleIDs: enabledBundleIDs,
             exclusiveRules: exclusiveRules,
@@ -1185,6 +1189,17 @@ extension AppState {
             LibrarySnapshotStore.saveInBackground(payload, onCommit: { LibraryScanProgressStore.clearAll() })
         } else {
             LibrarySnapshotStore.saveInBackground(payload)
+        }
+    }
+
+    /// Whether an item is in the library choice as it is: from a server that is on, and not from a library switched off.
+    /// An item that names no library (a guide read before items were stamped with theirs) cannot be told apart and stays.
+    func libraryChoiceFilter() -> (PlexMediaItem) -> Bool {
+        let turnedOff = deselectedLibrarySectionKeys.union(availableLibrarySections.filter(isLibrarySectionDeselected).map(\.id))
+        return { [self] item in
+            guard itemBelongsToConnectedServers(item) else { return false }
+            guard let library = item.libraryKey, let server = item.serverID else { return true }
+            return !turnedOff.contains(LibrarySectionRef.storageKey(serverID: server, sectionKey: library))
         }
     }
 }

@@ -402,7 +402,7 @@ class AppState {
         didSet { if libraryChoiceMark != oldValue { LibraryChoiceMark.save(libraryChoiceMark) } }
     }
     /// The guide in memory is still the one from before a library or server switch: it may hold what was switched off,
-    /// so it is not saved (`saveLibrarySnapshotIfNeeded`) and a read keeps only items that name their library from it.
+    /// so it is saved without that (`saveLibrarySnapshotIfNeeded`) and a read keeps only items that name their library from it.
     /// False once a read for the new choice puts its own titles in. Not saved: the switch clears the saved guide.
     @ObservationIgnored var guideHoldsOldLibraryChoice = false
     /// The library code's clock: the gap ledger, the once-an-hour re-read and the load stamps. Tests move it.
