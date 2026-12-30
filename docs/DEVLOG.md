@@ -154,6 +154,36 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-29 (site: Android release 19)
 
+**Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
+
+**Changed.**
+- `content/changelog.json`: a new top entry, Android "release 19" (a smaller app; Up works in the Now Playing panel's lists; no subtitle burn-in on Plex; no double THE in the seasonal invite). It has no NEW CHANNELS section, because there are none. `index.html`'s changelog region is re-rendered from it.
+- `README.md`: the Android heading says `release 19`.
+- Two blog posts no longer say "(release 18)" next to Google Play, so they don't go stale at the next release.
+- `scripts/render-changelog.mjs`: a comment only.
+
+**Not changed.** `/android` has nothing in it that release 19 made untrue: it makes no claim about subtitles, Up or the app's size. #382 is also a Roku issue and stays open; #391 (Android, Up) is closed.
+
+**State.** Live when this merges.
+
+## 2026-12-29 (Android release 19 is live on Google Play)
+
+**Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. It was built from the five commits this change brings to main: Up works inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, R8 on for the release build, and versionCode 19.
+
+**Changed.** The release's code, squashed into one commit on main, plus the State lines of the three Android entries it carries (R8, Up in the panel's lists, no subtitle burn-in), which still said "nowhere yet" or "not in a store build yet". The two titles that were named in the #382 entry and in a comment of `PlexServerStream.kt` are now "a title with an ASS track". Comment and docs only.
+
+**Not changed.** #382 is also about Roku, which does not have the fix in a store yet, so it stays open. The site and the README follow in a separate change.
+
+**State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (the collections changes), so main is ahead of the store build.
+
+## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
+
+**Why.** The picker shows five libraries at a time and nothing said so (#381). It opens on CONTINUE, so with six libraries one press of Up scrolled the first one off the top, and it looked missing. Chad picked an on-screen sign over showing seven rows.
+
+**Changed.** A faded arrow above the rows, below them, or both, whenever libraries are out of sight on that side (`roku/components/LibraryPickerView.brs`, `NxRowsHidden` in `LibrarySections.brs`). With more than five libraries the gap above CONTINUE is 54 px instead of 24, so the lower arrow fits: the rows sit 15 px higher and CONTINUE 15 px lower. Five or fewer look as before. The arrows are drawn by `scripts/look-images.py` (`more_up.png`, `more_down.png`), as the bundled fonts have no arrow. Tests: seven cases in the `library-sections` suite.
+
+**Half-done.** Branch `roku-picker-scroll-sign`. Seen on a 43S45 (Roku OS 16.0.4) with 8 libraries on a made-up Emby server: the lower arrow at the top of the list, both in the middle, the upper one at the bottom. 5, 6 and 8 libraries were seen in a simulator. Plex and Jellyfin were not tried; they use the same screen.
+
 ## 2026-12-29 (Android: RESCAN LIBRARY can clear an emptied server, a list that always comes back short differently is let go at the cap)
 
 **Shipped.** Nowhere. Branch `android/next`, on top of the entry below.
@@ -190,7 +220,19 @@ The header after a read is now built in one place (`readNotice`) from what the g
 
 ## 2026-12-29 (Android: Retro mode keeps a 4:3 picture 4:3 in full screen)
 
-**Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
+**Shipped.** Nowhere yet. Branch `android/scan-failures`. Not in a store build. Requested as #375; ported from the Apple TV's `RetroPicture.fullScreenBox`.
+
+**Why.** Retro filled the whole screen with the picture, so a 4:3 show was zoomed and cropped top and bottom, and a viewer who picks Retro for the old-TV look wanted the old-TV shape.
+
+**Changed.** In full screen with Retro on, a picture whose shape (width over height, with the file's pixel shape applied, so a DVD plays as 4:3 or 16:9 and not 1.5) is more than 2% narrower than the screen's is fitted to the screen's full height and centred, with black bars at the sides. This covers 4:3, 1.37 and 1.66; 16:9 and wider fill the screen as before. The 3% overscan clips at the picture's own frame, and the scanlines, vignette and flicker are drawn in that frame only. While a new programme has no size yet the last known shape is kept, so a channel change does not jump between the two. LOCAL WEATHER (CH 299) has no picture, so while it is the channel its loop and the CRT look fill the screen and not the last programme's frame. The subtitles, the tuning card and the failure cards stay on the whole screen, and the guide's preview box is not changed. Retro off is not changed.
+
+**Proof.** `RetroPictureTest` holds the frame maths: 4:3, 1.37, 1.66, 16:9, 1.85, 2.39, the 2% edge, a missing size, the pixel shape, and other screen shapes. A 4:3 test video played full screen on the Android 14 TV emulator: the picture is a 1440 by 1080 frame centred on the 1920 by 1080 screen, the overscan crops its own edge, and the side bars measure pure black.
+
+## 2026-12-29 (Android: a show or library that fails to load is no longer taken for an empty one, on Plex, Jellyfin and Emby; a dead saved address is looked up again)
+
+**Shipped.** Nowhere yet. Branch `android/scan-failures`, on `android/oom-scan-pages` (release 20's code). Not in a store build. Issue #393.
+
+**Why.** A first scan on a bad connection lost part of the library and the guide still said GUIDE READY with the smaller count: a show whose episodes could not be read came back as an empty list, the library was recorded as read in full (kept section, change stamp), and nothing on screen said so. A background refresh that lost a whole library did the same to a good saved guide: it saved the smaller one over it. And a server found on its public address at sign-in kept that address for good, so after the network was fixed every refresh still failed.
 
 **Changed.**
 - `content/changelog.json`: a new top entry, Android "release 19": THE TELLY (eight channels, CH 140 to 147) and a smaller app, with fixes for Jellyfin collections, Up in the Now Playing panel's lists, Plex subtitle burn-in and the double THE. `index.html`'s changelog region is re-rendered from it. The first version of this entry came from the five commits on top of main and missed THE TELLY and the Jellyfin fix, which are in the range from release 18's tag to release 19's; the entry now follows that range.
@@ -199,27 +241,71 @@ The header after a read is now built in one place (`readNotice`) from what the g
 - `scripts/render-changelog.mjs`: a comment only.
 - The GitHub release notes and the entry above were corrected on the same day.
 
-**Not changed.** `/android` has nothing in it that release 19 made untrue: it makes no claim about subtitles, Up or the app's size. #382 is also a Roku issue and stays open; #391 (Android, Up) is closed.
+- `PlexLibrary.scan` (and the Jellyfin and Emby read, `MediaBrowserLibrary.scan`, the same way) reports what it could not read (`ScanGaps`): a show whose episodes failed twice, a library that failed, a library that came back short of the total the server gave. A failed show is asked for once more at the end of its library (Plex: two at a time after a pause; Jellyfin and Emby: one at a time), and the pass stops after four failures in a row. Its episodes go back where the show was in the library, since the schedule's running order is the library's.
+- A library with gaps is not "read in full": no kept section for it (the Apple TV's `incompleteReads`), the read is marked like an abandoned one (no change stamp, so the next check reads it again), and the header says what is missing, counting only what the guide really lacks (`GUIDE READY: 840 TITLES, 12 SHOWS MISSING`). A show whose saved episodes were kept is still in the guide, so it is not counted.
+- A refresh with gaps keeps what the saved guide had of what failed (`ScanCarry`): a failed show's saved episodes by the show's key, a failed library's saved items of that kind, a server not read at all (when another was) everything saved of it. They go where they were. The saved guide holds no library per item, so two libraries of one kind on a server are not told apart: while one keeps failing, a title removed from the other stays, and one re-added there shows twice. That is bounded, library by library (`GapStreak`): each failed library and each server not read is counted on its own, and once one has failed on at least three refreshes and was first seen failing at least a day ago, nothing more is carried for it and the re-read is no longer forced for it. Three launches within minutes (a drive still waking, a server restarting) never end the carry. The guide then follows what the server gives for that library, the header goes on saying it is missing, and the 6-hour check reads it again without waiting on an unchanged signature, so a library that came back is picked up there. A library that reads again starts at nothing, and a clock that goes backwards starts its day again. Shows are not in the cap: their carry is exact by the show's key. The counts are kept as hashes, counts and times (no title or address), and are cleared on sign-out and when the servers or libraries change.
+- A read that finds the saved address unreachable (nothing connected, or a gateway with nothing behind it) asks plex.tv where the server is now; if it answers on another address, that address is read and, once the library read from it is saved, saved with it (a refresh cut short leaves the saved guide where it is found). The collections are read at the new address too. A stall of the 210 second watch does not count as an unreachable address, and the same server written another way (a plex.direct name or its raw IP) is not a move. Not for a local server with no plex.tv sign-in. Neither the Apple TV nor the web tuner looks the address up again; this is Android only.
 
-**State.** Live when this merges.
+**Not changed.** The Apple TV reads a TV library's episodes in one sweep by type and retries every request three times; this reads per show and retries the shows. The sweep would change the order the episodes come in, which the schedule reads, so it needs its own check.
 
-## 2026-12-29 (Android release 19 is live on Google Play)
+**Proof.** A small fake Plex that fails on request, read by the real app on the Android 14 TV emulator, release 20 against this branch. Three shows fail: release 20 says GUIDE READY with the smaller count; this branch says so with 3 SHOWS MISSING, and the next launch with the server healed reads the whole library. The film library fails on a refresh: release 20 saves the smaller guide over the good one and the next launch opens on it; this branch keeps the saved guide and says 1 LIBRARY MISSING. `PlexLibraryFailuresTest`, `MediaBrowserScanFailuresTest` (a Jellyfin or Emby server with shows and a film library that fail or come back short), `ScanCarryTest`, `GapStreakTest`, `AddressRecoveryTest` and the refresh tests cover the same against the real scan and a fake server. The dead address is covered by tests only: the emulator cannot reach plex.tv. The refresh with one library failing was also run on a 50,000-title fake library: peak live heap 120 MB, inside release 20's measured 164 MB for a refresh.
+
+## 2026-12-29 (Android: a Plex library of tens of thousands no longer runs a TV out of heap)
 
 **Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. Compared with release 18 (`android-v1.0.0-18`..`android-v1.0.0-19`) it has THE TELLY on Android TV (the country rule, #378 and the Android port, eight channels, CH 140 to 147), Jellyfin collections no longer hiding movies (I-148), Up working inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, and R8 (a smaller app). #403 brought the last five of those commits to main; the rest were already there.
 
-**Changed.** The release's code, squashed into one commit on main, plus the State lines of the three Android entries it carries (R8, Up in the panel's lists, no subtitle burn-in), which still said "nowhere yet" or "not in a store build yet". The two titles that were named in the #382 entry and in a comment of `PlexServerStream.kt` are now "a title with an ASS track". Comment and docs only.
+**Shipped.** Nowhere yet. Branch `android/oom-scan-pages`, on the release 19 code (`android/country-rule`): the page-by-page read and the I-153 slice filter below it, which replaces the branch `android/i153-slice-filter`. Not in a store build.
 
-**Not changed.** #382 is also about Roku, which does not have the fix in a store yet, so it stays open. The site and the README follow in a separate change.
+**Why.** Play vitals for release 18 showed nine memory issues in a day: `OutOfMemoryError` while a Plex section was read (`PlexClient.getJson`, `PlexLibrary.seTag`), while the lineup was built (`Collections.indexLibrary`, `ChannelFilter.itemPasses`) and on the minute clock (`DailyManifest.resolveBlocks`), a collector timeout, two ANRs that were waiting on the collector, and one abort inside the video decoder's allocation. All are the same thing: the heap was full. Release 19 changes the build (R8) and adds the country rule; neither changes how much a library holds, and the numbers below show the same limits for 18 and 19.
+
+**Cause.** `fetchSectionPaged` kept every raw answer of a section until the section ended. A film's answer is a tree of about 12 KB; what the app keeps of it is about 3 KB. A section of 30,000 films held about 480 MB of trees on top of the programmes. The background refresh does this again with the guide's library and lineup still held, so a library the app could load once could not be refreshed.
 
 **State.** Live since 2026-12-29. Tag `android-v1.0.0-19` is on `bccee646`, the commit the store build came from. Main has the same five commits squashed (`6703bbcf`, #403). Main also holds Android work that is not in release 19 (#398, MY COLLECTIONS), so main is ahead of the store build.
 
-## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
+**Changed.** `PlexLibrary.fetchSectionPaged` turns each page into programmes as it arrives (a film section), and a show keeps only the keys its episodes read (`slimShow`: no cast, crew or media). Nothing else about the read moves: the same items in the same order, the same skipped count, the same progress and the same requests.
 
-**Why.** The picker shows five libraries at a time and nothing said so (#381). It opens on CONTINUE, so with six libraries one press of Up scrolled the first one off the top, and it looked missing. Chad picked an on-screen sign over showing seven rows.
+**Proof.** `PlexLibraryPagesTest`: its tests pass on the release 19 code too, except the one for `slimShow`, which is new. Smallest `-Xmx` a run survives, MB, a synthetic Plex server read by the real `PlexLibrary.scan`, built into a real `Lineup` (`load`), then read again with the first library and lineup held, as the background refresh does (`refresh`); 60 percent films, 40 percent episodes:
 
-**Changed.** A faded arrow above the rows, below them, or both, whenever libraries are out of sight on that side (`roku/components/LibraryPickerView.brs`, `NxRowsHidden` in `LibrarySections.brs`). With more than five libraries the gap above CONTINUE is 54 px instead of 24, so the lower arrow fits: the rows sit 15 px higher and CONTINUE 15 px lower. Five or fewer look as before. The arrows are drawn by `scripts/look-images.py` (`more_up.png`, `more_down.png`), as the bundled fonts have no arrow. Tests: seven cases in the `library-sections` suite.
+| items | release | read | load | refresh |
+|---|---|---|---|---|
+| 20,000 | 18 | 256 | 256 | 352 |
+| 20,000 | 19 | 256 | 256 | 352 |
+| 20,000 | pages | 72 | 112 | 208 |
+| 50,000 | 18 | 616 | 616 | 848 |
+| 50,000 | 19 | 616 | 616 | 856 |
+| 50,000 | pages | 160 | 256 | 488 |
+| 50,000 | pages + slices | | 168 | 296 |
+| 100,000 | 19 | 1,216 | 1,216 | 1,680 |
+| 100,000 | pages | 304 | 496 | 960 |
+| 100,000 | pages + slices | | 304 | 576 |
 
-**Half-done.** Branch `roku-picker-scroll-sign`. Seen on a 43S45 (Roku OS 16.0.4) with 8 libraries on a made-up Emby server: the lower arrow at the top of the list, both in the middle, the upper one at the bottom. 5, 6 and 8 libraries were seen in a simulator. Plex and Jellyfin were not tried; they use the same screen.
+A library that is 85 percent episodes (20,000 items) is held by the lineup, not the read: 19 needs 112 to load and 208 to refresh, the pages alone change nothing, pages and slices need 80 and 136. Release 19 holds about 1 percent more than 18 (the countries on each item).
+
+**On Android's runtime.** The same synthetic server read by the real app on a headless Android 14 Google TV emulator (2 GB of RAM, the TV's heap limits: 192 MB, 512 MB with `largeHeap`, which the app sets), R8 release builds signed with a debug key, each run a fresh install: first load, then a background refresh on the next launch with the library unchanged, then with it changed. Peak live heap in MB (a `dumpsys meminfo` sample a second, which collects before it counts), first load / refresh unchanged / refresh changed (the branch's 20,000-item row was measured one commit earlier, before the facts moved into an array; the other two rows are its last commit):
+
+| library | release 19 | the branch |
+|---|---|---|
+| 20,000 items | 236 / 257 / 140 | 49 / 81 / 82 |
+| 50,000 items | 482 / crash / crash | 115 / 164 / 154 |
+| 20,000 items, 85 percent episodes | 51 / 137 / 94 | 45 / 67 / 83 |
+
+Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and then every launch dies in the background refresh with `OutOfMemoryError` in `PlexClient.getJson` under `JsonTreeReader` called from `PlexLibrary.fetchSectionPaged` (the trace Play shows for release 18), and does so again on every relaunch. The branch reads, builds and refreshes the same library without a crash; no run of either build crashed at 20,000. Both builds show the same guide: the same 16 channels and the same guide minutes (68,397,009 at 20,000 items; 37 of 68,396,851 on two channels at once with 85 percent episodes), and the same grid on screen. At 50,000 items release 19's first read gives 352 minutes more than its own later launches do; the branch's first read matches them. An emulator on a Mac is much faster than a TV: its 50,000-item read took 3.5 to 4.5 s.
+
+**Half-done.** The first table is a JVM's and the second an emulator's, not a TV's; a TV's own reading puts the app's own overhead at about 55 MB on top of a library. Which library the crashing users have is not known. A refresh still holds two libraries and two lineups until the new one is adopted.
+
+**Next.** Cut with the next Android release.
+
+## 2026-12-26 (Android: the channel filter lets go of item facts a slice at a time, I-153)
+
+**Shipped.** Nowhere yet. First on the branch `android/i153-slice-filter`, now carried by `android/oom-scan-pages` (which replaces it); not in a store build.
+
+**Why.** Play vitals showed an OutOfMemoryError in `ChannelFilter.itemPasses`. `Lineup.build` worked out the filter's facts for every item up front (lowercased copies of the title, summary and company names, and several lists, about 1.5 KB an item) and the lineup kept them for the whole session. On the JVM with a synthetic 50,000-item library that is 74 MB on top of the 114 MB library, and the build needs about 210 MB of heap to finish.
+
+**Changed.** `Lineup.filter` filters 4,096 items at a time: it works out that slice's facts, runs every channel over the slice, then lets the facts go. The facts are an array that one `Lineup.filter` call owns (`ChannelFilter.Options.factsOf`), not a map on the shared options, so a package switch, the coverage line and a franchise switch can filter at once on other threads without reading each other's facts (the first version let go of entries in a shared map and could hand one item another's facts). A pool is per item, so the slices joined in order are the pool one pass gives. The upfront `prepare` in `build` is gone and `prepareMs` adds up the facts time of every pass. The facts kept after a build fall from about 74 MB to about 2 MB at 50,000 items, and the smallest heap that builds drops from about 210 MB to about 140 MB. Roku slices per server for the same reason (I-065); the web filter keeps no per-item cache.
+
+**Proof.** `SlicedLineupFilterTest` compares every channel's pool from `Lineup.build` over 9,000 items with one pass over the whole library on Plex, Jellyfin and Emby, with manifest-listed titles, the country rule's channels and Dolby Vision profile 5 in play, and again with the coverage line running on four threads at once. A further check filters slices of one set of options on six threads; it only checks the new design, and would not have failed on the first version. The lineup, filter, franchise and country goldens pass.
+
+**Next.** Ship it with the next Android release.
 
 ## 2026-12-29 (web tuner: Settings on a phone held sideways)
 
@@ -347,84 +433,41 @@ The header after a read is now built in one place (`readNotice`) from what the g
 
 **State.** Checked with generated libraries, not with two real servers. The golden files from the Apple TV still match byte for byte.
 
-## 2026-12-29 (Android: Retro mode keeps a 4:3 picture 4:3 in full screen)
+## 2026-12-25 (repo: checkouts with CRLF or without symlinks)
 
-**Shipped.** Nowhere yet. Branch `android/scan-failures`. Not in a store build. Requested as #375; ported from the Apple TV's `RetroPicture.fullScreenBox`.
-
-**Why.** Retro filled the whole screen with the picture, so a 4:3 show was zoomed and cropped top and bottom, and a viewer who picks Retro for the old-TV look wanted the old-TV shape.
-
-**Changed.** In full screen with Retro on, a picture whose shape (width over height, with the file's pixel shape applied, so a DVD plays as 4:3 or 16:9 and not 1.5) is more than 2% narrower than the screen's is fitted to the screen's full height and centred, with black bars at the sides. This covers 4:3, 1.37 and 1.66; 16:9 and wider fill the screen as before. The 3% overscan clips at the picture's own frame, and the scanlines, vignette and flicker are drawn in that frame only. While a new programme has no size yet the last known shape is kept, so a channel change does not jump between the two. LOCAL WEATHER (CH 299) has no picture, so while it is the channel its loop and the CRT look fill the screen and not the last programme's frame. The subtitles, the tuning card and the failure cards stay on the whole screen, and the guide's preview box is not changed. Retro off is not changed.
-
-**Proof.** `RetroPictureTest` holds the frame maths: 4:3, 1.37, 1.66, 16:9, 1.85, 2.39, the 2% edge, a missing size, the pixel shape, and other screen shapes. A 4:3 test video played full screen on the Android 14 TV emulator: the picture is a 1440 by 1080 frame centred on the 1920 by 1080 screen, the overscan crops its own edge, and the side bars measure pure black.
-
-## 2026-12-29 (Android: a show or library that fails to load is no longer taken for an empty one, on Plex, Jellyfin and Emby; a dead saved address is looked up again)
-
-**Shipped.** Nowhere yet. Branch `android/scan-failures`, on `android/oom-scan-pages` (release 20's code). Not in a store build. Issue #393.
-
-**Why.** A first scan on a bad connection lost part of the library and the guide still said GUIDE READY with the smaller count: a show whose episodes could not be read came back as an empty list, the library was recorded as read in full (kept section, change stamp), and nothing on screen said so. A background refresh that lost a whole library did the same to a good saved guide: it saved the smaller one over it. And a server found on its public address at sign-in kept that address for good, so after the network was fixed every refresh still failed.
+**Why.** Git for Windows can check text out with CRLF, and without Developer Mode it writes a symlink as a text file. Both were tried on Linux by cloning with those settings. With `core.autocrlf=true`, 13 of the 81 `npm test` steps failed and the self-host build stopped ("analytics left in the self-host build"). With `core.symlinks=false`, the tests and both builds passed, but `channels.json` in the output was 16 bytes: the text `../channels.json`.
 
 **Changed.**
-- `PlexLibrary.scan` (and the Jellyfin and Emby read, `MediaBrowserLibrary.scan`, the same way) reports what it could not read (`ScanGaps`): a show whose episodes failed twice, a library that failed, a library that came back short of the total the server gave. A failed show is asked for once more at the end of its library (Plex: two at a time after a pause; Jellyfin and Emby: one at a time), and the pass stops after four failures in a row. Its episodes go back where the show was in the library, since the schedule's running order is the library's.
-- A library with gaps is not "read in full": no kept section for it (the Apple TV's `incompleteReads`), the read is marked like an abandoned one (no change stamp, so the next check reads it again), and the header says what is missing, counting only what the guide really lacks (`GUIDE READY: 840 TITLES, 12 SHOWS MISSING`). A show whose saved episodes were kept is still in the guide, so it is not counted.
-- A refresh with gaps keeps what the saved guide had of what failed (`ScanCarry`): a failed show's saved episodes by the show's key, a failed library's saved items of that kind, a server not read at all (when another was) everything saved of it. They go where they were. The saved guide holds no library per item, so two libraries of one kind on a server are not told apart: while one keeps failing, a title removed from the other stays, and one re-added there shows twice. That is bounded, library by library (`GapStreak`): each failed library and each server not read is counted on its own, and once one has failed on at least three refreshes and was first seen failing at least a day ago, nothing more is carried for it and the re-read is no longer forced for it. Three launches within minutes (a drive still waking, a server restarting) never end the carry. The guide then follows what the server gives for that library, the header goes on saying it is missing, and the 6-hour check reads it again without waiting on an unchanged signature, so a library that came back is picked up there. A library that reads again starts at nothing, and a clock that goes backwards starts its day again. Shows are not in the cap: their carry is exact by the show's key. The counts are kept as hashes, counts and times (no title or address), and are cleared on sign-out and when the servers or libraries change.
-- A read that finds the saved address unreachable (nothing connected, or a gateway with nothing behind it) asks plex.tv where the server is now; if it answers on another address, that address is read and, once the library read from it is saved, saved with it (a refresh cut short leaves the saved guide where it is found). The collections are read at the new address too. A stall of the 210 second watch does not count as an unreachable address, and the same server written another way (a plex.direct name or its raw IP) is not a move. Not for a local server with no plex.tv sign-in. Neither the Apple TV nor the web tuner looks the address up again; this is Android only.
+- `.gitattributes`: text is LF in every checkout. `OFL-DMMono.txt` is committed with CRLF and is left as it is.
+- `scripts/shared-data.mjs`: the hosted and self-host builds stop when `channels.json`, `channels-memberships.json` or `franchises.json` is not JSON, and say what to do. `npm run test:shared-data` checks it, in `npm test`.
+- `scripts/channels-json-check.mjs` and `scripts/nostalgex-server-settings-smoke.mjs` built file paths by hand. In a folder with a space in its name, and by Node's path rules on Windows, the first checked nothing and still exited 0, and the second could not find its files.
 
-**Not changed.** The Apple TV reads a TV library's episodes in one sweep by type and retries every request three times; this reads per show and retries the shows. The sweep would change the order the episodes come in, which the schedule reads, so it needs its own check.
+**Half-done.** Not tried on a Windows machine. `test:server-settings` and `test:tuner-version` run `docker/40-config.sh` with `sh`, and the first looks for it in `/usr/bin`, so it is expected to fail there still. The guard is in the builds only, so `npm run dev` without symlinks still serves the text file.
 
-**Proof.** A small fake Plex that fails on request, read by the real app on the Android 14 TV emulator, release 20 against this branch. Three shows fail: release 20 says GUIDE READY with the smaller count; this branch says so with 3 SHOWS MISSING, and the next launch with the server healed reads the whole library. The film library fails on a refresh: release 20 saves the smaller guide over the good one and the next launch opens on it; this branch keeps the saved guide and says 1 LIBRARY MISSING. `PlexLibraryFailuresTest`, `MediaBrowserScanFailuresTest` (a Jellyfin or Emby server with shows and a film library that fail or come back short), `ScanCarryTest`, `GapStreakTest`, `AddressRecoveryTest` and the refresh tests cover the same against the real scan and a fake server. The dead address is covered by tests only: the emulator cannot reach plex.tv. The refresh with one library failing was also run on a 50,000-title fake library: peak live heap 120 MB, inside release 20's measured 164 MB for a refresh.
+## 2026-12-24 (Apple TV 1.0.36 is live: site, README and changelog)
 
-## 2026-12-29 (Android: a Plex library of tens of thousands no longer runs a TV out of heap)
+**Shipped.** Apple TV 1.0.36 (build 61) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-24. Built from `4599640f`, which is the store branch point `f67b51e4` plus `channels.json` v53.
 
-**Shipped.** Nowhere yet. Branch `android/oom-scan-pages`, on the release 19 code (`android/country-rule`): the page-by-page read and the I-153 slice filter below it, which replaces the branch `android/i153-slice-filter`. Not in a store build.
+**Changed.**
+- `content/changelog.json`: Apple TV 1.0.36 and web and Docker 1.0.26 are `released: true`. The web tuner has been live since 2026-12-23. `index.html`'s changelog region is re-rendered from it.
+- `README.md`: the Apple TV badge, "What's new in 1.0.36" and the Releases line.
+- `how-channels-work.html` and two blog posts: the franchise rule said three films. On Apple TV, the web tuner and Android it is 12 hours of films and episodes, and Roku still uses three films. The franchise post also has the classic channels at CH 300 to 310 and your own franchises from CH 311.
+- This file: the State line of the Apple TV 1.0.36 entries is live.
 
-**Why.** Play vitals for release 18 showed nine memory issues in a day: `OutOfMemoryError` while a Plex section was read (`PlexClient.getJson`, `PlexLibrary.seTag`), while the lineup was built (`Collections.indexLibrary`, `ChannelFilter.itemPasses`) and on the minute clock (`DailyManifest.resolveBlocks`), a collector timeout, two ANRs that were waiting on the collector, and one abort inside the video decoder's allocation. All are the same thing: the heap was full. Release 19 changes the build (R8) and adds the country rule; neither changes how much a library holds, and the numbers below show the same limits for 18 and 19.
+**Not changed.** `channels.json` stays v52 on main, so the channel pages and lineup on the site don't list THE TELLY or the five new classics yet. They go live with v53, after Roku 1.0.17 is out. The site shows the App Store version only.
 
-**Cause.** `fetchSectionPaged` kept every raw answer of a section until the section ended. A film's answer is a tree of about 12 KB; what the app keeps of it is about 3 KB. A section of 30,000 films held about 480 MB of trees on top of the programmes. The background refresh does this again with the guide's library and lineup still held, so a library the app could load once could not be refreshed.
+**State.** On the branch `appletv/golive-1.0.36`, not pushed. The tag, the GitHub release and the merge are the orchestrator's.
 
-**Changed.** `PlexLibrary.fetchSectionPaged` turns each page into programmes as it arrives (a film section), and a show keeps only the keys its episodes read (`slimShow`: no cast, crew or media). Nothing else about the read moves: the same items in the same order, the same skipped count, the same progress and the same requests.
+## 2026-12-23 (roku: BACK on the guide asks before leaving)
 
-**Proof.** `PlexLibraryPagesTest`: its tests pass on the release 19 code too, except the one for `slimShow`, which is new. Smallest `-Xmx` a run survives, MB, a synthetic Plex server read by the real `PlexLibrary.scan`, built into a real `Lineup` (`load`), then read again with the first library and lineup held, as the background refresh does (`refresh`); 60 percent films, 40 percent episodes:
+**Why.** People bounce out of the Roku app by pressing BACK once on the live channel (I-140; also asked in two GitHub threads). Chad asked for a warning.
 
-| items | release | read | load | refresh |
-|---|---|---|---|---|
-| 20,000 | 18 | 256 | 256 | 352 |
-| 20,000 | 19 | 256 | 256 | 352 |
-| 20,000 | pages | 72 | 112 | 208 |
-| 50,000 | 18 | 616 | 616 | 848 |
-| 50,000 | 19 | 616 | 616 | 856 |
-| 50,000 | pages | 160 | 256 | 488 |
-| 50,000 | pages + slices | | 168 | 296 |
-| 100,000 | 19 | 1,216 | 1,216 | 1,680 |
-| 100,000 | pages | 304 | 496 | 960 |
-| 100,000 | pages + slices | | 304 | 576 |
+**Changed.**
+- `roku/source/guide/GuideNav.brs`: `NxGuideBack` takes a `confirmed` flag. Off the live channel or off the live time, BACK still goes back to live. On live it now answers "ask", and only a confirmed BACK leaves (or stops the encode first). New helpers for the prompt words ("Exit Nostalgex?", STAY, EXIT) and the arrow focus move.
+- `roku/components/GuideView.brs`: the "Exit Nostalgex?" prompt reuses the seasonal prompt group and key path. Focus starts on STAY. BACK on the prompt means stay. OK on EXIT runs the same leave path as before (stop the encode, flush reports, leave).
+- `roku/tests/GuideNavTests.brs`: twelve cases for the BACK routing and prompt focus.
 
-A library that is 85 percent episodes (20,000 items) is held by the lineup, not the read: 19 needs 112 to load and 208 to refresh, the pages alone change nothing, pages and slices need 80 and 136. Release 19 holds about 1 percent more than 18 (the countries on each item).
-
-**On Android's runtime.** The same synthetic server read by the real app on a headless Android 14 Google TV emulator (2 GB of RAM, the TV's heap limits: 192 MB, 512 MB with `largeHeap`, which the app sets), R8 release builds signed with a debug key, each run a fresh install: first load, then a background refresh on the next launch with the library unchanged, then with it changed. Peak live heap in MB (a `dumpsys meminfo` sample a second, which collects before it counts), first load / refresh unchanged / refresh changed (the branch's 20,000-item row was measured one commit earlier, before the facts moved into an array; the other two rows are its last commit):
-
-| library | release 19 | the branch |
-|---|---|---|
-| 20,000 items | 236 / 257 / 140 | 49 / 81 / 82 |
-| 50,000 items | 482 / crash / crash | 115 / 164 / 154 |
-| 20,000 items, 85 percent episodes | 51 / 137 / 94 | 45 / 67 / 83 |
-
-Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and then every launch dies in the background refresh with `OutOfMemoryError` in `PlexClient.getJson` under `JsonTreeReader` called from `PlexLibrary.fetchSectionPaged` (the trace Play shows for release 18), and does so again on every relaunch. The branch reads, builds and refreshes the same library without a crash; no run of either build crashed at 20,000. Both builds show the same guide: the same 16 channels and the same guide minutes (68,397,009 at 20,000 items; 37 of 68,396,851 on two channels at once with 85 percent episodes), and the same grid on screen. At 50,000 items release 19's first read gives 352 minutes more than its own later launches do; the branch's first read matches them. An emulator on a Mac is much faster than a TV: its 50,000-item read took 3.5 to 4.5 s.
-
-**Half-done.** The first table is a JVM's and the second an emulator's, not a TV's; a TV's own reading puts the app's own overhead at about 55 MB on top of a library. Which library the crashing users have is not known. A refresh still holds two libraries and two lineups until the new one is adopted.
-
-**Next.** Cut with the next Android release.
-
-## 2026-12-26 (Android: the channel filter lets go of item facts a slice at a time, I-153)
-
-**Shipped.** Nowhere yet. First on the branch `android/i153-slice-filter`, now carried by `android/oom-scan-pages` (which replaces it); not in a store build.
-
-**Why.** Play vitals showed an OutOfMemoryError in `ChannelFilter.itemPasses`. `Lineup.build` worked out the filter's facts for every item up front (lowercased copies of the title, summary and company names, and several lists, about 1.5 KB an item) and the lineup kept them for the whole session. On the JVM with a synthetic 50,000-item library that is 74 MB on top of the 114 MB library, and the build needs about 210 MB of heap to finish.
-
-**Changed.** `Lineup.filter` filters 4,096 items at a time: it works out that slice's facts, runs every channel over the slice, then lets the facts go. The facts are an array that one `Lineup.filter` call owns (`ChannelFilter.Options.factsOf`), not a map on the shared options, so a package switch, the coverage line and a franchise switch can filter at once on other threads without reading each other's facts (the first version let go of entries in a shared map and could hand one item another's facts). A pool is per item, so the slices joined in order are the pool one pass gives. The upfront `prepare` in `build` is gone and `prepareMs` adds up the facts time of every pass. The facts kept after a build fall from about 74 MB to about 2 MB at 50,000 items, and the smallest heap that builds drops from about 210 MB to about 140 MB. Roku slices per server for the same reason (I-065); the web filter keeps no per-item cache.
-
-**Proof.** `SlicedLineupFilterTest` compares every channel's pool from `Lineup.build` over 9,000 items with one pass over the whole library on Plex, Jellyfin and Emby, with manifest-listed titles, the country rule's channels and Dolby Vision profile 5 in play, and again with the coverage line running on four threads at once. A further check filters slices of one set of options on six threads; it only checks the new design, and would not have failed on the first version. The lineup, filter, franchise and country goldens pass.
-
-**Next.** Ship it with the next Android release.
+**Not changed.** Fullscreen BACK still goes to the guide, setup screens and the can't-reach screen keep their own BACK. Apple TV has no exit prompt (Menu goes to Home), so this is a Roku-only addition.
 
 ## 2026-12-25 (repo: checkouts with CRLF or without symlinks)
 
@@ -464,6 +507,7 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 
 **Half-done.** Not yet looked at on the stick. guide-nav (89) and settings-channels (75) pass headless.
 
+**Half-done.** Not yet looked at on the stick. guide-nav (89) and settings-channels (75) pass headless.
 ## 2026-12-23 (web tuner and Docker 1.0.26 prepared)
 
 **Changed.** `package.json` `tunerVersion` is 1.0.26 and the README headings and Latest line follow it, which `npm run readme:check` requires. `content/changelog.json` has the web 1.0.26 entry with `released: false`. The release carries what has been on main since 1.0.25 (THE TELLY and the country rule, the franchise 12 hour rule and sticky numbers, the can't reach your server screen, the named collections stripe) and the three changes above: Plex `subtitles=none`, Jellyfin `CollapseBoxSetItems=false`, the nginx docs.
@@ -1508,6 +1552,7 @@ November 28, 2026.
 **Not changed.** The tuner files and the Docker build. "Website analytics are kept as visit counts" (retention line) was left as it was; the script
 sends a random visitor ID, and what the analytics host stores is not visible from here.
 
+
 ## 2026-11-27 (web 1.0.24-next: the release cut, and the guide row click)
 
 **Shipped.** Nothing. `web/1.0.24-next` is pushed and ready; `tunerVersion` is 1.0.24 in the last commit, no `tuner-v` tag, not merged to main.
@@ -2015,6 +2060,7 @@ What it shows. The gate waits when the projection reaches the stop line and appl
 
 **Next.** Marketing fills the slots marked `TODO(marketing)` (the 1.0.33 entry title, the Android page). The Android page does not go out until Google Play shows the app.
 
+
 ## 2026-11-16 (web tuner: a server switch stays in Settings, and CH 299 over a playing channel)
 
 **State.** Branch `web/settings-server-progress` off main `39c0b2a5`. Not merged, not pushed.
@@ -2091,6 +2137,7 @@ What it shows. The gate waits when the projection reaches the stop line and appl
 **Changed.** `scripts/channels-json-check.mjs` (`npm run channels:json:check`, in `npm test` and the CI channel-engine job): the file parses; every channel has its fields of the right kind; ids are unique and numbers are unique, each on its own (a channel's id is not always its number); every bundle has its fields and real channel ids, and a channel's category is a bundle (or franchise); every rule key a channel uses, and every key in `exclusiveRules`, appears in the Swift `Channel.swift`, the JS filter, the Roku `ChannelFilter.brs` and the Android `ChannelFilter.kt`; the optional channel and bundle fields are in all four loaders' sources; `version` is a whole number not lower than the deployed copy; `formatVersion`, when present, is 1 or less. CI sets `NX_CHANNELS_REQUIRE_PREVIOUS=1`, so an unreadable deployed copy fails there; a laptop offline skips only the version comparison and says so. `scripts/channels-json-check-smoke.mjs` (`npm run test:channels-json`, 21 checks): the real file passes and each of 17 bad copies fails with its own message.
 
 **Found.** `exclusiveRules[1]` lists channel id 32, which no channel has. The loaders skip it, so it is a note, not a failure. Not put on `npm run build`: a hosted or Docker build should not depend on the network, and a deploy gate there can be added if Chad wants it.
+
 
 ## 2026-11-15 (Roku 1.0.13 weather build: LOCAL WEATHER CH 299, the live channels.json, N-016 option A)
 
@@ -2560,6 +2607,7 @@ The 1.0.29 mismatch is why 1.0.32 cut; the 1.0.32 cuts over a minute are all at 
 **Checked.** Music video libraries: Plex has no Music Videos library type. "Other Videos" is type `movie`, and the scan only produces items from a movie or show library (an artist library returns artists with no runtime), so a music video library that works today is a movie or show library and stays listed and read, found as music videos by name as before. Confirmed afterwards with one read of `/library/sections` on a real Plex server: its Music Videos library is type `movie`.
 
 **Not done.** The Apple TV, Roku and Android are not changed; they are to port to the golden file.
+
 
 ## 2026-11-15 (Apple TV: one library rule set, N-016 option A)
 
@@ -4086,6 +4134,7 @@ All 292 engine tests pass.
   "Song (Official Music Video)" is now "Song", not "Song ( Music )". `MusicTitleGoldenTest` holds Android to all 37 `clean` and 8 `parse` cases in `scripts/music-title-golden.json`; on the old code all 3 of its tests fail. A hand-written case in `MediaBrowserScanTest` had recorded the old output ("One More Time ( )"); it now expects what the fixed web module gives.
 
 All 277 engine tests pass. Not yet on a TV. A saved library keeps the old titles until the background rescan after the next launch.
+
 
 ## 2026-11-10 (Apple TV 1.0.32 rc2: the launch-time freeze, filter pass moved off the main actor)
 
@@ -6357,6 +6406,7 @@ The return-from-full-screen case fails without the first commit and passes with 
 4K (3rd generation, tvOS 27.2). The two first-appearance cases fail without the second commit on the simulator and pass on
 the TV either way. TV runs use isolated app storage, so nothing the TV holds was touched.
 
+
 ## 2026-11-08 (Roku: CHANNELS & BUNDLES's link rows and pages, #188's second PR)
 
 **Why.** #188 asked for the Apple TV's CHANNELS & BUNDLES (`SettingsChannelsView`, N-028) in two PRs. The rail
@@ -6609,7 +6659,7 @@ newer load's record replacing the count, and SIGN OUT clearing it.
 - **A package switch:** KIDZ ZONE off left 5,436 on channels and moved "on the channels in the guide now" from
   4,138 to 3,882; on again, 4,138.
 
-**Not measured.** A library of about 11,800 titles (at this rate about 70 s on this TV), a stick,
+**Not measured.** A library of about 11,800 titles (ours is 5,492; at this rate about 70 s on this TV), a stick,
 Plex on a TV (its skipped count is checked off-device only) and Emby on a TV. The Done when's
 `scripts/qa/library-coverage.mjs` and `appletv/library-coverage-counts` aren't on `main`; the parity check above
 used `scripts/nostalgex-library-coverage.js`, which is.
@@ -8220,6 +8270,7 @@ A PKCS12 keystore (`keytool`'s default) has one password, so the key password ha
 
 **Watch.** OMDb's free tier is 1,000 requests a day across every client together. This is a fourth client population on the same quota. The shared Supabase cache and the 7 day edge cache absorb most of it.
 
+
 ## 2026-11-02 (Roku docs: Emby's transcode restarts were fMP4's, and TS ended them)
 
 **Why.** `roku/docs/JELLYFIN-EMBY.md` still said Emby restarting its transcode on every segment
@@ -9748,6 +9799,7 @@ also gives MYSTERY BOX TV, CRINGE TV and A24 numbers), and MARVEL "on 101" in
 Found and fixed on the way: after typing in a text field (an address, a username, a password), the next screen's first OK press did nothing. Logging the keys showed OK arriving as key code 45, the letter q: Android TV's keyboard stayed attached but unseen after its field went away, and turned OK into the key it had focused; arrows got through, so any arrow press "fixed" it. This was also the SETTINGS press ignored once on 2026-10-29. Fields now close the keyboard whenever they stop editing; the same sequence then delivered key code 23 and CONTINUE took the first press. Also: on Emby, `Lineup` passed "plex" to the channel filter, so Dolby Vision profile 5 titles stayed on channels; it now passes the real backend, with a test.
 
 **On the SHIELD (Plex), `022f073`.** Installed over the earlier build: the sign-in and settings were kept. Launch from the saved library: 11,436 items read in 1,425 ms, 28 channels built in 1,385 ms, first picture (direct play) 1.6 s after that; the load marker was set and cleared. Settings listed the server's five libraries under LIBRARIES, all included. A forced full read (the saved copy removed, nothing else changed) showed the new loading screen against a real server: CONNECTING TO PLEX, then per-library progress up to TV SHOWS 245/291 in section 3 of 5, then BUILDING CHANNELS; 20.4 s to read, 1.5 s to build, then the guide as before. The channel-count progress bar under BUILDING CHANNELS was not caught on screen (the build took 1.5 s between screenshots 3 s apart), so it is unverified on a device. Watershed was left off and no library was switched off on this device. Not tried on the SHIELD: Jellyfin or Emby, START OVER, LOADING DIDN'T FINISH (all tested on the emulator). Library selection was then used on the SHIELD from Settings, three changes in a row, each re-reading the library (19 to 20 s) and keeping 28 channels: a Plex music library is read but adds nothing, on Android or the Apple TV (Plex lists artists, with no running time, and the scan drops entries without one), so switching one off only saves its requests; a small Other Videos library held 39 items and a Sports library 5 episodes with no genres.
+
 
 ## 2026-10-30 (Roku: port the two filter engine changes of 2026-10-29, so the `roku` job goes green)
 
@@ -12170,6 +12222,7 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 - The footer on every site page now says "Apple TV" and goes to `/apple-tv`: the eight static pages with a footer, and `scripts/site-chrome.mjs` for the blog and the channel guide. The buttons to the App Store, the nav's "Get the tvOS app" included, still go straight there with their `ct`.
 - The tuner pages are left as they are, so `web-tuner.html` keeps its own footer, which still says "Apple TV app" and goes to the App Store. Their build output is unchanged.
 
+
 ## 2026-10-21 (the web tuner, apart from the marketing site)
 
 **Shipped.** With the sign-in in the entry below: the web tuner on nostalgex.app when this lands on main, and Docker as `tuner-v1.0.6` from the same commit. Nothing should look different.
@@ -12237,6 +12290,7 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 
 **Next.** See the entry above.
 
+
 ## 2026-10-21 (ratings from other countries count like their US equivalents, GitHub #41)
 
 **Shipped.** The web tuner on nostalgex.app and Docker `tuner-v1.0.5`, from the same commit. The Apple TV app gets it in 1.0.28 and Roku in beta 1.0.3.
@@ -12269,6 +12323,7 @@ Emby has no Quick Connect (`/QuickConnect/Enabled` is a 404 on 4.10.1.0), so its
 - A foreign label it doesn't recognise is left alone, so it passes the adult gate and fails every allow-list, as before.
 
 **Next.** Push main and tag `tuner-v1.0.5`. Apple TV in 1.0.28. Roku 1.0.3 needs a manifest bump and a signed package.
+
 
 ## 2026-10-21 (a real /apple-tv page, the 404 in the house style, one CTA button everywhere)
 
