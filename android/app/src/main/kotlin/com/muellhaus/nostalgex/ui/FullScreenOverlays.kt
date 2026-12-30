@@ -59,6 +59,7 @@ import com.muellhaus.nostalgex.AppModel
 import com.muellhaus.nostalgex.engine.GuideChannel
 import com.muellhaus.nostalgex.engine.LanguageChoice
 import com.muellhaus.nostalgex.engine.MediaItem
+import com.muellhaus.nostalgex.engine.NowPlayingPanelKeys
 import com.muellhaus.nostalgex.engine.StreamQuality
 import com.muellhaus.nostalgex.playback.PlaybackInfo
 
@@ -206,10 +207,12 @@ internal fun NowPlayingPanel(model: AppModel, ch: GuideChannel, item: MediaItem,
         Modifier
             .fillMaxSize()
             // Up closes the panel only when it had nowhere to go: the top row of a column, never
-            // from inside an open list (#271, NowPlayingPanelLayout.upClosesPanel).
+            // from inside an open list (#271, NowPlayingPanelKeys.upClosesPanel). Inside a list the key
+            // is the list's: it is not taken here, so focus moves up its rows (I-137).
             .onKeyEvent { e ->
                 if (e.key.nativeKeyCode != AndroidKeyEvent.KEYCODE_DPAD_UP || e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                if (picker == null && !focusManager.moveFocus(FocusDirection.Up)) onClose()
+                if (!NowPlayingPanelKeys.panelTakesUp(pickerOpen = picker != null)) return@onKeyEvent false
+                if (NowPlayingPanelKeys.upClosesPanel(moveFailed = !focusManager.moveFocus(FocusDirection.Up), pickerOpen = false)) onClose()
                 true
             },
         contentAlignment = Alignment.TopStart,
@@ -425,6 +428,9 @@ private fun PickerZone(model: AppModel, picker: PanelPicker, color: Color, onDon
                 // Two columns, so all sixteen fit without scrolling.
                 val current = if (picker == PanelPicker.SUBTITLE_LANGUAGE) model.subtitleLanguage else model.audioLanguage
                 val split = (LanguageChoice.presets.size + 1) / 2
+                // The list opens on the saved language, or on the first row when the preset list lacks it,
+                // so focus never starts on nothing (I-137).
+                val focusCode = LanguageChoice.presets.getOrNull(NowPlayingPanelKeys.pickerFocusIndex(LanguageChoice.presets.map { it.code }, current))?.code
                 Row(horizontalArrangement = Arrangement.spacedBy(u(20)), verticalAlignment = Alignment.Top) {
                     for (column in listOf(LanguageChoice.presets.take(split), LanguageChoice.presets.drop(split))) {
                         Column(Modifier.width(u(380)), verticalArrangement = Arrangement.spacedBy(u(10))) {
@@ -432,7 +438,7 @@ private fun PickerZone(model: AppModel, picker: PanelPicker, color: Color, onDon
                                 val on = preset.code == current
                                 ControlRow(
                                     label = preset.label, value = if (on) "ACTIVE" else null, color = color, active = on, disabled = false,
-                                    modifier = if (on) Modifier.focusRequester(selected) else Modifier,
+                                    modifier = if (preset.code == focusCode) Modifier.focusRequester(selected) else Modifier,
                                 ) {
                                     if (picker == PanelPicker.SUBTITLE_LANGUAGE) model.chooseSubtitleLanguage(preset.code) else model.chooseAudioLanguage(preset.code)
                                     onDone()

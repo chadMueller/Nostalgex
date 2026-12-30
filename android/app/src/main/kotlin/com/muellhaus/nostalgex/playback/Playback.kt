@@ -22,6 +22,7 @@ import com.muellhaus.nostalgex.engine.NowPlaying
 import com.muellhaus.nostalgex.engine.ScreenAwakePolicy
 import com.muellhaus.nostalgex.engine.PlexClientProfile
 import com.muellhaus.nostalgex.engine.PlexLocal
+import com.muellhaus.nostalgex.engine.PlexServerStream
 import com.muellhaus.nostalgex.engine.PlexDecision
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -428,32 +429,15 @@ class Playback(
                 // id so a channel change can stop exactly this transcode and no other.
                 val session = UUID.randomUUID().toString()
                 current = Current(item, offsetSec, delivery, session, System.currentTimeMillis(), capped, requestedOffsetSec = offsetSec)
-                val url = Uri.parse("$server/video/:/transcode/universal/start.m3u8").buildUpon()
-                    .appendQueryParameter("path", "/library/metadata/${item.ratingKey}")
-                    .appendQueryParameter("mediaIndex", "0")
-                    .appendQueryParameter("partIndex", "0")
-                    .appendQueryParameter("protocol", "hls")
-                    .appendQueryParameter("offset", offsetSec.toString())
-                    .appendQueryParameter("copyts", "1")
-                    .apply { if (PlexLocal.hasToken(token)) appendQueryParameter("X-Plex-Token", token) }
-                    .appendQueryParameter("session", session)
-                    .appendQueryParameter("X-Plex-Session-Identifier", session)
-                    .appendQueryParameter("X-Plex-Client-Identifier", plex.headers.getValue("X-Plex-Client-Identifier"))
-                    .appendQueryParameter("X-Plex-Product", "Nostalgex")
-                    .appendQueryParameter("X-Plex-Platform", "Android")
-                    .appendQueryParameter("X-Plex-Device", "Android TV")
-                    // STREAM QUALITY, as the Apple TV asks for it; quality stepping stays off
-                    // (StreamQuality.allowsAutoAdjust: it starved segments on Plex, measured).
-                    .appendQueryParameter("location", if (StreamQuality.isLikelyLocalServer(server)) "lan" else "wan")
-                    .appendQueryParameter("maxVideoBitrate", q.maxBitrateKbps.toString())
-                    .appendQueryParameter("videoQuality", q.videoQualityIndex.toString())
-                    .appendQueryParameter("videoResolution", q.resolutionString)
-                    .appendQueryParameter("autoAdjustQuality", "0")
-                    // Copy what this TV takes, and keep 5.1 (#192): the Roku's request.
-                    .appendQueryParameter("directStream", "1")
-                    .appendQueryParameter("directStreamAudio", "1")
-                    .appendQueryParameter("X-Plex-Client-Profile-Extra", plexProfileExtra(capped))
-                    .build()
+                // The query is PlexServerStream.params: the Roku's request for a copy of what this TV takes (#192), quality as
+                // the Apple TV asks for it with quality stepping off (StreamQuality.allowsAutoAdjust: it starved segments on
+                // Plex, measured), and no burned-in subtitle (platform and `subtitles=none` there, #382).
+                val url = Uri.parse("$server/video/:/transcode/universal/start.m3u8").buildUpon().apply {
+                    PlexServerStream.params(
+                        item.ratingKey, offsetSec, token, session, plex.headers.getValue("X-Plex-Client-Identifier"),
+                        StreamQuality.isLikelyLocalServer(server), q, plexProfileExtra(capped),
+                    ).forEach { (k, v) -> appendQueryParameter(k, v) }
+                }.build()
                 return plexDecisionThenLoad(url, item, offsetSec, capped)
             }
         }

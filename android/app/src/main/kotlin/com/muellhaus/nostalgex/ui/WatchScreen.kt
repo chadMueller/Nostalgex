@@ -1521,7 +1521,10 @@ private fun SeasonalInviteRow(
             val padH = SeasonalInviteSize.padH(size)
             val padV = SeasonalInviteSize.padV(size)
             val headline = Season.headline(bundle, java.time.LocalDateTime.now())
-            val cta = "PRESS TO ADD THE ${bundle.name} BUNDLE"
+            // No second "THE" in front of a name that has its own: TIS THE SEASON read "ADD THE TIS THE SEASON BUNDLE".
+            // (The Apple TV says the same; this is Android only.)
+            val article = if (bundle.name.startsWith("THE ") || bundle.name.startsWith("TIS THE ")) "" else "THE "
+            val cta = "PRESS TO ADD $article${bundle.name} BUNDLE"
             val headStyle = font(DMMonoMedium, size, if (focused) Color.Black else accent)
             val pillStyle = font(DMMonoMedium, size, if (focused) Color.Black.copy(alpha = 0.65f) else Color.Black)
             val measurer = rememberTextMeasurer()

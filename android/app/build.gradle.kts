@@ -45,7 +45,7 @@ android {
         // The SHIELD runs Android 11 (API 30); 28 still covers older Android TV boxes.
         minSdk = 28
         targetSdk = 36
-        versionCode = 18
+        versionCode = 19
         versionName = "1.0.0"
 
         val enrichmentOn = localProp("nostalgex.enrichment") == "on"
@@ -77,9 +77,13 @@ android {
         // A release build runs much faster than a debug one on the TV (no debugger hooks, full
         // compiler optimisation). It is signed with the upload key when one is given (above),
         // and otherwise with the local debug key.
-        // Shrinking stays off until R8 rules for kotlinx.serialization are checked on a device.
+        // R8 (N-108): minify, obfuscate and shrink code and resources, as Play's Feb 15, 2027 DEX rule asks (25% on each of
+        // optimization, shrinking and obfuscation once an app has over 10 MB of DEX). The rules that keep anything are in
+        // proguard-rules.pro, each with its reason. The mapping file travels inside the bundle for Play's crash reports.
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (uploadSigning != null) "upload" else "debug")
         }
     }

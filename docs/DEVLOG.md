@@ -3,6 +3,16 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-29 (Android release 19 is live on Google Play)
+
+**Shipped.** Android release 19 (1.0.0, versionCode 19) is live on Google Play in production and open testing. It was built from the five commits this change brings to main: Up works inside the Down panel's lists (I-137, #391), no subtitle burn-in on the Plex server stream (#382, I-146), no double THE in the seasonal bundle invite, R8 on for the release build, and versionCode 19.
+
+**Changed.** The release's code, squashed into one commit on main, plus the State lines of the three Android entries it carries (R8, Up in the panel's lists, no subtitle burn-in), which still said "nowhere yet" or "not in a store build yet". The two titles that were named in the #382 entry and in a comment of `PlexServerStream.kt` are now "a title with an ASS track". Comment and docs only.
+
+**Not changed.** #382 is also about Roku, which does not have the fix in a store yet, so it stays open. The site and the README follow in a separate change.
+
+**State.** Live since 2026-12-29. Tag `android-v1.0.0-19`, on the commit that put the release on main.
+
 ## 2026-12-29 (Roku: CHOOSE YOUR LIBRARIES shows an arrow when the list goes on)
 
 **Why.** The picker shows five libraries at a time and nothing said so (#381). It opens on CONTINUE, so with six libraries one press of Up scrolled the first one off the top, and it looked missing. Chad picked an on-screen sign over showing seven rows.
@@ -231,11 +241,11 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-21 (Android: no subtitle burn-in on the Plex server stream, #382)
 
-**Shipped.** On main with the web 1.0.26 PR (#389); not in a store build yet.
+**Shipped.** Live on Google Play as Android release 19 (1.0.0, versionCode 19) in production and open testing, since 2026-12-29. The engine and app change reached main with the web 1.0.26 PR (#389).
 
-**Why.** A Plex server stream with no `subtitles` param uses the account's default, and with a selected ASS or SRT track that default burns the subtitle into the picture, so a video copy becomes a re-encode. Measured on the decision endpoint with the request the app sends: left out, `auto` and `none` all burned (The Princess Switch 3, Man Vs Bee Chapter 1, and an SRT on another title). Plex's profile for the `Android` platform forces the burn-in and ignores `none`; the `tvOS`, `Web` and `Roku` platforms honour it.
+**Why.** A Plex server stream with no `subtitles` param uses the account's default, and with a selected ASS or SRT track that default burns the subtitle into the picture, so a video copy becomes a re-encode. Measured on the decision endpoint with the request the app sends: left out, `auto` and `none` all burned (two titles with an ASS track, and an SRT on another title). Plex's profile for the `Android` platform forces the burn-in and ignores `none`; the `tvOS`, `Web` and `Roku` platforms honour it.
 
-**Changed.** `PlexServerStream.params` (engine, with `PlexServerStreamTest`) builds the request's query, and `Playback` uses it: the platform goes out as `android` (not a name Plex's Android profile matches) and `subtitles=none` is added. On 14 titles of mixed codecs the video and audio decisions were the same as with `Android`; only the subtitle handling differs. The decision for the exact new request: Princess Switch 3 copies the video and ignores the subtitle; Man Vs Bee ignores it and copies the video. `PlexClient.headers` and the watch reporter still say `Android`; they do not touch the transcode decision.
+**Changed.** `PlexServerStream.params` (engine, with `PlexServerStreamTest`) builds the request's query, and `Playback` uses it: the platform goes out as `android` (not a name Plex's Android profile matches) and `subtitles=none` is added. On 14 titles of mixed codecs the video and audio decisions were the same as with `Android`; only the subtitle handling differs. The decision for the exact new request: both ASS titles copy the video and ignore the subtitle. `PlexClient.headers` and the watch reporter still say `Android`; they do not touch the transcode decision.
 
 **Trade.** The subtitles Plex burned in before no longer show on the server stream (forced tracks included) until subtitles are built properly (N-110). Direct play is unchanged.
 
@@ -243,7 +253,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-17 (Android: Up inside the panel's lists)
 
-**Shipped.** Nowhere yet. Branch `android/panel-list-up`, one commit on top of `android/r8-shrink`; not in a store build or on origin.
+**Shipped.** Live on Google Play as Android release 19 (1.0.0, versionCode 19) in production and open testing, since 2026-12-29.
 
 **Why.** A Google TV user could not move Up inside the Down panel's lists once a non-default option was saved, and it survived restarting the app and clearing the cache; only changing the setting back from main Settings cleared it. The panel's key handler took the Up key in every state: with a list open it skipped the close-the-panel step but still reported the key as handled, so focus never moved above the row the list opened on (the saved option). At the default option (the first row) nothing is above it, which is why it only showed with a saved value. Release 17 and 18 have the same panel code. The Apple TV's rule is that Up closes the panel only from the top row of a column and never from a list, and that inside a list Up moves between its rows; Android now does the same.
 
@@ -253,7 +263,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-15 (Android: R8 on for the release build, N-108)
 
-**Shipped.** Nowhere yet. Branch `android/r8-shrink`, one commit on top of release 18 (`94c69e87`); not in a store build or on origin. origin/main has no Android commits that 18 lacks.
+**Shipped.** Live on Google Play as Android release 19 (1.0.0, versionCode 19) in production and open testing, since 2026-12-29. It was one commit on top of release 18 (`94c69e87`).
 
 **Why.** Play's rule from Feb 15, 2027: an app with over 10 MB of DEX must reach 25% coverage on each of optimization, shrinking and obfuscation or its visibility and publishing can be limited (all form factors). Release 18's DEX was 31,223,788 bytes in three files, `isMinifyEnabled = false`. It also clears the "no deobfuscation file" warning Play has shown on every upload.
 
