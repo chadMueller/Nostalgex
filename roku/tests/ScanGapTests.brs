@@ -17,6 +17,8 @@ function NxRunScanGapTests() as Integer
     NxGapMergeCases(r)
     NxGapLedgerCases(r)
     NxGapStoreCases(r)
+    NxGapLedgerFileCases(r)
+    NxGapCarryRuleCases(r)
     NxGapEmptyReadCases(r)
     NxGapSnapshotCases(r)
     NxGapMbScanCases(r)
@@ -250,7 +252,7 @@ sub NxGapLedgerCases(r as Object)
     NxCheck(r, "short: a library with a moving count ends the same way", NxToStr(s.capped.libraries.Count()) + NxToStr(NxGapsMissing(s.capped).libraries), "10")
 end sub
 
-' ── The registry text, the hour between reads, and what a saved read with gaps is ──
+' ── The ledger's text, the hour between reads, and what a saved read with gaps is ──
 
 sub NxGapStoreCases(r as Object)
     t0 = 1800000000&
@@ -264,10 +266,9 @@ sub NxGapStoreCases(r as Object)
     NxCheck(r, "store: nothing to keep is no text", NxToStr(NxLedgerEncode(NxLedgerNew()) = invalid), "true")
     NxCheck(r, "store: rubbish reads as empty", NxToStr(NxLedgerDecode("not json").entries.Count()) + NxToStr(NxLedgerDecode(invalid).entries.Count()) + NxToStr(NxLedgerDecode("{""entries"":5}").entries.Count()), "000")
     NxCheck(r, "store: an entry with a bad count is dropped", NxToStr(NxLedgerDecode("{""entries"":{""a"":{""count"":""x"",""firstSeen"":1}}}").entries.Count()), "0")
-    NxCheck(r, "store: no registry (the interpreter) is an empty ledger", NxToStr(NxLedgerLoad(invalid).entries.Count()), "0")
-    NxLedgerSave(invalid, s.ledger)
-    NxClearScanLedger()
-    NxCheck(r, "store: saving and clearing with no registry do nothing", "ok", "ok")
+    NxCheck(r, "store: no file is an empty ledger", NxToStr(NxLedgerLoad("tmp:/nx-no-such-ledger.json").entries.Count()), "0")
+    NxCheck(r, "hash: 8 hex digits of a whole 32 bits", NxHex8(4294967295&) + " " + NxHex8(255&) + " " + NxHex8(0&) + " " + NxHex8(305419896&), "ffffffff 000000ff 00000000 12345678")
+    NxCheck(r, "hash: 16 digits, the same text the same, another text another", NxToStr(Len(NxHashText("S|a|1"))) + " " + (NxHashText("S|a|1") = NxHashText("S|a|1")).ToStr() + " " + (NxHashText("S|a|1") <> NxHashText("S|a|2")).ToStr(), "16 true true")
     ' The hour between reads of a server whose last read had gaps.
     NxCheck(r, "reread: a server with no gaps may be read at once", NxMayReadAgain({ savedAt: t0 }, t0 + 60&).ToStr(), "true")
     NxCheck(r, "reread: not within the hour of a read with gaps", NxMayReadAgain({ savedAt: t0, gapAt: t0 }, t0 + 3599&).ToStr(), "false")
@@ -284,6 +285,127 @@ sub NxGapStoreCases(r as Object)
     NxCheck(r, "fresh: nor when the server's library has changed", NxSnapshotFresh(gapEntry, "plex:1=u2/c2", t0 + 600&).ToStr(), "false")
     NxCheck(r, "fresh: a server with no signature (Jellyfin, Emby) is read at every load", NxSnapshotFresh(gapEntry, invalid, t0 + 600&).ToStr(), "false")
     NxCheck(r, "fresh: a save with no signature and no gap time is never fresh", NxSnapshotFresh({ signature: invalid, savedAt: t0 }, sig, t0 + 60&).ToStr(), "false")
+end sub
+
+' ── The ledger in a file, with a lot of failing shows ──
+
+sub NxGapLedgerFileCases(r as Object)
+    t0 = 1800000000&
+    hour = 3600&
+    day = 86400&
+    path = NxLedgerPath("tmp:")
+    DeleteFile(path)
+    NxCheck(r, "file: the ledger is a file in cachefs, not a registry key", NxLedgerPath("cachefs:"), "cachefs:/nostalgex-scan-ledger.json")
+    ' A thousand shows that never load: every read counts them, the file stays small, and they are let go after 3 reads and a day.
+    gaps = NxGapsNew()
+    for n = 1 to 1000
+        gaps.shows.Push({ serverKey: "s1", showKey: "show" + n.ToStr(), title: "Show " + n.ToStr(), loaded: 0, short: invalid })
+    end for
+    times = [t0, t0 + hour, t0 + 2 * hour]
+    carriedEach = ""
+    for each t in times
+        c = NxLedgerCount(NxLedgerLoad(path), gaps, ["s1"], t)
+        carriedEach = carriedEach + NxToStr(c.carried.shows.Count()) + " "
+        NxCheck(r, "file: a read is saved", NxLedgerSave(path, c.ledger).ToStr(), "true")
+    end for
+    NxCheck(r, "file: 1,000 failing shows are carried on each of the first 3 reads", carriedEach, "1000 1000 1000 ")
+    size = Len(NxSnapshotReadFile(path))
+    NxCheck(r, "file: and the file holds all of them in under 100 KB", (size > 0 and size < 100000).ToStr(), "true")
+    c = NxLedgerCount(NxLedgerLoad(path), gaps, ["s1"], t0 + day + hour)
+    NxCheck(r, "file: after a day and 3 reads they are let go (counted as missing, none carried)", NxToStr(c.carried.shows.Count()) + " " + NxToStr(c.capped.shows.Count()) + " " + NxToStr(NxGapsMissing(c.capped).shows), "0 1000 1000")
+    NxCheck(r, "file: the ledger count grew across the saves", NxToStr(NxLedgerLoad(path).entries.Count()), "1000")
+    ' The file lost (the system emptied cachefs): the count starts again, and nothing is let go for it.
+    DeleteFile(path)
+    c = NxLedgerCount(NxLedgerLoad(path), gaps, ["s1"], t0 + day + 2 * hour)
+    NxCheck(r, "file: with the file gone every failing show is carried again, none dropped", NxToStr(c.carried.shows.Count()) + " " + NxToStr(c.capped.shows.Count()), "1000 0")
+    ' A file that cannot be written: said, not thrown, and the load goes on with the count starting again.
+    NxCheck(r, "file: a write that fails is reported", NxLedgerSave("tmp:/nx-no-such-dir/ledger.json", c.ledger).ToStr(), "false")
+    ' A ledger past its cap keeps the oldest sightings (nearest to being let go); the rest start again.
+    big = NxLedgerNew()
+    for n = 1 to NxLedgerMaxEntries() + 500
+        big.entries["h" + n.ToStr()] = { count: 1, firstSeen: 1000 + n, s: "t" }
+    end for
+    NxCheck(r, "file: past the cap a save keeps the cap", NxLedgerSave(path, big).ToStr() + " " + NxToStr(NxLedgerLoad(path).entries.Count()), "true " + NxToStr(NxLedgerMaxEntries()))
+    back = NxLedgerLoad(path)
+    NxCheck(r, "file: and they are the oldest", (back.entries["h1"] <> invalid).ToStr() + " " + (back.entries["h" + NxToStr(NxLedgerMaxEntries() + 500)] = invalid).ToStr(), "true true")
+    ' Nothing left to count removes the file.
+    NxLedgerSave(path, NxLedgerNew())
+    NxCheck(r, "file: an empty ledger is no file", NxSnapshotReadFile(path), "")
+    NxLedgerSave(path, c.ledger)
+    NxClearScanLedger("tmp:")
+    NxCheck(r, "file: signing out clears it", NxSnapshotReadFile(path), "")
+end sub
+
+' ── The carry: what is turned on now, memory, and a load that ends there ──
+
+sub NxGapCarryRuleCases(r as Object)
+    ' A title of a library turned off now is not carried, for a failed show, a failed library or a server that could not be read.
+    a1 = NxGapMovie("a1")
+    a1.libraryKey = "1"
+    b1 = NxGapMovie("b1")
+    b1.libraryKey = "2"
+    off = { "srv::2": true }
+    ctx = NxCarryContext("srv", off, [{ serverId: "srv", key: "1", type: "movie" }, { serverId: "srv", key: "2", type: "movie" }])
+    gs = NxGapsNew()
+    NxGapsAddServer(gs, "srv")
+    got = NxScanCarryMerge([a1, b1], [], gs, ctx)
+    NxCheck(r, "carry: a server that could not be read gives back only the libraries that are on", NxGapKeys(got.items), "a1")
+    gl = NxGapsNew()
+    gl.libraries.Push({ serverKey: "srv", key: "2", title: "Off", source: "movie", loaded: 0, short: invalid })
+    got = NxScanCarryMerge([a1, b1], [a1], gl, ctx)
+    NxCheck(r, "carry: a failed library that is off now keeps nothing", NxGapKeys(got.items), "a1")
+
+    ' A title saved before the key was stamped cannot be placed in a library: with one off on the server it stands in for no server.
+    old1 = NxGapMovie("o1")
+    got = NxScanCarryMerge([old1, a1], [], gs, ctx)
+    NxCheck(r, "carry: an old title (no key) is not carried for a server when a library of it is off", NxGapKeys(got.items), "a1")
+    ctxNone = NxCarryContext("srv", {}, [{ serverId: "srv", key: "1", type: "movie" }])
+    got = NxScanCarryMerge([old1, a1], [], gs, ctxNone)
+    NxCheck(r, "carry: and is carried when nothing is off", NxGapKeys(got.items), "o1,a1")
+    NxCheck(r, "carry: another server's libraries off do not count", NxToStr(NxCarryContext("srv", { "other::2": true }, []).anyOff), "false")
+
+    ' Old music videos saved as movies must not stand in for a failed film library: with two movie libraries on the server
+    ' (Plex files a Music Videos library as a movie one) an old title cannot be told from a film.
+    oldMv = NxGapMovie("v1")
+    gf = NxGapsNew()
+    gf.libraries.Push({ serverKey: "srv", key: "1", title: "Films", source: "movie", loaded: 0, short: invalid })
+    two = NxCarryContext("srv", {}, [{ serverId: "srv", key: "1", type: "movie" }, { serverId: "srv", key: "3", type: "movie" }])
+    got = NxScanCarryMerge([old1, oldMv], [], gf, two)
+    NxCheck(r, "carry: with two movie libraries an old title does not stand in for the failed one, which is missing", NxGapKeys(got.items) + " " + NxToStr(NxGapsMissing(got.missing).libraries), " 1")
+    one = NxCarryContext("srv", {}, [{ serverId: "srv", key: "1", type: "movie" }])
+    got = NxScanCarryMerge([old1], [], gf, one)
+    NxCheck(r, "carry: with one movie library it does", NxGapKeys(got.items), "o1")
+    mvOnly = NxGapMovie("v2")
+    mvOnly.librarySource = "musicVideo"
+    got = NxScanCarryMerge([mvOnly, old1], [], gf, one)
+    NxCheck(r, "carry: a music video never stands in for a film library", NxGapKeys(got.items), "o1")
+    tvTwo = NxCarryContext("srv", {}, [{ serverId: "srv", key: "5", type: "show" }, { serverId: "srv", key: "6", type: "show" }])
+    gt = NxGapsNew()
+    gt.libraries.Push({ serverKey: "srv", key: "5", title: "TV", source: "tv", loaded: 0, short: invalid })
+    got = NxScanCarryMerge([NxGapEp("e1", "A")], [], gt, tvTwo)
+    NxCheck(r, "carry: the same for two show libraries", NxGapKeys(got.items) + " " + NxToStr(NxGapsMissing(got.missing).libraries), " 1")
+    ' A failed show keeps its old episodes whatever else is off (it was listed this time, so its library is on).
+    gsh = NxGapsNew()
+    gsh.shows.Push({ serverKey: "srv", showKey: "A", title: "A", loaded: 0, short: invalid })
+    got = NxScanCarryMerge([NxGapEp("e1", "A")], [], gsh, ctx)
+    NxCheck(r, "carry: a failed show's old episodes are kept", NxGapKeys(got.items), "e1")
+    NxCheck(r, "carry: the libraries to count are the scan's, else the saved list", NxToStr(NxCarrySections([{ serverId: "x" }], [{ serverId: "y" }], "y").Count()) + NxToStr(NxCarrySections([{ serverId: "y", key: "1" }, { serverId: "x" }], [], "y").Count()), "12")
+
+    ' Memory: the saved titles are loaded only where there is room beside the read.
+    g = GetGlobalAA()
+    g.nxMemLimitTest = 501760
+    NxCheck(r, "memory: no reading lets it through", NxCarryRoomFor(-1, 20, 20000, 0).ToStr(), "true")
+    NxCheck(r, "memory: room at 20% for 3,000 saved titles", NxCarryRoomFor(20, 20, 3000, 3000).ToStr(), "true")
+    NxCheck(r, "memory: none at 76% for 20,000", NxCarryRoomFor(76, 20, 20000, 20000).ToStr(), "false")
+    NxCheck(r, "memory: a small count at a high reading still has none", NxCarryRoomFor(93, 20, 100, 100).ToStr(), "false")
+    g.nxMemLimitTest = invalid
+
+    ' A failed server of several is carried and counted, so the load is not "incomplete" and the header line shows; a failure of the
+    ' only server ends the load.
+    NxCheck(r, "line: one of two servers failing does not make the load incomplete", NxFailedReadIncomplete(2).ToStr() + " " + NxFailedReadIncomplete(1).ToStr(), "false true")
+    NxCheck(r, "line: so 1 SERVER MISSING can show", NxHeaderNote("", false, 5, 36, 36, 100&, 50&, { shows: 0, libraries: 0, servers: 1 }), "GUIDE READY: 36 TITLES, 1 SERVER MISSING")
+    ' Nothing came and a server could not be read: a failed load, not an empty guide.
+    NxCheck(r, "empty: no titles and a failed server is a failed load", NxReadFailedEmpty(0, 1).ToStr() + NxReadFailedEmpty(5, 1).ToStr() + NxReadFailedEmpty(0, 0).ToStr(), "truefalsefalse")
 end sub
 
 ' ── Empty reads ──
@@ -579,5 +701,15 @@ sub NxGapSnapshotCases(r as Object)
     carried = NxGapExtraOf(after.entry)
     NxCheck(r, "snapshot: a load from it carries the marks on", NxToStr(carried.gapSignature) + " " + NxToStr(NxMissingIsNone(NxMissingOf(carried.missing))), "sig true")
     NxCheck(r, "snapshot: and is used for the hour only", NxSnapshotFresh(after.entry, "sig", t0 + 200&).ToStr() + NxSnapshotFresh(after.entry, "sig", t0 + 100& + 3600&).ToStr(), "truefalse")
+    ' A background read that found nothing leaves the saved copy but notes the read: Plex is then read again after the hour, not at
+    ' every launch.
+    NxSnapshotMarkRead(dir, NxSnapshotReadMeta(dir), "srv", "sig2", t0 + 5000&)
+    marked = NxSnapshotReadMeta(dir).servers["srv"]
+    NxCheck(r, "snapshot: a read that found nothing notes the time and signature on the saved copy", (marked.gapAt = t0 + 5000&).ToStr() + " " + marked.gapSignature, "true sig2")
+    NxCheck(r, "snapshot: it is not read again within the hour", NxSnapshotFresh(marked, "sig2", t0 + 6000&).ToStr(), "true")
+    NxCheck(r, "snapshot: but is after it", NxSnapshotFresh(marked, "sig2", t0 + 5000& + 3600&).ToStr(), "false")
+    NxCheck(r, "snapshot: and the titles are all still there", NxToStr(NxSnapshotLoadServer(dir, NxSnapshotReadMeta(dir), "srv", 0).items.Count()), "7")
+    NxSnapshotMarkRead(dir, NxSnapshotReadMeta(dir), "nobody", "x", t0)
+    NxCheck(r, "snapshot: a server that is not saved is left alone", (NxSnapshotReadMeta(dir).servers["nobody"] = invalid).ToStr(), "true")
     NxSnapshotClear(dir)
 end sub

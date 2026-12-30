@@ -453,3 +453,17 @@ function NxIsCommentaryTitle(title as Dynamic) as Boolean
     if not NxIsString(title) then return false
     return Instr(1, LCase(title), "commentary") > 0
 end function
+
+' Whether there is room in memory to load a server's saved titles beside what the read brought: they stay in memory for a
+' moment next to the read, and the build comes after. `pct` is the memory in use now, `base` where the load began, `savedCount`
+' the titles to load and `biggest` the largest server's titles so far (invalid or -1 percent: no reading, let through).
+function NxCarryRoomFor(pct as Integer, base as Dynamic, savedCount as Integer, biggest as Integer) as Boolean
+    if pct < 0 then return true
+    limit = NxMemLimitKB()
+    if limit <= 0 then limit = 501760
+    ' About 1.5 KB for each title held (1.4 measured on the stick).
+    held = Int(savedCount * 1.5# * 100# / limit) + 1
+    largest = biggest
+    if savedCount > largest then largest = savedCount
+    return NxBuildRoomFor(pct + held, base, largest)
+end function

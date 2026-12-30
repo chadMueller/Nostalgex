@@ -143,7 +143,7 @@
       <!-- TunerView's nav item: Up from the top row focuses it. -->
       <Label id="navSettings" text="SETTINGS" translation="[924,64]" width="200" horizAlign="right" />
       <!-- UPDATING LIBRARY and GUIDE READY, in the header beside the logo. -->
-      <Label id="headerNote" text="" translation="[440,66]" width="640" height="64" wrap="true" maxLines="2" lineSpacing="0" visible="false" />
+      <Label id="headerNote" text="" translation="[440,66]" width="640" height="60" wrap="true" maxLines="2" lineSpacing="0" visible="false" />
       <!-- While a package switched on in Settings is still building: its
            channels are on the way (Discussion #8). -->
       <Label id="buildNotice" text="" translation="[40,128]" width="1100" visible="false" />

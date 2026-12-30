@@ -12,7 +12,7 @@
 '
 ' A gap is { serverKey, ... }: a server is its key (Plex's machine identifier, the Jellyfin or Emby server id), never its
 ' address. Everything here is pure, except the one place that holds the scan's gaps while it runs (NxScanGaps*) and the
-' registry text of the ledger (NxLedgerLoad, NxLedgerSave).
+' file of the ledger (NxLedgerLoad, NxLedgerSave).
 
 ' ── The gaps of one scan ────────────────────────────────────────────────────
 
@@ -111,7 +111,7 @@ end function
 ' were: after the saved item before them that is in the read, so the order the schedule reads does not move. A saved item's
 ' name is its ratingKey: a saved server's items all come from the one server. Returns { items, missing }, where `missing` is
 ' the gaps the guide still has nothing of (a show or library whose saved items were kept is not missing).
-function NxScanCarryMerge(saved as Object, read as Object, gaps as Object) as Object
+function NxScanCarryMerge(saved as Object, read as Object, gaps as Object, ctx = invalid as Dynamic) as Object
     if NxGapsIsEmpty(gaps) or saved.Count() = 0 then return { items: read, missing: gaps }
     missedShows = {}
     missedShows.SetModeCaseSensitive()
@@ -150,14 +150,16 @@ function NxScanCarryMerge(saved as Object, read as Object, gaps as Object) as Ob
         if readKeys[k] = true then
             anchor = "k" + k
         else
-            keep = wholeServer
-            if not keep and s.type = "episode" and s.showKey <> invalid then
+            ' A title of a library turned off now is not what the failure took, and is not kept for it.
+            allowed = NxCarryAllowed(s, ctx)
+            keep = allowed and wholeServer and NxCarryWholeOk(s, ctx)
+            if not keep and allowed and s.type = "episode" and s.showKey <> invalid then
                 if missedShows[NxToStr(s.showKey)] <> invalid then
                     keep = true
                     carriedShows[NxToStr(s.showKey)] = true
                 end if
             end if
-            if not keep then
+            if not keep and allowed then
                 if s.libraryKey <> invalid then
                     lk = NxToStr(s.libraryKey)
                     if failedLibs[lk] = true then
@@ -165,15 +167,13 @@ function NxScanCarryMerge(saved as Object, read as Object, gaps as Object) as Ob
                         carriedLibs[lk] = true
                     end if
                 else
+                    ' A title saved before the key was stamped: only what its source says, and only where the source is one library on
+                    ' this server (NxCarryAllowed), so an old music video saved as a movie never stands in for a failed film library.
                     kind = NxToStr(s.librarySource)
                     if kind = "" then kind = "movie"
-                    if failedKinds[kind] = true then
+                    if failedKinds[kind] = true and NxCarrySourceOk(kind, ctx) then
                         keep = true
                         carriedKinds[kind] = true
-                    else if kind = "musicVideo" and s.type = "movie" and failedKinds["movie"] = true then
-                        ' A music video library's film items stand in a film library's gap too.
-                        keep = true
-                        carriedKinds["movie"] = true
                     end if
                 end if
             end if
@@ -204,6 +204,74 @@ function NxScanCarryMerge(saved as Object, read as Object, gaps as Object) as Ob
     end if
     print "scan: kept "; carried; " saved titles for "; gaps.shows.Count(); " shows, "; gaps.libraries.Count(); " libraries, "; gaps.servers.Count(); " servers that did not load"
     return { items: out, missing: missing }
+end function
+
+' What the carry needs to know of the libraries turned on now, for one server: { serverKey, off, anyOff, movies, shows }.
+' `off` is the set of libraries the scan leaves alone (NxScanOffSet), `sections` the server's libraries as the scan listed them
+' ({ serverId, key, type }), whose types are counted: a source that is more than one library cannot be told apart in a saved copy
+' that has no library key.
+function NxCarryContext(serverKey as String, off as Object, sections as Object) as Object
+    ctx = { serverKey: serverKey, off: off, anyOff: false, movies: 0, shows: 0 }
+    prefix = serverKey + "::"
+    for each k in off
+        if off[k] = true and Left(k, Len(prefix)) = prefix then ctx.anyOff = true
+    end for
+    for each sec in sections
+        if type(sec) = "roAssociativeArray" then
+            if NxToStr(sec.serverId) = serverKey then
+                if sec.type = "movie" then ctx.movies = ctx.movies + 1
+                if sec.type = "show" then ctx.shows = ctx.shows + 1
+            end if
+        end if
+    end for
+    return ctx
+end function
+
+' The libraries to count for one server: what this load's scans listed of it, else what the last load saved of it.
+function NxCarrySections(scanned as Object, saved as Object, serverKey as String) as Object
+    for each sec in scanned
+        if type(sec) = "roAssociativeArray" then
+            if NxToStr(sec.serverId) = serverKey then return scanned
+        end if
+    end for
+    return saved
+end function
+
+' False for a saved title whose library (its key) is turned off now. A title with no key passes here: its checks are below.
+function NxCarryAllowed(item as Object, ctx as Dynamic) as Boolean
+    if type(ctx) <> "roAssociativeArray" then return true
+    if item.libraryKey = invalid then return true
+    return ctx.off[ctx.serverKey + "::" + NxToStr(item.libraryKey)] <> true
+end function
+
+' A saved title with no library key standing in for a whole server that could not be read: only when no library of the server is
+' turned off, as it may be one of those. A title with a key was checked already.
+function NxCarryWholeOk(item as Object, ctx as Dynamic) as Boolean
+    if type(ctx) <> "roAssociativeArray" then return true
+    if item.libraryKey <> invalid then return true
+    return not ctx.anyOff
+end function
+
+' A saved title with no library key standing in for a failed library by its source: only when the source is one library on the
+' server. Films are the Plex or Jellyfin libraries of type movie (a Plex music video library is one), shows the libraries of
+' type show; a title saved as a movie that came from a music video library would otherwise stand in for the film library.
+function NxCarrySourceOk(kind as String, ctx as Dynamic) as Boolean
+    if type(ctx) <> "roAssociativeArray" then return true
+    if kind = "movie" then return ctx.movies <= 1
+    if kind = "tv" then return ctx.shows <= 1
+    return true
+end function
+
+' Whether a load that read no titles at all, with a server that could not be read, is a failed one (not a guide with no channels
+' and no word why): the others sent nothing, so there is nothing to build from.
+function NxReadFailedEmpty(itemCount as Integer, failedServers as Integer) as Boolean
+    return itemCount = 0 and failedServers > 0
+end function
+
+' Whether a failed read ends the load (one server only), so it is not a finished one: with several servers a failed one is
+' carried and counted in the header, which a load marked incomplete never shows (the line is for loads that finished).
+function NxFailedReadIncomplete(usable as Integer) as Boolean
+    return usable <= 1
 end function
 
 ' ── How long a gap is kept ──────────────────────────────────────────────────
@@ -255,7 +323,7 @@ function NxHex8(v as LongInteger) as String
     for i = 1 to 8
         d = v mod 16
         out = Mid(digits, d + 1, 1) + out
-        v = (v - d) / 16
+        v = (v - d) \ 16
     end for
     return out
 end function
@@ -361,7 +429,7 @@ function NxLedgerSettles(env as Object, key as String, tag as String, short as D
     return last.count = short.count and last.total = short.total
 end function
 
-' The registry text of a ledger, and back. invalid when there is nothing to keep, so the key is removed.
+' The text of a ledger, and back. invalid when there is nothing to keep, so the key is removed.
 function NxLedgerEncode(ledger as Object) as Dynamic
     if ledger.entries.Count() = 0 and ledger.shorts.Count() = 0 then return invalid
     return FormatJson(ledger)
@@ -392,32 +460,35 @@ function NxLedgerDecode(text as Dynamic) as Object
     return out
 end function
 
-' The ledger on the TV (the registry has none in the interpreter: `reg` is invalid there).
-function NxLedgerLoad(reg as Dynamic) as Object
-    if reg = invalid then return NxLedgerNew()
-    return NxLedgerDecode(reg.Read("gapLedger"))
+' The most entries (and short pairs) the ledger holds. Past it the newest sightings are left out: they start their count again,
+' and a gap with no count is carried, so nothing is dropped for the cap either.
+function NxLedgerMaxEntries() as Integer
+    return 3000
 end function
 
-sub NxLedgerSave(reg as Dynamic, ledger as Object)
-    if reg = invalid then return
-    text = NxLedgerEncode(ledger)
-    if text = invalid then
-        if reg.Exists("gapLedger") then
-            reg.Delete("gapLedger")
-            reg.Flush()
-        end if
-    else if text <> reg.Read("gapLedger") then
-        reg.Write("gapLedger", text)
-        reg.Flush()
+sub NxLedgerCap(ledger as Object)
+    cap = NxLedgerMaxEntries()
+    if ledger.entries.Count() > cap then
+        rows = []
+        for each h in ledger.entries
+            rows.Push({ h: h, f: NxNumberOr0(ledger.entries[h].firstSeen) })
+        end for
+        rows.SortBy("f")
+        kept = {}
+        for i = 0 to cap - 1
+            kept[rows[i].h] = ledger.entries[rows[i].h]
+        end for
+        ledger.entries = kept
     end if
-end sub
-
-sub NxClearScanLedger()
-    reg = NxRegSection("scan")
-    ' The off-TV interpreter has no registry.
-    if reg = invalid then return
-    reg.Delete("gapLedger")
-    reg.Flush()
+    if ledger.shorts.Count() > cap then
+        kept = {}
+        n = 0
+        for each h in ledger.shorts
+            if n < cap then kept[h] = ledger.shorts[h]
+            n = n + 1
+        end for
+        ledger.shorts = kept
+    end if
 end sub
 
 ' False while a server's last read with gaps (saved with it: `gapAt`) is under an hour old, so a show that always fails cannot

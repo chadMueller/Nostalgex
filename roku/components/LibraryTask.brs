@@ -488,7 +488,9 @@ sub loadLibrary()
                     end if
                     partial = true
                 else if got = invalid then
-                    m.top.incomplete = true
+                    ' With several servers a failed one is carried and counted in the header, which a load marked incomplete never
+                    ' shows: only a failure that ends the load (one server) is "incomplete".
+                    if NxFailedReadIncomplete(usable) then m.top.incomplete = true
                     if usable > 1 then
                         ' Another server may still be read: this one's saved titles stay for now (NxScanCarryMerge), and the
                         ' load fails or keeps the saved guide below only if no server could be read at all.
@@ -555,6 +557,10 @@ sub loadLibrary()
     end for
     if shown and NxKeepSavedOnEmpty(m.top.useCache, m.top.rebuild, m.top.rescan, items.Count(), savedTitles) then
         print "library: background refresh read no titles; keeping the saved guide"
+        ' It was read: noted on the saved copy, so a Plex server is not read again at every launch but at most once an hour.
+        for each s in scanned
+            if s.signature <> invalid then NxSnapshotMarkRead(snapDir, snap, s.key, s.signature, nowSec&)
+        end for
         keepSavedGuide()
         return
     end if
@@ -569,9 +575,14 @@ sub loadLibrary()
         scannedKeys.Push(keys[fi])
         NxGapsAddServer(loadGaps, keys[fi])
     end for
-    ledger = NxLedgerLoad(NxRegSection("scan"))
+    ledger = NxLedgerLoad(NxLedgerPath())
     counted = NxLedgerCount(ledger, loadGaps, scannedKeys, nowSec&)
     newLedger = counted.ledger
+    ' Saved now, before the carry loads the saved titles beside the read: a load that ends there (the app past its memory) must
+    ' still have counted this read, or the count would never grow. A cancelled load leaves the ledger as it was.
+    if loadStale() then return
+    NxLedgerSave(NxLedgerPath(), newLedger)
+    carryOff = NxScanOffSet(NxPlexRegistry())
     missingTotal = NxMissingSum(savedMissing, NxGapsMissing(counted.capped))
     gapMissing = {}
     if not NxGapsIsEmpty(counted.carried) then
@@ -592,14 +603,30 @@ sub loadLibrary()
                 if v = keys[i] then NxGapsAddServer(mine, v)
             end for
             if not NxGapsIsEmpty(mine) then
-                savedAll = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
-                savedItems = []
-                if savedAll <> invalid then savedItems = savedAll.items
-                carriedGot = NxScanCarryMerge(savedItems, block, mine)
-                savedAll = invalid
-                savedItems = invalid
-                block = carriedGot.items
-                left = NxGapsMissing(carriedGot.missing)
+                ' The saved titles are held next to the read for a moment: with the app's memory tight they are not loaded. A guide
+                ' on screen stays as it is; a load with none builds from the read and counts the gap as missing.
+                savedCount = 0
+                if type(snap.servers[keys[i]]) = "roAssociativeArray" then savedCount = NxNumberOr0(snap.servers[keys[i]].count)
+                carryPct = NxMemPercentSafe()
+                if savedCount > 0 and not NxCarryRoomFor(carryPct, GetGlobalAA().nxScanMemBase, savedCount, NxNumberOr0(GetGlobalAA().nxScanBiggest)) then
+                    print "library: no room to load the "; savedCount; " saved titles of server "; i; " beside the read: memory at "; carryPct; "%"
+                    if shown then
+                        keepSavedGuide()
+                        return
+                    end if
+                    left = NxGapsMissing(mine)
+                else
+                    savedAll = NxSnapshotLoadServer(snapDir, snap, keys[i], i)
+                    savedItems = []
+                    if savedAll <> invalid then savedItems = savedAll.items
+                    carryCtx = NxCarryContext(keys[i], carryOff, NxCarrySections(NxScanSections(), NxSavedSections(NxPlexRegistry()), keys[i]))
+                    carriedGot = NxScanCarryMerge(savedItems, block, mine, carryCtx)
+                    savedAll = invalid
+                    savedItems = invalid
+                    block = carriedGot.items
+                    left = NxGapsMissing(carriedGot.missing)
+                end if
+                if block.Count() > NxNumberOr0(GetGlobalAA().nxScanBiggest) then GetGlobalAA().nxScanBiggest = block.Count()
                 missingTotal = NxMissingSum(missingTotal, left)
                 gapMissing[keys[i]] = left
             end if
@@ -619,6 +646,16 @@ sub loadLibrary()
         end for
     end if
     m.top.missing = missingTotal
+    ' Nothing came, and a server could not be read (the others sent no titles): not a guide with no channels and no word why.
+    if NxReadFailedEmpty(items.Count(), failedServers.Count()) then
+        if shown then
+            print "library: no titles and a server could not be read; keeping the saved guide"
+            keepSavedGuide()
+            return
+        end if
+        fail("Couldn't read the library on " + NxToStr(servers[failedServers[0]].name) + ". Press OK to try again.")
+        return
+    end if
 
     ' Server collections (source/collections/Collections.brs), read after the
     ' library as the web tuner's scan runs after its load, for the servers
@@ -764,8 +801,6 @@ sub loadLibrary()
     end if
     ' Ended while it read or built (sign-out, a switch): nothing it holds is saved.
     if loadStale() then return
-    ' The ledger of what keeps failing, saved once the read is whole enough to build from (a cancelled load leaves it as it was).
-    NxLedgerSave(NxRegSection("scan"), newLedger)
     timer.Mark()
     for each s in scanned
         ' A rebuild cut for a full memory never replaces a whole saved copy that

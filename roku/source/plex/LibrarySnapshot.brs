@@ -228,6 +228,17 @@ sub NxSnapshotSaveServer(dir as String, meta as Object, key as String, items as 
     end if
 end sub
 
+' A server read that found nothing, over a saved copy that had titles, leaves the copy as it is (I-162). It was still read: the
+' copy is noted as read now, so it is not read again at every launch but at most once an hour (NxSnapshotFresh, NxMayReadAgain).
+' `signature` is what the read gave (the signature the next launch asks with when it checks the copy).
+sub NxSnapshotMarkRead(dir as String, meta as Object, key as String, signature as Dynamic, nowSec as LongInteger)
+    entry = meta.servers[key]
+    if type(entry) <> "roAssociativeArray" then return
+    entry.gapAt = nowSec
+    entry.gapSignature = signature
+    NxSnapshotWriteMeta(dir, meta)
+end sub
+
 ' Drops saved servers the account no longer has.
 sub NxSnapshotForgetServers(dir as String, meta as Object, keepKeys as Object)
     ' A key read back by `for each` may not keep its case on a TV, so the
@@ -289,7 +300,7 @@ sub NxClearAccountCaches(root = "" as String)
     NxClearPlaybackVerdicts()
     NxClearSeed()
     ' What the last reads could not get belongs to the account's servers (I-162).
-    NxClearScanLedger()
+    NxClearScanLedger(root)
     ' The channel OPEN ON LAST CHANNEL opens on was that lineup's (#230); the
     ' switch stays. Nothing to do in the off-TV interpreter, which has no registry.
     NxForgetLastChannel(NxLastChannelRegistry())
@@ -366,3 +377,38 @@ function NxSnapshotReadFile(path as String) as String
     if not bytes.ReadFile(path) then return ""
     return bytes.ToAsciiString()
 end function
+
+' The ledger lives in a file in cachefs: beside the saved library, not in the registry. A registry section is small and is shared
+' with the seed and the last channel, so a ledger that grew with the failing shows (a few hundred are enough) could make their
+' writes fail; a file has room. The system can empty cachefs: whenever it likes: the ledger is then empty, which only restarts the
+' count (a failing show is carried and read again, its saved titles kept), never drops a title.
+function NxLedgerPath(root = "" as String) as String
+    if root = "" then root = NxCacheRoot()
+    return root + "/nostalgex-scan-ledger.json"
+end function
+
+' The ledger from its file; empty when there is none, it cannot be read or it is rubbish.
+function NxLedgerLoad(path as String) as Object
+    return NxLedgerDecode(NxSnapshotReadFile(path))
+end function
+
+' Writes the ledger (or removes the file when there is nothing to keep). Returns false when the write did not work: the ledger
+' is then simply not there next time, and the count starts again.
+function NxLedgerSave(path as String, ledger as Object) as Boolean
+    NxLedgerCap(ledger)
+    text = NxLedgerEncode(ledger)
+    if text = invalid then
+        DeleteFile(path)
+        return true
+    end if
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(text)
+    if bytes.WriteFile(path) then return true
+    print "scan: the ledger of failing shows could not be written; the count starts again next time"
+    DeleteFile(path)
+    return false
+end function
+
+sub NxClearScanLedger(root = "" as String)
+    DeleteFile(NxLedgerPath(root))
+end sub
