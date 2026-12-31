@@ -9532,7 +9532,9 @@
           // library; pages already read are kept, as the Apple TV keeps them.
           const e = new Error(`HTTP ${res.status} from ${scanningViewName}`);
           if (res.status === 401 || res.status === 403) { e.plexStatus = res.status; throw e; }
-          if (read === 0) throw e;
+          // One show's episodes are all of them or a show that failed (asked again, its saved episodes kept), as when the page does not
+          // come at all, and as on Plex: the first 200 of a long show must not pass for the whole show.
+          if (read === 0 || includeItemTypes === 'Episode') throw e;
           lostViews.push(scanningViewName);
           lostViews.partial.add(scanningViewName);
           lastViewError = e;
@@ -10391,9 +10393,13 @@
       if (!writeScanGapState(noted.state)) expired = new Set([...gaps.shows.map((s) => SG.showId(s.serverUrl, s.showKey)), ...lostIds, ...serverIds]);
     }
     if (gaps.shows.length) {
-      let saved = allItemsCache && allItemsCache.length ? allItemsCache : null;
-      if (!saved) { const cached = await loadLibraryCache(true); saved = cached && cached.items; }
-      const carried = SG.carryShows(saved || [], items, gaps, expired);
+      // From the guide on screen first (the newest list of the show), then from the saved guide for a show the screen does not have: after a
+      // RESCAN that lost a library the screen is the shorter one.
+      let carried = SG.carryShows(allItemsCache, items, gaps, expired);
+      if (carried.missing.shows.some((s) => !expired.has(SG.showId(s.serverUrl, s.showKey)))) {
+        const cached = await loadLibraryCache(true);
+        carried = SG.carryShows((cached && cached.items) || [], carried.items, carried.missing, expired);
+      }
       missing = carried.missing;
       if (carried.items !== items) console.log(`[Nostalgex] kept what the saved guide had of ${gaps.shows.length - missing.shows.length} show(s) that failed`);
       if (expired.size) console.warn(`[Nostalgex] gave up on ${expired.size} show(s) that failed 3 reads over 24 hours`);
