@@ -2645,6 +2645,10 @@
       showFsOverlayFor(5000);
     });
 
+    // The click comes right after the button is up, and the draw that waited for it no sooner than renderActiveGuide's delay.
+    document.getElementById('grid-body').addEventListener('pointerdown', beginGuidePress);
+    for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, endGuidePress);
+
     // Wire up grid row clicks
     document.getElementById('grid-body').addEventListener('click', (e) => {
       const row = e.target.closest('.grid-row');
@@ -3190,12 +3194,30 @@
     applyGuideCursor();
   }
 
+  // A press on the guide. Every draw replaces the rows, and a browser makes no click when the element the button went down on is gone by
+  // the time it comes up, so a draw that falls due during a press waits for its end. The time limit is for an end the page never hears of.
+  const GUIDE_PRESS_MAX_MS = 3000;
+  let guidePressTimer = null;       // set while a press is on
+  let guideDrawOwed = false;
+  function beginGuidePress(e) {
+    if (e.button) return;           // only the main button makes a click
+    clearTimeout(guidePressTimer);
+    guidePressTimer = setTimeout(endGuidePress, GUIDE_PRESS_MAX_MS);
+  }
+  function endGuidePress() {
+    if (guidePressTimer === null) return;
+    clearTimeout(guidePressTimer);
+    guidePressTimer = null;
+    if (guideDrawOwed) { guideDrawOwed = false; renderActiveGuide(); }
+  }
+
   let renderGuideTimer = null;
   function renderActiveGuide() {
     if (renderGuideTimer) clearTimeout(renderGuideTimer);
     renderGuideTimer = setTimeout(() => {
-      renderGrid();
       renderGuideTimer = null;
+      if (guidePressTimer !== null) { guideDrawOwed = true; return; }
+      renderGrid();
     }, 100);
   }
 
