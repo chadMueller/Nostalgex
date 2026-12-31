@@ -3,6 +3,18 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-31 (Apple TV 1.0.37 is live: site, README and changelog)
+
+**Shipped.** Apple TV 1.0.37 (build 63) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-31. Tag `v1.0.37` is on `c9054847`, the store commit: `533861ff` plus `channels.json` v53, as 1.0.36 was. The app code is on main from #409; this change brings the build number (63) to the project file and nothing else in `Nostalgex/`.
+
+**Changed.**
+- `content/changelog.json`: Apple TV 1.0.37 is `released: true`, with the same lines as the App Store text. `index.html`'s changelog region is re-rendered from it.
+- `README.md`: the Apple TV badge, "What's new in 1.0.37" and the Releases line. The collections FAQ line says MY COLLECTIONS, not OTHER COLLECTIONS.
+- Two blog posts say MY COLLECTIONS where they said OTHER COLLECTIONS.
+- This file: the State of the Apple TV 1.0.37 entries is live.
+
+**Not changed.** `channels.json` stays v52 on main until Roku 1.0.17 is live. The site shows the App Store version only.
+
 ## 2026-12-30 (web tuner and Docker 1.0.28: one Plex server that refuses no longer signs the viewer out)
 
 **Why.** With more than one Plex server, a 401 or 403 from any one of them (its library list, a section page) ended the whole read. The tab took it as "the login was refused": it forgot the sign-in and the saved guide and said PLEX SESSION REJECTED. SIGN IN AGAIN, and every other server's titles went with it. A start-up check, RESCAN or server switch hitting the same server just logged and never updated the guide. Found on Android first (the web had the same shape).
@@ -37,7 +49,7 @@ Commits carry the detail of *what*; this carries the *why*.
 
 ## 2026-12-30 (all platforms: film channels rotate their films, and a film stays off a second channel the same day, I-158)
 
-**Shipped.** Live on the hosted web tuner with this change. In the Apple TV, Roku and Android code, not in a released app yet. All four read one set of shared goldens.
+**Shipped.** Live on the hosted web tuner with this change, and in Apple TV 1.0.37. In the Roku and Android code, not in a released app yet. All four read one set of shared goldens.
 
 **What was wrong.** A film channel picked each day from a daily shuffle of its whole pool. On a big channel a film came back within days, and a film that fits several channels often aired on two or three of them the same day.
 
@@ -197,7 +209,7 @@ The tests for these (`show-failures-browser-smoke.mjs`): 7a (Settings open on th
 
 ## 2026-12-30 (Apple TV: CH 07 on the info card, room under the last guide row, Plex identity check)
 
-**Shipped.** On main, not in a released Apple TV app yet.
+**Shipped.** Live in Apple TV 1.0.37 (build 63), tag `v1.0.37`.
 
 **Changed.**
 - The info card over the picture said "CH 7" where the guide and TUNING IN say "CH 07". It shows two digits now (`PlayerView`).
@@ -211,7 +223,7 @@ The tests for these (`show-failures-browser-smoke.mjs`): 7a (Settings open on th
 
 ## 2026-12-29 (Apple TV: a show that fails to load is not a show with no episodes, #393)
 
-**Shipped.** On main, not in a released Apple TV app yet.
+**Shipped.** Live in Apple TV 1.0.37 (build 63), tag `v1.0.37`.
 
 **Why.** I-162: a show whose episode request failed during a scan was read as a show with no episodes. The read was saved as whole, a background refresh dropped the show's saved episodes, and GUIDE READY said nothing. Found on Jellyfin, Emby and the Plex one-request-per-show path. The Plex bulk sweep fails the whole library instead, which the scan already flagged.
 
@@ -681,7 +693,7 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 
 ## 2026-12-28 (all platforms: MY COLLECTIONS holds everything that isn't a franchise)
 
-**Shipped.** Nowhere yet. Branch `collections/rule-all-platforms`: the Apple TV rule and its ports to the web tuner and Docker, Roku and Android, as one change.
+**Shipped.** On main. Live in Apple TV 1.0.37 and the web tuner and Docker 1.0.27; not in a released Roku or Android app yet. The Apple TV rule and its ports to the web tuner and Docker, Roku and Android went in as one change.
 
 **Why.** Chad: "my collections - anything that isn't a franchise should appear here - correct? and franchises should only be franchises". Two films of one series made a whole server collection a franchise, and two films of a stock franchise folded the whole collection into that channel and hid it. A big mixed list (4K, a decade, a studio) vanished or sat under FRANCHISES, and a Christmas list read as a franchise because its films share the word.
 

@@ -27,7 +27,7 @@ All five are free. Not sure? Use the app on your TV and the web tuner everywhere
 
 <a id="tvos-nostalgex"></a>
 <a id="apple-tv-app"></a>
-## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.36`
+## <a href="https://apps.apple.com/app/id6762563534"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="32" align="center"></a> Apple TV app `1.0.37`
 
 The best way to watch on a TV. Connect one or more servers, then flip channels with the Siri Remote. Needs tvOS 18 or later.
 
@@ -71,17 +71,16 @@ Then open `http://YOUR-SERVER-IP:8080`. Step by step help is in the [Docker cont
 
 **Latest: `tuner-v1.0.28`.** One Plex server that refuses you no longer signs you out or empties the guide: the other servers still build it, and the one that refused shows as missing. [Release notes](https://github.com/chadMueller/Nostalgex/releases/tag/tuner-v1.0.28). Already running it? `docker compose pull && docker compose up -d`.
 
-<a id="whats-new-in-1036"></a>
-## What's new in 1.0.36
+<a id="whats-new-in-1037"></a>
+## What's new in 1.0.37
 
-[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.36)
+[Full release notes](https://github.com/chadMueller/Nostalgex/releases/tag/v1.0.37)
 
-- **THE TELLY.** Eight channels of British, Irish, Australian and New Zealand shows and films from your library, CH 140 to 147: BRITCOM, PANEL SHOWS, TELLY DRAMA, PROPER COPPERS, PERIOD PIECE, TELLY DOCS, AUSSIE TV and PICTURE HOUSE. Turn it on in Settings, Channels & Bundles.
-- **Franchise channels.** A franchise found in your library needs 12 hours of programming to get a channel, and it keeps its channel number from CH 311. A classic franchise channel your library can't fill for 12 hours stays in Settings, off by default. Five new classics: STAR TREK, JAMES BOND, FAST & FURIOUS, TRANSFORMERS and ROCKY with Creed, CH 306 to 310. JASON BOURNE is now found in your library like other franchises.
-- **A TUNING IN screen** while your guide loads, and a faster launch.
-- **A "can't reach your server" screen** with steps to try and a TRY AGAIN button.
-- **MY COLLECTIONS.** Your own collections are named that in the guide.
-- **Fixes:** on Jellyfin, movies inside a collection no longer go missing when the server groups movies into collections. On Plex, a subtitle track no longer makes your server re-encode the whole picture, subtitles Plex used to burn in no longer show, and 1080p HEVC files in MKV play as a remux instead of a full transcode. The guide's now line lines up with the shows, there's no NO CHANNELS FOUND flash while your saved guide loads, and START OVER on the loading screen works while a sign-in is reading your libraries.
+- **Fewer repeat movies.** Film channels repeat movies a lot less, and the same movie rarely airs on two channels on the same day.
+- **A guide that tells you what's missing.** If a show or library doesn't load, Nostalgex asks again and tells you what's missing. GUIDE READY now says things like 2 SHOWS MISSING, and the guide you already had stays put.
+- **A library you switch off stays off,** even if the server had trouble right after.
+- **MY COLLECTIONS** now holds every collection that isn't a franchise, holiday lists included. A few movies from one series no longer turn a big mixed collection into a franchise. Collections newly listed there start switched off.
+- **Fixes:** channel numbers like CH 07 show both digits on the info card. The guide has room under the last row. RESCAN LIBRARY keeps your saved guide until the new one is ready, and reads every library again, even ones an unfinished load had kept. In full screen with Retro on, a 4:3 show keeps its shape, with black bars at the sides, instead of being cropped. On servers that copy Jellyfin's API, playback works when Jellyfin's own stream isn't used.
 
 ## Join in
 
@@ -257,7 +256,7 @@ Channels filter your library (Plex, Jellyfin or Emby, normalized to one internal
 <details>
 <summary><strong>Franchise channels</strong></summary>
 
-Each film series in your library (Star Wars, Rocky, whatever you own) gets its own channel and its own switch in Settings. Server collections land in FRANCHISES or OTHER COLLECTIONS. NOTABLE STARS is retired. There's no fixed list: it depends on your library.
+Each film series in your library (Star Wars, Rocky, whatever you own) gets its own channel and its own switch in Settings. Server collections land in FRANCHISES, and everything that isn't a franchise lands in MY COLLECTIONS. NOTABLE STARS is retired. There's no fixed list: it depends on your library.
 
 </details>
 
@@ -280,7 +279,7 @@ Each film series in your library (Star Wars, Rocky, whatever you own) gets its o
 <a id="maintained"></a>
 Nostalgex has been on the App Store since April 19, 2026, and gets updates every month. I'm one person, and I read every issue.
 
-- **Releases:** 1.0.36 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
+- **Releases:** 1.0.37 is live on the App Store. History is in [GitHub releases](https://github.com/chadMueller/Nostalgex/releases), the [App Store version history](https://apps.apple.com/app/id6762563534) and [`content/changelog.json`](content/changelog.json).
 - **Dev log:** [docs/DEVLOG.md](docs/DEVLOG.md) explains why things changed and what's still half done.
 - **Outside contributors:** thank you to [@w6trp](https://github.com/w6trp) for #18, #19, #20 and #21 in 1.0.26, and to [@Gorbataras](https://github.com/Gorbataras) for [#5](https://github.com/chadMueller/Nostalgex/pull/5) and [#7](https://github.com/chadMueller/Nostalgex/pull/7) (Emby seek fix, and no more sound over a black picture on Jellyfin and Emby).
 - **Tests** run in CI on every push to `main` and on every pull request.
