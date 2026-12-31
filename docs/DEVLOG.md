@@ -15,9 +15,11 @@ Commits carry the detail of *what*; this carries the *why*.
 
 **Cost.** With nothing saved, or at the cap, the 200 episodes that did come are left out with the rest of the show.
 
-**Tested.** `show-failures-browser-smoke.mjs` scenarios 30 (Jellyfin and Emby: a show of 250 whose second page fails, to the cap and back), 31 (two RESCANs, the first without a library, the second without a show) and 31b (a show that only the screen has). Without the change 9 of their checks fail on Jellyfin and on Emby, and 3 on Plex. Stub servers only.
+**Tested.** `show-failures-browser-smoke.mjs` scenarios 30 (Jellyfin and Emby: a show of 250 whose second page fails, to the cap and back), 31 (two RESCANs, the first without a library, the second without a show) 31b (a show that only the screen has) and 31c (an episode deleted on the server). Without the change 9 of the checks in 30 and 31 fail on Jellyfin and on Emby, and 3 on Plex. 31b and 31c pass without it too: 31c is there for the order, and fails when the saved guide is asked first. Stub servers only.
 
-**Left.** With two Plex servers and one down on the very first read nothing is saved, so every page load reads again until the server answers or the cap. That is the third point of #413, a question for the maintainer.
+**Left.** With two Plex servers and one down on the very first read nothing is saved, so every page load reads again until the server answers or the cap. That is the third point of #413. Chad is looking at it on its own, so it is not changed here.
+
+**Credit.** upkeep2 reproduced both cases, chose the order for the second (the screen first) and wrote the change and scenarios 30, 31 and 31b.
 
 ## 2026-12-31 (web tuner: a read behind the guide shows its channels all at once)
 

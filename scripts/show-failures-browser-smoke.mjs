@@ -47,6 +47,7 @@ let moviesHoldMs = 0;                                  // that library is held t
 let docsLib = false;                                   // Jellyfin and Emby: a third library, of 3 documentaries
 let moviesFailAt = 0;                                  // that library is paged and answers 500 from this start index on (some pages come, then it fails)
 let longShow = null;                                    // Jellyfin and Emby: { id, episodes, failFrom }: one show that long, whose episode pages answer 500 from failFrom on (0: they all come)
+let cutShow = 0;                                        // a show whose last episode was deleted on the server (0: none)
 let stamp = null;                                      // Plex: the sections carry updatedAt/contentChangedAt (the change fingerprint), this value; null: they carry none
 let sectionCalls = 0;                                  // how many times the list of libraries was asked for (the light check, on Plex)
 let listings = 0;                                      // how many times the list of shows was asked for (a read got that far)
@@ -90,7 +91,7 @@ const plex = http.createServer(async (req, res) => {
     const answer = asked(id);
     if (plan.zero.has(id)) return res.end(JSON.stringify({ MediaContainer: { size: 0, totalSize: EPISODES, Metadata: [] } }));   // reports its episodes and sends none
     if (!answer) { res.writeHead(500); return res.end("{}"); }
-    const list = Array.from({ length: EPISODES }, (_, i) => plexEpisode(id, i + 1));
+    const list = Array.from({ length: EPISODES - (id === cutShow ? 1 : 0) }, (_, i) => plexEpisode(id, i + 1));
     const start = Number(url.searchParams.get("X-Plex-Container-Start") || 0);
     const size = Number(url.searchParams.get("X-Plex-Container-Size") || list.length);
     return res.end(JSON.stringify({ MediaContainer: { size: list.slice(start, start + size).length, totalSize: list.length, Metadata: list.slice(start, start + size) } }));
@@ -152,7 +153,7 @@ const jellyfin = http.createServer(async (req, res) => {
       if (!answer) { res.writeHead(500); return res.end("{}"); }
       const long = longShow && longShow.id === id ? longShow : null;
       if (long && long.failFrom && Number(u.searchParams.get("StartIndex") || 0) >= long.failFrom) { res.writeHead(500); return res.end("{}"); }
-      list = Array.from({ length: long ? long.episodes : EPISODES }, (_, i) => jfEpisode(id, i + 1));
+      list = Array.from({ length: long ? long.episodes : EPISODES - (id === cutShow ? 1 : 0) }, (_, i) => jfEpisode(id, i + 1));
     }
     const start = Number(u.searchParams.get("StartIndex") || 0);
     const limit = Number(u.searchParams.get("Limit") || list.length || 1);
@@ -211,7 +212,7 @@ async function openGuide(kind, setup) {
   SHOWS = setup.shows || 8;
   plan = { always: new Set(setup.always || []), first: new Set(setup.first || []), zero: new Set(setup.zero || []) };
   for (const k of Object.keys(calls)) delete calls[k];
-  down = false; movies = setup.movies || 0; docsLib = setup.docs === true; moviesDown = false; moviesFailAt = 0; longShow = setup.longShow || null; listings = 0; sectionCalls = 0; stamp = setup.stamp ?? null; viewsMode = null; itemsMode = null; holdMs = 0; libZero = false; embyShaped = kind === "emby"; second.down = setup.secondDown === true; second.nolist = false; second.allfail = false; third.down = false; third.nolist = false; third.allfail = false;
+  down = false; movies = setup.movies || 0; docsLib = setup.docs === true; moviesDown = false; moviesFailAt = 0; longShow = setup.longShow || null; cutShow = 0; listings = 0; sectionCalls = 0; stamp = setup.stamp ?? null; viewsMode = null; itemsMode = null; holdMs = 0; libZero = false; embyShaped = kind === "emby"; second.down = setup.secondDown === true; second.nolist = false; second.allfail = false; third.down = false; third.nolist = false; third.allfail = false;
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   if (setup.clockAt) await ctx.clock.setFixedTime(setup.clockAt);   // a fake clock: Date.now() is what the test says, timers run
   await ctx.route((u) => !u.hostname.match(/^(127\.0\.0\.1|localhost)$/), (route) => route.abort());
@@ -1333,6 +1334,23 @@ for (const kind of process.env.KIND ? [process.env.KIND] : ["plex", "jellyfin"])
     await rescan();
     const list = await guide(page);
     check(`${name}: a new show, not saved yet: it keeps its episodes when it fails the next read, and so does an old one`, list.length === total(9) + 5 && (await saved(page)).items === total(9) + 5, `${list.length}, ${JSON.stringify(await saved(page))}`);
+    await ctx.close();
+  }
+  // 31c. A show that both have: the screen's list is used, so an episode deleted on the server does not come back from the older saved guide.
+  {
+    const T0 = Date.UTC(2026, 11, 29, 9, 0, 0);
+    const { ctx, page } = await openGuide(kind, { clockAt: T0, movies: 5 });
+    await readyLine(page);
+    const rescan = async () => { await page.evaluate(() => rescanLibrary({ cause: "rescan" }).catch(() => {})); await page.waitForTimeout(1500); };
+    const ofShow4 = async () => (await guide(page)).filter((x) => x.startsWith("4:")).length;
+    cutShow = 4;
+    moviesDown = true;
+    await rescan();
+    check(`${name}: a deleted episode: gone from the screen, still in the saved guide`, (await ofShow4()) === EPISODES - 1 && (await saved(page)).items === total(8) + 5, `${await ofShow4()}, ${JSON.stringify(await saved(page))}`);
+    moviesDown = false;
+    plan.always = new Set([4]);
+    await rescan();
+    check(`${name}: a deleted episode: it does not come back when its show fails the next read`, (await ofShow4()) === EPISODES - 1 && (await saved(page)).items === total(8) + 4, `${await ofShow4()}, ${JSON.stringify(await saved(page))}`);
     await ctx.close();
   }
 }
