@@ -132,6 +132,7 @@
     "test:episode-order:browser": "node scripts/episode-order-browser-smoke.mjs",
     "test:guide-row-click:browser": "node scripts/guide-row-click-browser-smoke.mjs",
     "test:guide-click-redraw": "node scripts/guide-click-redraw-browser-smoke.mjs",
+    "test:background-refresh-freeze": "node scripts/background-refresh-freeze-browser-smoke.mjs",
     "test:plex-section-failures": "node scripts/plex-section-failures-browser-smoke.mjs",
     "test:emby-ratings": "node scripts/nostalgex-emby-ratings-smoke.mjs",
     "test:jellyfin-quick-connect": "node scripts/nostalgex-jellyfin-quick-connect-smoke.mjs",

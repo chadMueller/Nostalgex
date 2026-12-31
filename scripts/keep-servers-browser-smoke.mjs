@@ -172,11 +172,19 @@ const view = (page) => page.evaluate(async () => {
 const choiceText = (page) => page.evaluate(() => localStorage.getItem("nostalgex_servers_on"));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** Waits for a background read to have saved: both libraries for `wantBeta`, or none of the second. */
-const saves = (page, wantBeta, ms = 25000) => page.waitForFunction(async (w) => {
-  const c = await NostalgexStorage.libraryCache.load().catch(() => null);
-  const n = c ? c.items.filter((i) => /^Beta/.test(i.title || "")).length : -1;
-  return w ? n === 3 : n === 0;
-}, wantBeta, { timeout: ms }).then(() => true).catch(() => false);
+// Asked from here: waitForFunction does not wait for an async condition (the promise itself counts as true).
+const untilSaved = async (page, test, ms = 25000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const c = await page.evaluate(() => NostalgexStorage.libraryCache.load().then((v) => (v ? { all: v.items.length, alpha: v.items.filter((i) => /^Alpha/.test(i.title || "")).length, beta: v.items.filter((i) => /^Beta/.test(i.title || "")).length } : null)).catch(() => null)).catch(() => null);
+    if (c && test(c)) return true;
+    if (Date.now() >= end) return false;
+    await pause(100);
+  }
+};
+const saves = async (page, wantBeta, ms = 25000) => await untilSaved(page, (c) => (wantBeta ? c.beta === 3 : c.beta === 0), ms)
+  // The save comes before the end of the read; what the page says about it comes after.
+  && page.waitForFunction(() => !/UPDATING/.test((document.getElementById("cfg-load-status-title") || {}).textContent || ""), null, { timeout: ms }).then(() => true).catch(() => false);
 
 // A first visit that picked both servers. Leaves a saved guide of both and the choice in localStorage.
 async function twoServerVisit(ctx, label) {
@@ -218,8 +226,7 @@ async function twoServerVisit(ctx, label) {
   const first = await twoServerVisit(ctx, "main off");
   await first.evaluate(() => toggleServerInSettings("SRV-A", "alpha"));
   await readsReach("B", 2);
-  await saves(first, false).then(() => {});
-  await first.waitForFunction(async () => { const c = await NostalgexStorage.libraryCache.load().catch(() => null); return c && c.items.length === 3 && !c.items.some((i) => /^Alpha/.test(i.title)); }, null, { timeout: 25000 }).catch(() => {});
+  await untilSaved(first, (c) => c.all === 3 && c.alpha === 0);
   const v1 = await view(first);
   check("main off: switched off here, the guide and the saved guide hold only the second server", v1.screen.alpha === 0 && v1.saved.alpha === 0 && v1.saved.beta === 3, JSON.stringify(v1));
   check("main off: the choice says so", same(v1.choice, ["SRV-B"]), JSON.stringify(v1.choice));
@@ -308,7 +315,7 @@ plexTv = "ok";
   const v2 = await view(tab2);
   check("two tabs: the second tab starts with both servers", v2.servers.length === 2, JSON.stringify(v2.servers));
   await tab1.evaluate(() => toggleServerInSettings("SRV-B", "beta"));
-  await tab1.waitForFunction(async () => { const c = await NostalgexStorage.libraryCache.load().catch(() => null); return c && c.items.length === 3 && !c.items.some((i) => /^Beta/.test(i.title)); }, null, { timeout: 25000 }).catch(() => {});
+  await untilSaved(tab1, (c) => c.all === 3 && c.beta === 0);
   await tab2.waitForTimeout(1500);
   const v2b = await view(tab2);
   check("two tabs: the second tab takes the shared choice before it reads", same(v2b.servers, ["SRV-A"]), JSON.stringify(v2b.servers));

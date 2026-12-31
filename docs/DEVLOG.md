@@ -3,6 +3,17 @@
 Why things changed, and what state they were left in. Newest first.
 Commits carry the detail of *what*; this carries the *why*.
 
+## 2026-12-31 (web tuner: a read behind the guide shows its channels all at once)
+
+**Why.** A read behind the guide gives the page back between blocks of titles (entry of 2026-12-30). Each channel got its new pool as soon as it was filtered, so for as long as the read worked through the channels the guide had some of the new library and some of the old. The library itself was replaced and saved before the first channel was done, so a sign-out in the middle left the titles of the account that had left on the page.
+
+**Changed.**
+- `plex-tuner.html`: `repopulateChannelsFromLibrary` holds the new pools until the last channel is filtered, and then writes the library, the saved copy and the pools together. A read that is overtaken before that writes nothing. The slices and the `incomplete` mark are as they were. The first load goes the same way, behind its loading screen.
+- `scripts/background-refresh-freeze-browser-smoke.mjs` (`npm run test:background-refresh-freeze`): 8 checks with 12,000 titles: how much is filtered in one go, no mix of old and new pools, each pool against a single pass, a channel change and a sign-out in the middle. 2 of them fail without the change.
+- `scripts/keep-servers-browser-smoke.mjs`: its waits for the saved guide passed an async condition to `waitForFunction`, which takes the promise itself as true, so they ended at once. The save now comes after the channels are filtered, and the test read the old guide in 4 of 24 runs. The waits ask from the test now (24 of 24).
+
+**State.** Checked in headless Chromium against stub servers. Not tried on a real library or a TV browser.
+
 ## 2026-12-31 (Apple TV 1.0.37 is live: site, README and changelog)
 
 **Shipped.** Apple TV 1.0.37 (build 63) is READY_FOR_SALE on the App Store, read from the App Store Connect API on 2026-12-31. Tag `v1.0.37` is on `c9054847`, the store commit: `533861ff` plus `channels.json` v53, as 1.0.36 was. The app code is on main from #409; this change brings the build number (63) to the project file and nothing else in `Nostalgex/`.

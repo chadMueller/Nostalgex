@@ -8695,12 +8695,6 @@
       allChannelsUnfiltered,
     });
 
-    allItemsCache = allItems;
-    if (!options.skipCacheSave) saveLibraryCache(allItems, { incomplete: options.cacheIncomplete === true });
-    // Yesterday's stored day stays: the programme running over midnight is on air from it, and a refresh just after midnight
-    // must not blank it (#315). Today is packed again from the new pool, starting when that programme ends.
-    if (!options.skipManifestClear) NostalgexDailyManifest.clearManifests(manifestServerKey(), { keepDayKey: NostalgexDailyManifest.previousLocalDayKey(Date.now()) });
-
     // Collection and found-franchise channels have no rules; their pool is their members.
     const targets = allChannelsUnfiltered.filter(ch => poolIDs.has(ch.id) && !isRuntimeChannel(ch));
     LL.state.channelBuildTotal = targets.length;
@@ -8713,14 +8707,16 @@
     const SF = globalThis.NostalgexSlicedFilter;
     const slicer = SF ? SF.makeSlicer({ isCancelled: () => !!(options.isCurrent && !options.isCurrent()) }) : null;
     const nowSec = Math.floor(Date.now() / 1000);   // one clock for the whole pass
+    // Nothing is written until every pool is ready: a guide on screen has the old library or the new one, never some channels of each,
+    // and a read that a sign-out or a newer read ends in here leaves nothing behind.
+    const pools = new Map();
     for (let i = 0; i < targets.length; i++) {
       const ch = targets[i];
       LL.state.channelBuildIndex = i + 1;
       LL.setPhase('buildingChannels', ch.name);
       const matched = slicer ? await filterItemsSliced(allItems, ch.rules, ch.id, ch.category, slicer, nowSec) : filterItems(allItems, ch.rules, ch.id, ch.category);
       if (matched === null || (options.isCurrent && !options.isCurrent())) throw supersededLoad();
-      setRulePool(ch, matched);
-      ch.enabled = ch.itemPool.length >= (ch.minItems || 50);
+      pools.set(ch, matched);
       let stopped = false;
       if (slicer) { if (slicer.tired()) stopped = await slicer.rest(); }
       else if ((i + 1) % 5 === 0) await new Promise(r => setTimeout(r, 0));
@@ -8728,6 +8724,16 @@
     }
 
     if (options.isCurrent && !options.isCurrent()) throw supersededLoad();
+    allItemsCache = allItems;
+    if (!options.skipCacheSave) saveLibraryCache(allItems, { incomplete: options.cacheIncomplete === true });
+    // Yesterday's stored day stays: the programme running over midnight is on air from it, and a refresh just after midnight
+    // must not blank it (#315). Today is packed again from the new pool, starting when that programme ends.
+    if (!options.skipManifestClear) NostalgexDailyManifest.clearManifests(manifestServerKey(), { keepDayKey: NostalgexDailyManifest.previousLocalDayKey(Date.now()) });
+
+    pools.forEach((matched, ch) => {
+      setRulePool(ch, matched);
+      ch.enabled = ch.itemPool.length >= (ch.minItems || 50);
+    });
     applyBundleFilter();
     CHANNELS.forEach(ch => {
       if (ch.itemPool && ch.itemPool.length >= (ch.minItems || 50)) {
