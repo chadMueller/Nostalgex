@@ -4,7 +4,7 @@
       "platform": "appletv",
       "version": "1.0.37",
       "date": "DEC 2026",
-      "released": false,
+      "released": true,
       "title": "Fewer repeat movies, and a guide that tells you what's missing",
       "bullets": [
         "Film channels repeat movies a lot less, and the same movie rarely airs on two channels on the same day.",
@@ -16,9 +16,9 @@
         "Channel numbers like CH 07 show both digits on the info card.",
         "The guide has room under the last row.",
         "RESCAN LIBRARY keeps your saved guide until the new one is ready.",
+        "RESCAN LIBRARY reads every library again, even ones an unfinished load had kept.",
         "In full screen with Retro on, a 4:3 show keeps its shape, with black bars at the sides, instead of being cropped.",
-        "On servers that copy Jellyfin's API, playback works when Jellyfin's own stream isn't used.",
-        "RESCAN LIBRARY reads every library again, even ones an unfinished load had kept."
+        "On servers that copy Jellyfin's API, playback works when Jellyfin's own stream isn't used."
       ]
     },
     {
