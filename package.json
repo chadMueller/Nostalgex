@@ -53,6 +53,7 @@
     "test:start-over": "node scripts/start-over-smoke.mjs",
     "test:start-over:browser": "node scripts/start-over-browser-smoke.mjs",
     "test:saved-login": "node scripts/saved-login-browser-smoke.mjs",
+    "test:account-button": "node scripts/account-button-browser-smoke.mjs",
     "test:load-stall": "node scripts/nostalgex-load-stall-smoke.mjs",
     "test:server-settings": "node scripts/nostalgex-server-settings-smoke.mjs",
     "test:shared-lineup": "node scripts/shared-lineup-browser-smoke.mjs",

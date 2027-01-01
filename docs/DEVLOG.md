@@ -746,6 +746,16 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 
 **State.** 55 screens (the guide, Settings, the sign-in page) at phone, phone landscape, tablet, desktop and 960x540, compared before and after: identical, pixel for pixel. The sign-in screen, its error and waiting states, and the landing page's three palettes follow from the declaration comparison, not from screenshots of every state.
 
+## 2026-12-27 (web tuner: SIGN OUT no longer starts a Plex sign-in)
+
+**Why.** The account button in Settings had two click handlers, one in the HTML and one added by the script. SIGN OUT signed out with the first, and the second then found nobody signed in and asked plex.tv for a code. The viewer who had just signed out, of Jellyfin and Emby too, was shown ENTER THIS CODE AT PLEX.TV/LINK. CONNECT WITH PLEX asked for two codes and kept asking plex.tv about both.
+
+**Changed.**
+- `plex-tuner.html`: the handler in the HTML is gone. The one in the script is the same choice.
+- `scripts/account-button-browser-smoke.mjs` (`npm run test:account-button`): signs out of a Jellyfin stub and starts a Plex sign-in against a stub plex.tv. Four of its seven checks fail without the change.
+
+**State.** Checked in headless Chromium. Not tried with a real server.
+
 ## 2026-12-26 (web tuner: two Plex servers whose titles share ids each keep their own programmes)
 
 **Why.** A Plex ratingKey is a small number that is only unique on its own server, so two servers in one guide have many titles that share one. The web tuner stored a day's programmes by that number alone. On a channel holding both, every shared number came back as the title of the server read last: the other server's title never aired, and the one that did sat in a slot of the wrong length. With 60 films on each of two servers under the same numbers, 9 of 15 programmes in the next 24 hours had the other film's slot, and only one server's films were on. The Apple TV has the server in the id (`PlexAPIService.compositeID`).
