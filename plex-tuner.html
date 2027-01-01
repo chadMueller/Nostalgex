@@ -8408,6 +8408,8 @@
     }
   }
 
+  // The servers whose address is being looked for, which takes up to 5 seconds: a second press in that time does nothing.
+  const serversBeingAdded = new Set();
   async function toggleServerInSettings(machineIdentifier, serverName) {
     await syncServerChoice();   // another tab may have changed the choice since this one last looked
     const server = discoveredServers.find(s =>
@@ -8425,8 +8427,12 @@
         machineIdentifier ? s.machineIdentifier !== machineIdentifier : s.name !== serverName
       );
     } else {
+      if (serversBeingAdded.has(server)) return;
+      serversBeingAdded.add(server);
       const token = server.accessToken || plexToken;
-      const conn = await findWorkingConnection(server, token);
+      let conn;
+      try { conn = await findWorkingConnection(server, token); } finally { serversBeingAdded.delete(server); }
+      if (!discoveredServers.includes(server)) return;   // signed out meanwhile: this server is not the account's any more
       if (!conn) {
         console.warn(`[Nostalgex] Cannot reach ${server.name}`);
         return;

@@ -770,6 +770,18 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 
 **State.** Checked with generated libraries, not with two real servers. The golden files from the Apple TV still match byte for byte.
 
+## 2026-12-27 (web tuner: a server switched on in Settings is added once, and not after a sign-out)
+
+**Why.** Switching a Plex server on looks for its address first. That can take 5 seconds, and nothing on screen says so. A second press in that time added the server twice, so each of its titles was in the library twice. Signing out in that time did not stop it either: the server was added after the sign-out, its library was read and saved, and a channel came on.
+
+**Changed.**
+- `plex-tuner.html`: a press on a server that is already being looked for does nothing, and an address that is found after a sign-out is dropped.
+- `scripts/server-switch-browser-smoke.mjs` (`npm run test:server-switch`): one press, on and off again, two quick presses, and a sign-out in between. Five of its eight checks fail without the change.
+
+**Half-done.** The row still does not show that a server is being looked for, and a server that cannot be reached is only named in the console.
+
+**State.** Checked in headless Chromium against stub servers. Not tried with a real Plex account.
+
 ## 2026-12-25 (repo: checkouts with CRLF or without symlinks)
 
 **Why.** Git for Windows can check text out with CRLF, and without Developer Mode it writes a symlink as a text file. Both were tried on Linux by cloning with those settings. With `core.autocrlf=true`, 13 of the 81 `npm test` steps failed and the self-host build stopped ("analytics left in the self-host build"). With `core.symlinks=false`, the tests and both builds passed, but `channels.json` in the output was 16 bytes: the text `../channels.json`.
