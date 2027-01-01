@@ -4,7 +4,7 @@
  *
  * The link needs the server's id. plex.tv gives it when the servers are chosen in the tuner, but the start page's sign-in and a saved login keep
  * only the address, so for them the button was never there. The server answers its own id at /identity, and the page asks for it, as it already
- * asks a Jellyfin or Emby server for its id.
+ * asks a Jellyfin or Emby server for its id. It sends the token: without it the browser does not let the page read the answer.
  *
  *   1. With a saved login the button comes up, for that server and the title on screen.
  *   2. A server that does not answer leaves it out, without an error, and is asked again no more than once a minute.
@@ -28,8 +28,10 @@ const film = (i) => ({
 });
 const library = Array.from({ length: 900 }, (_, i) => film(i));
 const state = { sectionsStatus: 200, identity: true };
+const hasToken = (req) => req.headers["x-plex-token"] === "t" || new URL(req.url, "http://x").searchParams.get("X-Plex-Token") === "t";
 const plex = http.createServer((req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  // As a real server: an answer to a request without the token can be read by Plex's own web app alone.
+  res.setHeader("Access-Control-Allow-Origin", req.method === "OPTIONS" || hasToken(req) ? "*" : "https://app.plex.tv");
   res.setHeader("Access-Control-Allow-Headers", "*");
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   const u = new URL(req.url, "http://x");

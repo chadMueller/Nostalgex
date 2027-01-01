@@ -4418,7 +4418,8 @@
     const now = Date.now();
     if (mediaServerIdAskedAt && now - mediaServerIdAskedAt < 60000) return;
     mediaServerIdAskedAt = now;
-    fetch(url + (plex ? '/identity' : '/System/Info/Public'), { headers: { 'Accept': 'application/json' } })
+    // With the token, as the library is read: without one a Plex server lets only app.plex.tv read the answer.
+    fetch(url + (plex ? '/identity' : '/System/Info/Public'), { headers: plex ? { 'Accept': 'application/json', 'X-Plex-Token': selectedServers[0].token || plexToken } : { 'Accept': 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         const id = d && (plex ? d.MediaContainer && d.MediaContainer.machineIdentifier : d.Id);

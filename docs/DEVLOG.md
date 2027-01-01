@@ -664,8 +664,8 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 **Why.** The OPEN IN PLEX link needs the server's id. plex.tv gives it when the servers are chosen in the tuner. The start page's sign-in and a saved login keep the address only, so for them the link never showed.
 
 **Changed.**
-- `plex-tuner.html`: with one Plex server of unknown id, the page asks that server's `/identity`, as it already asks a Jellyfin or Emby server for its id, and no more than once a minute. No token is sent. The answer is used for the link alone. The libraries switched off under such a login are kept under the server's name, and an id put on the server would switch them on again.
-- `scripts/open-in-plex-browser-smoke.mjs` (`npm run test:open-in-plex`): 7 checks. 3 of them fail without the change.
+- `plex-tuner.html`: with one Plex server of unknown id, the page asks that server's `/identity`, as it already asks a Jellyfin or Emby server for its id, and no more than once a minute. The token is sent, as for the library: a Plex server answers `/identity` without one too, but then lets only `https://app.plex.tv` read the answer. The answer is used for the link alone. The libraries switched off under such a login are kept under the server's name, and an id put on the server would switch them on again.
+- `scripts/open-in-plex-browser-smoke.mjs` (`npm run test:open-in-plex`): 7 checks. 3 of them fail without the change, and without the token.
 
 **State.** Checked in headless Chromium against a stub server, not a real Plex. The link itself was not opened.
 
