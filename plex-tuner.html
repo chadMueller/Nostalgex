@@ -3935,7 +3935,7 @@
         activeTranscodeSession = { backend: request.backend, id: transcodeSessionId, serverUrl: itemServerUrl, token: itemServerToken };
         streamUrl = `${itemServerUrl}/video/:/transcode/universal/start.m3u8`
           + `?path=${encodeURIComponent('/library/metadata/' + item.ratingKey)}`
-          + `&mediaIndex=0&partIndex=0&protocol=hls`
+          + `&mediaIndex=${plexStreams ? plexStreams.mediaIndex : 0}&partIndex=0&protocol=hls`
           + `&offset=${Math.floor(item.offsetSeconds || 0)}`
           + `&copyts=1&X-Plex-Token=${itemServerToken}`
           + `&session=${transcodeSessionId}`
@@ -5940,8 +5940,12 @@
       if (!res.ok) return null;
       const data = await res.json();
       const meta = ((data.MediaContainer || {}).Metadata || [])[0];
-      const part = meta && meta.Media && meta.Media[0] && meta.Media[0].Part && meta.Media[0].Part[0];
-      const out = { audio: [], subtitles: [] };
+      // The version the scan chose (pickBestVersion), known by its part: its tracks, and its place in the server's list for a
+      // server stream. The first one when the file has been replaced since.
+      const versions = (meta && meta.Media) || [];
+      const mediaIndex = Math.max(0, versions.findIndex(m => m.Part && m.Part[0] && m.Part[0].key === item.partKey));
+      const part = versions[mediaIndex] && versions[mediaIndex].Part && versions[mediaIndex].Part[0];
+      const out = { audio: [], subtitles: [], mediaIndex };
       for (const st of ((part && part.Stream) || [])) {
         const lang = String(st.languageCode || '').toLowerCase();
         if (st.streamType === 2) {
