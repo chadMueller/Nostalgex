@@ -689,6 +689,16 @@ Release 19 loads 50,000 items on the 512 MB limit with about 30 MB to spare, and
 
 **State.** Checked in headless Chromium, and by hand-written probe in headless Firefox: there a press with a draw in the middle was lost 2 times out of 2 before and 0 out of 2 after. The rows are still replaced at every draw, which is what makes the wait necessary.
 
+## 2026-12-29 (web tuner: OPEN IN PLEX for a start page sign-in and a saved login)
+
+**Why.** The OPEN IN PLEX link needs the server's id. plex.tv gives it when the servers are chosen in the tuner. The start page's sign-in and a saved login keep the address only, so for them the link never showed.
+
+**Changed.**
+- `plex-tuner.html`: with one Plex server of unknown id, the page asks that server's `/identity`, as it already asks a Jellyfin or Emby server for its id, and no more than once a minute. The token is sent, as for the library: a Plex server answers `/identity` without one too, but then lets only `https://app.plex.tv` read the answer. The answer is used for the link alone. The libraries switched off under such a login are kept under the server's name, and an id put on the server would switch them on again.
+- `scripts/open-in-plex-browser-smoke.mjs` (`npm run test:open-in-plex`): 7 checks. 3 of them fail without the change, and without the token.
+
+**State.** Checked in headless Chromium against a stub server, not a real Plex. The link itself was not opened.
+
 ## 2026-12-29 (site: Android release 19)
 
 **Why.** Android release 19 is on Google Play, so the site, the README and the changelog follow. The site gives Android a release label only in the changelog chip and the README heading, as for release 18, and never a build or version number.
